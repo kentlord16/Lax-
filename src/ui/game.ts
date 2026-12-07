@@ -124,6 +124,7 @@ function begin(spec: Spec) {
     autoSprint: st.autoSprint,
     vibrate: st.vibrate,
     gameMusic: st.gameMusic,
+    fights: st.fights,
     onPause: () => pauseMenu(m, spec),
     onEnd: (r) => postGame(r, spec),
   });

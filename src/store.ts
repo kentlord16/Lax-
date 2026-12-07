@@ -14,6 +14,7 @@ export interface Settings {
   replays: boolean;
   hints: boolean;
   gameMusic: boolean;
+  fights: boolean;
   server: string;
 }
 
@@ -61,7 +62,7 @@ function fresh(): Save {
     bench: [],
     circuit: 0,
     stats: { games: 0, wins: 0, losses: 0, goals: 0, hits: 0, streak: 0, best: 0, onW: 0, onL: 0 },
-    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, server: '' },
+    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, server: '' },
     bounties: { day: '', list: [] },
     online: { id: rid(12), secret: rid(24) },
     last: { team: 'mine', opp: 'rats', arena: 'lot', diff: 0, qlen: 120, street: false },
@@ -209,6 +210,7 @@ export function settle(r: MatchResult, kind: 'quick' | 'circuit' | 'online', dif
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
   if (r.score[0] > 0) lines.push([`${r.score[0]} GOALS`, r.score[0] * 5]);
   if (r.ts[0].hits >= 10) lines.push(['HEAVY HITTER', 20]);
+  if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
   if (won && r.score[1] <= 3) lines.push(['LOCKDOWN', 30]);
   if (kind === 'circuit' && won && firstClear) lines.push(['CIRCUIT STAGE CLEARED', 150 + stage * 50]);

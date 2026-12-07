@@ -682,6 +682,45 @@ function resolveCheck(s: S, c: P) {
 
 // ---------------------------------------------------------------- whistles
 
+function toBox(s: S, pen: P) {
+  pen.st = PS.BOX;
+  pen.box = PEN_MINOR;
+  pen.vx = pen.vy = 0;
+  pen.x = (pen.team === 0 ? -9 : 9) + (pen.slot % 2) * (pen.team === 0 ? -4 : 4);
+  pen.y = -HW - 3.5;
+  pen.face = Math.PI / 2;
+  if (s.ctrl[pen.team] === pen.id) switchCtrl(s, pen.team);
+}
+
+/**
+ * Bank a finished scrap (the bout itself is a presentation-side mini-game).
+ * Both men sit (offsetting, so the floor stays even), the winner's bench is
+ * fired up with a full GRIT meter and gets the ball.
+ */
+export function fightResult(s: S, a: number, b: number, winnerTeam: number) {
+  const pa = s.P[a];
+  const pb = s.P[b];
+  if (!pa || !pb || pa.team === pb.team) return;
+  ev(s, { k: 'fight', p: winnerTeam === pa.team ? a : b, p2: winnerTeam === pa.team ? b : a, t: winnerTeam });
+  s.grit[winnerTeam] = 1;
+  s.grit[1 - winnerTeam] = 0;
+  const [na, nb] = ppState(s);
+  if (!s.cfg.street && na < 2 && nb < 2 && !pa.gk && !pb.gk) {
+    for (const p of [pa, pb]) {
+      if (s.ball.owner === p.id) s.ball.owner = -1;
+      toBox(s, p);
+      s.ts[p.team].pen++;
+    }
+  }
+  for (const p of [pa, pb]) {
+    if (p.st === PS.DOWN || p.st === PS.STAGGER) {
+      p.st = PS.FREE;
+      p.stT = 0;
+    }
+  }
+  whistle(s, 'FIGHT', winnerTeam);
+}
+
 function whistle(s: S, why: string, toTeam: number, pen: P | null = null) {
   const b = s.ball;
   s.phase = PH.WHISTLE;
@@ -696,15 +735,7 @@ function whistle(s: S, why: string, toTeam: number, pen: P | null = null) {
       p.stT = 0;
     }
   }
-  if (pen) {
-    pen.st = PS.BOX;
-    pen.box = PEN_MINOR;
-    pen.vx = pen.vy = 0;
-    pen.x = (pen.team === 0 ? -9 : 9) + (pen.slot % 2) * (pen.team === 0 ? -4 : 4);
-    pen.y = -HW - 3.5;
-    pen.face = Math.PI / 2;
-    if (s.ctrl[pen.team] === pen.id) switchCtrl(s, pen.team);
-  }
+  if (pen) toBox(s, pen);
   let r: P | null = null;
   if (b.owner >= 0 && s.P[b.owner].team === toTeam && able(s.P[b.owner]) && !s.P[b.owner].gk) r = s.P[b.owner];
   if (!r) r = nearestMate(s, toTeam, b.x, b.y) || nearestMate(s, toTeam, b.x, b.y, -1, true);

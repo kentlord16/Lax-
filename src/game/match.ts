@@ -1,15 +1,16 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
-import { createState, passTarget, step } from '../sim/sim';
+import { createState, fightResult, passTarget, step } from '../sim/sim';
 import { BM, Cfg, DT, Ev, GOAL_X, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { ballTeam } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
+import { Fight } from './fight';
 import { Fx } from './fx';
 import { Controls, Labels } from './input';
-import { RB, RP, RView, Renderer } from './render';
+import { FONT, RB, RP, RView, Renderer } from './render';
 
 export interface NetLink {
   send(m: any): void;
@@ -24,6 +25,7 @@ export interface MatchResult {
   ts: [TStat, TStat];
   stats: PStat[];
   ot: boolean;
+  fw?: number; // scraps won
   forfeit?: 'me' | 'them';
   quit?: boolean;
 }
@@ -44,6 +46,7 @@ export interface MatchOpts {
   autoSprint?: boolean;
   vibrate?: boolean;
   gameMusic?: boolean;
+  fights?: boolean;
   onEnd?: (r: MatchResult) => void;
   onPause?: () => void;
 }
@@ -92,6 +95,15 @@ export class Match {
   private lastSnap = 0;
   private lastRaw: Input = noInput();
   private quiet: boolean;
+  // scraps: a big hit sometimes ends with the gloves on the floor
+  private fight: Fight | null = null;
+  private fightIds: [number, number] = [-1, -1];
+  private ask: { mine: number; theirs: number; t: number; armed: boolean } | null = null;
+  private askAt = -1;
+  private askIds: [number, number] = [-1, -1];
+  private fightsLeft = 2;
+  private fightCd = 25;
+  private fw = 0;
   private resize = () => {
     this.r.resize();
     this.ctl.layout(this.r.W, this.r.H, this.r.ui);
@@ -170,7 +182,7 @@ export class Match {
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, fw: this.fw, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -233,7 +245,57 @@ export class Match {
           this.r.zoomMul = 1.22;
         }
       }
-      if (this.replay) {
+      if (this.askAt > 0 && this.t >= this.askAt) {
+        this.askAt = -1;
+        const [a, b] = this.askIds;
+        const ok = (i: number) => s.P[i].st !== PS.BOX;
+        if (s.phase === PH.PLAY && ok(a) && ok(b) && !this.replay) {
+          this.ask = { mine: a, theirs: b, t: 3.6, armed: false };
+          if (!this.quiet) {
+            o.audio.play('ready');
+            o.audio.play('ooh', { vol: 0.8 });
+            o.audio.say('Oh, they want to go!');
+          }
+        }
+      }
+      if (this.fight) {
+        const f = this.fight;
+        f.update(dt, raw);
+        if (f.done) {
+          this.fight = null;
+          const w = f.winner === 0 ? 0 : 1;
+          if (w === 0) this.fw++;
+          fightResult(s, this.fightIds[0], this.fightIds[1], w);
+          this.events(s.ev.slice());
+          s.ev.length = 0;
+          if (!this.quiet) o.audio.music(o.gameMusic === false ? '' : 'game');
+        }
+      } else if (this.ask) {
+        const q = this.ask;
+        q.t -= dt;
+        if (!raw.a && !raw.c) q.armed = true;
+        if (q.armed && raw.a) {
+          this.ask = null;
+          this.fightsLeft--;
+          this.fightCd = this.t + 45;
+          this.fightIds = [q.mine, q.theirs];
+          const au = o.audio;
+          this.fight = new Fight({
+            mine: o.teams[0].roster[q.mine % 6],
+            theirs: o.teams[1].roster[q.theirs % 6],
+            kits: [this.r.kits[0], this.r.kits[1]],
+            lvl: Math.max(0, Math.min(3, o.cfg.lvl[1] | 0)),
+            floor: o.arena.floor,
+            sfx: (n, vol = 1) => au.play(n, { vol }),
+            buzz: (ms) => o.vibrate !== false && au.buzz(ms),
+            say: (t) => au.say(t, true),
+          });
+          au.say('The gloves are off!', true);
+        } else if ((q.armed && raw.c) || q.t <= 0) {
+          this.ask = null;
+          this.fightCd = this.t + 20;
+        }
+      } else if (this.replay) {
         this.replay.pos += dt * 30 * 0.6;
         this.replay.t += dt;
         if (this.replay.pos >= this.replay.f.length - 1) this.endReplay();
@@ -392,9 +454,35 @@ export class Match {
       const tg = passTarget(s, c, this.o.mode === 'guest' ? raw.mx : raw.mx, raw.my);
       if (tg) passTo = tg.id;
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay ? '' : this.hint, dt, passTo };
-    r.draw(v);
-    if (this.me >= 0 && !this.replay) {
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo };
+    if (this.fight) {
+      const g = r.ctx;
+      g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
+      this.fight.draw(g, r.W, r.H);
+      this.ctl.draw(g, { a: 'JAB', b: 'HAYMAKER', c: 'BLOCK' }, false, false, 0, this.t, r.kits[0].c1);
+    } else r.draw(v);
+    if (this.ask && !this.fight) {
+      const g = r.ctx;
+      const q = this.ask;
+      const u = Math.min(r.W / 844, r.H / 390);
+      g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(0, 0, r.W, r.H);
+      g.fillStyle = '#16171b';
+      g.fillRect(0, r.H * 0.3, r.W, r.H * 0.34);
+      g.fillStyle = '#ff4a3a';
+      g.fillRect(0, r.H * 0.3, r.W * Math.max(0, q.t / 3.6), 5 * u);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `italic ${Math.round(40 * u)}px ${FONT}`;
+      g.fillStyle = '#ffe14a';
+      g.fillText(`#${this.num(q.theirs)} ${this.nm(q.theirs)} WANTS TO GO!`, r.W / 2, r.H * 0.42);
+      g.font = `${Math.round(17 * u)}px ${FONT}`;
+      g.fillStyle = '#fff';
+      const kb = !this.ctl.touchUsed;
+      g.fillText(`${kb ? 'J' : 'DROP \'EM'} = #${this.num(q.mine)} ${this.nm(q.mine)} DROPS THE GLOVES   ·   ${kb ? 'L' : 'WALK'} = SKATE AWAY`, r.W / 2, r.H * 0.55);
+      this.ctl.draw(g, { a: "DROP 'EM", b: '', c: 'WALK' }, false, false, 0, this.t, r.kits[0].c1);
+    } else if (this.me >= 0 && !this.replay && !this.fight) {
       const c = s.P[s.ctrl[0]];
       r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
       this.ctl.draw(r.ctx, this.labels(), s.grit[0] >= 1, s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1);
@@ -404,6 +492,21 @@ export class Match {
       g.fillStyle = 'rgba(0,0,0,0.45)';
       g.fillRect(0, 0, r.W, r.H);
     }
+  }
+
+  /** After a big hit somebody may take exception. Solo games only: the bout runs outside the sim. */
+  private maybeFight(e: Ev) {
+    const s = this.s;
+    const o = this.o;
+    if (o.mode !== 'local' || o.fights === false || this.fight || this.ask || this.askAt > 0) return;
+    if (this.fightsLeft <= 0 || this.t < this.fightCd || s.phase !== PH.PLAY || s.q > 4) return;
+    if (e.p === undefined || e.p2 === undefined) return;
+    const a = s.P[e.p];
+    const b = s.P[e.p2];
+    if (!a || !b || a.team === b.team || a.gk || b.gk) return;
+    if (Math.random() > (e.s === 'boards' ? 0.5 : 0.33)) return;
+    this.askIds = a.team === 0 ? [a.id, b.id] : [b.id, a.id];
+    this.askAt = this.t + 0.8;
   }
 
   private labels(): Labels {
@@ -550,11 +653,19 @@ export class Match {
             sfx('ooh', 0.9);
             if (Math.random() < 0.45) say(pick(HIT_SAY));
             buzz(boards ? [90, 30, 60] : 70);
+            this.maybeFight(e);
           } else {
             sfx('hit');
             fx.kick(0.3);
             buzz(25);
           }
+          break;
+        }
+        case 'fight': {
+          const w = e.t!;
+          fx.banner(w === 0 ? `${this.nm(e.p!)} WINS THE SCRAP` : `${this.nm(e.p!)} WINS THE SCRAP`, s.P[e.p!].st === PS.BOX ? 'BOTH SIT 30 SECONDS · ' + (w === 0 ? 'YOUR GRIT IS FULL' : 'THEIR GRIT IS FULL') : w === 0 ? 'YOUR GRIT IS FULL' : 'THEIR GRIT IS FULL', '#16171b', w === 0 ? '#2bd65b' : '#ff4a3a', true, 2.4);
+          fx.hype = 1;
+          sfx(w === 0 ? 'cheer' : 'boo');
           break;
         }
         case 'rattle':

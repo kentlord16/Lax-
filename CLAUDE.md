@@ -60,8 +60,11 @@ the first thing worth doing is playing ten games on a real device and adjusting.
    (or run the sim on the server: it is already headless). No reconnect mid-game. No ranked ladder.
    Face-off reaction is not latency-compensated for the guest.
 3. **Season mode** (league table, playoffs) to sit beside the Street Circuit.
-4. **Line changes / fatigue / goalie pull**, delayed penalties, majors and fights (a street-style
-   button-mash scrap would suit the tone).
+4. **Line changes / fatigue / goalie pull**, delayed penalties, majors.
+   **Fights exist** (`src/game/fight.ts`, first-person boxing; triggered in `Match.maybeFight` after a big
+   hit, max 2 a game, solo games only). The bout runs outside the sim; `fightResult` in `sim.ts` banks it
+   (both sit 30 s, winner gets full GRIT and the ball). Not yet online: it would need the bout state
+   relayed to the guest. Tuning tables (TELL/GAP/STUN/REACT) are at the top of `fight.ts`; untested by hand.
 5. **Set plays and picks** for the CPU offence; man-down defence is just man-to-man minus one.
 6. **Teams swap ends** each quarter (they don't now, to keep "you attack right" simple).
 7. **Art pass.** Players are procedural stick-and-capsule figures; an illustrator's sprite sheet would lift it.

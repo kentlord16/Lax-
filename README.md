@@ -9,6 +9,7 @@ loud, and a little mean.
 - **My Crew**: rename and recolour your team, create players, spend winnings on upgrades
 - **Online**: find people by name, keep a friends list, challenge them, or get a random opponent
 - Six venues, goal replays, a GRIT meter that lets your whole crew go off, daily bounties
+- Fights: after a big hit you can drop the gloves for a first-person boxing bout (jab, haymaker, block, slip)
 - Every sound and every pixel is generated in code. There are no art or audio files to license.
 
 ## Run it

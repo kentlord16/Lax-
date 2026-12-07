@@ -310,6 +310,7 @@ export function howToBody(): HTMLDivElement {
         h('li', null, h('b', null, 'SWITCH'), ' — jump to the man nearest the ball. ', k('J')),
         h('li', null, h('b', null, 'CHECK'), ' — poke the ball loose. Works best on a guy winding up. ', k('K')),
         h('li', null, h('b', null, 'HIT'), ' — lunge and flatten him. Into the boards hurts more. ', k('L')),
+        h('li', null, h('b', null, 'SCRAPS'), ' — after a big hit somebody may want to go. Jab, haymaker, block, and lean away from his wind-up to slip it. Win and your GRIT fills.'),
         h('li', null, 'Stand in a passing lane with your man to pick it off.'),
         h('li', null, h('b', null, 'FACE-OFF'), ' — tap any button the instant the whistle goes. Early costs you.'),
       ),
@@ -362,7 +363,7 @@ export function settingsScreen() {
         else if (key !== 'zoom') audio.play('check');
       },
     });
-  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic') =>
+  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights') =>
     seg([['ON', true], ['OFF', false]] as [string, boolean][], s[key], (v) => {
       s[key] = v;
       persist();
@@ -403,6 +404,8 @@ export function settingsScreen() {
             tog('replays'),
             h('label', null, 'Hints'),
             tog('hints'),
+            h('label', null, 'Fights (solo games)'),
+            tog('fights'),
           ),
         ),
         h(
