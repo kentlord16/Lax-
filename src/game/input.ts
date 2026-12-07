@@ -1,0 +1,328 @@
+// Touch (floating stick + contextual buttons), keyboard and gamepad.
+import { Input, noInput } from '../sim/types';
+import { FONT } from './render';
+
+interface Btn {
+  x: number;
+  y: number;
+  r: number;
+  down: boolean;
+  id: 'a' | 'b' | 'c' | 'g' | 'pause';
+}
+
+export interface Labels {
+  a: string;
+  b: string;
+  c: string;
+}
+
+export class Controls {
+  touchUsed = false;
+  lefty = false;
+  autoSprint = true;
+  onPause: () => void = () => {};
+  onTap: () => void = () => {};
+  private keys = new Set<string>();
+  private stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0, on: false };
+  private btns: Btn[] = [];
+  private ptr = new Map<number, Btn['id'] | 'stick'>();
+  private W = 0;
+  private H = 0;
+  private ui = 1;
+  private el: HTMLElement;
+  private off: (() => void)[] = [];
+  private padPause = false;
+
+  constructor(el: HTMLElement) {
+    this.el = el;
+    this.touchUsed = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const on = <K extends keyof HTMLElementEventMap>(t: EventTarget, k: string, f: (e: any) => void, o?: AddEventListenerOptions) => {
+      t.addEventListener(k, f, o);
+      this.off.push(() => t.removeEventListener(k, f, o));
+    };
+    on(el, 'pointerdown', (e: PointerEvent) => this.pd(e));
+    on(el, 'pointermove', (e: PointerEvent) => this.pm(e));
+    on(el, 'pointerup', (e: PointerEvent) => this.pu(e));
+    on(el, 'pointercancel', (e: PointerEvent) => this.pu(e));
+    on(el, 'contextmenu', (e: Event) => e.preventDefault());
+    on(window, 'keydown', (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const k = e.key.toLowerCase();
+      this.keys.add(k);
+      if (k === 'escape' || k === 'p') this.onPause();
+      else this.onTap();
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    });
+    on(window, 'keyup', (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase()));
+    on(window, 'blur', () => this.keys.clear());
+  }
+
+  destroy() {
+    for (const f of this.off) f();
+    this.off = [];
+  }
+
+  layout(W: number, H: number, ui: number) {
+    this.W = W;
+    this.H = H;
+    this.ui = ui;
+    const m = this.lefty ? -1 : 1;
+    const edge = this.lefty ? 0 : W;
+    const sr = Math.max(0, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sar')) || 0);
+    const sl = Math.max(0, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sal')) || 0);
+    const pad = (this.lefty ? sl : sr) + 6 * ui;
+    const X = (d: number) => edge - m * (d * ui + pad);
+    const keep = (id: Btn['id']) => this.btns.find((b) => b.id === id)?.down ?? false;
+    this.btns = [
+      { id: 'b', x: X(62), y: H - 66 * ui, r: 42 * ui, down: keep('b') },
+      { id: 'a', x: X(152), y: H - 48 * ui, r: 34 * ui, down: keep('a') },
+      { id: 'c', x: X(84), y: H - 158 * ui, r: 34 * ui, down: keep('c') },
+      { id: 'g', x: X(168), y: H - 132 * ui, r: 28 * ui, down: keep('g') },
+      { id: 'pause', x: this.lefty ? 26 * ui + sl : W - 26 * ui - sr, y: 24 * ui, r: 18 * ui, down: false },
+    ];
+  }
+
+  private hit(x: number, y: number): Btn | null {
+    let best: Btn | null = null;
+    let bd = 1e9;
+    for (const b of this.btns) {
+      const d = Math.hypot(x - b.x, y - b.y) - b.r * 1.3;
+      if (d < 0 && d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  private pos(e: PointerEvent): [number, number] {
+    const r = this.el.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  private pd(e: PointerEvent) {
+    if (e.pointerType !== 'mouse') this.touchUsed = true;
+    const [x, y] = this.pos(e);
+    this.onTap();
+    const b = this.hit(x, y);
+    if (b) {
+      if (b.id === 'pause') {
+        this.onPause();
+        return;
+      }
+      b.down = true;
+      this.ptr.set(e.pointerId, b.id);
+    } else {
+      const stickSide = this.lefty ? x > this.W * 0.5 : x < this.W * 0.5;
+      if (stickSide && e.pointerType !== 'mouse') {
+        this.stick = { id: e.pointerId, ox: x, oy: y, x, y, on: true };
+        this.ptr.set(e.pointerId, 'stick');
+      }
+    }
+    try {
+      this.el.setPointerCapture(e.pointerId);
+    } catch {
+      /* fine */
+    }
+    e.preventDefault();
+  }
+
+  private pm(e: PointerEvent) {
+    const k = this.ptr.get(e.pointerId);
+    if (!k) return;
+    const [x, y] = this.pos(e);
+    if (k === 'stick') {
+      this.stick.x = x;
+      this.stick.y = y;
+      // let the base trail the thumb so it never runs out of travel
+      const R = 50 * this.ui;
+      const dx = x - this.stick.ox;
+      const dy = y - this.stick.oy;
+      const d = Math.hypot(dx, dy);
+      if (d > R * 1.25) {
+        this.stick.ox = x - (dx / d) * R * 1.25;
+        this.stick.oy = y - (dy / d) * R * 1.25;
+      }
+    } else {
+      // roll the thumb between buttons
+      const b = this.hit(x, y);
+      if (b && b.id !== k && b.id !== 'pause') {
+        const old = this.btns.find((q) => q.id === k);
+        if (old) old.down = false;
+        b.down = true;
+        this.ptr.set(e.pointerId, b.id);
+      }
+    }
+  }
+
+  private pu(e: PointerEvent) {
+    const k = this.ptr.get(e.pointerId);
+    this.ptr.delete(e.pointerId);
+    if (k === 'stick') this.stick.on = false;
+    else if (k) {
+      const b = this.btns.find((q) => q.id === k);
+      if (b) b.down = false;
+    }
+  }
+
+  private btn(id: Btn['id']) {
+    return this.btns.find((b) => b.id === id)?.down ?? false;
+  }
+
+  read(): Input {
+    const i = noInput();
+    const K = this.keys;
+    let mx = 0;
+    let my = 0;
+    if (K.has('a') || K.has('arrowleft')) mx -= 1;
+    if (K.has('d') || K.has('arrowright')) mx += 1;
+    if (K.has('w') || K.has('arrowup')) my -= 1;
+    if (K.has('s') || K.has('arrowdown')) my += 1;
+    if (mx || my) {
+      const l = Math.hypot(mx, my);
+      mx /= l;
+      my /= l;
+    }
+    i.spr = K.has('shift');
+    i.a = K.has('j') || K.has('z');
+    i.b = K.has('k') || K.has('x') || K.has(' ');
+    i.c = K.has('l') || K.has('c');
+    i.g = K.has('e') || K.has('g') || K.has('enter');
+    if (this.stick.on) {
+      const R = 50 * this.ui;
+      let dx = (this.stick.x - this.stick.ox) / R;
+      let dy = (this.stick.y - this.stick.oy) / R;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) {
+        dx /= d;
+        dy /= d;
+      }
+      if (d > 0.14) {
+        mx = dx;
+        my = dy;
+        if (this.autoSprint && d > 0.9) i.spr = true;
+      }
+    }
+    i.a = i.a || this.btn('a');
+    i.b = i.b || this.btn('b');
+    i.c = i.c || this.btn('c');
+    i.g = i.g || this.btn('g');
+    // gamepad
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) {
+      if (!p) continue;
+      const ax = p.axes[0] || 0;
+      const ay = p.axes[1] || 0;
+      if (Math.hypot(ax, ay) > 0.2) {
+        mx = ax;
+        my = ay;
+      }
+      const B = (n: number) => !!p.buttons[n]?.pressed;
+      i.a = i.a || B(0);
+      i.b = i.b || B(2) || B(1);
+      i.c = i.c || B(3);
+      i.g = i.g || B(4) || B(5);
+      i.spr = i.spr || B(7) || B(6);
+      if (B(9) && !this.padPause) this.onPause();
+      this.padPause = B(9);
+      break;
+    }
+    i.mx = mx;
+    i.my = my;
+    return i;
+  }
+
+  draw(g: CanvasRenderingContext2D, lab: Labels, gritReady: boolean, gritOn: boolean, charge: number, t: number, color: string) {
+    const ui = this.ui;
+    // pause
+    const pb = this.btns.find((b) => b.id === 'pause');
+    if (pb) {
+      g.fillStyle = 'rgba(12,13,16,0.6)';
+      g.beginPath();
+      g.arc(pb.x, pb.y, pb.r, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.fillRect(pb.x - 6 * ui, pb.y - 7 * ui, 4 * ui, 14 * ui);
+      g.fillRect(pb.x + 2 * ui, pb.y - 7 * ui, 4 * ui, 14 * ui);
+    }
+    if (!this.touchUsed) {
+      g.font = `${Math.round(10 * ui)}px ${FONT}`;
+      g.textAlign = 'left';
+      g.textBaseline = 'bottom';
+      g.fillStyle = 'rgba(255,255,255,0.75)';
+      g.fillText(`WASD MOVE · SHIFT SPRINT · J ${lab.a} · K ${lab.b} · L ${lab.c} · E GRIT · ESC PAUSE`, 12 * ui, this.H - 8 * ui);
+      return;
+    }
+    // stick
+    const R = 50 * ui;
+    const sx = this.stick.on ? this.stick.ox : (this.lefty ? this.W - 96 * ui : 96 * ui);
+    const sy = this.stick.on ? this.stick.oy : this.H - 92 * ui;
+    g.lineWidth = 3 * ui;
+    g.strokeStyle = `rgba(255,255,255,${this.stick.on ? 0.5 : 0.22})`;
+    g.fillStyle = 'rgba(12,13,16,0.28)';
+    g.beginPath();
+    g.arc(sx, sy, R, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    let kx = sx;
+    let ky = sy;
+    if (this.stick.on) {
+      let dx = this.stick.x - this.stick.ox;
+      let dy = this.stick.y - this.stick.oy;
+      const d = Math.hypot(dx, dy);
+      if (d > R) {
+        dx = (dx / d) * R;
+        dy = (dy / d) * R;
+      }
+      kx += dx;
+      ky += dy;
+      if (d > R * 0.9) {
+        g.strokeStyle = 'rgba(255,225,74,0.8)';
+        g.beginPath();
+        g.arc(sx, sy, R + 5 * ui, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+    g.fillStyle = `rgba(255,255,255,${this.stick.on ? 0.75 : 0.35})`;
+    g.beginPath();
+    g.arc(kx, ky, 22 * ui, 0, Math.PI * 2);
+    g.fill();
+    // buttons
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const b of this.btns) {
+      if (b.id === 'pause') continue;
+      let label = b.id === 'a' ? lab.a : b.id === 'b' ? lab.b : b.id === 'c' ? lab.c : 'GRIT';
+      if (b.id === 'g') {
+        if (!gritReady && !gritOn) continue;
+        const pulse = 1 + Math.sin(t * 10) * 0.08;
+        g.fillStyle = gritOn ? 'rgba(255,90,20,0.5)' : '#ff7a1a';
+        g.strokeStyle = '#ffe14a';
+        g.lineWidth = 4 * ui;
+        g.beginPath();
+        g.arc(b.x, b.y, b.r * pulse, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        label = gritOn ? '🔥' : 'GRIT';
+      } else {
+        g.fillStyle = b.down ? color : 'rgba(12,13,16,0.5)';
+        g.strokeStyle = b.down ? '#fff' : 'rgba(255,255,255,0.7)';
+        g.lineWidth = 3 * ui;
+        g.beginPath();
+        g.arc(b.x, b.y, b.r * (b.down ? 0.94 : 1), 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        if (b.id === 'b' && charge > 0) {
+          g.strokeStyle = charge >= 0.85 && charge <= 1 ? '#2bd65b' : charge > 1 ? '#ff4a3a' : '#ffe14a';
+          g.lineWidth = 6 * ui;
+          g.beginPath();
+          g.arc(b.x, b.y, b.r + 6 * ui, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, charge));
+          g.stroke();
+        }
+      }
+      g.font = `${Math.round((b.id === 'b' ? 15 : 12) * ui)}px ${FONT}`;
+      g.fillStyle = '#fff';
+      g.fillText(label, b.x, b.y + 1);
+    }
+  }
+}

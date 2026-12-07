@@ -1,0 +1,150 @@
+// Tiny DOM helpers for the menus (no framework).
+import { audio } from '../game/audio';
+
+export const root = document.getElementById('ui') as HTMLDivElement;
+
+export type Kid = Node | string | number | null | undefined | false | Kid[];
+
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, any> | null, ...kids: Kid[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (props) {
+    for (const k in props) {
+      const v = props[k];
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style') el.setAttribute('style', v);
+      else if (k === 'html') el.innerHTML = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k in el) (el as any)[k] = v;
+      else el.setAttribute(k, v);
+    }
+  }
+  add(el, kids);
+  return el;
+}
+
+function add(el: Node, kids: Kid[]) {
+  for (const k of kids) {
+    if (k === null || k === undefined || k === false) continue;
+    if (Array.isArray(k)) add(el, k);
+    else el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+}
+
+export function btn(label: string, fn: () => void, cls = '', sub = ''): HTMLButtonElement {
+  return h(
+    'button',
+    {
+      class: 'btn ' + cls,
+      onclick: () => {
+        audio.unlock();
+        audio.play(cls.includes('pri') ? 'confirm' : 'click');
+        fn();
+      },
+    },
+    h('span', null, label, sub ? h('small', null, sub) : null),
+  );
+}
+
+export function mount(el: HTMLElement | null) {
+  if (el) root.replaceChildren(el);
+  else root.replaceChildren();
+}
+
+export function scr(cls: string, ...kids: Kid[]): HTMLDivElement {
+  return h('div', { class: 'scr ' + cls }, ...kids);
+}
+
+export function topBar(title: Kid, onBack?: () => void, ...extra: Kid[]): HTMLDivElement {
+  return h(
+    'div',
+    { class: 'top' },
+    onBack
+      ? h('button', { class: 'back', onclick: () => { audio.play('back'); onBack(); } }, '◀ BACK')
+      : null,
+    h('h1', null, title),
+    ...extra,
+  );
+}
+
+export function toast(text: string) {
+  const t = h('div', { class: 'toast' }, text);
+  root.appendChild(t);
+  setTimeout(() => t.remove(), 2700);
+}
+
+export function modal(title: string, body: Kid[], actions: [string, () => void, string?][], onClose?: () => void): () => void {
+  const close = () => {
+    ov.remove();
+    onClose?.();
+  };
+  const ov = h(
+    'div',
+    { class: 'over' },
+    h(
+      'div',
+      { class: 'modal' },
+      h('h2', null, title),
+      ...body,
+      h(
+        'div',
+        { class: 'foot' },
+        actions.map(([l, f, c]) =>
+          btn(
+            l,
+            () => {
+              ov.remove();
+              f();
+            },
+            c || '',
+          ),
+        ),
+      ),
+    ),
+  );
+  root.appendChild(ov);
+  return close;
+}
+
+export function seg<T>(opts: [string, T][], cur: T, on: (v: T) => void): HTMLDivElement {
+  const el = h('div', { class: 'seg' });
+  const draw = (c: T) => {
+    el.replaceChildren(
+      ...opts.map(([l, v]) =>
+        h(
+          'button',
+          {
+            class: v === c ? 'on' : '',
+            onclick: () => {
+              audio.play('click');
+              draw(v);
+              on(v);
+            },
+          },
+          l,
+        ),
+      ),
+    );
+  };
+  draw(cur);
+  return el;
+}
+
+export function picker<T>(items: T[], idx: number, render: (v: T) => [string, string], on: (v: T, i: number) => void): HTMLDivElement {
+  let i = Math.max(0, idx);
+  const b = h('b');
+  const s = h('span');
+  const draw = () => {
+    const [x, y] = render(items[i]);
+    b.textContent = x;
+    s.textContent = y;
+  };
+  const mv = (d: number) => {
+    audio.play('click');
+    i = (i + d + items.length) % items.length;
+    draw();
+    on(items[i], i);
+  };
+  draw();
+  return h('div', { class: 'pick' }, h('button', { class: 'arrow', onclick: () => mv(-1) }, '◀'), h('div', { class: 'val' }, b, s), h('button', { class: 'arrow', onclick: () => mv(1) }, '▶'));
+}

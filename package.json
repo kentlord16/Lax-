@@ -1,0 +1,29 @@
+{
+  "name": "concrete-lax",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Concrete Lax — gritty arcade box lacrosse for mobile",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "server": "node server/server.mjs",
+    "balance": "vitest run src/sim/balance.test.ts",
+    "cap:sync": "npm run build && cap sync",
+    "ios": "npm run cap:sync && cap open ios",
+    "android": "npm run cap:sync && cap open android"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/permanent-marker": "^5.3.1",
+    "@types/ws": "^8.5.12",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0",
+    "vitest": "^2.1.0"
+  }
+}

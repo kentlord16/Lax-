@@ -1,0 +1,235 @@
+import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, P, PR, PS, S, dirOf } from './types';
+
+export function rnd(s: S): number {
+  s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
+  return s.seed / 4294967296;
+}
+
+export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const hyp = Math.hypot;
+export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function angDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/** Keep a circle inside the boards. Returns the wall normal if it touched. */
+export function clampRink(o: { x: number; y: number }, r: number): [number, number] | null {
+  const ix = HL - CORNER;
+  const iy = HW - CORNER;
+  const ax = Math.abs(o.x);
+  const ay = Math.abs(o.y);
+  if (ax > ix && ay > iy) {
+    const cx = Math.sign(o.x) * ix;
+    const cy = Math.sign(o.y) * iy;
+    const dx = o.x - cx;
+    const dy = o.y - cy;
+    const d = Math.hypot(dx, dy);
+    const lim = CORNER - r;
+    if (d > lim) {
+      const nx = dx / d;
+      const ny = dy / d;
+      o.x = cx + nx * lim;
+      o.y = cy + ny * lim;
+      return [-nx, -ny];
+    }
+    return null;
+  }
+  let hit: [number, number] | null = null;
+  if (ax > HL - r) {
+    o.x = Math.sign(o.x) * (HL - r);
+    hit = [-Math.sign(o.x), 0];
+  }
+  if (ay > HW - r) {
+    o.y = Math.sign(o.y) * (HW - r);
+    hit = [0, -Math.sign(o.y)];
+  }
+  return hit;
+}
+
+/** Distance from a point to the nearest board. */
+export function boardDist(o: { x: number; y: number }): number {
+  const ix = HL - CORNER;
+  const iy = HW - CORNER;
+  const ax = Math.abs(o.x);
+  const ay = Math.abs(o.y);
+  if (ax > ix && ay > iy) return CORNER - Math.hypot(ax - ix, ay - iy);
+  return Math.min(HL - ax, HW - ay);
+}
+
+/** Push a circle out of both goal frames. Returns true if it touched. */
+export function pushFromGoals(o: { x: number; y: number }, r: number): [number, number] | null {
+  for (let side = -1; side <= 1; side += 2) {
+    const x0 = side * GOAL_X;
+    const x1 = side * (GOAL_X + GOAL_DEPTH);
+    const lo = Math.min(x0, x1) - r;
+    const hi = Math.max(x0, x1) + r;
+    const yl = -GOAL_HALF - r;
+    const yh = GOAL_HALF + r;
+    if (o.x > lo && o.x < hi && o.y > yl && o.y < yh) {
+      const dl = o.x - lo;
+      const dh = hi - o.x;
+      const dyl = o.y - yl;
+      const dyh = yh - o.y;
+      const m = Math.min(dl, dh, dyl, dyh);
+      if (m === dl) {
+        o.x = lo;
+        return [-1, 0];
+      } else if (m === dh) {
+        o.x = hi;
+        return [1, 0];
+      } else if (m === dyl) {
+        o.y = yl;
+        return [0, -1];
+      }
+      o.y = yh;
+      return [0, 1];
+    }
+  }
+  return null;
+}
+
+/** Runners may not stand in either crease (the half-disc in front of each goal line). */
+export function pushFromCrease(o: { x: number; y: number }, r: number): boolean {
+  for (let side = -1; side <= 1; side += 2) {
+    const gx = side * GOAL_X;
+    const front = side * (gx - o.x);
+    if (front < 0) continue;
+    const d = Math.hypot(o.x - gx, o.y);
+    const lim = CREASE_R + r * 0.4;
+    if (d < lim) {
+      if (d < 0.01) {
+        o.x = gx - side * lim;
+        return true;
+      }
+      // Near the goal line the radial push would shove them through the line; slide along it instead.
+      o.x = gx + ((o.x - gx) / d) * lim;
+      o.y = (o.y / d) * lim;
+      return true;
+    }
+  }
+  return false;
+}
+
+export function inCrease(o: { x: number; y: number }, side: number): boolean {
+  const gx = side * GOAL_X;
+  return side * (gx - o.x) >= -0.5 && Math.hypot(o.x - gx, o.y) < CREASE_R;
+}
+
+export const active = (p: P) => p.st !== PS.BOX;
+export const able = (p: P) => p.st !== PS.BOX && p.st !== PS.DOWN;
+
+export function goalieOf(s: S, team: number): P {
+  return s.P[team * 6 + 5];
+}
+
+/** Team that currently has the ball in a stick or in the air; -1 if it's loose. */
+export function ballTeam(s: S): number {
+  const b = s.ball;
+  if (b.owner >= 0) return s.P[b.owner].team;
+  if (b.mode === BM.PASS || b.mode === BM.SHOT) return b.fromTeam;
+  return -1;
+}
+
+export function nearestOpp(s: S, p: { x: number; y: number }, team: number, runnersOnly = true): { p: P | null; d: number } {
+  let best: P | null = null;
+  let bd = 1e9;
+  for (const o of s.P) {
+    if (o.team === team || !able(o)) continue;
+    if (runnersOnly && o.gk) continue;
+    const d = dist(o, p);
+    if (d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  return { p: best, d: bd };
+}
+
+export function nearestMate(s: S, team: number, x: number, y: number, exclude = -1, allowDown = false): P | null {
+  let best: P | null = null;
+  let bd = 1e9;
+  for (const o of s.P) {
+    if (o.team !== team || o.gk || o.id === exclude || o.st === PS.BOX) continue;
+    if (!allowDown && o.st === PS.DOWN) continue;
+    const d = Math.hypot(o.x - x, o.y - y);
+    if (d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  return best;
+}
+
+/** Closest distance from any opposing runner to the segment a->b. */
+export function laneOpen(s: S, ax: number, ay: number, bx: number, by: number, team: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const l2 = dx * dx + dy * dy || 1;
+  let m = 1e9;
+  for (const o of s.P) {
+    if (o.team === team || !able(o) || o.gk) continue;
+    let t = ((o.x - ax) * dx + (o.y - ay) * dy) / l2;
+    t = clamp(t, 0.08, 1);
+    const d = Math.hypot(ax + dx * t - o.x, ay + dy * t - o.y);
+    if (d < m) m = d;
+  }
+  return m;
+}
+
+/**
+ * Chance a shot released right now goes in, before accuracy (wide) is rolled.
+ * Used for the real roll and by the AI to judge looks.
+ */
+export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'] }, charge: number, ty: number, qs: boolean): number {
+  const dir = dirOf(p.team);
+  const gx = dir * GOAL_X;
+  const front = dir * (gx - p.x);
+  if (front < 1) return 0;
+  const d = Math.hypot(gx - p.x, p.y);
+  const ang = Math.atan2(Math.abs(p.y), front);
+  const angF = Math.pow(Math.max(0, Math.cos(ang)), 1.2);
+  const g = goalieOf(s, 1 - p.team);
+  let q = 0.3;
+  q += (p.a.sht - 70) * 0.006;
+  q += (p.a.pow - 70) * 0.002;
+  q += Math.min(charge, 1) * 0.14 - 0.06;
+  if (charge >= 0.85 && charge <= 1.0) q += 0.08;
+  if (charge > 1.0) q -= (charge - 1) * 0.6;
+  q -= clamp((d - 14) / 36, 0, 1) * 0.36;
+  if (d < 10) q += 0.04;
+  // Goalie out of position relative to the shot line
+  const den = gx - p.x;
+  const t = Math.abs(den) > 0.01 ? (g.x - p.x) / den : 1;
+  const yAtG = p.y + (ty - p.y) * clamp(t, 0, 1);
+  const err = Math.abs(yAtG - g.y);
+  q += clamp(err - 0.9, -0.9, 3.2) * 0.09;
+  if (g.st === PS.DOWN || g.st === PS.BOX) q += 0.3;
+  if (qs) q += 0.13;
+  const no = nearestOpp(s, p, p.team);
+  if (no.d < 3.5) q -= 0.09;
+  else if (no.d < 6) q -= 0.04;
+  q -= (g.a.gk - 70) * 0.006;
+  if (s.gritT[p.team] > 0) q += 0.22;
+  if (s.gritT[1 - p.team] > 0) q -= 0.05;
+  q += s.cfg.shotBias[p.team];
+  q *= 0.22 + 0.78 * angF;
+  return clamp(q, 0.02, 0.93);
+}
+
+/** Best side of the net to aim at: away from where the goalie is standing. */
+export function bestAim(s: S, p: { x: number; y: number; team: number }): number {
+  const g = goalieOf(s, 1 - p.team);
+  const dir = dirOf(p.team);
+  const gx = dir * GOAL_X;
+  const den = gx - p.x;
+  const t = Math.abs(den) > 0.01 ? clamp((g.x - p.x) / den, 0, 1) : 1;
+  // where is the goalie relative to the line to dead centre
+  const yc = p.y + (0 - p.y) * t;
+  return g.y > yc ? -0.8 : 0.8;
+}
+
+export { PR };

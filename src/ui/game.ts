@@ -1,0 +1,320 @@
+// Match lifecycle around the menus: attract-mode demo, versus splash, the
+// game itself, pause menu and the post-game screen.
+import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
+import { ARENAS, Arena } from '../game/arenas';
+import { audio } from '../game/audio';
+import { Match, MatchResult, NetLink } from '../game/match';
+import { Peer, net } from '../game/net';
+import { lum } from '../game/render';
+import { cfgForDifficulty, defaultCfg } from '../sim/sim';
+import type { PlayerDef, TeamDef } from '../sim/types';
+import { persist, save, settle } from '../store';
+import { btn, h, modal, mount, root, scr } from './dom';
+import { circuitScreen, howToBody, mainMenu, playSetup } from './menus';
+import { onlineScreen } from './online';
+
+export const canvas = document.getElementById('game') as HTMLCanvasElement;
+export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
+
+export interface Spec {
+  kind: 'quick' | 'circuit' | 'online';
+  teams: [TeamDef, TeamDef];
+  arena: Arena;
+  diff: number;
+  qLen: number;
+  street: boolean;
+  stage?: number;
+  online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer };
+}
+
+let cur: Match | null = null;
+let isDemo = false;
+
+export function stopMatch() {
+  if (cur) cur.destroy();
+  cur = null;
+  isDemo = false;
+}
+
+/** CPU v CPU behind the menus. */
+export function startDemo() {
+  if (cur && isDemo) return;
+  stopMatch();
+  const a = Math.floor(Math.random() * TEAMS.length);
+  let b = Math.floor(Math.random() * TEAMS.length);
+  if (b === a) b = (a + 1) % TEAMS.length;
+  const cfg = defaultCfg();
+  cfg.human = [false, false];
+  cfg.lvl = [2, 2];
+  cfg.qLen = 600;
+  cur = new Match({ canvas, teams: [TEAMS[a], TEAMS[b]], arena: ARENAS[Math.floor(Math.random() * ARENAS.length)], cfg, mode: 'demo', audio, replays: false });
+  isDemo = true;
+  cur.start();
+  audio.music('menu');
+}
+
+const TIPS = [
+  'Let go of SHOOT in the green for a laser.',
+  'Hold SHOOT while a pass is in the air to quick-stick it.',
+  'Dodge the moment they swing and they eat turf.',
+  'Push the stick up or down as you shoot to pick a corner.',
+  'A goalie caught moving is a goalie you can beat. Swing it cross-floor.',
+  'Hits fill your GRIT meter faster than anything.',
+  '30 seconds to shoot. 8 seconds to get it over centre.',
+  'Stay out of the crease. Nobody scores from the blue.',
+  'Hitting a guy who never had the ball buys you 30 seconds in the box.',
+  'Street rules: no whistles for hits. Keep your head up.',
+];
+
+export function play(spec: Spec) {
+  stopMatch();
+  audio.music('');
+  const [a, b] = spec.teams;
+  const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
+  const el = scr(
+    'versus',
+    h('div', { class: 'side a', style: `background:${a.c1};color:${tc(a.c1)}` }, h('div', { class: 'hood' }, a.hood), h('h2', null, a.name), h('div', { class: 'o' }, `${teamOverall(a)} OVR`)),
+    h('div', { class: 'side b', style: `background:${b.c1};color:${tc(b.c1)}` }, h('div', { class: 'hood' }, b.hood), h('h2', null, b.name), h('div', { class: 'o' }, `${teamOverall(b)} OVR`)),
+    h('div', { class: 'mid' }, 'VS'),
+    h(
+      'div',
+      { class: 'where' },
+      h('b', null, spec.arena.name),
+      `  ·  ${spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff]}  ·  ${spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
+      h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
+    ),
+  );
+  mount(el);
+  audio.play('bighit', { vol: 0.7 });
+  setTimeout(() => audio.play('boards', { vol: 0.5 }), 300);
+  let gone = false;
+  const go = () => {
+    if (gone) return;
+    gone = true;
+    begin(spec);
+  };
+  const t0 = performance.now();
+  if (spec.kind !== 'online') el.addEventListener('pointerdown', () => performance.now() - t0 > 700 && go());
+  setTimeout(go, spec.kind === 'online' ? 2800 : 3200);
+}
+
+function begin(spec: Spec) {
+  mount(null);
+  const st = save.settings;
+  let cfg;
+  if (spec.kind === 'online') {
+    cfg = defaultCfg();
+    cfg.human = [true, true];
+    cfg.lvl = [2, 2];
+    cfg.qLen = spec.qLen;
+  } else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street);
+  const m = new Match({
+    canvas,
+    teams: spec.teams,
+    arena: spec.arena,
+    cfg,
+    mode: spec.online ? spec.online.role : 'local',
+    net: spec.online?.link,
+    seed: spec.online?.seed,
+    audio,
+    hints: st.hints && save.stats.games < 3,
+    replays: st.replays,
+    zoom: st.zoom,
+    lefty: st.lefty,
+    autoSprint: st.autoSprint,
+    vibrate: st.vibrate,
+    gameMusic: st.gameMusic,
+    onPause: () => pauseMenu(m, spec),
+    onEnd: (r) => postGame(r, spec),
+  });
+  cur = m;
+  isDemo = false;
+  m.start();
+}
+
+function pauseMenu(m: Match, spec: Spec) {
+  if (root.querySelector('.over')) return;
+  const online = spec.kind === 'online';
+  m.setPaused(true);
+  audio.play('click');
+  const resume = () => m.setPaused(false);
+  modal(
+    online ? 'MENU' : 'PAUSED',
+    [online ? h('p', null, "The clock doesn't stop for online games.") : null],
+    [
+      ['RESUME', resume, 'pri'],
+      [
+        'HOW TO PLAY',
+        () =>
+          modal('HOW TO PLAY', [howToBody()], [['GOT IT', resume, 'pri']]),
+      ],
+      [
+        online ? 'FORFEIT' : 'QUIT GAME',
+        () =>
+          modal(online ? 'FORFEIT?' : 'QUIT?', [h('p', null, online ? 'Walking out counts as a loss.' : 'This game will not count.')], [
+            ['KEEP PLAYING', resume, 'pri'],
+            [online ? 'FORFEIT' : 'QUIT', () => m.quit(), 'red'],
+          ]),
+        'red',
+      ],
+    ],
+  );
+}
+
+function stars(r: MatchResult, spec: Spec) {
+  const list: { p: PlayerDef; t: number; sc: number; line: string }[] = [];
+  r.stats.forEach((s, i) => {
+    const t = i < 6 ? 0 : 1;
+    const p = spec.teams[t].roster[i % 6];
+    const sc = s.g * 3 + s.a * 2 + s.hit * 0.45 + s.ta * 0.7 + s.sv * 0.22 + s.lb * 0.15;
+    const bits = [];
+    if (s.g) bits.push(`${s.g}G`);
+    if (s.a) bits.push(`${s.a}A`);
+    if (s.sv) bits.push(`${s.sv} SV`);
+    if (s.hit) bits.push(`${s.hit} HITS`);
+    if (s.ta) bits.push(`${s.ta} TA`);
+    list.push({ p, t, sc, line: bits.slice(0, 3).join(' · ') });
+  });
+  return list.sort((a, b) => b.sc - a.sc).slice(0, 3);
+}
+
+function postGame(r: MatchResult, spec: Spec) {
+  stopMatch();
+  if (spec.kind === 'online') {
+    net.send({ t: 'result', won: r.winner === 0 });
+    net.leaveGame();
+  }
+  if (r.quit) {
+    startDemo();
+    mainMenu();
+    return;
+  }
+  const won = r.winner === 0;
+  const stage = spec.stage ?? 0;
+  const first = spec.kind === 'circuit' && won && save.circuit === stage;
+  const pay = settle(r, spec.kind, spec.diff, first, stage);
+  if (first) {
+    save.circuit = stage + 1;
+    persist();
+  }
+  startDemo();
+  audio.music('menu');
+  const [a, b] = spec.teams;
+  const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
+  const row = (l: string, x: number | string, y: number | string) => h('tr', null, h('td', null, String(x)), h('td', null, l), h('td', null, String(y)));
+  const ts = r.ts;
+  const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
+  const next = () => {
+    if (spec.kind === 'circuit') {
+      if (first) recruit(spec);
+      else circuitScreen();
+    } else if (spec.kind === 'online') onlineScreen();
+    else playSetup();
+  };
+  const el = scr(
+    'solid',
+    h('div', { class: 'top' }, h('h1', null, head, h('small', null, spec.arena.name)), h('div', { class: 'cash' }, `$${save.cash}`)),
+    h(
+      'div',
+      { class: 'body' },
+      h(
+        'div',
+        { class: 'final' },
+        h('div', { class: 't', style: `background:${a.c1};color:${tc(a.c1)}` }, a.name),
+        h('div', { class: 'sc' + (won ? ' w' : '') }, r.score[0]),
+        h('div', { class: 'vs' }, '–'),
+        h('div', { class: 'sc' + (!won ? ' w' : '') }, r.score[1]),
+        h('div', { class: 't', style: `background:${b.c1};color:${tc(b.c1)}` }, b.name),
+      ),
+      h(
+        'div',
+        { class: 'row', style: 'margin-top:8px' },
+        h(
+          'div',
+          { class: 'panel grow' },
+          h('h3', null, 'TALE OF THE TAPE'),
+          h(
+            'table',
+            { class: 'stats' },
+            row('SHOTS', ts[0].shots, ts[1].shots),
+            row('ON GOAL', ts[0].sog, ts[1].sog),
+            row('SAVES', ts[0].saves, ts[1].saves),
+            row('HITS', ts[0].hits, ts[1].hits),
+            row('TAKEAWAYS', ts[0].ta, ts[1].ta),
+            row('FACE-OFFS', ts[0].fo, ts[1].fo),
+            row('LOOSE BALLS', ts[0].lb, ts[1].lb),
+            row('PENALTIES', ts[0].pen, ts[1].pen),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'col grow' },
+          h(
+            'div',
+            { class: 'panel' },
+            h('h3', null, 'THREE STARS'),
+            stars(r, spec).map((s, i) =>
+              h('div', { class: 'star' }, h('b', null, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', null, spec.teams[s.t].abbr)), h('span', null, s.line)),
+            ),
+          ),
+          h(
+            'div',
+            { class: 'panel' },
+            h('h3', null, 'PAYOUT'),
+            pay.lines.map(([l, v], i) => h('div', { class: 'pay', style: `animation-delay:${0.2 + i * 0.18}s` }, h('span', null, l), h('b', null, `+$${v}`))),
+            h('div', { class: 'pay tot', style: `animation-delay:${0.2 + pay.lines.length * 0.18}s` }, h('span', null, 'TOTAL'), h('b', null, `+$${pay.total}`)),
+          ),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'foot' },
+      btn('MAIN MENU', mainMenu, 'ghost'),
+      spec.kind === 'online' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
+      btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', next, 'pri'),
+    ),
+  );
+  mount(el);
+  audio.play(won ? 'win' : 'lose');
+  if (pay.total > 0) setTimeout(() => audio.play('cash'), 900);
+}
+
+/** Beat a crew for the first time and you get to poach one of their guys. */
+function recruit(spec: Spec) {
+  const pool = spec.teams[1].roster.slice(0, 5).sort((x, y) => overall(y) - overall(x)).slice(0, 3);
+  const take = (p: PlayerDef) => {
+    const copy: PlayerDef = JSON.parse(JSON.stringify(p));
+    copy.id = 'r-' + Date.now().toString(36);
+    save.bench.push(copy);
+    persist();
+    audio.play('cash');
+    modal('SIGNED', [h('p', null, `${p.name} is on your bench. Put him in the lineup from MY CREW.`)], [['NICE', circuitScreen, 'pri']]);
+  };
+  const el = scr(
+    'solid',
+    h('div', { class: 'top' }, h('h1', null, 'POACH A PLAYER', h('small', null, `from the ${spec.teams[1].name}`))),
+    h(
+      'div',
+      { class: 'body' },
+      h('p', { class: 'note' }, 'You beat them on their own floor. One of their guys wants to run with a winner. Pick one.'),
+      h(
+        'div',
+        { class: 'row', style: 'flex-wrap:wrap' },
+        pool.map((p) =>
+          h(
+            'div',
+            { class: 'panel grow', style: 'min-width:170px' },
+            h('h3', null, p.name),
+            h('div', { class: 'kv' }, 'POSITION', h('b', null, { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENCE', G: 'GOALIE' }[p.pos])),
+            h('div', { class: 'kv' }, 'OVERALL', h('b', null, overall(p))),
+            h('div', { class: 'kv' }, 'SPD / SHT / TGH', h('b', null, `${p.a.spd} / ${p.a.sht} / ${p.a.tgh}`)),
+            h('div', { style: 'margin-top:8px' }, btn('SIGN HIM', () => take(p), 'pri sm')),
+          ),
+        ),
+      ),
+    ),
+    h('div', { class: 'foot' }, btn('NO THANKS', circuitScreen, 'ghost')),
+  );
+  mount(el);
+}

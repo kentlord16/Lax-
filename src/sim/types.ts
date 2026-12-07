@@ -1,0 +1,246 @@
+// Core types and constants for the box lacrosse simulation.
+// Units: feet and seconds. Team 0 attacks +x, team 1 attacks -x.
+
+export const HL = 100; // half length of the floor (200 ft)
+export const HW = 42.5; // half width (85 ft)
+export const CORNER = 20; // corner radius of the boards
+export const GOAL_X = 88; // goal line distance from centre
+export const GOAL_HALF = 2.6; // half the goal mouth
+export const GOAL_H = 4.2;
+export const GOAL_DEPTH = 3.6;
+export const CREASE_R = 9.25;
+export const DT = 1 / 60;
+export const PR = 1.35; // runner body radius
+export const SHOT_CLOCK = 30;
+export const EIGHT = 8;
+export const PEN_MINOR = 30; // seconds of real play (scaled, like the game clock)
+
+export const PS = {
+  FREE: 0,
+  DOWN: 1,
+  DODGE: 2,
+  CHECK: 3,
+  HIT: 4,
+  STAGGER: 5,
+  CELEB: 6,
+  BOX: 7,
+  SAVE: 8,
+} as const;
+
+export const BM = { HELD: 0, LOOSE: 1, PASS: 2, SHOT: 3, DEAD: 4 } as const;
+
+export const PH = { FACEOFF: 0, PLAY: 1, GOAL: 2, WHISTLE: 3, QEND: 4, FINAL: 5 } as const;
+
+export const OUT = { GOAL: 0, CATCH: 1, REBOUND: 2, POST: 3, WIDE: 4 } as const;
+
+export interface Attrs {
+  spd: number; // speed
+  sht: number; // shot accuracy
+  pow: number; // shot power
+  stk: number; // stick skills: passing, ball security, faceoffs
+  def: number; // stick checking, interceptions
+  tgh: number; // toughness: hitting and taking hits
+  gk: number; // goaltending
+}
+
+export interface Look {
+  skin: number; // index into skin tones
+  build: number; // 0.9 .. 1.15
+  helmet: number; // 0 team colour, 1 white, 2 black, 3 chrome
+  gloves: number; // 0 team, 1 white, 2 black
+  hair: number;
+}
+
+export interface PlayerDef {
+  id: string;
+  name: string;
+  num: number;
+  pos: 'F' | 'T' | 'D' | 'G';
+  hand: 1 | -1;
+  a: Attrs;
+  look: Look;
+  custom?: boolean;
+}
+
+export interface TeamDef {
+  id: string;
+  name: string;
+  abbr: string;
+  hood: string; // where they're from
+  c1: string; // primary
+  c2: string; // secondary
+  c3: string; // trim
+  roster: PlayerDef[]; // 5 runners then the goalie (index 5)
+  blurb?: string;
+}
+
+export interface Input {
+  mx: number;
+  my: number;
+  spr: boolean;
+  a: boolean; // pass / switch
+  b: boolean; // shoot (hold) / stick check
+  c: boolean; // dodge / body check
+  g: boolean; // unleash grit
+}
+
+export const noInput = (): Input => ({ mx: 0, my: 0, spr: false, a: false, b: false, c: false, g: false });
+
+export interface Intent {
+  mx: number;
+  my: number;
+  spr: boolean;
+  pass: boolean;
+  passTo: number;
+  charge: boolean;
+  shoot: boolean;
+  aimY: number; // -1..1 or NaN = auto
+  dodge: boolean;
+  check: boolean;
+  hit: boolean;
+  grit: boolean;
+  sw: boolean;
+  qs: boolean; // holding shoot while a pass is on the way
+  call: boolean; // calling for the ball
+}
+
+export interface P {
+  id: number;
+  team: number;
+  slot: number;
+  gk: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  face: number;
+  st: number;
+  stT: number;
+  stam: number;
+  charge: number;
+  cdCheck: number;
+  cdHit: number;
+  cdDodge: number;
+  box: number;
+  run: number;
+  a: Attrs;
+  hand: number;
+  // goalie
+  saveY: number;
+  saveK: number;
+  // ai scratch
+  tx: number;
+  ty: number;
+  think: number;
+  mark: number;
+  chase: boolean;
+  cutT: number;
+  cutOn: boolean;
+  planT: number;
+  aiCharge: number;
+  aiAim: number;
+  qs: boolean;
+  qsT: number;
+  resolved: boolean; // check / hit already resolved this swing
+}
+
+export interface Ball {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  owner: number;
+  mode: number;
+  tgt: number;
+  from: number;
+  fromTeam: number;
+  life: number;
+  eta: number;
+  miss: number; // bitmask of players that already failed to block / pick off
+  out: number;
+  ty: number;
+  tz: number;
+  assist: number;
+  lastTouch: number;
+  scReset: boolean;
+  noPick: number; // player who can't re-scoop for a moment
+  noPickT: number;
+  hot: boolean; // shot thrown with grit on
+}
+
+export interface Ev {
+  k: string;
+  t?: number; // team
+  p?: number; // player id
+  p2?: number;
+  x?: number;
+  y?: number;
+  v?: number;
+  s?: string;
+}
+
+export interface PStat {
+  g: number;
+  a: number;
+  sh: number;
+  sv: number;
+  hit: number;
+  lb: number;
+  ta: number; // takeaways
+}
+
+export interface TStat {
+  shots: number;
+  sog: number;
+  hits: number;
+  ta: number;
+  fo: number;
+  lb: number;
+  saves: number;
+  pen: number;
+  ppg: number;
+}
+
+export interface Cfg {
+  qLen: number; // seconds per quarter
+  street: boolean; // street rules: no penalties
+  human: [boolean, boolean];
+  lvl: [number, number]; // AI skill 0..3 used by each side's CPU players
+  shotBias: [number, number];
+  checkBias: [number, number];
+  spdMul: [number, number];
+  autoSwitch: boolean;
+}
+
+export interface S {
+  tick: number;
+  phase: number;
+  pt: number;
+  q: number;
+  clock: number;
+  sc: number;
+  poss: number;
+  eight: number;
+  crossed: boolean;
+  score: [number, number];
+  P: P[];
+  ball: Ball;
+  ctrl: [number, number];
+  grit: [number, number];
+  gritT: [number, number];
+  ev: Ev[];
+  seed: number;
+  cfg: Cfg;
+  fo: { wait: number; live: number; r: [number, number]; early: [boolean, boolean]; ai: [number, number] };
+  why: string;
+  prev: [Input, Input];
+  stats: PStat[];
+  ts: [TStat, TStat];
+  winner: number;
+  slide: [number, number];
+  lastScorer: number;
+}
+
+export const dirOf = (team: number) => (team === 0 ? 1 : -1);

@@ -1,0 +1,417 @@
+// Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
+import { TEAMS, teamOverall } from '../data/teams';
+import { ARENAS, Arena, arenaById } from '../game/arenas';
+import { audio } from '../game/audio';
+import { defaultServer } from '../game/net';
+import type { TeamDef } from '../sim/types';
+import { persist, refreshBounties, resetSave, save } from '../store';
+import { crewScreen } from './crew';
+import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
+import { DIFFS, play, startDemo } from './game';
+import { onlineScreen } from './online';
+
+export function applyAudioSettings() {
+  const s = save.settings;
+  audio.vol.sfx = s.sfx;
+  audio.vol.music = s.music;
+  audio.vol.voice = s.voice;
+  audio.applyVol();
+}
+
+function goFull() {
+  const el: any = document.documentElement;
+  try {
+    const p = el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.();
+    Promise.resolve(p)
+      .then(() => (screen.orientation as any)?.lock?.('landscape'))
+      .catch(() => {});
+  } catch {
+    /* desktop or unsupported */
+  }
+}
+
+export function titleScreen() {
+  startDemo();
+  const el = scr(
+    'title',
+    h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
+    h('div', { class: 'tap' }, 'TAP TO START'),
+  );
+  el.addEventListener(
+    'pointerdown',
+    () => {
+      audio.unlock();
+      applyAudioSettings();
+      audio.music('menu');
+      audio.play('bighit', { vol: 0.6 });
+      if (window.matchMedia('(pointer: coarse)').matches) goFull();
+      mainMenu();
+    },
+    { once: true },
+  );
+  mount(el);
+}
+
+export function allTeams(): TeamDef[] {
+  return [save.crew, ...TEAMS];
+}
+
+export function mainMenu() {
+  startDemo();
+  refreshBounties();
+  const st = save.stats;
+  const el = scr(
+    '',
+    h(
+      'div',
+      { class: 'row', style: 'flex:1;min-height:0' },
+      h(
+        'div',
+        { class: 'col', style: 'justify-content:center' },
+        h('div', { class: 'logo small', style: 'align-self:flex-start;margin-left:6px' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX')),
+        h(
+          'div',
+          { class: 'menu' },
+          btn('PLAY NOW', playSetup, 'pri', 'pick up game'),
+          btn('STREET CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
+          btn('ONLINE', onlineScreen, '', 'friends · search · random'),
+          btn('MY CREW', crewScreen, '', 'build your squad'),
+          h('div', { class: 'row', style: 'gap:8px' }, btn('HOW TO PLAY', howTo, 'sm'), btn('SETTINGS', settingsScreen, 'sm')),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'col grow hide-narrow', style: 'justify-content:center;align-items:flex-end' },
+        h(
+          'div',
+          { class: 'panel tape', style: 'width:min(300px,100%)' },
+          h('h3', null, save.crew.name),
+          h('div', { class: 'kv' }, 'CASH', h('b', { style: 'color:var(--g)' }, `$${save.cash}`)),
+          h('div', { class: 'kv' }, 'RECORD', h('b', null, `${st.wins} – ${st.losses}`)),
+          h('div', { class: 'kv' }, 'STREAK', h('b', null, st.streak ? `${st.streak} W` : '—')),
+          h('div', { class: 'kv' }, 'CREW OVERALL', h('b', null, teamOverall(save.crew))),
+        ),
+        h(
+          'div',
+          { class: 'panel', style: 'width:min(300px,100%)' },
+          h('h3', null, "TODAY'S BOUNTIES"),
+          save.bounties.list.map((b) =>
+            h(
+              'div',
+              { class: 'bounty' + (b.done ? ' done' : '') },
+              h('em', null, b.done ? 'PAID' : `$${b.reward}`),
+              b.text,
+              h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (b.prog / b.goal) * 100)}%` })),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  mount(el);
+}
+
+export function arenaUnlocked(a: Arena) {
+  return a.stage === 0 || save.circuit > a.stage;
+}
+
+function teamCard(t: TeamDef): HTMLDivElement {
+  return h(
+    'div',
+    { class: 'teamcard' },
+    h('div', { class: 'stripe', style: `background:${t.c1}` }),
+    h('div', { class: 'stripe2', style: `background:${t.c2}` }),
+    h('div', { class: 'ovr' }, teamOverall(t), h('small', null, 'OVR')),
+    h('h2', null, t.name),
+    h('p', null, t.hood),
+    h('p', null, t.blurb || ''),
+  );
+}
+
+export function playSetup() {
+  startDemo();
+  const teams = allTeams();
+  const L = save.last;
+  let a = Math.max(0, teams.findIndex((t) => t.id === L.team));
+  let b = Math.max(0, teams.findIndex((t) => t.id === L.opp));
+  if (b === a) b = (a + 1) % teams.length;
+  const open = ARENAS.filter(arenaUnlocked);
+  let arena = open.find((x) => x.id === L.arena) || open[0];
+  const cardA = h('div');
+  const cardB = h('div');
+  const draw = () => {
+    cardA.replaceChildren(teamCard(teams[a]));
+    cardB.replaceChildren(teamCard(teams[b]));
+  };
+  draw();
+  const start = () => {
+    if (a === b) {
+      toast('PICK TWO DIFFERENT CREWS');
+      return;
+    }
+    L.team = teams[a].id;
+    L.opp = teams[b].id;
+    L.arena = arena.id;
+    persist();
+    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, diff: L.diff, qLen: L.qlen, street: L.street });
+  };
+  const el = scr(
+    '',
+    topBar('PLAY NOW', mainMenu),
+    h(
+      'div',
+      { class: 'body' },
+      h(
+        'div',
+        { class: 'row' },
+        h(
+          'div',
+          { class: 'col grow' },
+          h('div', { class: 'lbl' }, 'YOU'),
+          picker(teams, a, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`], (_t, i) => {
+            a = i;
+            draw();
+          }),
+          cardA,
+        ),
+        h('div', { class: 'vs' }, 'VS'),
+        h(
+          'div',
+          { class: 'col grow' },
+          h('div', { class: 'lbl' }, 'THEM'),
+          picker(teams, b, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`], (_t, i) => {
+            b = i;
+            draw();
+          }),
+          cardB,
+        ),
+      ),
+      h(
+        'div',
+        { class: 'row', style: 'margin-top:10px;flex-wrap:wrap' },
+        h(
+          'div',
+          { class: 'col grow', style: 'min-width:220px' },
+          h('div', { class: 'lbl' }, 'WHERE'),
+          picker(open, open.indexOf(arena), (x) => [x.name, x.sub], (x) => (arena = x)),
+          open.length < ARENAS.length ? h('div', { class: 'note' }, `${ARENAS.length - open.length} more spots unlock in the Street Circuit.`) : null,
+        ),
+        h(
+          'div',
+          { class: 'col grow', style: 'min-width:220px' },
+          h('div', { class: 'lbl' }, 'DIFFICULTY'),
+          seg(DIFFS.map((d, i) => [d, i] as [string, number]), L.diff, (v) => (L.diff = v)),
+          h(
+            'div',
+            { class: 'row' },
+            h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'QUARTERS'), seg([['1 MIN', 60], ['2 MIN', 120], ['3 MIN', 180], ['4 MIN', 240]] as [string, number][], L.qlen, (v) => (L.qlen = v))),
+            h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'RULES'), seg([['LEAGUE', false], ['STREET', true]] as [string, boolean][], L.street, (v) => (L.street = v))),
+          ),
+        ),
+      ),
+    ),
+    h('div', { class: 'foot' }, h('span', { class: 'note', style: 'margin-right:auto' }, 'League: penalties and back-court are called. Street: no whistles for hits.'), btn('DROP THE BALL', start, 'pri big')),
+  );
+  mount(el);
+}
+
+// ---------------------------------------------------------------- circuit
+
+const STAGE_ARENA = ['lot', 'lot', 'docks', 'frost', 'docks', 'frost', 'subway', 'roof', 'barn', 'roof'];
+const STAGE_DIFF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3];
+
+export function circuitScreen() {
+  startDemo();
+  const el = scr(
+    '',
+    topBar(['STREET CIRCUIT', h('small', null, 'take every block')], mainMenu, h('div', { class: 'cash' }, `$${save.cash}`)),
+    h(
+      'div',
+      { class: 'body' },
+      h('p', { class: 'note', style: 'margin:0 0 8px' }, `Beat each crew on their own floor with your crew (${teamOverall(save.crew)} OVR). Every first win pays big, unlocks their spot and lets you poach one of their players.`),
+      TEAMS.map((t, i) => {
+        const done = i < save.circuit;
+        const next = i === save.circuit;
+        const ar = arenaById(STAGE_ARENA[i]);
+        return h(
+          'div',
+          {
+            class: 'stage' + (done ? ' done' : next ? ' next' : ' locked'),
+            onclick: () => {
+              audio.play('confirm');
+              play({ kind: 'circuit', teams: [save.crew, t], arena: ar, diff: STAGE_DIFF[i], qLen: 120, street: false, stage: i });
+            },
+          },
+          h('div', { class: 'n' }, i + 1),
+          h('div', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` }),
+          h('div', { class: 'grow' }, h('h4', null, t.name), h('p', null, `${t.hood} · ${ar.name} · ${DIFFS[STAGE_DIFF[i]]} · ${t.blurb}`)),
+          h('div', { class: 'st' }, `${teamOverall(t)} OVR`, h('br'), done ? '✔ BEATEN' : next ? `$${150 + i * 50} + RECRUIT` : 'LOCKED'),
+        );
+      }),
+      save.circuit >= TEAMS.length ? h('div', { class: 'panel tape' }, h('h3', null, 'YOU RUN THE CITY'), h('p', { class: 'note' }, 'Every crew beaten. Replay any stage for cash, or take it online.')) : null,
+    ),
+  );
+  mount(el);
+  el.querySelector('.stage.next')?.scrollIntoView({ block: 'center' });
+}
+
+// ---------------------------------------------------------------- help
+
+export function howToBody(): HTMLDivElement {
+  const k = (s: string) => h('span', { class: 'key' }, s);
+  return h(
+    'div',
+    { class: 'help' },
+    h(
+      'div',
+      { class: 'panel' },
+      h('h3', null, 'WITH THE BALL'),
+      h(
+        'ul',
+        null,
+        h('li', null, h('b', null, 'PASS'), ' — point the stick at a teammate and tap. ', k('J')),
+        h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. Push up or down to pick a corner. ', k('K')),
+        h('li', null, h('b', null, 'QUICK-STICK'), ' — hold SHOOT while a pass is in the air.'),
+        h('li', null, h('b', null, 'DODGE'), ' — a burst that slips checks. Time it as they swing. ', k('L')),
+        h('li', null, h('b', null, 'SPRINT'), ' — push the stick to the edge. Watch the yellow ring. ', k('SHIFT')),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'panel' },
+      h('h3', null, 'WITHOUT IT'),
+      h(
+        'ul',
+        null,
+        h('li', null, h('b', null, 'SWITCH'), ' — jump to the man nearest the ball. ', k('J')),
+        h('li', null, h('b', null, 'CHECK'), ' — poke the ball loose. Works best on a guy winding up. ', k('K')),
+        h('li', null, h('b', null, 'HIT'), ' — lunge and flatten him. Into the boards hurts more. ', k('L')),
+        h('li', null, 'Stand in a passing lane with your man to pick it off.'),
+        h('li', null, h('b', null, 'FACE-OFF'), ' — tap any button the instant the whistle goes. Early costs you.'),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'panel' },
+      h('h3', null, 'GRIT'),
+      h('p', null, 'Hits, strips, dodges, saves and goals fill the orange bar under your score. When it is full, tap the flame ', k('E'), ' and your whole crew goes off for ten seconds: faster, heavier, and nearly unstoppable shooting.'),
+    ),
+    h(
+      'div',
+      { class: 'panel' },
+      h('h3', null, 'THE RULES (BOX)'),
+      h(
+        'ul',
+        null,
+        h('li', null, '5 runners and a goalie a side. Four quarters. Tied after four means sudden death.'),
+        h('li', null, h('b', null, '30-second shot clock'), '. A shot off the goalie or the pipe resets it.'),
+        h('li', null, h('b', null, '8 seconds'), ' to carry it over centre, and no taking it back once you are in.'),
+        h('li', null, h('b', null, 'The crease'), ' belongs to the goalie. Runners can\'t go in.'),
+        h('li', null, h('b', null, 'Penalties'), ' (league rules): slashing from behind, boarding, hitting a man who never had the ball. 30 seconds in the box, or until they score.'),
+      ),
+    ),
+  );
+}
+
+function howTo() {
+  mount(scr('', topBar('HOW TO PLAY', mainMenu), h('div', { class: 'body' }, howToBody())));
+}
+
+// ---------------------------------------------------------------- settings
+
+export function settingsScreen() {
+  const s = save.settings;
+  const slider = (key: 'sfx' | 'music' | 'voice' | 'zoom', min: number, max: number) =>
+    h('input', {
+      type: 'range',
+      min,
+      max,
+      step: 0.05,
+      value: s[key],
+      oninput: (e: Event) => {
+        s[key] = +(e.target as HTMLInputElement).value;
+        applyAudioSettings();
+        persist();
+      },
+      onchange: () => {
+        if (key === 'voice') audio.say('Buried!', true);
+        else if (key !== 'zoom') audio.play('check');
+      },
+    });
+  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic') =>
+    seg([['ON', true], ['OFF', false]] as [string, boolean][], s[key], (v) => {
+      s[key] = v;
+      persist();
+    });
+  const server = h('input', { type: 'text', value: s.server, placeholder: defaultServer() || 'wss://your-server.example.com', onchange: (e: Event) => {
+    s.server = (e.target as HTMLInputElement).value.trim();
+    persist();
+  } });
+  const el = scr(
+    '',
+    topBar('SETTINGS', mainMenu),
+    h(
+      'div',
+      { class: 'body' },
+      h(
+        'div',
+        { class: 'row', style: 'flex-wrap:wrap' },
+        h(
+          'div',
+          { class: 'panel grow', style: 'min-width:260px' },
+          h('h3', null, 'SOUND'),
+          h('div', { class: 'set' }, h('label', null, 'Effects'), slider('sfx', 0, 1), h('label', null, 'Music'), slider('music', 0, 1), h('label', null, 'Announcer'), slider('voice', 0, 1), h('label', null, 'Beat during games'), tog('gameMusic'), h('label', null, 'Vibration'), tog('vibrate')),
+        ),
+        h(
+          'div',
+          { class: 'panel grow', style: 'min-width:260px' },
+          h('h3', null, 'GAMEPLAY'),
+          h(
+            'div',
+            { class: 'set' },
+            h('label', null, 'Camera zoom'),
+            slider('zoom', 0.8, 1.3),
+            h('label', null, 'Left-handed layout'),
+            tog('lefty'),
+            h('label', null, 'Sprint at stick edge'),
+            tog('autoSprint'),
+            h('label', null, 'Goal replays'),
+            tog('replays'),
+            h('label', null, 'Hints'),
+            tog('hints'),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'panel grow', style: 'min-width:260px' },
+          h('h3', null, 'ONLINE SERVER'),
+          h('p', { class: 'note' }, 'Address of the matchmaking server (see ONLINE.md in the repo). Leave blank to use the one the app was built with.'),
+          server,
+          h(
+            'div',
+            { class: 'foot', style: 'justify-content:flex-start;margin-top:10px' },
+            btn('FULL SCREEN', goFull, 'sm'),
+            btn(
+              'ERASE SAVE',
+              () =>
+                modal('ERASE EVERYTHING?', [h('p', null, 'Your crew, cash and circuit progress will be gone for good.')], [
+                  ['KEEP IT', () => {}, 'pri'],
+                  [
+                    'ERASE',
+                    () => {
+                      resetSave();
+                      applyAudioSettings();
+                      mainMenu();
+                    },
+                    'red',
+                  ],
+                ]),
+              'sm red',
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  mount(el);
+}

@@ -1,0 +1,24 @@
+import '@fontsource/anton';
+import '@fontsource/permanent-marker';
+import './styles.css';
+import { applyAudioSettings, titleScreen } from './ui/menus';
+
+// Safe-area insets as plain numbers for the canvas-drawn controls.
+function insets() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);visibility:hidden';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  document.documentElement.style.setProperty('--sal', cs.paddingLeft);
+  document.documentElement.style.setProperty('--sar', cs.paddingRight);
+  probe.remove();
+}
+insets();
+window.addEventListener('resize', insets);
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('dblclick', (e) => e.preventDefault());
+
+Promise.race([Promise.all([document.fonts.load('20px Anton'), document.fonts.load('20px "Permanent Marker"')]), new Promise((r) => setTimeout(r, 2500))]).then(() => {
+  applyAudioSettings();
+  titleScreen();
+});

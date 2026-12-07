@@ -1,0 +1,176 @@
+// Screen juice: particles, comic pop-ups, shake, flashes, banners.
+
+export interface Particle {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  max: number;
+  size: number;
+  color: string;
+  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember
+  grav: number;
+}
+
+export interface Popup {
+  x: number;
+  y: number;
+  z: number;
+  text: string;
+  color: string;
+  life: number;
+  max: number;
+  size: number;
+  rot: number;
+}
+
+export interface Banner {
+  text: string;
+  sub: string;
+  color: string;
+  color2: string;
+  life: number;
+  max: number;
+  big: boolean;
+}
+
+export interface Ghost {
+  id: number;
+  x: number;
+  y: number;
+  face: number;
+  run: number;
+  life: number;
+}
+
+export class Fx {
+  parts: Particle[] = [];
+  pops: Popup[] = [];
+  banners: Banner[] = [];
+  ghosts: Ghost[] = [];
+  trail: { x: number; y: number; z: number; hot: boolean }[] = [];
+  shake = 0;
+  flash = 0;
+  flashColor = '#fff';
+  hype = 0; // crowd excitement 0..1
+  rattle = 0; // glass / fence shake
+  net: [number, number] = [0, 0]; // net ripple per end (index 0 = -x goal)
+  shootT: number[] = new Array(12).fill(0);
+  hitT: number[] = new Array(12).fill(0);
+  zoomKick = 0;
+
+  private r() {
+    return Math.random();
+  }
+
+  update(dt: number) {
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.parts[i] = this.parts[this.parts.length - 1];
+        this.parts.pop();
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.vz -= p.grav * dt;
+      if (p.z < 0) {
+        p.z = 0;
+        p.vz = -p.vz * 0.35;
+        p.vx *= 0.6;
+        p.vy *= 0.6;
+      }
+      if (p.kind === 2) {
+        p.vx *= 0.96;
+        p.vy *= 0.96;
+      }
+    }
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const p = this.pops[i];
+      p.life -= dt;
+      p.z += dt * 2.2;
+      if (p.life <= 0) this.pops.splice(i, 1);
+    }
+    for (let i = this.banners.length - 1; i >= 0; i--) {
+      this.banners[i].life -= dt;
+      if (this.banners[i].life <= 0) this.banners.splice(i, 1);
+      else break; // one at a time
+    }
+    for (let i = this.ghosts.length - 1; i >= 0; i--) {
+      this.ghosts[i].life -= dt;
+      if (this.ghosts[i].life <= 0) this.ghosts.splice(i, 1);
+    }
+    this.shake = Math.max(0, this.shake - dt * 2.6);
+    this.flash = Math.max(0, this.flash - dt * 2.2);
+    this.hype = Math.max(0, this.hype - dt * 0.18);
+    this.rattle = Math.max(0, this.rattle - dt * 2);
+    this.zoomKick = Math.max(0, this.zoomKick - dt * 1.5);
+    this.net[0] = Math.max(0, this.net[0] - dt * 1.4);
+    this.net[1] = Math.max(0, this.net[1] - dt * 1.4);
+    for (let i = 0; i < 12; i++) {
+      if (this.shootT[i] > 0) this.shootT[i] -= dt;
+      if (this.hitT[i] > 0) this.hitT[i] -= dt;
+    }
+    if (this.parts.length > 500) this.parts.splice(0, this.parts.length - 500);
+  }
+
+  add(p: Partial<Particle> & { x: number; y: number }) {
+    this.parts.push({ z: 0, vx: 0, vy: 0, vz: 0, life: 0.5, max: 0.5, size: 0.3, color: '#fff', kind: 0, grav: 30, ...p });
+    const q = this.parts[this.parts.length - 1];
+    q.max = q.life;
+  }
+
+  dust(x: number, y: number, n: number, color: string) {
+    for (let i = 0; i < n; i++)
+      this.add({ x, y, z: 0.2, vx: (this.r() - 0.5) * 9, vy: (this.r() - 0.5) * 9, vz: this.r() * 3, life: 0.35 + this.r() * 0.4, size: 0.5 + this.r() * 0.7, color, kind: 2, grav: -1 });
+  }
+
+  sparks(x: number, y: number, z: number, n: number, color: string, speed = 26) {
+    for (let i = 0; i < n; i++) {
+      const a = this.r() * Math.PI * 2;
+      const sp = speed * (0.3 + this.r());
+      this.add({ x, y, z, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 4 + this.r() * 16, life: 0.25 + this.r() * 0.35, size: 0.22, color, kind: 1, grav: 46 });
+    }
+  }
+
+  impact(x: number, y: number, big: boolean, colors: string[]) {
+    const n = big ? 22 : 9;
+    this.sparks(x, y, 3.5, n, '#ffe9a8', big ? 34 : 20);
+    for (let i = 0; i < (big ? 10 : 3); i++) {
+      const a = this.r() * Math.PI * 2;
+      this.add({ x, y, z: 3 + this.r() * 2, vx: Math.cos(a) * 14 * this.r(), vy: Math.sin(a) * 14 * this.r(), vz: 8 + this.r() * 12, life: 0.6 + this.r() * 0.5, size: 0.3, color: colors[i % colors.length], kind: 3, grav: 40 });
+    }
+  }
+
+  confetti(x: number, y: number, colors: string[], n = 60) {
+    for (let i = 0; i < n; i++) {
+      const a = this.r() * Math.PI * 2;
+      const sp = 8 + this.r() * 30;
+      this.add({ x, y, z: 2 + this.r() * 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 14 + this.r() * 26, life: 1 + this.r() * 1.3, size: 0.32 + this.r() * 0.2, color: colors[i % colors.length], kind: 3, grav: 30 });
+    }
+  }
+
+  ember(x: number, y: number, z: number) {
+    this.add({ x: x + (this.r() - 0.5) * 2, y: y + (this.r() - 0.5) * 1.2, z, vx: (this.r() - 0.5) * 4, vy: (this.r() - 0.5) * 3, vz: 5 + this.r() * 8, life: 0.3 + this.r() * 0.4, size: 0.35 + this.r() * 0.4, color: this.r() < 0.5 ? '#ffb020' : '#ff5a1f', kind: 4, grav: -6 });
+  }
+
+  pop(x: number, y: number, text: string, color = '#fff', size = 1, z = 7) {
+    this.pops.push({ x, y, z, text, color, life: 0.95, max: 0.95, size, rot: (this.r() - 0.5) * 0.3 });
+    if (this.pops.length > 8) this.pops.shift();
+  }
+
+  banner(text: string, sub: string, color: string, color2: string, big = false, life = 2.2) {
+    if (big) this.banners.length = 0;
+    this.banners.push({ text, sub, color, color2, life, max: life, big });
+    if (this.banners.length > 3) this.banners.splice(1, 1);
+  }
+
+  kick(v: number) {
+    this.shake = Math.min(1.4, Math.max(this.shake, v));
+  }
+}

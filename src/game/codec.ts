@@ -1,0 +1,118 @@
+// Host -> guest state snapshots. The guest never runs the sim: it draws what
+// the host sends, mirrored so each player always attacks left-to-right.
+import { Ev, Input, S } from '../sim/types';
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const HEAD = 23;
+const BALL = 9;
+const PER = 11;
+
+export function pack(s: S): number[] {
+  const b = s.ball;
+  const a: number[] = [
+    s.tick, s.phase, r2(s.pt), s.q, r2(s.clock), r2(s.sc), s.poss, s.score[0], s.score[1], s.ctrl[0], s.ctrl[1],
+    r2(s.grit[0]), r2(s.grit[1]), r2(s.gritT[0]), r2(s.gritT[1]), r2(s.eight), s.crossed ? 1 : 0, r2(s.fo.wait), r2(s.fo.live),
+    s.fo.early[0] ? 1 : 0, s.fo.early[1] ? 1 : 0, s.winner, s.lastScorer,
+    r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner, b.mode, b.hot ? 1 : 0,
+  ];
+  for (const p of s.P) a.push(r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), r2(p.face), p.st, r2(p.stT), r2(p.stam), r2(p.charge), r2(p.box), r2(p.run % 1000));
+  return a;
+}
+
+const mid = (id: number) => (id < 0 ? id : (id + 6) % 12);
+const mt = (t: number) => (t < 0 ? t : 1 - t);
+
+/** Apply a snapshot to a local state. `mirror` swaps ends and team indices (the guest's view). */
+export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
+  s.tick = a[0];
+  s.phase = a[1];
+  s.pt = a[2];
+  s.q = a[3];
+  s.clock = a[4];
+  s.sc = a[5];
+  s.eight = a[15];
+  s.crossed = !!a[16];
+  s.fo.wait = a[17];
+  s.fo.live = a[18];
+  if (mirror) {
+    s.poss = mt(a[6]);
+    s.score = [a[8], a[7]];
+    s.ctrl = [mid(a[10]), mid(a[9])];
+    s.grit = [a[12], a[11]];
+    s.gritT = [a[14], a[13]];
+    s.fo.early = [!!a[20], !!a[19]];
+    s.winner = mt(a[21]);
+    s.lastScorer = mid(a[22]);
+  } else {
+    s.poss = a[6];
+    s.score = [a[7], a[8]];
+    s.ctrl = [a[9], a[10]];
+    s.grit = [a[11], a[12]];
+    s.gritT = [a[13], a[14]];
+    s.fo.early = [!!a[19], !!a[20]];
+    s.winner = a[21];
+    s.lastScorer = a[22];
+  }
+  const sg = mirror ? -1 : 1;
+  const b = s.ball;
+  let o = HEAD;
+  const bx = a[o] * sg;
+  const by = a[o + 1];
+  const far = Math.hypot(bx - b.x, by - b.y) > 7 || a[o + 7] !== b.mode;
+  const k = far ? 1 : blend;
+  b.x += (bx - b.x) * k;
+  b.y += (by - b.y) * k;
+  b.z += (a[o + 2] - b.z) * k;
+  b.vx = a[o + 3] * sg;
+  b.vy = a[o + 4];
+  b.vz = a[o + 5];
+  b.owner = mirror ? mid(a[o + 6]) : a[o + 6];
+  b.mode = a[o + 7];
+  b.hot = !!a[o + 8];
+  o += BALL;
+  for (let i = 0; i < 12; i++) {
+    const p = s.P[mirror ? mid(i) : i];
+    const x = a[o] * sg;
+    const y = a[o + 1];
+    const st = a[o + 5];
+    const jump = Math.hypot(x - p.x, y - p.y) > 6 || st !== p.st;
+    const kk = jump ? 1 : blend;
+    p.x += (x - p.x) * kk;
+    p.y += (y - p.y) * kk;
+    p.vx = a[o + 2] * sg;
+    p.vy = a[o + 3];
+    p.face = mirror ? Math.PI - a[o + 4] : a[o + 4];
+    p.st = st;
+    p.stT = a[o + 6];
+    p.stam = a[o + 7];
+    p.charge = a[o + 8];
+    p.box = a[o + 9];
+    p.run = a[o + 10];
+    o += PER;
+  }
+}
+
+export function mirrorEvents(evs: Ev[]): Ev[] {
+  return evs.map((e) => ({
+    ...e,
+    t: e.t === undefined ? undefined : mt(e.t),
+    p: e.p === undefined ? undefined : mid(e.p),
+    p2: e.p2 === undefined ? undefined : mid(e.p2),
+    x: e.x === undefined ? undefined : -e.x,
+  }));
+}
+
+export function packInput(i: Input, mirror: boolean): number[] {
+  return [r2(mirror ? -i.mx : i.mx), r2(i.my), (i.spr ? 1 : 0) | (i.a ? 2 : 0) | (i.b ? 4 : 0) | (i.c ? 8 : 0) | (i.g ? 16 : 0)];
+}
+
+export function unpackInput(a: number[], into: Input) {
+  into.mx = +a[0] || 0;
+  into.my = +a[1] || 0;
+  const f = a[2] | 0;
+  into.spr = !!(f & 1);
+  into.a = !!(f & 2);
+  into.b = !!(f & 4);
+  into.c = !!(f & 8);
+  into.g = !!(f & 16);
+}

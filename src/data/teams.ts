@@ -1,0 +1,169 @@
+// Fictional crews and the player generator. Everything here is made up.
+import type { Attrs, PlayerDef, TeamDef } from '../sim/types';
+
+const FIRST = [
+  'Dez', 'Marcus', 'Tyler', 'Jax', 'Cody', 'Owen', 'Remy', 'Kai', 'Luca', 'Nash', 'Theo', 'Bo', 'Rhys', 'Cole', 'Mateo',
+  'Zeke', 'Finn', 'Andre', 'Wes', 'Jonah', 'Silas', 'Trey', 'Brock', 'Eli', 'Dante', 'Hank', 'Miles', 'Rocco', 'Shay',
+  'Tobias', 'Quinn', 'Levi', 'Gus', 'Ravi', 'Kenji', 'Emeka', 'Paulo', 'Sasha', 'Niko', 'Declan', 'Jules', 'Amir',
+];
+const LAST = [
+  'Okafor', 'Brandt', 'Halloran', 'Whitecloud', 'Voss', 'Delgado', 'Kowalski', 'Thibault', 'Marsh', 'Ferrante', 'Oduya',
+  'Lindqvist', 'Tanaka', 'Boudreau', 'Greaves', 'Maddox', 'Sinclair', 'Rourke', 'Petrov', 'Hale', 'Castillo', 'Dunmore',
+  'Achebe', 'Wolfe', 'Jernigan', 'Sato', 'McCready', 'Vance', 'Holloway', 'Baptiste', 'Kessler', 'Montour', 'Reyes',
+  'Dvorak', 'Ashby', 'Fontaine', 'Mwangi', 'Strand', 'Calloway', 'Pruitt', 'Nakai', 'Lombardi', 'Stone', 'Byrne',
+];
+
+function mulberry(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const cl = (v: number) => Math.max(40, Math.min(99, Math.round(v)));
+
+export type Style = 'balanced' | 'bruiser' | 'speed' | 'sniper';
+
+export function genAttrs(r: () => number, pos: PlayerDef['pos'], base: number, style: Style): Attrs {
+  const j = () => (r() - 0.5) * 8;
+  const a: Attrs = { spd: base + j(), sht: base + j(), pow: base + j(), stk: base + j(), def: base + j(), tgh: base + j(), gk: 40 };
+  if (pos === 'F') {
+    a.sht += 8;
+    a.pow += 4;
+    a.stk += 5;
+    a.def -= 8;
+    a.tgh -= 3;
+    a.spd += 1;
+  } else if (pos === 'T') {
+    a.spd += 8;
+    a.stk += 4;
+    a.def += 1;
+    a.pow -= 3;
+  } else if (pos === 'D') {
+    a.def += 9;
+    a.tgh += 8;
+    a.sht -= 10;
+    a.stk -= 2;
+  } else {
+    a.gk = base + 4 + j() * 0.5;
+    a.spd -= 10;
+    a.sht -= 20;
+    a.pow -= 10;
+    a.def -= 5;
+  }
+  if (pos !== 'G') {
+    if (style === 'bruiser') {
+      a.tgh += 7;
+      a.pow += 3;
+      a.spd -= 4;
+    } else if (style === 'speed') {
+      a.spd += 6;
+      a.stk += 2;
+      a.tgh -= 5;
+    } else if (style === 'sniper') {
+      a.sht += 6;
+      a.stk += 2;
+      a.def -= 4;
+    }
+  }
+  (Object.keys(a) as (keyof Attrs)[]).forEach((k) => (a[k] = cl(a[k])));
+  return a;
+}
+
+export function overall(p: PlayerDef): number {
+  const a = p.a;
+  if (p.pos === 'G') return Math.round(a.gk);
+  if (p.pos === 'F') return Math.round(a.sht * 0.28 + a.pow * 0.14 + a.stk * 0.22 + a.spd * 0.18 + a.tgh * 0.1 + a.def * 0.08);
+  if (p.pos === 'D') return Math.round(a.def * 0.3 + a.tgh * 0.26 + a.spd * 0.18 + a.stk * 0.12 + a.sht * 0.06 + a.pow * 0.08);
+  return Math.round(a.spd * 0.24 + a.stk * 0.22 + a.sht * 0.16 + a.def * 0.16 + a.tgh * 0.12 + a.pow * 0.1);
+}
+
+export function teamOverall(t: TeamDef): number {
+  return Math.round(t.roster.reduce((n, p) => n + overall(p), 0) / t.roster.length);
+}
+
+const POS: PlayerDef['pos'][] = ['T', 'F', 'F', 'F', 'D', 'G'];
+
+export function genPlayer(r: () => number, pos: PlayerDef['pos'], base: number, style: Style, id: string, used: Set<number>): PlayerDef {
+  let num = 1 + Math.floor(r() * 98);
+  while (used.has(num)) num = 1 + Math.floor(r() * 98);
+  used.add(num);
+  return {
+    id,
+    name: FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)],
+    num,
+    pos,
+    hand: r() < 0.5 ? 1 : -1,
+    a: genAttrs(r, pos, base, style),
+    look: { skin: Math.floor(r() * 6), build: 0.94 + r() * 0.16 + (pos === 'D' ? 0.05 : 0), helmet: 0, gloves: Math.floor(r() * 3), hair: Math.floor(r() * 4) },
+  };
+}
+
+interface Seed {
+  id: string;
+  name: string;
+  abbr: string;
+  hood: string;
+  c1: string;
+  c2: string;
+  c3: string;
+  base: number;
+  style: Style;
+  blurb: string;
+  star?: [string, number]; // name, slot
+}
+
+const SEEDS: Seed[] = [
+  { id: 'rats', name: 'Alley Rats', abbr: 'RAT', hood: 'Iron Alley', c1: '#6b7078', c2: '#b7f03c', c3: '#15171a', base: 62, style: 'balanced', blurb: 'Scrappy kids who learned the game off a brick wall.', star: ['Gus "Scraps" Pruitt', 1] },
+  { id: 'dogs', name: 'Stray Dogs', abbr: 'DOG', hood: 'Southside', c1: '#c22a2a', c2: '#f2ead8', c3: '#1b1b1b', base: 65, style: 'speed', blurb: 'They run all night and bite when cornered.', star: ['Trey "Leash" Vance', 0] },
+  { id: 'wreck', name: 'Wreckers', abbr: 'WRK', hood: 'Dockside', c1: '#e8731a', c2: '#17181c', c3: '#f4d35e', base: 68, style: 'bruiser', blurb: 'Longshoremen by day. They hit like cargo.', star: ['Brock "Crane" Kowalski', 4] },
+  { id: 'ghosts', name: 'Ghosts', abbr: 'GHO', hood: 'Northgate', c1: '#e9eef2', c2: '#1aa6a6', c3: '#0d2b33', base: 71, style: 'speed', blurb: "You won't see them until the net moves.", star: ['Kai "Vapor" Nakai', 1] },
+  { id: 'bulls', name: 'Boiler Bulls', abbr: 'BUL', hood: 'The Boiler Room', c1: '#7a1e2c', c2: '#e9d8a6', c3: '#111111', base: 74, style: 'bruiser', blurb: 'Hot, loud and built like furnaces.', star: ['Hank "Furnace" Maddox', 3] },
+  { id: 'vipers', name: 'Vipers', abbr: 'VIP', hood: 'Canal Street', c1: '#1f7a3a', c2: '#0e0f10', c3: '#d9f24a', base: 77, style: 'sniper', blurb: 'One look at the corner and it is already in.', star: ['Luca "Fang" Ferrante', 2] },
+  { id: 'shift', name: 'Midnight Shift', abbr: 'MID', hood: 'Railyard', c1: '#1c2a52', c2: '#c0c7d1', c3: '#f25c05', base: 80, style: 'balanced', blurb: 'Clock in at twelve. Nobody clocks out early.', star: ['Andre "Third Rail" Baptiste', 0] },
+  { id: 'kings', name: 'Rooftop Kings', abbr: 'RTK', hood: 'Uptown', c1: '#5a2a8c', c2: '#f2c230', c3: '#120a1c', base: 83, style: 'sniper', blurb: 'Flash, gold chains and a ridiculous amount of skill.', star: ['Dante "Skyline" Reyes', 1] },
+  { id: 'barn', name: 'Old Barn Originals', abbr: 'OGS', hood: 'The Old Barn', c1: '#5b3a1e', c2: '#efe3c8', c3: '#b3261e', base: 86, style: 'bruiser', blurb: 'They invented half the dirty tricks you know.', star: ['Silas "Pops" Whitecloud', 0] },
+  { id: 'synd', name: 'The Syndicate', abbr: 'SYN', hood: 'Everywhere', c1: '#121214', c2: '#d41f3a', c3: '#e8e8e8', base: 90, style: 'balanced', blurb: 'Undefeated. Unbothered. Until now.', star: ['Zeke "The Ledger" Stone', 1] },
+];
+
+function buildTeam(sd: Seed, i: number): TeamDef {
+  const r = mulberry(1000 + i * 7919);
+  const used = new Set<number>();
+  const roster = POS.map((pos, k) => genPlayer(r, pos, sd.base, sd.style, `${sd.id}-${k}`, used));
+  if (sd.star) {
+    const p = roster[sd.star[1]];
+    p.name = sd.star[0];
+    (Object.keys(p.a) as (keyof Attrs)[]).forEach((k) => {
+      if (k !== 'gk') p.a[k] = cl(p.a[k] + 6);
+    });
+  }
+  return { id: sd.id, name: sd.name, abbr: sd.abbr, hood: sd.hood, c1: sd.c1, c2: sd.c2, c3: sd.c3, roster, blurb: sd.blurb };
+}
+
+export const TEAMS: TeamDef[] = SEEDS.map(buildTeam);
+
+export function teamById(id: string): TeamDef | undefined {
+  return TEAMS.find((t) => t.id === id);
+}
+
+/** The starting roster for a new player's own crew. */
+export function starterCrew(seed: number): TeamDef {
+  const r = mulberry(seed);
+  const used = new Set<number>();
+  const roster = POS.map((pos, k) => genPlayer(r, pos, 64, 'balanced', `my-${k}`, used));
+  return { id: 'mine', name: 'Concrete Crew', abbr: 'YOU', hood: 'Your block', c1: '#1f6feb', c2: '#f5f5f5', c3: '#0b0d12', roster, blurb: 'Your crew. Build it up.' };
+}
+
+/** Short display name: nickname if there is one, otherwise the last name. */
+export function shortName(n: string): string {
+  const m = n.match(/"([^"]+)"/);
+  if (m) return m[1];
+  const parts = n.trim().split(/\s+/);
+  return parts[parts.length - 1];
+}
+
+export { mulberry };
