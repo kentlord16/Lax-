@@ -313,7 +313,7 @@ export class Controls {
         g.fill();
         g.stroke();
         if (b.id === 'b' && charge > 0) {
-          g.strokeStyle = charge >= 0.85 && charge <= 1 ? '#2bd65b' : charge > 1 ? '#ff4a3a' : '#ffe14a';
+          g.strokeStyle = charge >= 0.8 && charge <= 1 ? '#2bd65b' : charge > 1 ? '#ff4a3a' : '#ffe14a';
           g.lineWidth = 6 * ui;
           g.beginPath();
           g.arc(b.x, b.y, b.r + 6 * ui, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, charge));

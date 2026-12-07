@@ -1,0 +1,84 @@
+# Notes for the next session (Opus or anyone)
+
+Concrete Lax is an arcade box lacrosse game: TypeScript + Vite, Canvas 2D, no framework, no asset files.
+Read `README.md` first for what exists. This file is how to work on it without breaking the feel.
+
+## Ground rules
+
+- **The sim is pure.** `src/sim/*` has no DOM, no audio, no `Math.random` (it uses the seeded `rnd(s)`).
+  It talks to the presentation layer only through `s.ev` (events emitted each `step`). Keep it that way:
+  the online guest renders from snapshots and never runs the sim, and the balance tools run it headless.
+- **Team 0 attacks +x, team 1 attacks -x.** Player ids 0-5 are team 0, 6-11 team 1; index 5 / 11 are goalies.
+  The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
+- Units are feet and seconds. The floor is 200 x 85.
+- Any new sim state the guest needs to *see* must be added to `pack`/`unpack` in `codec.ts`.
+- Everything visual is drawn in code (`src/game/render.ts`, `arenas.ts`). No images.
+- The owner asked for: EA NHL/FIFA-style play adapted to box lacrosse, the gritty feel of the old
+  street-sports games, mobile first, fun and moreish. Original names and art only: do not copy real
+  leagues, teams, players, or another game's characters/branding.
+
+## Commands
+
+```bash
+npm run dev                      # vite dev server
+npm test                         # rules + codec + balance (CPU v CPU must stay sane)
+npx tsc --noEmit                 # types
+npx vite-node scripts/probe.ts 8 4 5 2   # CPU v CPU stats: games, teamA, teamB, level
+npx vite-node scripts/bot.ts 6           # scripted "human" v CPU at each difficulty
+npm run server                   # online server on :8787
+```
+
+In dev builds `window.__m` is the running `Match` and `window.__dev` has `play`, `TEAMS`, `ARENAS`, `save`.
+Handy for forcing states from the console or Playwright (e.g. `__m.s.grit[0] = 1`).
+Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 844x390 (a phone in landscape).
+
+## Tuning knobs (where the feel lives)
+
+| What | Where |
+|---|---|
+| Chance a shot scores | `shotProb` in `src/sim/util.ts` |
+| Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
+| Check and hit success, penalties | `resolveCheck`, `resolveHit` |
+| GRIT gain | `addGrit(...)` calls in `sim.ts` (meter is 0..1; active for 10 s) |
+| CPU patience, pass/shoot/dodge rates per level | `LV` table and `carrierAI` in `src/sim/ai.ts` |
+| Difficulty handicaps | `cfgForDifficulty` in `sim.ts` |
+| Speeds, stamina | `movePlayer` in `sim.ts` |
+| Shake, hit-stop, banners, words on screen | `events()` in `src/game/match.ts` |
+| Economy | `settle`, `upgradeCost` in `src/store.ts` |
+
+Targets used so far for two-minute quarters, CPU v CPU, mid teams: about 45 shots and 13 goals a game,
+30% shooting, 3 GRIT activations a side, 3-5 penalties. Re-run `scripts/probe.ts` after touching anything
+in the table above. The numbers were tuned by simulation, **not by a human with a phone in their hands**:
+the first thing worth doing is playing ten games on a real device and adjusting.
+
+## Known gaps, roughly in the order I'd do them
+
+1. **Hands-on feel pass.** Shot-meter timing (0.8 s wind-up, green zone is the last 20%), check/hit ranges,
+   camera lead, button sizes. Nobody has thumb-tested this yet.
+2. **Online hardening.** Host-authoritative with 30 Hz snapshots and dead reckoning on the guest; the guest
+   feels its own input one round trip late. Add client-side prediction for the guest's controlled player
+   (or run the sim on the server: it is already headless). No reconnect mid-game. No ranked ladder.
+   Face-off reaction is not latency-compensated for the guest.
+3. **Season mode** (league table, playoffs) to sit beside the Street Circuit.
+4. **Line changes / fatigue / goalie pull**, delayed penalties, majors and fights (a street-style
+   button-mash scrap would suit the tone).
+5. **Set plays and picks** for the CPU offence; man-down defence is just man-to-man minus one.
+6. **Teams swap ends** each quarter (they don't now, to keep "you attack right" simple).
+7. **Art pass.** Players are procedural stick-and-capsule figures; an illustrator's sprite sheet would lift it.
+   Hook: `drawPlayer` in `render.ts` takes position/facing/state and is the only thing to replace.
+8. **Audio pass.** Synth is serviceable. Real recordings drop in via `public/audio/manifest.json` (see AUDIO.md).
+9. **Native wrappers.** Capacitor config is here but the `android/` and `ios/` projects are not generated.
+   Add haptics via `@capacitor/haptics` (web `navigator.vibrate` does nothing on iOS).
+10. **Accessibility / options**: colour-blind kit contrast check, button remapping, a real tutorial drill
+    instead of hint banners.
+
+## Gotchas
+
+- `step()` mutates `s.ev` in place; copy events if you keep them (the host does, for snapshots).
+- A whistle hands the ball straight to the nearest player of the team getting it (no placed restart).
+- Runners are physically kept out of both creases, so "crease violation" never needs a whistle.
+- Goals are decided when the shot is released (`b.out`), then played out. Loose balls bounce off the
+  goal frame and can't roll in.
+- The match loop runs at most 6 sim ticks per rendered frame: on a very slow device the game slows down
+  rather than skipping.
+- GitHub Pages must be switched on by the repo owner once (Settings → Pages → GitHub Actions).

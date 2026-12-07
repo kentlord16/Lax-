@@ -1,0 +1,10 @@
+# One-click host for the online server on Render (free tier works).
+# render.com -> New -> Blueprint -> pick this repo. See ONLINE.md.
+services:
+  - type: web
+    name: concrete-lax
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/server.mjs
+    healthCheckPath: /

@@ -53,6 +53,7 @@ export interface RView {
   demo: boolean;
   hint: string;
   dt: number;
+  passTo: number; // teammate a pass would go to right now, -1 for none
 }
 
 function hexRgb(h: string): [number, number, number] {
@@ -682,7 +683,7 @@ export class Renderer {
     const dl = Math.hypot(dx, dy) || 1;
     dx /= dl;
     dy /= dl;
-    const sl = (p.gk ? 4.4 : 3.9) * u;
+    const sl = (p.gk ? 3.7 : 3.1) * u;
     const hxp = gxp + dx * sl;
     const hyp = gyp + dy * sl;
     const stickBehind = fy < -0.2 && !celeb;
@@ -869,6 +870,23 @@ export class Renderer {
     const z = this.cam.z;
     const p = v.P[s.ctrl[v.me]];
     if (!p || p.st === PS.BOX) return;
+    // who the pass is going to
+    if (v.passTo >= 0 && v.P[v.passTo]) {
+      const m = v.P[v.passTo];
+      const mx = this.X(m.x);
+      const my = this.Y(m.y, 8.2 + Math.sin(v.t * 9) * 0.5);
+      const w = 6 * this.ui;
+      g.beginPath();
+      g.moveTo(mx - w, my - w * 1.2);
+      g.lineTo(mx + w, my - w * 1.2);
+      g.lineTo(mx, my);
+      g.closePath();
+      g.fillStyle = '#3cf0ff';
+      g.strokeStyle = 'rgba(0,0,0,0.8)';
+      g.lineWidth = 2.5;
+      g.stroke();
+      g.fill();
+    }
     const def = this.teams[p.team].roster[p.id % 6];
     const x = this.X(p.x);
     const y = this.Y(p.y, 8.4);
@@ -900,11 +918,11 @@ export class Renderer {
       g.fillStyle = 'rgba(0,0,0,0.75)';
       g.fillRect(bx - 2, by - 2, w + 4, h + 4);
       g.fillStyle = '#2bd65b';
-      g.fillRect(bx + (w * 0.85) / full, by, (w * 0.15) / full, h);
+      g.fillRect(bx + (w * 0.8) / full, by, (w * 0.2) / full, h);
       g.fillStyle = 'rgba(255,60,40,0.55)';
       g.fillRect(bx + w / full, by, w - w / full, h);
       const c = Math.min(p.charge, full);
-      g.fillStyle = c >= 0.85 && c <= 1 ? '#eaffea' : c > 1 ? '#ff5a3a' : '#ffffff';
+      g.fillStyle = c >= 0.8 && c <= 1 ? '#eaffea' : c > 1 ? '#ff5a3a' : '#ffffff';
       g.fillRect(bx, by + 2, (w * c) / full, h - 4);
       g.fillStyle = '#111';
       g.fillRect(bx + (w * c) / full - 1.5, by - 3, 3, h + 6);
@@ -1244,8 +1262,8 @@ export class Renderer {
       const inn = Math.min(1, k / 0.1);
       const out = b.life < 0.25 ? b.life / 0.25 : 1;
       const e = 1 - Math.pow(1 - inn, 3);
-      const bh = (b.big ? 74 : 40) * ui;
-      const y = H * (b.big ? 0.3 : 0.24);
+      const bh = (b.big ? 62 : 38) * ui;
+      const y = H * (b.big ? 0.28 : 0.25);
       g.save();
       g.globalAlpha = out;
       g.translate((1 - e) * -W, 0);
@@ -1263,7 +1281,7 @@ export class Renderer {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       const tc = lum2(b.color) > 0.62 ? '#111' : '#fff';
-      g.font = `italic ${Math.round((b.big ? 52 : 26) * ui)}px ${FONT}`;
+      g.font = `italic ${Math.round((b.big ? 44 : 24) * ui)}px ${FONT}`;
       g.lineWidth = 6;
       g.strokeStyle = 'rgba(0,0,0,0.55)';
       const ty = b.sub ? y - (b.big ? 8 : 5) * ui : y;
@@ -1274,7 +1292,7 @@ export class Renderer {
         g.font = `${Math.round((b.big ? 14 : 11) * ui)}px ${FONT}`;
         g.fillStyle = tc;
         g.globalAlpha = out * 0.9;
-        g.fillText(b.sub, W / 2, y + (b.big ? 26 : 13) * ui);
+        g.fillText(b.sub, W / 2, y + (b.big ? 22 : 12) * ui);
       }
       g.restore();
     }
@@ -1289,7 +1307,7 @@ export class Renderer {
       g.strokeStyle = '#0c0d10';
       const early = s.fo.early[v.me];
       const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : 'FACE-OFF';
-      const yy = H * 0.3;
+      const yy = H * 0.34;
       g.strokeText(txt, W / 2, yy);
       g.fillStyle = live ? '#2bd65b' : early ? '#ff4a3a' : '#fff';
       g.fillText(txt, W / 2, yy);

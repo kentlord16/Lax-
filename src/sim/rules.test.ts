@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import { TEAMS } from '../data/teams';
+import { mirrorEvents, pack, unpack } from '../game/codec';
+import { createState, defaultCfg, step } from './sim';
+import { BM, PH, PS, S, noInput } from './types';
+
+const idle: any = [noInput(), noInput()];
+
+function fresh(street = false): S {
+  const cfg = defaultCfg();
+  cfg.human = [false, false];
+  cfg.street = street;
+  return createState(cfg, [TEAMS[3], TEAMS[4]], 77);
+}
+
+/** Run until the opening face-off is over. */
+function toPlay(s: S) {
+  let n = 0;
+  while (s.phase === PH.FACEOFF && n++ < 600) step(s, idle);
+  expect(s.phase).toBe(PH.PLAY);
+}
+
+function runUntil(s: S, pred: (kinds: string[]) => boolean, max = 600): string[] {
+  const seen: string[] = [];
+  for (let i = 0; i < max; i++) {
+    step(s, idle);
+    for (const e of s.ev) seen.push(e.k + (e.s ? ':' + e.s : ''));
+    if (pred(seen)) break;
+  }
+  return seen;
+}
+
+describe('box lacrosse rules', () => {
+  it('opens with a face-off that someone wins', () => {
+    const s = fresh();
+    toPlay(s);
+    expect(s.ball.owner).toBeGreaterThanOrEqual(0);
+    expect(s.ts[0].fo + s.ts[1].fo).toBe(1);
+  });
+
+  it('calls a shot-clock violation and hands the ball over', () => {
+    const s = fresh();
+    toPlay(s);
+    const had = s.poss;
+    s.sc = 0.02;
+    const seen = runUntil(s, (k) => k.includes('whistle:SHOT CLOCK'), 30);
+    expect(seen).toContain('whistle:SHOT CLOCK');
+    expect(s.poss).toBe(1 - had);
+    expect(s.sc).toBe(30);
+  });
+
+  it('calls 8 seconds when the ball stays in the back court', () => {
+    const s = fresh();
+    toPlay(s);
+    const t = s.poss;
+    const c = s.P[s.ball.owner];
+    c.x = t === 0 ? -60 : 60;
+    s.crossed = false;
+    s.eight = 0.02;
+    const seen = runUntil(s, (k) => k.some((x) => x.startsWith('whistle')), 30);
+    expect(seen).toContain('whistle:8 SECONDS');
+    expect(s.poss).toBe(1 - t);
+  });
+
+  it('calls over-and-back in league rules but not street rules', () => {
+    for (const street of [false, true]) {
+      const s = fresh(street);
+      toPlay(s);
+      const t = s.poss;
+      const c = s.P[s.ball.owner];
+      s.crossed = true;
+      c.x = t === 0 ? -20 : 20;
+      c.vx = 0;
+      const seen = runUntil(s, (k) => k.some((x) => x.startsWith('whistle')), 3);
+      expect(seen.includes('whistle:OVER AND BACK')).toBe(!street);
+    }
+  });
+
+  it('sends a penalised player to the box and lets him out', () => {
+    const s = fresh();
+    toPlay(s);
+    const off = s.P[7];
+    off.st = PS.BOX;
+    off.box = 0.5;
+    off.x = 9;
+    off.y = -46;
+    const seen = runUntil(s, (k) => k.includes('boxout'), 120);
+    expect(seen).toContain('boxout');
+    expect(off.st).not.toBe(PS.BOX);
+  });
+
+  it('keeps runners out of the crease', () => {
+    const s = fresh();
+    toPlay(s);
+    const p = s.P[1];
+    p.x = 86;
+    p.y = 0;
+    step(s, idle);
+    expect(Math.hypot(p.x - 88, p.y)).toBeGreaterThan(9);
+  });
+
+  it('a goal adds to the score and goes back to a face-off', () => {
+    const s = fresh();
+    toPlay(s);
+    // put the ball on a shooter's stick right in front and force the result
+    const sh = s.P[1];
+    sh.x = 70;
+    sh.y = 3;
+    s.ball.owner = sh.id;
+    s.ball.mode = BM.HELD;
+    s.poss = 0;
+    s.crossed = true;
+    let scored = false;
+    for (let tries = 0; tries < 400 && !scored; tries++) {
+      // keep re-arming a perfect wind-up until one goes in
+      if (s.phase === PH.PLAY && s.ball.owner !== sh.id && s.ball.mode !== BM.SHOT) {
+        for (const p of s.P) if (p.st === PS.DOWN || p.st === PS.STAGGER) p.st = PS.FREE;
+        sh.st = PS.FREE;
+        sh.x = 70;
+        sh.y = 3;
+        s.ball.owner = sh.id;
+        s.ball.mode = BM.HELD;
+        s.poss = 0;
+        s.crossed = true;
+        s.sc = 30;
+      }
+      if (s.ball.owner === sh.id) {
+        sh.aiCharge = 0.9;
+        sh.charge = 0.9;
+        sh.think = 10;
+      }
+      step(s, idle);
+      if (s.ev.some((e) => e.k === 'goal' && e.t === 0)) scored = true;
+    }
+    expect(scored).toBe(true);
+    expect(s.score[0]).toBe(1);
+    expect(s.phase).toBe(PH.GOAL);
+    runUntil(s, (k) => k.includes('faceoffSet'), 600);
+    expect(s.phase).toBe(PH.FACEOFF);
+  });
+
+  it('tied after four quarters goes to sudden death', () => {
+    const s = fresh();
+    toPlay(s);
+    s.q = 4;
+    s.clock = 0.02;
+    s.score = [3, 3];
+    const seen = runUntil(s, (k) => k.includes('overtime'), 400);
+    expect(seen).toContain('overtime');
+    expect(s.q).toBe(5);
+  });
+});
+
+describe('online snapshots', () => {
+  it('mirror a state for the guest', () => {
+    const a = fresh();
+    toPlay(a);
+    for (let i = 0; i < 120; i++) step(a, idle);
+    a.score = [2, 5];
+    const b = fresh();
+    unpack(b, pack(a), true, 1);
+    expect(b.score).toEqual([5, 2]);
+    expect(b.P[0].x).toBeCloseTo(-a.P[6].x, 1);
+    expect(b.P[0].y).toBeCloseTo(a.P[6].y, 1);
+    expect(b.ball.x).toBeCloseTo(-a.ball.x, 1);
+    if (a.ball.owner >= 0) expect(b.ball.owner).toBe((a.ball.owner + 6) % 12);
+    const ev = mirrorEvents([{ k: 'goal', t: 0, p: 2, x: 10 }]);
+    expect(ev[0]).toMatchObject({ t: 1, p: 8, x: -10 });
+  });
+});

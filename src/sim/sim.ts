@@ -68,8 +68,8 @@ export function cfgForDifficulty(diff: number, qLen: number, street: boolean): C
   c.qLen = qLen;
   c.street = street;
   c.lvl = [2, diff];
-  c.shotBias = [[0.1, 0.04, 0, -0.04][diff], [-0.1, -0.04, 0, 0.04][diff]];
-  c.checkBias = [[0.1, 0.04, 0, -0.03][diff], [-0.1, -0.04, 0, 0.05][diff]];
+  c.shotBias = [[0.07, 0.03, 0, -0.03][diff], [-0.06, -0.03, 0, 0.04][diff]];
+  c.checkBias = [[0.06, 0.03, 0, -0.03][diff], [-0.08, -0.04, 0, 0.05][diff]];
   c.spdMul = [1, [0.93, 0.98, 1.0, 1.04][diff]];
   return c;
 }
@@ -328,35 +328,39 @@ function switchCtrl(s: S, t: number) {
 
 // ---------------------------------------------------------------- actions
 
+/** Who a pass thrown right now would go to, given where the stick is pointing. */
+export function passTarget(s: S, p: P, mx: number, my: number): P | null {
+  const dir = dirOf(p.team);
+  const stick = Math.hypot(mx, my) > 0.3;
+  const sa = Math.atan2(my, mx);
+  let tgt: P | null = null;
+  let bs = -1e9;
+  for (const m of s.P) {
+    if (m.team !== p.team || m.id === p.id || !able(m)) continue;
+    if (m.gk && (dir * p.x > -20 || !stick)) continue;
+    const d = dist(m, p);
+    let sc: number;
+    if (stick) {
+      const ad = Math.abs(angDiff(Math.atan2(m.y - p.y, m.x - p.x), sa));
+      sc = -ad * 2.4 - d * 0.012;
+      if (ad > 1.4) sc -= 3;
+    } else {
+      const open = Math.min(nearestOpp(s, m, p.team).d, 10);
+      sc = open * 0.1 + dir * (m.x - p.x) * 0.012 - d * 0.012;
+      if (s.crossed && dir * m.x < 1) sc -= 5;
+    }
+    if (sc > bs) {
+      bs = sc;
+      tgt = m;
+    }
+  }
+  return tgt;
+}
+
 function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   const b = s.ball;
   if (b.owner !== p.id) return;
-  const dir = dirOf(p.team);
-  let tgt: P | null = toId >= 0 ? s.P[toId] : null;
-  if (!tgt) {
-    const stick = Math.hypot(mx, my) > 0.3;
-    const sa = Math.atan2(my, mx);
-    let bs = -1e9;
-    for (const m of s.P) {
-      if (m.team !== p.team || m.id === p.id || !able(m)) continue;
-      if (m.gk && (dir * p.x > -20 || !stick)) continue;
-      const d = dist(m, p);
-      let sc: number;
-      if (stick) {
-        const ad = Math.abs(angDiff(Math.atan2(m.y - p.y, m.x - p.x), sa));
-        sc = -ad * 2.4 - d * 0.012;
-        if (ad > 1.4) sc -= 3;
-      } else {
-        const open = Math.min(nearestOpp(s, m, p.team).d, 10);
-        sc = open * 0.1 + dir * (m.x - p.x) * 0.012 - d * 0.012;
-        if (s.crossed && dir * m.x < 1) sc -= 5;
-      }
-      if (sc > bs) {
-        bs = sc;
-        tgt = m;
-      }
-    }
-  }
+  const tgt: P | null = toId >= 0 ? s.P[toId] : passTarget(s, p, mx, my);
   if (!tgt) return;
   const speed = 58 + p.a.stk * 0.22;
   let d = dist(tgt, p);
@@ -419,7 +423,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean) {
   const ty = (Number.isNaN(aimY) ? bestAim(s, p) : clamp(aimY, -1, 1)) * GOAL_HALF * 0.82;
   const d = Math.hypot(gx - p.x, p.y);
   const pg = shotProb(s, p, charge, ty, qs);
-  const perfect = charge >= 0.85 && charge <= 1.0;
+  const perfect = charge >= 0.8 && charge <= 1.0;
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
   if (perfect) wide -= 0.05;
@@ -484,7 +488,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean) {
       g.saveK = Math.max(10, 3.2 / Math.max(T, 0.05));
     }
   }
-  if (perfect) addGrit(s, t, 0.04);
+  if (perfect) addGrit(s, t, 0.02);
   ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') });
 }
 
@@ -517,7 +521,7 @@ function startDodge(s: S, p: P, mx: number, my: number) {
       o.stT = 0.8;
       o.vx *= 0.3;
       o.vy *= 0.3;
-      addGrit(s, p.team, 0.14);
+      addGrit(s, p.team, 0.07);
       ev(s, { k: 'ankles', p: p.id, p2: o.id, x: o.x, y: o.y });
     }
   }
@@ -566,8 +570,9 @@ function penalty(s: S, off: P, name: string) {
 function resolveHit(s: S, h: P, v: P) {
   const b = s.ball;
   const vHas = b.owner === v.id;
+  // fair game: the carrier, anyone battling for a loose ball, a man who just let it go, or the one it's coming to
   const legal =
-    vHas || (b.mode === BM.LOOSE && dist(v, b) < 9) || (b.lastTouch === v.id && b.life < 0.7 && b.mode !== BM.HELD);
+    vHas || (b.mode !== BM.HELD && dist(v, b) < 10) || (b.lastTouch === v.id && b.life < 0.8 && b.mode !== BM.HELD) || (b.mode === BM.PASS && b.tgt === v.id);
   const rel = Math.hypot(h.vx - v.vx, h.vy - v.vy);
   const gh = s.gritT[h.team] > 0;
   const gv = s.gritT[v.team] > 0;
@@ -611,10 +616,10 @@ function resolveHit(s: S, h: P, v: P) {
   h.stT = 0;
   s.stats[h.id].hit++;
   s.ts[h.team].hits++;
-  addGrit(s, h.team, big ? (nb ? 0.2 : 0.16) : 0.07);
+  addGrit(s, h.team, big ? (nb ? 0.1 : 0.08) : 0.03);
   ev(s, { k: 'hit', p: h.id, p2: v.id, v: big ? 1 : 0, s: nb ? 'boards' : '', x: v.x, y: v.y });
   if (!legal) {
-    if (rnd(s) < 0.6) penalty(s, h, 'INTERFERENCE');
+    if (rnd(s) < 0.5) penalty(s, h, 'INTERFERENCE');
   } else if (behind && nb && big) {
     if (rnd(s) < 0.4) penalty(s, h, 'BOARDING');
   }
@@ -633,7 +638,7 @@ function resolveCheck(s: S, c: P) {
         return;
       }
       const behind = Math.cos(v.face) * Math.cos(c.face) + Math.sin(v.face) * Math.sin(c.face) > 0.6;
-      let pr = 0.2 + (c.a.def - v.a.stk) * 0.006;
+      let pr = 0.16 + (c.a.def - v.a.stk) * 0.006;
       if (Math.hypot(v.vx, v.vy) > 22) pr += 0.07;
       if (v.charge > 0) pr += 0.16;
       if (s.gritT[c.team] > 0) pr += 0.2;
@@ -658,10 +663,10 @@ function resolveCheck(s: S, c: P) {
         defTouch(s);
         s.stats[c.id].ta++;
         s.ts[c.team].ta++;
-        addGrit(s, c.team, 0.1);
+        addGrit(s, c.team, 0.05);
         ev(s, { k: 'strip', p: c.id, p2: v.id, x: v.x, y: v.y });
       }
-      if (rnd(s) < (behind ? 0.09 : 0.012)) penalty(s, c, 'SLASHING');
+      if (rnd(s) < (behind ? 0.03 : 0.004)) penalty(s, c, 'SLASHING');
       return;
     }
   }
@@ -750,8 +755,8 @@ function goal(s: S, t: number, pid: number) {
       p.stT = 0;
     }
   }
-  addGrit(s, t, 0.25);
-  addGrit(s, 1 - t, 0.1);
+  addGrit(s, t, 0.12);
+  addGrit(s, 1 - t, 0.07);
   ev(s, { k: 'goal', t, p: pid, p2: as, s: pp ? 'pp' : '', v: b.hot ? 1 : 0 });
 }
 
@@ -780,7 +785,7 @@ function resolveShot(s: S) {
       g.y = b.ty * 0.9;
       s.stats[g.id].sv++;
       s.ts[g.team].saves++;
-      addGrit(s, g.team, 0.08);
+      addGrit(s, g.team, 0.04);
       ev(s, { k: 'save', p: g.id, t: g.team, v: 1, x: b.x, y: b.y });
       g.st = PS.FREE;
       setOwner(s, g.id);
@@ -790,7 +795,7 @@ function resolveShot(s: S) {
       g.y = b.ty * 0.9;
       s.stats[g.id].sv++;
       s.ts[g.team].saves++;
-      addGrit(s, g.team, 0.06);
+      addGrit(s, g.team, 0.03);
       ev(s, { k: 'save', p: g.id, t: g.team, v: 0, x: b.x, y: b.y });
       b.x = gx - dir * 2.5;
       b.scReset = true;
@@ -933,7 +938,7 @@ function ballTick(s: S) {
             if (rnd(s) < 0.7) {
               s.stats[o.id].ta++;
               s.ts[o.team].ta++;
-              addGrit(s, o.team, 0.12);
+              addGrit(s, o.team, 0.06);
               ev(s, { k: 'intercept', p: o.id, t: o.team, x: b.x, y: b.y });
               setOwner(s, o.id);
             } else {
@@ -1280,7 +1285,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
           p.st = PS.CHECK;
           p.stT = 0.3;
           p.resolved = false;
-          p.cdCheck = 0.55;
+          p.cdCheck = 0.7;
           // snap toward a carrier in reach so the swing lands
           if (b.owner >= 0 && s.P[b.owner].team !== p.team && dist(p, b) < 6) p.face = Math.atan2(b.y - p.y, b.x - p.x);
         } else if (it.hit && p.cdHit <= 0 && !p.gk) startHit(s, p);

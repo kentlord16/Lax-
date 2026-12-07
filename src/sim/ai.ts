@@ -4,9 +4,9 @@ import { able, ballTeam, bestAim, boardDist, clamp, dist, goalieOf, inCrease, la
 
 const LV = {
   think: [0.45, 0.3, 0.2, 0.14],
-  shootThr: [0.3, 0.27, 0.245, 0.225],
+  shootThr: [0.27, 0.25, 0.235, 0.22],
   checkRate: [0.45, 0.85, 1.25, 1.7],
-  hitRate: [0.1, 0.22, 0.36, 0.5],
+  hitRate: [0.08, 0.16, 0.25, 0.34],
   dodge: [0.15, 0.35, 0.55, 0.75],
   passIQ: [0.3, 0.5, 0.72, 0.9],
   gap: [5.2, 4.2, 3.5, 3.0],
@@ -14,11 +14,11 @@ const LV = {
 
 // Offensive set: [feet in front of the goal line, y]. Slot order: point, shooters, creasemen.
 const SET: [number, number][] = [
-  [40, 0],
-  [27, -22],
-  [27, 22],
-  [10, -14],
-  [10, 14],
+  [42, 0],
+  [27, -25],
+  [27, 25],
+  [9, -16],
+  [9, 16],
 ];
 
 const DRIVE: [number, number][] = [
@@ -63,7 +63,7 @@ export function teamThink(s: S, t: number) {
     const fy = b.y + b.vy * 0.25;
     const order = mine.filter(able).sort((a, c) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(c.x - fx, c.y - fy));
     if (order[0]) order[0].chase = true;
-    if (order[1] && Math.hypot(order[1].x - fx, order[1].y - fy) < 22) order[1].chase = true;
+    if (order[1] && Math.hypot(order[1].x - fx, order[1].y - fy) < 13) order[1].chase = true;
   }
   s.slide[t] = -1;
   if (bt === t) return;
@@ -203,7 +203,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
     const aim = bestAim(s, p);
     const est = shotProb(s, p, 0.9, aim * GOAL_HALF * 0.82, false);
     if (offHalf) {
-      const picky = s.sc > 12 ? 0.05 : s.sc > 6 ? 0 : -0.08;
+      const picky = s.sc > 24 ? 0.14 : s.sc > 17 ? 0.07 : s.sc > 9 ? 0.02 : -0.06;
       if ((s.sc < 2.5 && front > 1) || (est > thr + picky && rnd(s) < 0.75)) {
         const tight = [0.45, 0.3, 0.18, 0.1][lvl];
         p.aiCharge = clamp(0.93 - tight + rnd(s) * tight * 2, 0.35, 1.2);
@@ -214,7 +214,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
       }
       // look for a better shot from a teammate
       let bm: P | null = null;
-      let be = est + 0.07;
+      let be = est + 0.1;
       let om: P | null = null;
       let oo = 0;
       for (const m of s.P) {
@@ -233,13 +233,13 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
           om = m;
         }
       }
-      if (bm && be > thr - 0.03 && rnd(s) < LV.passIQ[lvl]) {
+      if (bm && be > thr + picky * 0.7 && rnd(s) < LV.passIQ[lvl] * 0.75) {
         it.pass = true;
         it.passTo = bm.id;
         bm.qs = true;
         return;
       }
-      if (om && ((no.d < 5 && rnd(s) < 0.15 + 0.3 * LV.passIQ[lvl]) || rnd(s) < 0.06)) {
+      if (om && ((no.d < 5 && rnd(s) < 0.15 + 0.3 * LV.passIQ[lvl]) || rnd(s) < 0.1)) {
         it.pass = true;
         it.passTo = om.id;
         return;
@@ -268,7 +268,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
         }
       }
     }
-    if (no.d < 4.4 && p.cdDodge <= 0 && p.stam > 0.25 && rnd(s) < LV.dodge[lvl] * 0.55) {
+    if (no.d < 4.4 && p.cdDodge <= 0 && p.stam > 0.25 && rnd(s) < LV.dodge[lvl] * 0.18) {
       it.dodge = true;
     }
   }
@@ -342,7 +342,7 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   const ul = Math.hypot(ux, uy) || 1;
   ux /= ul;
   uy /= ul;
-  const gap = onBall ? LV.gap[lvl] : clamp(4 + 0.13 * dist(m, b), 4, 13);
+  const gap = onBall ? LV.gap[lvl] : clamp(3.5 + 0.1 * dist(m, b), 3.5, 9);
   let tx = m.x + ux * Math.min(gap, ul - 2);
   let ty = m.y + uy * Math.min(gap, ul - 2);
   if (!onBall) {
@@ -355,10 +355,12 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   it.spr = d > 9 && p.stam > 0.2;
   if (onBall && s.phase === 1) {
     const dc = dist(p, m);
-    if (dc < 4.5 && p.cdCheck <= 0 && m.st !== PS.DODGE && rnd(s) < LV.checkRate[lvl] * DT) it.check = true;
+    // a human's teammates leave the big plays to the human
+    const pas = s.cfg.human[t] ? 0.4 : 1;
+    if (dc < 4.5 && p.cdCheck <= 0 && m.st !== PS.DODGE && rnd(s) < LV.checkRate[lvl] * DT * pas) it.check = true;
     else if (dc < 7.5 && dc > 2.2 && p.cdHit <= 0 && p.stam > 0.2) {
       const nb = boardDist(m) < 7 ? 2 : 1;
-      if (rnd(s) < LV.hitRate[lvl] * DT * nb) it.hit = true;
+      if (rnd(s) < LV.hitRate[lvl] * DT * nb * pas) it.hit = true;
     }
   }
 }

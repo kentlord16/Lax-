@@ -1,7 +1,7 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
-import { createState, step } from '../sim/sim';
+import { createState, passTarget, step } from '../sim/sim';
 import { BM, Cfg, DT, Ev, GOAL_X, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { ballTeam } from '../sim/util';
 import { Arena } from './arenas';
@@ -90,6 +90,7 @@ export class Match {
   private hintT = 0;
   private hintSeen = new Set<string>();
   private lastSnap = 0;
+  private lastRaw: Input = noInput();
   private quiet: boolean;
   private resize = () => {
     this.r.resize();
@@ -222,6 +223,7 @@ export class Match {
     if (!this.paused) {
       this.t += dt;
       const raw = this.ctl.read();
+      this.lastRaw = raw;
       if (this.replayAt > 0 && this.t >= this.replayAt) {
         this.replayAt = -1;
         const a = Math.max(0, this.goalIdx - 84);
@@ -383,7 +385,14 @@ export class Match {
       ty *= 0.92;
     }
     r.follow(tx, ty, dt);
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay ? '' : this.hint, dt };
+    let passTo = -1;
+    if (this.me >= 0 && !this.replay && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
+      const c = s.P[s.ctrl[0]];
+      const raw = this.lastRaw;
+      const tg = passTarget(s, c, this.o.mode === 'guest' ? raw.mx : raw.mx, raw.my);
+      if (tg) passTo = tg.id;
+    }
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay ? '' : this.hint, dt, passTo };
     r.draw(v);
     if (this.me >= 0 && !this.replay) {
       const c = s.P[s.ctrl[0]];

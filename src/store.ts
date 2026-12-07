@@ -190,6 +190,21 @@ export function settle(r: MatchResult, kind: 'quick' | 'circuit' | 'online', dif
   const won = r.winner === 0;
   const lines: [string, number][] = [];
   if (r.quit) return { lines: [], total: 0, bounties: [] };
+  if (r.forfeit) {
+    // no farming payouts or bounties off a walk-out
+    const st0 = save.stats;
+    st0.games++;
+    if (won) st0.wins++;
+    else {
+      st0.losses++;
+      st0.streak = 0;
+    }
+    if (kind === 'online') won ? st0.onW++ : st0.onL++;
+    const amt = won ? 60 : 0;
+    save.cash += amt;
+    persist();
+    return { lines: [[won ? 'OPPONENT WALKED OUT' : 'FORFEIT', amt]], total: amt, bounties: [] };
+  }
   if (kind === 'online') lines.push([won ? 'ONLINE WIN' : 'ONLINE GAME', won ? 140 : 40]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
   if (r.score[0] > 0) lines.push([`${r.score[0]} GOALS`, r.score[0] * 5]);

@@ -129,6 +129,7 @@ function begin(spec: Spec) {
   });
   cur = m;
   isDemo = false;
+  if (import.meta.env.DEV) (window as any).__m = m;
   m.start();
 }
 
@@ -318,3 +319,6 @@ function recruit(spec: Spec) {
   );
   mount(el);
 }
+
+// Dev-only hooks for poking at the game from the console / test scripts.
+if (import.meta.env.DEV) (window as any).__dev = { play, TEAMS, ARENAS, save };

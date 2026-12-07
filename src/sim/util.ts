@@ -193,30 +193,35 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   const ang = Math.atan2(Math.abs(p.y), front);
   const angF = Math.pow(Math.max(0, Math.cos(ang)), 1.2);
   const g = goalieOf(s, 1 - p.team);
-  let q = 0.3;
+  let q = 0.2;
   q += (p.a.sht - 70) * 0.006;
   q += (p.a.pow - 70) * 0.002;
   q += Math.min(charge, 1) * 0.14 - 0.06;
-  if (charge >= 0.85 && charge <= 1.0) q += 0.08;
+  if (charge >= 0.8 && charge <= 1.0) q += 0.08;
   if (charge > 1.0) q -= (charge - 1) * 0.6;
-  q -= clamp((d - 14) / 36, 0, 1) * 0.36;
+  q -= clamp((d - 12) / 30, 0, 1) * 0.12;
   if (d < 10) q += 0.04;
   // Goalie out of position relative to the shot line
   const den = gx - p.x;
   const t = Math.abs(den) > 0.01 ? (g.x - p.x) / den : 1;
   const yAtG = p.y + (ty - p.y) * clamp(t, 0, 1);
   const err = Math.abs(yAtG - g.y);
-  q += clamp(err - 0.9, -0.9, 3.2) * 0.09;
+  // a goalie caught off his angle matters up close; from range he has time to get across
+  q += clamp(err - 0.9, -0.9, 3.2) * 0.09 * clamp(1.5 - d / 26, 0.1, 1);
   if (g.st === PS.DOWN || g.st === PS.BOX) q += 0.3;
-  if (qs) q += 0.13;
+  if (qs) q += 0.08;
   const no = nearestOpp(s, p, p.team);
-  if (no.d < 3.5) q -= 0.09;
-  else if (no.d < 6) q -= 0.04;
+  if (no.d < 3.5) q -= 0.13;
+  else if (no.d < 6) q -= 0.06;
+  // bodies in the shooting lane
+  if (laneOpen(s, p.x, p.y, gx - dir * 3, 0, p.team) < 2.2) q -= 0.08;
   q -= (g.a.gk - 70) * 0.006;
   if (s.gritT[p.team] > 0) q += 0.22;
   if (s.gritT[1 - p.team] > 0) q -= 0.05;
   q += s.cfg.shotBias[p.team];
   q *= 0.22 + 0.78 * angF;
+  // range: box goals are small and goalies are big, outside shots rarely go
+  q *= clamp(1.3 - d / 36, 0.04, 1);
   return clamp(q, 0.02, 0.93);
 }
 

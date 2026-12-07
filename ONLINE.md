@@ -1,0 +1,39 @@
+# Online play
+
+Online needs one small server (`server/server.mjs`). It does not run the game. It keeps names and
+friends lists, pairs people up, and passes messages between the two phones in a game. The game is
+simulated on the host player's phone and streamed to the other one.
+
+## Host it (about ten minutes, free)
+
+**Render (easiest)**
+
+1. Sign in at render.com with GitHub.
+2. New → **Blueprint** → pick this repo. It reads `render.yaml` and creates a web service called `concrete-lax`.
+3. When it's live you get an address like `https://concrete-lax.onrender.com`. The game address is the
+   same thing with `wss://` in front: `wss://concrete-lax.onrender.com`.
+
+Any other Node host works the same way (Fly.io, Railway, a VPS): run `node server/server.mjs`;
+it listens on `$PORT` (default 8787) and answers plain HTTP with "ok" for health checks.
+
+## Tell the game where it is
+
+Pick one:
+
+- **For everybody (recommended):** in the GitHub repo, Settings → Secrets and variables → Actions →
+  **Variables** → new variable `VITE_SERVER_URL` = `wss://concrete-lax.onrender.com`. The next deploy
+  bakes it in.
+- **Just your phone:** in the game, Settings → Online server, paste the address.
+
+Local development needs neither: the game looks for `ws://localhost:8787` when opened from localhost.
+
+## Things to know
+
+- Free hosts sleep when idle. The first connection after a quiet spell can take 30 to 60 seconds.
+- Names, friends and win/loss records are saved to `server/data/users.json`. On free hosts that disk
+  is wiped on redeploy. Mount a persistent disk and set `DATA_DIR` to keep them, or move to a real
+  database later.
+- Identity is a random id + secret saved on the device. Clearing browser data makes a new account.
+  There are no passwords or emails.
+- Cheating: the host's phone is trusted. That is fine among friends and not fine for ranked play.
+  Moving the sim onto the server (it is already a pure module, `src/sim`) is the fix.

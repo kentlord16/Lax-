@@ -72,6 +72,10 @@ function startOnlineMatch(info: MatchInfo) {
         onlineScreen();
         return;
       }
+      // two "Concrete Crew"s would be unreadable on the scorebug
+      if (theirs.abbr === mine.abbr) theirs.abbr = (info.opp.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3) || 'OPP').toUpperCase();
+      if (theirs.abbr === mine.abbr) theirs.abbr = 'OPP';
+      if (theirs.name === mine.name) theirs.name = `${info.opp.name}'s Crew`.slice(0, 22);
       go();
     }
   };
