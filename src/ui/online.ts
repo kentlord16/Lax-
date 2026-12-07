@@ -144,6 +144,7 @@ function draw() {
       { style: 'margin:auto;text-align:center' },
       net.state === 'connecting' ? h('div', { class: 'spinner' }) : null,
       h('p', { class: net.state === 'connecting' ? 'note' : 'err' }, net.state === 'connecting' ? 'Connecting…' : "Can't reach the server."),
+      net.state === 'off' ? h('p', { class: 'note' }, 'A free host naps when nobody is on. Give it half a minute and try again.') : null,
       net.state === 'off' ? btn('TRY AGAIN', connect, 'pri') : null,
     );
   } else if (!save.name) {

@@ -1323,7 +1323,7 @@ export class Renderer {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       const tw = g.measureText(v.hint).width + 24 * ui;
-      const hy = H * 0.72;
+      const hy = 74 * ui;
       g.fillStyle = 'rgba(12,13,16,0.82)';
       g.fillRect(W / 2 - tw / 2, hy - 13 * ui, tw, 26 * ui);
       g.fillStyle = '#ffe14a';

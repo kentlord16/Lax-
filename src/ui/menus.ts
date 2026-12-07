@@ -363,11 +363,14 @@ export function settingsScreen() {
         else if (key !== 'zoom') audio.play('check');
       },
     });
-  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights') =>
-    seg([['ON', true], ['OFF', false]] as [string, boolean][], s[key], (v) => {
+  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights') => {
+    const el = seg([['ON', true], ['OFF', false]] as [string, boolean][], s[key], (v) => {
       s[key] = v;
       persist();
     });
+    el.classList.add('tog');
+    return el;
+  };
   const server = h('input', { type: 'text', value: s.server, placeholder: defaultServer() || 'wss://your-server.example.com', onchange: (e: Event) => {
     s.server = (e.target as HTMLInputElement).value.trim();
     persist();

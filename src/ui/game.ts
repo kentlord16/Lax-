@@ -215,22 +215,27 @@ function postGame(r: MatchResult, spec: Spec) {
   };
   const el = scr(
     'solid',
-    h('div', { class: 'top' }, h('h1', null, head, h('small', null, spec.arena.name)), h('div', { class: 'cash' }, `$${save.cash}`)),
+    h(
+      'div',
+      { class: 'top' },
+      h('h1', { class: won ? 'ok' : '' }, head, h('small', { class: 'hide-narrow' }, spec.arena.name)),
+      h(
+        'div',
+        { class: 'final' },
+        h('div', { class: 't hide-narrow', style: `background:${a.c1};color:${tc(a.c1)}` }, a.abbr),
+        h('div', { class: 'sc' + (won ? ' w' : '') }, r.score[0]),
+        h('div', { class: 'vs' }, '–'),
+        h('div', { class: 'sc' + (!won ? ' w' : '') }, r.score[1]),
+        h('div', { class: 't hide-narrow', style: `background:${b.c1};color:${tc(b.c1)}` }, b.abbr),
+      ),
+      h('div', { class: 'cash' }, `$${save.cash}`),
+    ),
     h(
       'div',
       { class: 'body' },
       h(
         'div',
-        { class: 'final' },
-        h('div', { class: 't', style: `background:${a.c1};color:${tc(a.c1)}` }, a.name),
-        h('div', { class: 'sc' + (won ? ' w' : '') }, r.score[0]),
-        h('div', { class: 'vs' }, '–'),
-        h('div', { class: 'sc' + (!won ? ' w' : '') }, r.score[1]),
-        h('div', { class: 't', style: `background:${b.c1};color:${tc(b.c1)}` }, b.name),
-      ),
-      h(
-        'div',
-        { class: 'row', style: 'margin-top:8px' },
+        { class: 'row' },
         h(
           'div',
           { class: 'panel grow' },
@@ -272,6 +277,7 @@ function postGame(r: MatchResult, spec: Spec) {
     h(
       'div',
       { class: 'foot' },
+      h('div', { class: 'earned' }, 'EARNED ', h('b', null, `+$${pay.total}`)),
       btn('MAIN MENU', mainMenu, 'ghost'),
       spec.kind === 'online' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
       btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', next, 'pri'),

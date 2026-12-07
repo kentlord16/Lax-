@@ -320,7 +320,7 @@ export class Controls {
           g.stroke();
         }
       }
-      g.font = `${Math.round((b.id === 'b' ? 15 : 12) * ui)}px ${FONT}`;
+      g.font = `${Math.round((b.id === 'b' ? 16 : 13.5) * ui * (label.length > 7 ? 0.82 : 1))}px ${FONT}`;
       g.fillStyle = '#fff';
       g.fillText(label, b.x, b.y + 1);
     }
