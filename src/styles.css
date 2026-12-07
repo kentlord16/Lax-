@@ -1109,9 +1109,24 @@ input[type='color'] {
   .panel {
     padding: 7px 10px;
   }
-  .teamcard {
-    min-height: 70px;
+  .teamcard,
+  .note.tall {
+    display: none;
   }
+}
+@media (max-height: 460px) {
+  .teamcard p + p {
+    display: none;
+  }
+}
+.introlist {
+  margin: 0 0 4px;
+  padding-left: 18px;
+  line-height: 1.5;
+  text-align: left;
+}
+.introlist b {
+  color: var(--y);
 }
 @media (max-width: 640px) {
   .hide-narrow {

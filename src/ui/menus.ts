@@ -109,6 +109,7 @@ export function mainMenu() {
     ),
   );
   mount(el);
+  intro();
 }
 
 export function arenaUnlocked(a: Arena) {
@@ -194,7 +195,7 @@ export function playSetup() {
           { class: 'col grow', style: 'min-width:220px' },
           h('div', { class: 'lbl' }, 'WHERE'),
           picker(open, open.indexOf(arena), (x) => [x.name, x.sub], (x) => (arena = x)),
-          open.length < ARENAS.length ? h('div', { class: 'note' }, `${ARENAS.length - open.length} more spots unlock in the Street Circuit.`) : null,
+          open.length < ARENAS.length ? h('div', { class: 'note tall' }, `${ARENAS.length - open.length} more spots unlock in the Street Circuit.`) : null,
         ),
         h(
           'div',
@@ -204,7 +205,7 @@ export function playSetup() {
           h(
             'div',
             { class: 'row' },
-            h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'QUARTERS'), seg([['1 MIN', 60], ['2 MIN', 120], ['3 MIN', 180], ['4 MIN', 240]] as [string, number][], L.qlen, (v) => (L.qlen = v))),
+            h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'QUARTER MINUTES'), seg([['1', 60], ['2', 120], ['3', 180], ['4', 240]] as [string, number][], L.qlen, (v) => (L.qlen = v))),
             h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'RULES'), seg([['LEAGUE', false], ['STREET', true]] as [string, boolean][], L.street, (v) => (L.street = v))),
           ),
         ),
@@ -213,6 +214,29 @@ export function playSetup() {
     h('div', { class: 'foot' }, h('span', { class: 'note', style: 'margin-right:auto' }, 'League: penalties and back-court are called. Street: no whistles for hits.'), btn('DROP THE BALL', start, 'pri big')),
   );
   mount(el);
+}
+
+/** One-time controls card the first time someone reaches the menu. */
+function intro() {
+  if (save.seenIntro) return;
+  save.seenIntro = true;
+  persist();
+  const touch = matchMedia('(pointer: coarse)').matches;
+  modal(
+    'WELCOME TO THE FLOOR',
+    [
+      h(
+        'ul',
+        { class: 'introlist' },
+        h('li', null, h('b', null, 'MOVE'), touch ? ' — drag anywhere on the left side. Push to the edge to sprint.' : ' — WASD or arrows. SHIFT sprints.'),
+        h('li', null, h('b', null, 'PASS'), touch ? ' — aim at a teammate and tap PASS.' : ' — aim at a teammate and press J.'),
+        h('li', null, h('b', null, 'SHOOT'), touch ? ' — hold SHOOT, let go in the green. Aim up or down for a corner.' : ' — hold K, let go in the green. Aim up or down for a corner.'),
+        h('li', null, h('b', null, 'ON DEFENSE'), ' — the same buttons switch, poke-check and lay the body.'),
+        h('li', null, h('b', null, '30 SECONDS'), ' — get a shot on goal before the shot clock runs out.'),
+      ),
+    ],
+    [['LET\'S GO', () => {}, 'pri']],
+  );
 }
 
 // ---------------------------------------------------------------- circuit
