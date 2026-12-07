@@ -104,7 +104,7 @@ export function buildFloor(a: Arena): HTMLCanvasElement {
     const y = r() * c.height;
     const rad = 10 + r() * 70;
     g.fillStyle = r() < 0.5 ? a.floorB : 'rgba(0,0,0,0.5)';
-    g.globalAlpha = 0.05 + r() * 0.12;
+    g.globalAlpha = 0.03 + r() * 0.07;
     g.beginPath();
     g.ellipse(x, y, rad, rad * (0.4 + r() * 0.6), r() * 3, 0, Math.PI * 2);
     g.fill();
@@ -161,7 +161,7 @@ export function buildFloor(a: Arena): HTMLCanvasElement {
   g.font = '900 86px Impact, "Arial Black", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.globalAlpha = 0.2;
+  g.globalAlpha = 0.13;
   g.fillStyle = a.line;
   g.fillText(a.logo, 0, 6);
   g.globalAlpha = 1;
@@ -172,7 +172,7 @@ export function buildFloor(a: Arena): HTMLCanvasElement {
     g.save();
     g.translate((0.18 + 0.2 * i + r() * 0.08) * c.width, (i % 2 ? 0.2 : 0.82) * c.height);
     g.rotate((r() - 0.5) * 0.3);
-    g.globalAlpha = 0.13;
+    g.globalAlpha = 0.07;
     g.fillStyle = i % 2 ? a.boardTrim : '#ffffff';
     g.fillText(a.tags[i], 0, 0);
     g.restore();

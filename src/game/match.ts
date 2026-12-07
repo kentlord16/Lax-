@@ -2,7 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
 import { createState, fightResult, passTarget, step } from '../sim/sim';
-import { BM, Cfg, DT, Ev, GOAL_X, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { BM, Cfg, DT, Ev, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { ballTeam } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
@@ -398,7 +398,7 @@ export class Match {
         if (s.phase === PH.PLAY) {
           if (s.grit[0] >= 1) tryHint('grit', touch ? 'GRIT IS FULL — TAP THE FLAME TO GO OFF' : 'GRIT IS FULL — PRESS E TO GO OFF');
           if (mine && dirOf(0) * b.x > 40) tryHint('shoot', 'HOLD SHOOT — LET GO IN THE GREEN');
-          if (mine && dirOf(0) * b.x > 10) tryHint('aim', 'AIM THE STICK UP OR DOWN TO PICK A CORNER');
+          if (mine && dirOf(0) * b.x > 10) tryHint('aim', 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
           if (mine && dirOf(0) * b.x > 0) tryHint('qs', 'HOLD SHOOT WHILE THE PASS IS IN THE AIR FOR A QUICK-STICK');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
@@ -446,6 +446,8 @@ export class Match {
       }
       ty *= 0.92;
     }
+    // on touch the action buttons sit over the right end: let the camera run past the boards so the net stays clear
+    r.padR = this.me >= 0 && this.ctl.touchUsed ? Math.max(0, GOAL_X + ((this.ctl.lefty ? 150 : 235) * r.ui) / r.cam.z - (HL + 9)) : 0;
     r.follow(tx, ty, dt);
     let passTo = -1;
     if (this.me >= 0 && !this.replay && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
@@ -454,7 +456,7 @@ export class Match {
       const tg = passTarget(s, c, this.o.mode === 'guest' ? raw.mx : raw.mx, raw.my);
       if (tg) passTo = tg.id;
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo, aim: Math.abs(this.lastRaw.my) > 0.3 ? this.lastRaw.my : NaN };
     if (this.fight) {
       const g = r.ctx;
       g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);

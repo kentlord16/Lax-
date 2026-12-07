@@ -54,6 +54,7 @@ export interface RView {
   hint: string;
   dt: number;
   passTo: number; // teammate a pass would go to right now, -1 for none
+  aim?: number; // stick aim across the goal mouth -1..1, NaN = auto
 }
 
 function hexRgb(h: string): [number, number, number] {
@@ -117,6 +118,7 @@ export class Renderer {
   ox = 0;
   oy = 0;
   ui = 1; // HUD scale
+  padR = 0; // extra world feet the camera may show past the right end, so thumbs don't cover the net
 
   constructor(
     public canvas: HTMLCanvasElement,
@@ -165,7 +167,7 @@ export class Renderer {
     const hw = this.W / 2 / cam.z;
     const hh = this.H / 2 / (cam.z * YS);
     const mx = HL + 9 - hw;
-    tx = mx > 0 ? Math.max(-mx, Math.min(mx, tx)) : 0;
+    tx = mx > 0 ? Math.max(-mx, Math.min(mx + this.padR, tx)) : 0;
     const top = -(HW + 24) + hh;
     const bot = HW + 8 - hh;
     ty = top < bot ? Math.max(top, Math.min(bot, ty)) : (top + bot) / 2;
@@ -863,6 +865,105 @@ export class Renderer {
     g.stroke();
   }
 
+  /**
+   * While you wind up: a line to where the shot is going and a blown-up goal
+   * mouth showing what the goalie has covered (red) and what is open (green).
+   */
+  private aimGuide(v: RView, p: RP) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const dir = p.team === 0 ? 1 : -1;
+    const gx = dir * GOAL_X;
+    const gk = v.P[p.team === 0 ? 11 : 5];
+    if (!gk || dir * (gx - p.x) < 1) return;
+    // the goalie's shadow on the goal line as the shooter sees it
+    const k = Math.max(1, Math.min(4, (gx - p.x) / (gk.x - p.x || 0.01)));
+    const gp = p.y + (gk.y - p.y) * k;
+    const hard = 0.9 * k;
+    const soft = 1.8 * k;
+    const auto = v.aim === undefined || Number.isNaN(v.aim);
+    let n = auto ? 0 : Math.max(-1, Math.min(1, v.aim!));
+    if (auto) {
+      const t = Math.max(0, Math.min(1, (gk.x - p.x) / (gx - p.x || 0.01)));
+      n = gk.y > p.y * (1 - t) ? -0.8 : 0.8;
+    }
+    const ty = n * GOAL_HALF * 0.82;
+    const off = Math.abs(ty - gp);
+    const col = off > soft ? '#2bd65b' : off > hard ? '#ffe14a' : '#ff4a3a';
+    // line along the floor
+    const x0 = this.X(p.x);
+    const y0 = this.Y(p.y, 2.5);
+    const x1 = this.X(gx);
+    const y1 = this.Y(ty, 2);
+    g.save();
+    g.lineCap = 'round';
+    g.setLineDash([7 * ui, 7 * ui]);
+    g.lineDashOffset = -v.t * 60;
+    g.lineWidth = 5 * ui;
+    g.strokeStyle = 'rgba(0,0,0,0.45)';
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y1);
+    g.stroke();
+    g.lineWidth = 2.5 * ui;
+    g.strokeStyle = col;
+    g.stroke();
+    g.setLineDash([]);
+    // blown-up goal mouth, just behind the real net
+    const hh = 52 * ui;
+    const w = 26 * ui;
+    const cx = x1 + dir * 46 * ui;
+    const cy = this.Y(0, 2);
+    const sy = (y: number) => cy + Math.max(-1, Math.min(1, y / GOAL_HALF)) * hh;
+    g.fillStyle = 'rgba(12,13,16,0.85)';
+    g.beginPath();
+    g.roundRect(cx - w / 2 - 4 * ui, cy - hh - 18 * ui, w + 8 * ui, hh * 2 + 26 * ui, 5 * ui);
+    g.fill();
+    g.fillStyle = '#1f9a45';
+    g.fillRect(cx - w / 2, cy - hh, w, hh * 2);
+    g.fillStyle = '#d9b320';
+    g.fillRect(cx - w / 2, sy(gp - soft), w, sy(gp + soft) - sy(gp - soft));
+    g.fillStyle = '#c4322a';
+    g.fillRect(cx - w / 2, sy(gp - hard), w, sy(gp + hard) - sy(gp - hard));
+    // the goalie himself, so the red block reads as "him"
+    const gy = sy(gp);
+    if (gy > cy - hh + 2 && gy < cy + hh - 2) {
+      g.fillStyle = 'rgba(255,255,255,0.9)';
+      g.beginPath();
+      g.arc(cx, gy, 4.5 * ui, 0, Math.PI * 2);
+      g.fill();
+    }
+    // posts
+    g.fillStyle = '#ff5a3a';
+    g.fillRect(cx - w / 2 - 2 * ui, cy - hh - 3 * ui, w + 4 * ui, 3 * ui);
+    g.fillRect(cx - w / 2 - 2 * ui, cy + hh, w + 4 * ui, 3 * ui);
+    // where you're aiming
+    const ay = sy(ty);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 3 * ui;
+    g.beginPath();
+    g.moveTo(cx - w / 2 - 3 * ui, ay);
+    g.lineTo(cx + w / 2 + 3 * ui, ay);
+    g.stroke();
+    g.fillStyle = col;
+    g.strokeStyle = '#0c0d10';
+    g.lineWidth = 2 * ui;
+    g.beginPath();
+    const ax = cx - dir * (w / 2 + 5 * ui);
+    g.moveTo(ax, ay);
+    g.lineTo(ax - dir * 11 * ui, ay - 8 * ui);
+    g.lineTo(ax - dir * 11 * ui, ay + 8 * ui);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.font = `${Math.round(10 * ui)}px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = col;
+    g.fillText(off > soft ? 'OPEN' : off > hard ? 'TIGHT' : 'COVERED', cx, cy - hh - 10 * ui);
+    g.restore();
+  }
+
   private overhead(v: RView) {
     if (v.me < 0 || v.replay) return;
     const s = v.s;
@@ -870,6 +971,7 @@ export class Renderer {
     const z = this.cam.z;
     const p = v.P[s.ctrl[v.me]];
     if (!p || p.st === PS.BOX) return;
+    if (p.charge > 0 && s.ball.owner === p.id && s.ball.mode === BM.HELD) this.aimGuide(v, p);
     // who the pass is going to
     if (v.passTo >= 0 && v.P[v.passTo]) {
       const m = v.P[v.passTo];
@@ -910,10 +1012,10 @@ export class Renderer {
     g.stroke();
     g.fill();
     if (p.charge > 0) {
-      const w = 62 * ui;
-      const h = 9 * ui;
+      const w = 84 * ui;
+      const h = 12 * ui;
       const bx = x - w / 2;
-      const by = y - 28 * ui;
+      const by = y - 32 * ui;
       const full = 1.3;
       g.fillStyle = 'rgba(0,0,0,0.75)';
       g.fillRect(bx - 2, by - 2, w + 4, h + 4);
@@ -1077,13 +1179,15 @@ export class Renderer {
     // vignette
     const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.42)');
     g.fillStyle = vg;
     g.fillRect(0, 0, W, H);
-    // film grain
+    // film grain, kept faint so the floor reads clean
     const ox = Math.floor(Math.random() * 160);
     const oy = Math.floor(Math.random() * 160);
+    g.globalAlpha = 0.4;
     for (let x = -ox; x < W; x += 160) for (let y = -oy; y < H; y += 160) g.drawImage(this.grain, x, y);
+    g.globalAlpha = 1;
     if (this.fx.flash > 0) {
       g.globalAlpha = Math.min(0.75, this.fx.flash);
       g.fillStyle = this.fx.flashColor;

@@ -294,7 +294,7 @@ export function howToBody(): HTMLDivElement {
         'ul',
         null,
         h('li', null, h('b', null, 'PASS'), ' — point the stick at a teammate and tap. ', k('J')),
-        h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. Push up or down to pick a corner. ', k('K')),
+        h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. While you wind up, push up or down to aim: the strip by the net shows what the goalie covers in red and the open net in green. ', k('K')),
         h('li', null, h('b', null, 'QUICK-STICK'), ' — hold SHOOT while a pass is in the air.'),
         h('li', null, h('b', null, 'DODGE'), ' — a burst that slips checks. Time it as they swing. ', k('L')),
         h('li', null, h('b', null, 'SPRINT'), ' — push the stick to the edge. Watch the yellow ring. ', k('SHIFT')),
