@@ -47,7 +47,7 @@ export function startDemo() {
   cfg.human = [false, false];
   cfg.lvl = [2, 2];
   cfg.qLen = 600;
-  cur = new Match({ canvas, teams: [TEAMS[a], TEAMS[b]], arena: ARENAS[Math.floor(Math.random() * ARENAS.length)], cfg, mode: 'demo', audio, replays: false });
+  cur = new Match({ canvas, teams: [TEAMS[a], TEAMS[b]], arena: ARENAS[Math.floor(Math.random() * ARENAS.length)], cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast });
   isDemo = true;
   cur.start();
   audio.music('menu');
@@ -125,6 +125,7 @@ function begin(spec: Spec) {
     vibrate: st.vibrate,
     gameMusic: st.gameMusic,
     fights: st.fights,
+    broadcast: st.broadcast,
     onPause: () => pauseMenu(m, spec),
     onEnd: (r) => postGame(r, spec),
   });

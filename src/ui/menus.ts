@@ -363,7 +363,7 @@ export function settingsScreen() {
         else if (key !== 'zoom') audio.play('check');
       },
     });
-  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights') => {
+  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights' | 'broadcast') => {
     const el = seg([['ON', true], ['OFF', false]] as [string, boolean][], s[key], (v) => {
       s[key] = v;
       persist();
@@ -399,6 +399,8 @@ export function settingsScreen() {
             { class: 'set' },
             h('label', null, 'Camera zoom'),
             slider('zoom', 0.8, 1.3),
+            h('label', null, 'Broadcast camera'),
+            tog('broadcast'),
             h('label', null, 'Left-handed layout'),
             tog('lefty'),
             h('label', null, 'Sprint at stick edge'),

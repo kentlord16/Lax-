@@ -15,6 +15,7 @@ export interface Settings {
   hints: boolean;
   gameMusic: boolean;
   fights: boolean;
+  broadcast: boolean;
   server: string;
 }
 
@@ -62,7 +63,7 @@ function fresh(): Save {
     bench: [],
     circuit: 0,
     stats: { games: 0, wins: 0, losses: 0, goals: 0, hits: 0, streak: 0, best: 0, onW: 0, onL: 0 },
-    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, server: '' },
+    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, broadcast: true, server: '' },
     bounties: { day: '', list: [] },
     online: { id: rid(12), secret: rid(24) },
     last: { team: 'mine', opp: 'rats', arena: 'lot', diff: 0, qlen: 120, street: false },

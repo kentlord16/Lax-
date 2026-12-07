@@ -7,6 +7,10 @@ import { Fx } from './fx';
 
 export const YS = 0.74;
 export const ZS = 0.95;
+// broadcast camera: a sideline camera up in the seats, so the far boards are smaller than the near ones
+const PD = 170; // feet from the camera to the point it is looking at
+const PHK = 96; // camera height: sets how flat the floor looks
+const PKZ = 0.9; // how tall things stand
 export const FONT = '"Anton", Impact, "Arial Black", sans-serif';
 export const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 
@@ -118,6 +122,7 @@ export class Renderer {
   ox = 0;
   oy = 0;
   ui = 1; // HUD scale
+  persp = false; // broadcast (perspective) camera; off gives the flat overhead look
   padR = 0; // extra world feet the camera may show past the right end, so thumbs don't cover the net
 
   constructor(
@@ -149,14 +154,75 @@ export class Renderer {
   }
 
   baseZoom() {
-    return Math.min(this.W / 112, this.H / (60 * YS)) * this.userZoom;
+    return Math.min(this.W / 112, this.H / (60 * YS)) * this.userZoom * (this.persp ? 0.92 : 1);
   }
 
-  X(x: number) {
-    return (x - this.cam.x) * this.cam.z + this.W / 2 + this.ox;
+  private dep(y: number) {
+    return Math.max(30, PD + this.cam.y - y);
+  }
+  /** Pixels per foot at floor depth y. */
+  S(y: number) {
+    return this.persp ? (this.cam.z * PD) / this.dep(y) : this.cam.z;
+  }
+  /** How much a foot of depth is squashed on screen at y, relative to a foot of width. */
+  ys(y: number) {
+    return this.persp ? PHK / this.dep(y) : YS;
+  }
+  X(x: number, y: number) {
+    return (x - this.cam.x) * this.S(y) + this.W / 2 + this.ox;
   }
   Y(y: number, z = 0) {
-    return (y - this.cam.y) * this.cam.z * YS + this.H / 2 + this.oy - z * this.cam.z * ZS;
+    if (!this.persp) return (y - this.cam.y) * this.cam.z * YS + this.H / 2 + this.oy - z * this.cam.z * ZS;
+    const k = PD / this.dep(y);
+    return this.H / 2 + this.oy + this.cam.z * (PHK * (k - 1) - z * k * PKZ);
+  }
+  /** Screen y of a point dy feet nearer than the camera target, without shake. */
+  private relY(dy: number, z: number) {
+    const k = PD / Math.max(30, PD - dy);
+    return this.H / 2 + this.cam.z * (PHK * (k - 1) - z * k * PKZ);
+  }
+  /** Lay a flat image over a rectangle of floor. */
+  private warp(img: HTMLCanvasElement, wx0: number, wy0: number, wx1: number, wy1: number) {
+    const g = this.ctx;
+    if (!this.persp) {
+      g.drawImage(img, this.X(wx0, 0), this.Y(wy0), (wx1 - wx0) * this.cam.z, (wy1 - wy0) * this.cam.z * YS);
+      return;
+    }
+    const yTop = Math.max(0, Math.floor(this.Y(wy0)));
+    const yBot = Math.min(this.H, this.Y(wy1));
+    const step = 2;
+    const inv = (sy: number) => {
+      const k = 1 + (sy - this.H / 2 - this.oy) / (this.cam.z * PHK);
+      return k > 0.05 ? this.cam.y + PD - PD / k : -1e6;
+    };
+    let a = Math.max(wy0, inv(yTop));
+    for (let sy = yTop; sy < yBot; sy += step) {
+      const b = Math.min(wy1, inv(sy + step));
+      if (b > a) {
+        const m = (a + b) / 2;
+        const sc = this.S(m);
+        const xa = Math.max(wx0, this.cam.x - (this.W / 2 + this.ox + 4) / sc);
+        const xb = Math.min(wx1, this.cam.x + (this.W / 2 - this.ox + 4) / sc);
+        if (xb > xa) {
+          const fx = img.width / (wx1 - wx0);
+          const fy = img.height / (wy1 - wy0);
+          g.drawImage(img, (xa - wx0) * fx, (a - wy0) * fy, (xb - xa) * fx, Math.max(0.5, (b - a) * fy), this.X(xa, m), sy, (xb - xa) * sc, step + 0.6);
+        }
+      }
+      a = b;
+    }
+  }
+  /** Add an arc lying on the floor to the current path. */
+  private floorArc(cx: number, cy: number, r: number, a0: number, a1: number) {
+    const g = this.ctx;
+    const n = 30;
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + ((a1 - a0) * i) / n;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i) g.lineTo(this.X(x, y), this.Y(y));
+      else g.moveTo(this.X(x, y), this.Y(y));
+    }
   }
 
   follow(tx: number, ty: number, dt: number, snap = false) {
@@ -168,8 +234,21 @@ export class Renderer {
     const hh = this.H / 2 / (cam.z * YS);
     const mx = HL + 9 - hw;
     tx = mx > 0 ? Math.max(-mx, Math.min(mx + this.padR, tx)) : 0;
-    const top = -(HW + 24) + hh;
-    const bot = HW + 8 - hh;
+    let top = -(HW + 24) + hh;
+    let bot = HW + 8 - hh;
+    if (this.persp) {
+      // keep the top of the far glass and the near boards on screen
+      const solve = (z: number, target: number, lo: number, hi: number) => {
+        for (let i = 0; i < 22; i++) {
+          const m = (lo + hi) / 2;
+          if (this.relY(m, z) < target) lo = m;
+          else hi = m;
+        }
+        return (lo + hi) / 2;
+      };
+      top = -HW - solve(11, 2, -260, 0);
+      bot = HW + 5 - solve(0, this.H - 2, 0, PD - 31);
+    }
     ty = top < bot ? Math.max(top, Math.min(bot, ty)) : (top + bot) / 2;
     const k = snap ? 1 : Math.min(1, dt * 5.5);
     cam.x += (tx - cam.x) * k;
@@ -180,9 +259,9 @@ export class Renderer {
 
   private rinkPath(g: CanvasRenderingContext2D) {
     g.beginPath();
-    g.moveTo(this.X(FAR[0][0]), this.Y(FAR[0][1]));
-    for (const p of FAR) g.lineTo(this.X(p[0]), this.Y(p[1]));
-    for (let i = NEAR.length - 1; i >= 0; i--) g.lineTo(this.X(NEAR[i][0]), this.Y(NEAR[i][1]));
+    g.moveTo(this.X(FAR[0][0], FAR[0][1]), this.Y(FAR[0][1]));
+    for (const p of FAR) g.lineTo(this.X(p[0], p[1]), this.Y(p[1]));
+    for (let i = NEAR.length - 1; i >= 0; i--) g.lineTo(this.X(NEAR[i][0], NEAR[i][1]), this.Y(NEAR[i][1]));
     g.closePath();
   }
 
@@ -195,7 +274,7 @@ export class Renderer {
     gr.addColorStop(1, a.sky[0]);
     g.fillStyle = gr;
     g.fillRect(0, 0, this.W, Math.max(0, horizon));
-    const z = this.cam.z;
+    const z = this.S(-HW - 12);
     const par = (wx: number, f: number) => this.W / 2 + (wx - this.cam.x) * z * f + this.ox;
     const base = horizon;
     const cs = this.crowdSeed;
@@ -298,7 +377,7 @@ export class Renderer {
     const a = this.arena;
     if (a.crowd <= 0) return;
     const g = this.ctx;
-    const z = this.cam.z;
+    const z = this.S(-HW - 4);
     const cs = this.crowdSeed;
     const x0 = this.cam.x - this.W / 2 / z - 4;
     const x1 = this.cam.x + this.W / 2 / z + 4;
@@ -315,7 +394,7 @@ export class Renderer {
         if (Math.abs(i * step) < 24) continue; // penalty boxes / benches
         const wx = i * step + (r % 2) * 1.3;
         const bob = Math.abs(Math.sin(v.t * 9 + k)) * this.fx.hype * 1.1;
-        const x = this.X(wx);
+        const x = this.X(wx, wy);
         const y = this.Y(wy, wz + bob);
         const u = z;
         const q = cs[(k * 3) % 400];
@@ -346,15 +425,15 @@ export class Renderer {
     g.save();
     this.rinkPath(g);
     g.clip();
-    g.drawImage(this.floorTex, this.X(-HL), this.Y(-HW), HL * 2 * z, HW * 2 * z * YS);
+    this.warp(this.floorTex, -HL, -HW, HL, HW);
     // lines
     g.strokeStyle = a.line;
     g.lineWidth = Math.max(1.5, z * 0.32);
     g.globalAlpha = 0.9;
     const vline = (x: number) => {
       g.beginPath();
-      g.moveTo(this.X(x), this.Y(-HW));
-      g.lineTo(this.X(x), this.Y(HW));
+      g.moveTo(this.X(x, -HW), this.Y(-HW));
+      g.lineTo(this.X(x, HW), this.Y(HW));
       g.stroke();
     };
     vline(0);
@@ -364,26 +443,23 @@ export class Renderer {
     g.globalAlpha = 0.9;
     // faceoff circle
     g.beginPath();
-    g.ellipse(this.X(0), this.Y(0), 11 * z, 11 * z * YS, 0, 0, Math.PI * 2);
+    this.floorArc(0, 0, 11, 0, Math.PI * 2);
     g.stroke();
     g.fillStyle = a.line;
     g.beginPath();
-    g.ellipse(this.X(0), this.Y(0), 1.1 * z, 1.1 * z * YS, 0, 0, Math.PI * 2);
+    this.floorArc(0, 0, 1.1, 0, Math.PI * 2);
     g.fill();
     // creases and goal lines
     for (const sd of [-1, 1]) {
       const gx = sd * GOAL_X;
       g.beginPath();
-      g.ellipse(this.X(gx), this.Y(0), CREASE_R * z, CREASE_R * z * YS, 0, sd > 0 ? Math.PI / 2 : -Math.PI / 2, sd > 0 ? (Math.PI * 3) / 2 : Math.PI / 2);
+      this.floorArc(gx, 0, CREASE_R, sd > 0 ? Math.PI / 2 : -Math.PI / 2, sd > 0 ? (Math.PI * 3) / 2 : Math.PI / 2);
       g.closePath();
       g.fillStyle = a.crease;
       g.fill();
       g.stroke();
       g.globalAlpha = 0.5;
-      g.beginPath();
-      g.moveTo(this.X(gx), this.Y(-HW));
-      g.lineTo(this.X(gx), this.Y(HW));
-      g.stroke();
+      vline(gx);
       g.globalAlpha = 0.9;
     }
     g.globalAlpha = 1;
@@ -400,12 +476,12 @@ export class Renderer {
     const strip = (h0: number, h1: number) => {
       g.beginPath();
       for (let i = 0; i < pts.length; i++) {
-        const x = this.X(pts[i][0]);
+        const x = this.X(pts[i][0], pts[i][1]);
         const y = this.Y(pts[i][1], h0);
         if (i) g.lineTo(x, y);
         else g.moveTo(x, y);
       }
-      for (let i = pts.length - 1; i >= 0; i--) g.lineTo(this.X(pts[i][0]) + (h1 > hb ? rat : 0), this.Y(pts[i][1], h1));
+      for (let i = pts.length - 1; i >= 0; i--) g.lineTo(this.X(pts[i][0], pts[i][1]) + (h1 > hb ? rat : 0), this.Y(pts[i][1], h1));
       g.closePath();
     };
     if (near) g.globalAlpha = 0.42;
@@ -421,7 +497,7 @@ export class Renderer {
     g.lineWidth = Math.max(2, z * 0.4);
     g.beginPath();
     for (let i = 0; i < pts.length; i++) {
-      const x = this.X(pts[i][0]);
+      const x = this.X(pts[i][0], pts[i][1]);
       const y = this.Y(pts[i][1], hb);
       if (i) g.lineTo(x, y);
       else g.moveTo(x, y);
@@ -432,13 +508,13 @@ export class Renderer {
     if (near) return;
     // tags on the far boards
     g.save();
-    g.font = `${Math.round(hb * z * ZS * 0.6)}px ${FONT2}`;
+    g.font = `${Math.round(hb * this.S(-HW) * ZS * 0.6)}px ${FONT2}`;
     g.textBaseline = 'middle';
     g.textAlign = 'center';
     const tags = a.tags;
     for (let i = 0; i < 6; i++) {
       const wx = -62 + i * 25;
-      const x = this.X(wx);
+      const x = this.X(wx, -HW);
       if (x < -150 || x > this.W + 150) continue;
       g.fillStyle = i % 2 ? shade(a.boardTrim, 0.1) : 'rgba(10,10,12,0.75)';
       g.globalAlpha = 0.75;
@@ -457,7 +533,7 @@ export class Renderer {
     g.strokeStyle = a.wall === 'chain' ? 'rgba(60,62,66,0.9)' : 'rgba(230,240,250,0.45)';
     g.lineWidth = Math.max(1.5, z * 0.22);
     for (let i = 0; i < pts.length; i += 2) {
-      const x = this.X(pts[i][0]);
+      const x = this.X(pts[i][0], pts[i][1]);
       g.beginPath();
       g.moveTo(x, this.Y(pts[i][1], hb));
       g.lineTo(x + rat, this.Y(pts[i][1], ht));
@@ -465,7 +541,7 @@ export class Renderer {
     }
     g.beginPath();
     for (let i = 0; i < pts.length; i++) {
-      const x = this.X(pts[i][0]) + rat;
+      const x = this.X(pts[i][0], pts[i][1]) + rat;
       const y = this.Y(pts[i][1], ht);
       if (i) g.lineTo(x, y);
       else g.moveTo(x, y);
@@ -484,8 +560,8 @@ export class Renderer {
     const lw = Math.max(2, z * 0.34);
     g.lineWidth = lw;
     g.lineCap = 'round';
-    const px = this.X(gx);
-    const pb = this.X(bx + side * wob);
+    const px = this.X(gx, 0);
+    const pb = this.X(bx + side * wob, 0);
     // side netting
     g.beginPath();
     g.moveTo(px, this.Y(yA, 0));
@@ -560,9 +636,10 @@ export class Renderer {
     const g = this.ctx;
     const def = this.teams[p.team].roster[p.id % 6];
     const kit = this.kits[p.team];
-    const z = this.cam.z;
+    const z = this.S(p.y);
+    const ysl = this.ys(p.y);
     const u = z * 1.12 * def.look.build * (p.gk ? 1.08 : 1);
-    const sx = this.X(p.x);
+    const sx = this.X(p.x, p.y);
     const sy = this.Y(p.y);
     if (sx < -80 || sx > this.W + 80 || sy < -40 || sy > this.H + 120) return;
     const s = v.s;
@@ -581,7 +658,7 @@ export class Renderer {
       // flat on the deck
       const a = p.face;
       const dx = Math.cos(a) * u * 2.6;
-      const dy = Math.sin(a) * u * 2.6 * YS;
+      const dy = Math.sin(a) * u * 2.6 * ysl;
       this.limb(sx - dx, sy - dy - u * 0.5, sx + dx * 0.2, sy + dy * 0.2 - u * 0.5, u * 1.9, kit.c1);
       this.limb(sx + dx * 0.3, sy + dy * 0.3 - u * 0.4, sx + dx, sy + dy - u * 0.3, u * 0.7, skin);
       g.fillStyle = helmet;
@@ -621,10 +698,10 @@ export class Renderer {
     // legs
     const stride = moving ? Math.sin(ph) * u * 1.05 : 0;
     const perpX = -fy * 0.5 * u;
-    const perpY = fx * 0.5 * u * YS;
+    const perpY = fx * 0.5 * u * ysl;
     for (const sg of [-1, 1]) {
       const fxo = fx * stride * sg;
-      const fyo = fy * stride * sg * YS;
+      const fyo = fy * stride * sg * ysl;
       const lift = moving ? Math.max(0, Math.sin(ph) * sg) * u * 0.5 : 0;
       const hx = sx + perpX * sg * 0.8 + lean * 0.3;
       const footX = sx + perpX * sg + fxo;
@@ -662,12 +739,12 @@ export class Renderer {
       gxp += fx * u * k * 1.4;
       gyp += fy * u * k * 0.8;
       dx = fx;
-      dy = fy * YS - 0.1;
+      dy = fy * ysl - 0.1;
     } else if (p.st === PS.HIT) {
       gxp = cx + fx * u * 1.4;
       gyp = shY + u * 0.9;
       dx = -fy;
-      dy = fx * YS * 0.6 - 0.4;
+      dy = fx * ysl * 0.6 - 0.4;
     } else if (has) {
       const cr = Math.sin(v.t * 11 + p.id) * 0.3;
       dx = fx * 0.25 + cr * 0.4;
@@ -680,7 +757,7 @@ export class Renderer {
       gyp = shY + u * 1.9;
     } else if (s.poss >= 0 && s.poss !== p.team) {
       dx = fx * 0.9;
-      dy = fy * 0.5 * YS - 0.25;
+      dy = fy * 0.5 * ysl - 0.25;
     }
     const dl = Math.hypot(dx, dy) || 1;
     dx /= dl;
@@ -813,10 +890,10 @@ export class Renderer {
 
   private shadows(v: RView) {
     const g = this.ctx;
-    const z = this.cam.z;
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
-      const x = this.X(p.x);
+      const z = this.S(p.y);
+      const x = this.X(p.x, p.y);
       const y = this.Y(p.y);
       g.fillStyle = 'rgba(0,0,0,0.33)';
       g.beginPath();
@@ -837,7 +914,8 @@ export class Renderer {
       const k = Math.max(0.4, 1 - b.z / 14);
       g.fillStyle = 'rgba(0,0,0,0.4)';
       g.beginPath();
-      g.ellipse(this.X(b.x), this.Y(b.y), z * 0.55 * k, z * 0.28 * k, 0, 0, Math.PI * 2);
+      const z = this.S(b.y);
+      g.ellipse(this.X(b.x, b.y), this.Y(b.y), z * 0.55 * k, z * 0.28 * k, 0, 0, Math.PI * 2);
       g.fill();
     }
   }
@@ -846,10 +924,10 @@ export class Renderer {
     if (v.me < 0 || v.replay) return;
     const s = v.s;
     const g = this.ctx;
-    const z = this.cam.z;
     const p = v.P[s.ctrl[v.me]];
     if (!p || p.st === PS.BOX) return;
-    const x = this.X(p.x);
+    const z = this.S(p.y);
+    const x = this.X(p.x, p.y);
     const y = this.Y(p.y);
     const pulse = 1 + Math.sin(v.t * 8) * 0.06;
     g.strokeStyle = '#fff';
@@ -891,9 +969,9 @@ export class Renderer {
     const off = Math.abs(ty - gp);
     const col = off > soft ? '#2bd65b' : off > hard ? '#ffe14a' : '#ff4a3a';
     // line along the floor
-    const x0 = this.X(p.x);
+    const x0 = this.X(p.x, p.y);
     const y0 = this.Y(p.y, 2.5);
-    const x1 = this.X(gx);
+    const x1 = this.X(gx, ty);
     const y1 = this.Y(ty, 2);
     g.save();
     g.lineCap = 'round';
@@ -975,7 +1053,7 @@ export class Renderer {
     // who the pass is going to
     if (v.passTo >= 0 && v.P[v.passTo]) {
       const m = v.P[v.passTo];
-      const mx = this.X(m.x);
+      const mx = this.X(m.x, m.y);
       const my = this.Y(m.y, 8.2 + Math.sin(v.t * 9) * 0.5);
       const w = 6 * this.ui;
       g.beginPath();
@@ -990,7 +1068,7 @@ export class Renderer {
       g.fill();
     }
     const def = this.teams[p.team].roster[p.id % 6];
-    const x = this.X(p.x);
+    const x = this.X(p.x, p.y);
     const y = this.Y(p.y, 8.4);
     const ui = this.ui;
     g.font = `${Math.round(11 * ui)}px ${FONT}`;
@@ -1036,7 +1114,7 @@ export class Renderer {
     const b = v.ball;
     if (b.mode === BM.HELD) return;
     const g = this.ctx;
-    const z = this.cam.z;
+    const z = this.S(b.y);
     const tr = this.fx.trail;
     if (!v.replay && tr.length > 1 && (b.mode === BM.SHOT || b.mode === BM.PASS || b.hot)) {
       for (let i = 1; i < tr.length; i++) {
@@ -1044,12 +1122,12 @@ export class Renderer {
         g.strokeStyle = tr[i].hot ? `rgba(255,${120 + a * 80},20,${a * 0.8})` : `rgba(255,255,255,${a * 0.55})`;
         g.lineWidth = z * (tr[i].hot ? 0.9 : 0.5) * a;
         g.beginPath();
-        g.moveTo(this.X(tr[i - 1].x), this.Y(tr[i - 1].y, tr[i - 1].z));
-        g.lineTo(this.X(tr[i].x), this.Y(tr[i].y, tr[i].z));
+        g.moveTo(this.X(tr[i - 1].x, tr[i - 1].y), this.Y(tr[i - 1].y, tr[i - 1].z));
+        g.lineTo(this.X(tr[i].x, tr[i].y), this.Y(tr[i].y, tr[i].z));
         g.stroke();
       }
     }
-    const x = this.X(b.x);
+    const x = this.X(b.x, b.y);
     const y = this.Y(b.y, b.z);
     g.fillStyle = b.hot ? '#ffb020' : '#f7f7f2';
     g.strokeStyle = '#101114';
@@ -1062,10 +1140,10 @@ export class Renderer {
 
   private particles() {
     const g = this.ctx;
-    const z = this.cam.z;
     for (const p of this.fx.parts) {
+      const z = this.S(p.y);
       const a = Math.min(1, p.life / p.max);
-      const x = this.X(p.x);
+      const x = this.X(p.x, p.y);
       const y = this.Y(p.y, p.z);
       if (p.kind === 1) {
         g.strokeStyle = p.color;
@@ -1108,7 +1186,7 @@ export class Renderer {
       const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size;
       const a = k > 0.75 ? (1 - k) / 0.25 : 1;
       g.save();
-      g.translate(this.X(p.x), this.Y(p.y, p.z));
+      g.translate(this.X(p.x, p.y), this.Y(p.y, p.z));
       g.rotate(p.rot);
       g.scale(sc, sc);
       g.globalAlpha = a;
@@ -1472,8 +1550,7 @@ export class Renderer {
     this.wall(NEAR, true, v);
     this.particles();
     if (this.lights) {
-      const z = this.cam.z;
-      g.drawImage(this.lights, this.X(-HL - LIGHT_MARGIN), this.Y(-HW - LIGHT_MARGIN), (HL + LIGHT_MARGIN) * 2 * z, (HW + LIGHT_MARGIN) * 2 * z * YS);
+      this.warp(this.lights, -HL - LIGHT_MARGIN, -HW - LIGHT_MARGIN, HL + LIGHT_MARGIN, HW + LIGHT_MARGIN);
     }
     this.overhead(v);
     this.popups();

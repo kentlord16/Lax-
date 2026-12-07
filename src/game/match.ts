@@ -47,6 +47,7 @@ export interface MatchOpts {
   vibrate?: boolean;
   gameMusic?: boolean;
   fights?: boolean;
+  broadcast?: boolean;
   onEnd?: (r: MatchResult) => void;
   onPause?: () => void;
 }
@@ -116,6 +117,7 @@ export class Match {
     this.s = createState(o.cfg, o.teams, o.seed ?? (Math.random() * 1e9) | 0);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
+    this.r.persp = o.broadcast !== false;
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;

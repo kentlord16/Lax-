@@ -75,6 +75,14 @@ the first thing worth doing is playing ten games on a real device and adjusting.
 10. **Accessibility / options**: colour-blind kit contrast check, button remapping, a real tutorial drill
     instead of hint banners.
 
+## Camera
+
+The renderer has two projections, switched by `Renderer.persp` (Settings → Broadcast camera, default on).
+Broadcast is a real perspective from a sideline camera: use `X(x, y)`, `Y(y, z)` and `S(y)` (pixels per
+foot at that depth), never `cam.z` directly for anything on the floor. Flat images go on the floor through
+`warp()` (row strips) and circles through `floorArc()`. Constants PD / PHK / PKZ at the top of `render.ts`
+set distance, height and how tall things stand. Portraits and the old overhead look use `persp = false`.
+
 ## Gotchas
 
 - `step()` mutates `s.ev` in place; copy events if you keep them (the host does, for snapshots).
