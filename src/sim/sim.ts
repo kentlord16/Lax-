@@ -167,6 +167,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     fo: { wait: 2, live: 0, r: [-1, -1], early: [false, false], ai: [0.3, 0.3] },
     why: '',
     prev: [noInput(), noInput()],
+    bufA: [0, 0],
     stats: P.map(() => ({ g: 0, a: 0, sh: 0, sv: 0, hit: 0, lb: 0, ta: 0 })),
     ts: [tstat(), tstat()],
     winner: -1,
@@ -1110,8 +1111,11 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
   const mine = b.owner === p.id;
   const teamHas = ballTeam(s) === p.team;
   const toMe = b.mode === BM.PASS && b.tgt === p.id && b.fromTeam === p.team;
+  const tm = p.team;
+  if (s.bufA[tm] > 0) s.bufA[tm] -= DT;
   if (mine) {
-    it.pass = eA;
+    it.pass = eA || s.bufA[tm] > 0;
+    s.bufA[tm] = 0;
     it.charge = inp.b;
     it.shoot = !inp.b && prev.b && p.charge > 0;
     it.aimY = aimOf(inp);
@@ -1119,6 +1123,7 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     it.dodge = eC;
   } else if (toMe) {
     it.qs = inp.b;
+    if (eA) s.bufA[tm] = 0.22;
   } else if (teamHas) {
     it.call = eA;
     it.dodge = eC;
@@ -1155,7 +1160,10 @@ function movePlayer(s: S, p: P, live: boolean) {
   let dvx = tvx - p.vx;
   let dvy = tvy - p.vy;
   const dl = Math.hypot(dvx, dvy);
-  const acc = (p.gk ? 110 : mag > 0.1 ? 78 : 64) * DT;
+  // cut hard: turning against your own momentum bites harder than speeding up
+  const sp0 = Math.hypot(p.vx, p.vy);
+  const along = sp0 > 1 && mag > 0.1 ? (p.vx * mx + p.vy * my) / (sp0 * mag) : 1;
+  const acc = (p.gk ? 110 : mag > 0.1 ? 78 * (1 + Math.max(0, 0.35 - along) * 0.55) : 84) * DT;
   if (dl > acc) {
     dvx = (dvx / dl) * acc;
     dvy = (dvy / dl) * acc;

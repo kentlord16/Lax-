@@ -130,14 +130,23 @@ export function seg<T>(opts: [string, T][], cur: T, on: (v: T) => void): HTMLDiv
   return el;
 }
 
-export function picker<T>(items: T[], idx: number, render: (v: T) => [string, string], on: (v: T, i: number) => void): HTMLDivElement {
+export function picker<T>(items: T[], idx: number, render: (v: T) => [string, string, string?, string?], on: (v: T, i: number) => void): HTMLDivElement {
   let i = Math.max(0, idx);
   const b = h('b');
   const s = h('span');
+  const val = h('div', { class: 'val' }, b, s);
   const draw = () => {
-    const [x, y] = render(items[i]);
+    const [x, y, c1, c2] = render(items[i]);
     b.textContent = x;
     s.textContent = y;
+    if (c1) {
+      val.classList.add('kit');
+      val.style.setProperty('--k1', c1);
+      val.style.setProperty('--k2', c2 || c1);
+    }
+    val.classList.remove('swap');
+    void val.offsetWidth;
+    val.classList.add('swap');
   };
   const mv = (d: number) => {
     audio.play('click');
@@ -146,5 +155,5 @@ export function picker<T>(items: T[], idx: number, render: (v: T) => [string, st
     on(items[i], i);
   };
   draw();
-  return h('div', { class: 'pick' }, h('button', { class: 'arrow', onclick: () => mv(-1) }, '◀'), h('div', { class: 'val' }, b, s), h('button', { class: 'arrow', onclick: () => mv(1) }, '▶'));
+  return h('div', { class: 'pick' }, h('button', { class: 'arrow', onclick: () => mv(-1) }, '◀'), val, h('button', { class: 'arrow', onclick: () => mv(1) }, '▶'));
 }

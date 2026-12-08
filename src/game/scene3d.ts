@@ -684,8 +684,8 @@ export class Scene3 {
       c = [f.x, 7.6, f.y];
     } else if (mode === 4) {
       // face-off: down low behind the draw
-      e = [-38, 17, 0];
-      c = [8, 1.5, 0];
+      e = [-40, 24, -13];
+      c = [6, 0, 0];
     } else if (replay) {
       // low and tight from the wing, swinging round as the play develops
       const f = focus || { x: tx, y: ty };

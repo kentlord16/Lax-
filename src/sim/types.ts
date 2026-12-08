@@ -243,6 +243,8 @@ export interface S {
   fo: { wait: number; live: number; r: [number, number]; early: [boolean, boolean]; ai: [number, number] };
   why: string;
   prev: [Input, Input];
+  /** Pass taps a human made just before the ball reached them, so a quick catch-and-move still goes. */
+  bufA: [number, number];
   stats: PStat[];
   ts: [TStat, TStat];
   winner: number;

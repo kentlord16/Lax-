@@ -80,6 +80,8 @@ export class Match {
   private t = 0;
   private freeze = 0;
   private slow = 0;
+  private lead = { x: 0, y: 0 };
+  private lab: Labels | null = null;
   private frames: Frame[] = [];
   private replay: { f: Frame[]; pos: number; t: number } | null = null;
   private shotAim = NaN;
@@ -496,6 +498,13 @@ export class Match {
       } else {
         const bt = ballTeam(s);
         if (bt >= 0) tx += dirOf(bt) * 8;
+        // look ahead of the play, eased so the frame glides rather than jerks
+        const mv = s.ball.owner >= 0 ? s.P[s.ball.owner] : s.ball;
+        const kL = Math.min(1, dt * 2.2);
+        this.lead.x += (Math.max(-9, Math.min(9, mv.vx * 0.4)) - this.lead.x) * kL;
+        this.lead.y += (Math.max(-5, Math.min(5, mv.vy * 0.25)) - this.lead.y) * kL;
+        tx += this.lead.x;
+        ty += this.lead.y;
         if (this.me >= 0) {
           const c = s.P[s.ctrl[0]];
           if (c && c.st !== PS.BOX && Math.abs(c.x - ball.x) < 40) {
@@ -595,11 +604,15 @@ export class Match {
 
   private labels(): Labels {
     const s = this.s;
-    if (s.phase === PH.FACEOFF) return { a: '', b: 'DRAW', c: '' };
+    if (s.phase === PH.FACEOFF) return (this.lab = { a: '', b: 'DRAW', c: '' });
+    // dead ball: hold the last labels rather than flicker to the other side's
+    if (s.phase !== PH.PLAY && this.lab) return this.lab;
     const bt = ballTeam(s);
     const c = s.P[s.ctrl[0]];
-    if (s.ball.owner === c.id || bt === 0) return { a: s.ball.owner === c.id || s.ball.mode !== BM.HELD ? 'PASS' : 'CALL', b: 'SHOOT', c: 'DODGE' };
-    return { a: 'SWITCH', b: 'CHECK', c: 'HIT' };
+    const toMe = s.ball.mode === BM.PASS && s.ball.tgt === c.id && s.ball.fromTeam === 0;
+    if (toMe) return (this.lab = { a: 'PASS', b: 'ONE-TIME', c: 'DODGE' });
+    if (s.ball.owner === c.id || bt === 0) return (this.lab = { a: s.ball.owner === c.id || s.ball.mode !== BM.HELD ? 'PASS' : 'CALL', b: 'SHOOT', c: 'DODGE' });
+    return (this.lab = { a: 'SWITCH', b: 'CHECK', c: 'HIT' });
   }
 
   // ---------------------------------------------------------------- events
@@ -635,21 +648,24 @@ export class Match {
           break;
         case 'catch':
           sfx('catch');
+          if (p && p.team === 0 && this.me >= 0) buzz(12);
           break;
         case 'pickup':
           sfx('scoop');
+          if (p && p.team === 0 && this.me >= 0) buzz(15);
           break;
         case 'shot':
           sfx('shot', 0.6 + Math.min(1, e.v || 0) * 0.5);
           if (p) {
             fx.shootT[p.id] = 0.28;
+            if (p.team === 0 && this.me >= 0) buzz(Math.round(16 + Math.min(1, e.v || 0) * 22));
             if (p.team === 0 && this.me >= 0) this.shotAim = this.t - this.aimKeep.t < 0.4 ? Math.abs(this.aimKeep.y) : NaN;
             if (p.team === 0 && this.me >= 0) fx.zoomKick = Math.max(fx.zoomKick, 0.35 + Math.min(1, e.v || 0) * 0.35);
             if (e.s?.includes('qs')) fx.pop(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
             else if (e.s?.includes('perfect')) {
               fx.pop(p.x, p.y, 'LASER!', '#2bd65b', 1);
               sfx('rip');
-            }
+            } else if (p.team === 0 && this.me >= 0 && (e.v || 0) > 1.02) fx.pop(p.x, p.y, 'HELD TOO LONG', '#ff7a5a', 0.75);
           }
           break;
         case 'goal': {

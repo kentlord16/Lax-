@@ -449,6 +449,30 @@ button {
   flex-direction: column;
   justify-content: center;
 }
+.pick .val.kit {
+  border-left: 0;
+  padding-left: 18px;
+  position: relative;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--k1) 34%, var(--panel)) 0%, var(--panel) 62%);
+}
+.pick .val.kit::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 7px;
+  background: var(--k1);
+  box-shadow: 4px 0 0 var(--k2);
+}
+.pick .val.swap b,
+.pick .val.swap span {
+  animation: pickSwap 0.22s ease-out;
+}
+@keyframes pickSwap {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
 .pick .val b {
   font-family: var(--head);
   font-weight: 400;

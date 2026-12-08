@@ -169,7 +169,7 @@ export function playSetup() {
           'div',
           { class: 'col grow' },
           h('div', { class: 'lbl' }, 'YOU'),
-          picker(teams, a, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`], (_t, i) => {
+          picker(teams, a, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`, t.c1, t.c2], (_t, i) => {
             a = i;
             draw();
           }),
@@ -180,7 +180,7 @@ export function playSetup() {
           'div',
           { class: 'col grow' },
           h('div', { class: 'lbl' }, 'THEM'),
-          picker(teams, b, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`], (_t, i) => {
+          picker(teams, b, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`, t.c1, t.c2], (_t, i) => {
             b = i;
             draw();
           }),
@@ -194,7 +194,7 @@ export function playSetup() {
           'div',
           { class: 'col grow', style: 'min-width:220px' },
           h('div', { class: 'lbl' }, 'WHERE'),
-          picker(open, open.indexOf(arena), (x) => [x.name, x.sub], (x) => (arena = x)),
+          picker(open, open.indexOf(arena), (x) => [x.name, x.sub, x.line, x.floor], (x) => (arena = x)),
           open.length < ARENAS.length ? h('div', { class: 'note tall' }, `${ARENAS.length - open.length} more spots unlock in the Street Circuit.`) : null,
         ),
         h(

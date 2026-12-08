@@ -212,7 +212,7 @@ function draw() {
           draw();
         }, 'sm ghost'))),
         h('div', { class: 'lbl' }, 'PLAY AS'),
-        picker(teams, myTeam, (t) => [t.name, `${teamOverall(t)} OVR`], (_t, i) => (myTeam = i)),
+        picker(teams, myTeam, (t) => [t.name, `${teamOverall(t)} OVR`, t.c1, t.c2], (_t, i) => (myTeam = i)),
         h('p', { class: 'note' }, 'Pick your own crew or any crew in the city.'),
       ),
       h(

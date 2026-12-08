@@ -214,9 +214,13 @@ export class Controls {
         dx /= d;
         dy /= d;
       }
-      if (d > 0.14) {
-        mx = dx;
-        my = dy;
+      if (d > 0.12) {
+        // rescale past the dead zone and reach full jog before the rim, so small
+        // thumb moves feel precise and big ones commit
+        const m = Math.min(1, (Math.min(d, 1) - 0.12) / 0.6);
+        const k = (m * (0.35 + 0.65 * m)) / Math.min(d, 1);
+        mx = dx * k;
+        my = dy * k;
         if (this.autoSprint && d > 0.9) i.spr = true;
       }
     }
