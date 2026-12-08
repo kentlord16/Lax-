@@ -38,6 +38,11 @@ Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 8
 |---|---|
 | Chance a shot scores | `shotProb` in `src/sim/util.ts` (low base; most of the odds come from how far the shot line misses the goalie) |
 | Goal size, aim reach, aim height | `GOAL_HALF`, `GOAL_H`, `AIM_REACH`, `aimHeight` in `src/sim/types.ts` (goals are oversized on purpose; a picked corner beats auto-aim, which only goes 70% as wide) |
+| Run feel | `movePlayer` in `src/sim/sim.ts`: cuts against momentum get up to ~1.4x accel, braking 84; charging runs at 0.7 |
+| Stick response | `Controls.read` in `src/game/input.ts`: 0.12 dead zone, full jog at 72% travel, sprint past 90% |
+| Pass buffer / scoop assist | `s.bufA` (0.22 s, only while a pass is coming to you); steered player scoops from 3.2 ft vs 2.7 |
+| Pump fake | `pumpFake` in `src/sim/sim.ts`: human tap under 0.14 charge; goalie lurches 1.7 ft toward aim side and staggers; reuses `cdCheck` as cooldown |
+| Camera look-ahead | `lead` in `Match` camera block (±9 ft x, ±5 ft y, eased) |
 | Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
 | Check and hit success, penalties | `resolveCheck`, `resolveHit` |
 | GRIT gain | `addGrit(...)` calls in `sim.ts` (meter is 0..1; active for 10 s) |
