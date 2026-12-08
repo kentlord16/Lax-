@@ -270,6 +270,7 @@ export function circuitScreen() {
           h('div', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` }),
           h('div', { class: 'grow' }, h('h4', null, t.name), h('p', null, `${t.hood} · ${ar.name} · ${DIFFS[STAGE_DIFF[i]]} · ${t.blurb}`)),
           h('div', { class: 'st' }, `${teamOverall(t)} OVR`, h('br'), done ? '✔ BEATEN' : next ? `$${150 + i * 50} + RECRUIT` : 'LOCKED'),
+          next ? h('div', { class: 'go' }, 'PLAY ▶') : null,
         );
       }),
       save.circuit >= TEAMS.length ? h('div', { class: 'panel tape' }, h('h3', null, 'YOU RUN THE CITY'), h('p', { class: 'note' }, 'Every crew beaten. Replay any stage for cash, or take it online.')) : null,

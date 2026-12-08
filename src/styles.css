@@ -836,6 +836,32 @@ button {
 .stage.done .st {
   color: var(--g);
 }
+.stage.next {
+  background: linear-gradient(90deg, rgba(255, 225, 74, 0.1), var(--panel) 55%);
+  animation: nextGlow 1.8s ease-in-out infinite;
+}
+@keyframes nextGlow {
+  50% {
+    box-shadow:
+      4px 4px 0 rgba(0, 0, 0, 0.5),
+      0 0 18px rgba(255, 225, 74, 0.25);
+  }
+}
+.stage .go {
+  font-family: var(--head);
+  font-size: 15px;
+  background: var(--y);
+  color: #111;
+  padding: 8px 12px;
+  transform: skewX(-10deg);
+  white-space: nowrap;
+}
+.stage.done .n {
+  color: var(--g);
+}
+.stage:active:not(.locked) {
+  transform: translate(2px, 2px);
+}
 
 .pl {
   display: flex;
@@ -1384,4 +1410,14 @@ input[type='color'] {
   .scr.home .panel {
     animation: none;
   }
+}
+
+.star .chip {
+  font-family: var(--head);
+  font-size: 10px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  display: inline-block;
+  transform: skewX(-10deg);
+  vertical-align: 2px;
 }

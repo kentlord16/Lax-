@@ -1822,15 +1822,15 @@ export class Renderer {
     // ---- release bar
     const full = 1.3;
     const c = Math.min(p.charge, full);
-    const bw = Math.min(300 * ui, W * 0.38);
-    const bh = 18 * ui;
+    const bw = Math.min(250 * ui, W * 0.32);
+    const bh = 12 * ui;
     const bx = W / 2 - bw / 2;
-    const by = H - 34 * ui;
+    const by = H - 24 * ui;
     const good = c >= 0.8 && c <= 1;
     const late = c > 1;
     g.fillStyle = 'rgba(12,13,16,0.9)';
     g.beginPath();
-    g.roundRect(bx - 10 * ui, by - 28 * ui, bw + 20 * ui, bh + 38 * ui, 8 * ui);
+    g.roundRect(bx - 9 * ui, by - 22 * ui, bw + 18 * ui, bh + 30 * ui, 7 * ui);
     g.fill();
     if (good) {
       g.strokeStyle = '#2bd65b';
@@ -1838,13 +1838,13 @@ export class Renderer {
       g.stroke();
     }
     g.textAlign = 'left';
-    g.font = `${Math.round(15 * ui)}px ${FONT}`;
+    g.font = `${Math.round(12.5 * ui)}px ${FONT}`;
     g.fillStyle = good ? '#2bd65b' : late ? '#ff4a3a' : '#fff';
-    g.fillText(good ? 'LET GO NOW!' : late ? 'HELD TOO LONG' : 'HOLD…', bx, by - 13 * ui);
+    g.fillText(good ? 'LET GO NOW!' : late ? 'HELD TOO LONG' : 'HOLD…', bx, by - 10 * ui);
     g.textAlign = 'right';
-    g.font = `${Math.round(10 * ui)}px ${FONT}`;
-    g.fillStyle = 'rgba(255,255,255,0.7)';
-    g.fillText(`POWER ${Math.round(Math.min(1, c) * 100)}%`, bx + bw, by - 13 * ui);
+    g.font = `${Math.round(9 * ui)}px ${FONT}`;
+    g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.fillText(`POWER ${Math.round(Math.min(1, c) * 100)}%`, bx + bw, by - 10 * ui);
     g.fillStyle = '#2a2c31';
     g.fillRect(bx, by, bw, bh);
     const gx0 = bx + (bw * 0.8) / full;
@@ -1855,7 +1855,7 @@ export class Renderer {
     g.fillRect(gx0 + gw, by, bx + bw - gx0 - gw, bh);
     g.fillStyle = late ? '#ff5a3a' : '#ffffff';
     g.globalAlpha = 0.9;
-    g.fillRect(bx, by + 4 * ui, (bw * c) / full, bh - 8 * ui);
+    g.fillRect(bx, by + 3 * ui, (bw * c) / full, bh - 6 * ui);
     g.globalAlpha = 1;
     g.fillStyle = '#fff';
     g.strokeStyle = '#0c0d10';
@@ -1865,7 +1865,7 @@ export class Renderer {
     g.fill();
     g.stroke();
     g.fillStyle = '#0c0d10';
-    g.font = `${Math.round(9 * ui)}px ${FONT}`;
+    g.font = `${Math.round(7.5 * ui)}px ${FONT}`;
     g.textAlign = 'center';
     g.fillText('GREEN', gx0 + gw / 2, by + bh / 2 + 1, gw);
     g.restore();

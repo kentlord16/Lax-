@@ -302,7 +302,7 @@ function postGame(r: MatchResult, spec: Spec) {
             { class: 'panel' },
             h('h3', null, 'THREE STARS'),
             stars(r, spec).map((s, i) =>
-              h('div', { class: 'star' }, h('b', null, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', null, spec.teams[s.t].abbr)), h('span', null, s.line)),
+              h('div', { class: 'star' }, h('b', null, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', { class: 'chip', style: `background:${spec.teams[s.t].c1};color:${tc(spec.teams[s.t].c1)}` }, spec.teams[s.t].abbr)), h('span', null, s.line)),
             ),
           ),
           h(
