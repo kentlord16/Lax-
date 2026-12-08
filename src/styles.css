@@ -1280,3 +1280,40 @@ input[type='color'] {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* ------------------------------------------------------------ pause card */
+.pcard {
+  margin: 2px 0 12px;
+  min-width: min(420px, 70vw);
+}
+.pscore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--head);
+  margin-bottom: 6px;
+}
+.pscore .t {
+  font-size: 14px;
+  padding: 3px 8px;
+  transform: skewX(-10deg);
+}
+.pscore b {
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1;
+  min-width: 26px;
+  text-align: center;
+}
+.pscore em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--dim);
+  padding: 0 6px;
+}
+.stats.mini td {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  font-size: 13px;
+}

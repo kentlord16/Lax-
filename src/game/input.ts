@@ -22,6 +22,8 @@ export class Controls {
   autoSprint = true;
   /** While true the shoot button is an aim pad: sliding the thumb on it aims instead of rolling to another button. */
   aimMode = false;
+  /** Buttons whose move would land right now: they glow. */
+  hot = { b: false, c: false };
   private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
   onPause: () => void = () => {};
   onTap: () => void = () => {};
@@ -353,6 +355,19 @@ export class Controls {
         if (b.down && !main) {
           g.fillStyle = 'rgba(255,255,255,0.22)';
           g.fill();
+        }
+        if ((b.id === 'b' && this.hot.b) || (b.id === 'c' && this.hot.c)) {
+          // in range: a breathing halo says now
+          const k = 0.55 + 0.45 * Math.sin(t * 12);
+          g.save();
+          g.strokeStyle = `rgba(255,225,74,${0.5 + k * 0.4})`;
+          g.lineWidth = 4 * ui;
+          g.beginPath();
+          g.arc(b.x, b.y, rr + (5 + k * 3) * ui, 0, Math.PI * 2);
+          g.stroke();
+          g.restore();
+          g.beginPath();
+          g.arc(b.x, b.y, rr, 0, Math.PI * 2);
         }
         g.strokeStyle = b.down ? '#fff' : main ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.5)';
         g.lineWidth = (main ? 3.5 : 2.5) * ui;

@@ -135,6 +135,47 @@ function begin(spec: Spec) {
   m.start();
 }
 
+const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
+
+/** A stat row with a tug-of-war bar in the two kit colours; the bigger number lights up. */
+function tugRow(a: TeamDef, b: TeamDef) {
+  return (l: string, x: number, y: number, lowWins = false) => {
+    const t = x + y;
+    const pa = t > 0 ? (x / t) * 100 : 50;
+    const lead = x === y ? -1 : (x > y) !== lowWins ? 0 : 1;
+    return h(
+      'tr',
+      null,
+      h('td', { class: lead === 0 ? 'lead' : '' }, String(x)),
+      h('td', null, l, h('div', { class: 'tug' }, h('i', { style: `width:${pa}%;background:${a.c1}` }), h('i', { style: `width:${100 - pa}%;background:${b.c1}` }))),
+      h('td', { class: lead === 1 ? 'lead' : '' }, String(y)),
+    );
+  };
+}
+
+/** Where the game stands, for the pause card. */
+function pauseCard(m: Match, spec: Spec) {
+  const s = m.s;
+  const [a, b] = spec.teams;
+  const row = tugRow(a, b);
+  const cl = Math.max(0, Math.ceil(s.clock));
+  const per = s.q > 4 ? 'OT' : `Q${s.q}`;
+  return h(
+    'div',
+    { class: 'pcard' },
+    h(
+      'div',
+      { class: 'pscore' },
+      h('span', { class: 't', style: `background:${a.c1};color:${tc(a.c1)}` }, a.abbr),
+      h('b', null, `${s.score[0]}`),
+      h('em', null, `${per} · ${Math.floor(cl / 60)}:${String(cl % 60).padStart(2, '0')}`),
+      h('b', null, `${s.score[1]}`),
+      h('span', { class: 't', style: `background:${b.c1};color:${tc(b.c1)}` }, b.abbr),
+    ),
+    h('table', { class: 'stats mini' }, h('tbody', null, row('SHOTS', s.ts[0].shots, s.ts[1].shots), row('HITS', s.ts[0].hits, s.ts[1].hits), row('LOOSE BALLS', s.ts[0].lb, s.ts[1].lb))),
+  );
+}
+
 function pauseMenu(m: Match, spec: Spec) {
   if (root.querySelector('.over')) return;
   const online = spec.kind === 'online';
@@ -143,7 +184,7 @@ function pauseMenu(m: Match, spec: Spec) {
   const resume = () => m.setPaused(false);
   modal(
     online ? 'MENU' : 'PAUSED',
-    [online ? h('p', null, "The clock doesn't stop for online games.") : null],
+    [pauseCard(m, spec), online ? h('p', null, "The clock doesn't stop for online games.") : null],
     [
       ['RESUME', resume, 'pri'],
       [
@@ -203,20 +244,7 @@ function postGame(r: MatchResult, spec: Spec) {
   startDemo();
   audio.music('menu');
   const [a, b] = spec.teams;
-  const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
-  // each stat gets a tug-of-war bar in the two kit colours; the bigger number lights up
-  const row = (l: string, x: number, y: number, lowWins = false) => {
-    const t = x + y;
-    const pa = t > 0 ? (x / t) * 100 : 50;
-    const lead = x === y ? -1 : (x > y) !== lowWins ? 0 : 1;
-    return h(
-      'tr',
-      null,
-      h('td', { class: lead === 0 ? 'lead' : '' }, String(x)),
-      h('td', null, l, h('div', { class: 'tug' }, h('i', { style: `width:${pa}%;background:${a.c1}` }), h('i', { style: `width:${100 - pa}%;background:${b.c1}` }))),
-      h('td', { class: lead === 1 ? 'lead' : '' }, String(y)),
-    );
-  };
+  const row = tugRow(a, b);
   const ts = r.ts;
   const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {

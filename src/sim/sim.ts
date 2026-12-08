@@ -1035,10 +1035,12 @@ function ballTick(s: S) {
       if (o.id === b.noPick && b.noPickT > 0) continue;
       if (o.st === PS.HIT) continue;
       const d = dist(o, b);
+      // the player you steer gets a slightly bigger scoop, so running through the ball picks it up
+      const hum = s.cfg.human[o.team] && s.ctrl[o.team] === o.id;
       if (o.gk) {
         if (d > 3.2) continue;
-      } else if (d > 2.7) continue;
-      const sc = -d + rnd(s) * 1.5 + o.a.stk * 0.012 + (o.st === PS.STAGGER ? -2 : 0);
+      } else if (d > (hum ? 3.2 : 2.7)) continue;
+      const sc = -d + rnd(s) * 1.5 + o.a.stk * 0.012 + (o.st === PS.STAGGER ? -2 : 0) + (hum ? 0.35 : 0);
       if (sc > bs) {
         bs = sc;
         best = o;

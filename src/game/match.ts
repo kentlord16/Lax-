@@ -569,6 +569,7 @@ export class Match {
       g.fillStyle = '#fff';
       const kb = !this.ctl.touchUsed;
       g.fillText(`${kb ? 'J' : 'DROP \'EM'} = #${this.num(q.mine)} ${this.nm(q.mine)} DROPS THE GLOVES   ·   ${kb ? 'L' : 'WALK'} = SKATE AWAY`, r.W / 2, r.H * 0.55);
+      this.ctl.hot.b = this.ctl.hot.c = false;
       this.ctl.draw(g, { a: "DROP 'EM", b: '', c: 'WALK' }, false, false, 0, this.t, r.kits[0].c1);
     } else if (this.me >= 0 && !this.replay && !this.fight) {
       const c = s.P[s.ctrl[0]];
@@ -577,6 +578,15 @@ export class Match {
       const quiet = s.phase === PH.GOAL || s.phase === PH.QEND || s.phase === PH.FINAL ? 0.3 : 1;
       this.ctlA += (quiet - this.ctlA) * Math.min(1, DT * 8);
       r.ctx.globalAlpha = this.ctlA;
+      {
+        // light up CHECK / HIT when the carrier is in reach
+        const me = c && c.st !== PS.BOX ? c : null;
+        const bo = s.ball.owner >= 0 && s.ball.mode === BM.HELD ? s.P[s.ball.owner] : null;
+        const live = s.phase === PH.PLAY && !!me && !!bo && bo.team !== 0;
+        const d = live ? Math.hypot(bo!.x - me!.x, bo!.y - me!.y) : 99;
+        this.ctl.hot.b = live && d < 4.6 && me!.cdCheck <= 0;
+        this.ctl.hot.c = live && d < 7.5 && me!.cdHit <= 0 && !bo!.gk;
+      }
       this.ctl.draw(r.ctx, this.labels(), s.grit[0] >= 1, s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / 10);
       r.ctx.globalAlpha = 1;
     }

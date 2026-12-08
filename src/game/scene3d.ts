@@ -699,7 +699,7 @@ export class Scene3 {
       this.pushS += (this.push - this.pushS) * Math.min(1, dt * 4);
       const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.1));
       const x = Math.max(-HL + 6, Math.min(HL - 10, tx));
-      const back = (62 + 12 * this.def) * zf;
+      const back = (62 + 6 * this.def) * zf;
       // deep in our own end the camera sits out over the end boards (their near faces are culled)
       const ex = Math.max(-HL - 32, x - back);
       const lost = ex - (x - back);
@@ -1056,6 +1056,16 @@ export class Scene3 {
       const pulse = 1 + Math.sin(v.t * 8) * 0.05;
       this.ring(r, p.x, p.y, 2.35 * pulse, 2.95 * pulse, [1, 1, 1, 0.95]);
       this.ring(r, p.x, p.y, 3.05 * pulse, 3.4 * pulse, rgba(p.stam > 0.25 ? '#ffe14a' : '#ff4a3a', 0.95), -Math.PI * p.stam, Math.PI * p.stam);
+    }
+    // on defence, the man with the ball wears a spinning red target
+    const bo = v.ball.owner;
+    if (ex.ctrl >= 0 && bo >= 0 && v.ball.mode === BM.HELD && v.P[bo] && v.P[bo].team !== v.P[ex.ctrl].team) {
+      const p = v.P[bo];
+      const sp = v.t * 2.4;
+      for (let k = 0; k < 3; k++) {
+        const a0 = sp + (k * Math.PI * 2) / 3;
+        this.ring(r, p.x, p.y, 2.45, 2.95, rgba('#ff4a3a', 0.9), a0, a0 + 1.35);
+      }
     }
     if (ex.passTo >= 0 && v.P[ex.passTo]) {
       const p = v.P[ex.passTo];
