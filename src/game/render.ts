@@ -1316,8 +1316,11 @@ export class Renderer {
     const W = this.W;
     const H = this.H;
     const a = this.arena;
+    // the 3D shader already grades the scene, so it only takes a little of the arena tint
+    g.globalAlpha = this.gl ? 0.4 : 1;
     g.fillStyle = a.tint;
     g.fillRect(0, 0, W, H);
+    g.globalAlpha = 1;
     const s = v.s;
     const anyGrit = s.gritT[0] > 0 || s.gritT[1] > 0;
     if (anyGrit) {
@@ -1331,13 +1334,13 @@ export class Renderer {
     // vignette
     const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.42)');
+    vg.addColorStop(1, `rgba(0,0,0,${this.gl ? 0.3 : 0.42})`);
     g.fillStyle = vg;
     g.fillRect(0, 0, W, H);
     // film grain, kept faint so the floor reads clean
     const ox = Math.floor(Math.random() * 160);
     const oy = Math.floor(Math.random() * 160);
-    g.globalAlpha = 0.4;
+    g.globalAlpha = this.gl ? 0.15 : 0.4;
     for (let x = -ox; x < W; x += 160) for (let y = -oy; y < H; y += 160) g.drawImage(this.grain, x, y);
     g.globalAlpha = 1;
     if (this.fx.flash > 0) {
@@ -2007,9 +2010,9 @@ export class Renderer {
     this.popups();
     this.weather(v);
     this.post(v);
-    if (!v.demo) {
+    if (!v.demo && !v.replay) {
       this.hud(v);
-      if (!v.replay) this.radar(v);
+      this.radar(v);
     }
     if (look) this.shotUI(v, me!, look);
     this.banners(v);
@@ -2023,42 +2026,75 @@ export class Renderer {
     const H = this.H;
     if (b) {
       const k = 1 - b.life / b.max;
-      const inn = Math.min(1, k / 0.1);
+      const age = k * b.max;
+      const inn = Math.min(1, age / 0.22);
       const out = b.life < 0.25 ? b.life / 0.25 : 1;
       const e = 1 - Math.pow(1 - inn, 3);
-      const bh = (b.big ? 62 : 38) * ui;
-      const y = H * (b.big ? 0.28 : 0.25);
-      g.save();
-      g.globalAlpha = out;
-      g.translate((1 - e) * -W, 0);
-      g.transform(1, 0, -0.22, 1, 0, 0);
-      g.fillStyle = '#0c0d10';
-      g.fillRect(-60, y - bh / 2 - 4 * ui, W + 240, bh + 8 * ui);
-      g.fillStyle = b.color;
-      g.fillRect(-60, y - bh / 2, W + 240, bh);
-      g.fillStyle = b.color2;
-      g.fillRect(-60, y + bh / 2 - 6 * ui, W + 240, 6 * ui);
-      g.restore();
-      g.save();
-      g.globalAlpha = out;
-      g.translate((1 - e) * W * 0.6, 0);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
+      const bh = (b.big ? 54 : 34) * ui;
+      const y = this.gl ? H * (b.big ? 0.255 : 0.24) : H * (b.big ? 0.28 : 0.25);
       const tc = lum2(b.color) > 0.62 ? '#111' : '#fff';
-      g.font = `italic ${Math.round((b.big ? 44 : 24) * ui)}px ${FONT}`;
-      g.lineWidth = 6;
-      g.strokeStyle = 'rgba(0,0,0,0.55)';
-      const ty = b.sub ? y - (b.big ? 8 : 5) * ui : y;
-      g.strokeText(b.text, W / 2, ty);
-      g.fillStyle = tc;
-      g.fillText(b.text, W / 2, ty);
-      if (b.sub) {
-        g.font = `${Math.round((b.big ? 14 : 11) * ui)}px ${FONT}`;
-        g.fillStyle = tc;
-        g.globalAlpha = out * 0.9;
-        g.fillText(b.sub, W / 2, y + (b.big ? 22 : 12) * ui);
+      g.font = `italic ${Math.round((b.big ? 42 : 22) * ui)}px ${FONT}`;
+      const tw = g.measureText(b.text).width;
+      const pw = Math.min(W - 40 * ui, tw + (b.big ? 110 : 64) * ui);
+      const x0 = W / 2 - pw / 2;
+      g.save();
+      g.globalAlpha = out;
+      // plate slides in on a slant, overshooting a touch
+      const over = inn < 1 ? Math.sin(inn * Math.PI) * 14 * ui : 0;
+      g.translate((1 - e) * -W * 0.8 + over, 0);
+      g.transform(1, 0, -0.24, 1, y * 0.24, 0);
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(x0 + 5 * ui, y - bh / 2 + 6 * ui, pw, bh);
+      g.fillStyle = '#0c0d10';
+      g.fillRect(x0 - 3 * ui, y - bh / 2 - 3 * ui, pw + 6 * ui, bh + 6 * ui);
+      g.fillStyle = b.color;
+      g.fillRect(x0, y - bh / 2, pw, bh);
+      g.fillStyle = b.color2;
+      g.fillRect(x0, y - bh / 2, 9 * ui, bh);
+      g.fillRect(x0 + pw - 9 * ui, y - bh / 2, 9 * ui, bh);
+      g.fillStyle = 'rgba(255,255,255,0.14)';
+      g.fillRect(x0, y - bh / 2, pw, bh * 0.42);
+      // a shine sweeps across once it lands
+      const sw = (age - 0.2) / 0.45;
+      if (sw > 0 && sw < 1) {
+        g.save();
+        g.beginPath();
+        g.rect(x0, y - bh / 2, pw, bh);
+        g.clip();
+        g.fillStyle = 'rgba(255,255,255,0.35)';
+        g.fillRect(x0 - 40 * ui + sw * (pw + 80 * ui), y - bh / 2, 22 * ui, bh);
+        g.restore();
       }
       g.restore();
+      g.save();
+      g.globalAlpha = out;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      // the word punches in
+      const pop = age < 0.18 ? 1.7 - (age / 0.18) * 0.7 : age < 0.3 ? 1 + Math.sin(((age - 0.18) / 0.12) * Math.PI) * 0.06 : 1;
+      g.translate(W / 2 + (1 - e) * W * 0.3, y + 1);
+      g.scale(pop, pop);
+      g.lineWidth = 6;
+      g.strokeStyle = 'rgba(0,0,0,0.5)';
+      g.strokeText(b.text, 0, 0);
+      g.fillStyle = tc;
+      g.fillText(b.text, 0, 0);
+      g.restore();
+      if (b.sub && age > 0.15) {
+        const sa = Math.min(1, (age - 0.15) / 0.15) * out;
+        g.save();
+        g.globalAlpha = sa;
+        g.font = `${Math.round((b.big ? 13 : 11) * ui)}px ${FONT}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        const sw2 = g.measureText(b.sub).width + 20 * ui;
+        const sy = y + bh / 2 + (b.big ? 13 : 11) * ui + (1 - sa) * 6 * ui;
+        g.fillStyle = 'rgba(12,13,16,0.92)';
+        g.fillRect(W / 2 - sw2 / 2, sy - 10 * ui, sw2, 20 * ui);
+        g.fillStyle = '#fff';
+        g.fillText(b.sub, W / 2, sy + 1);
+        g.restore();
+      }
     }
     // faceoff prompt
     const s = v.s;

@@ -2,7 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
 import { createState, fightResult, passTarget, step } from '../sim/sim';
-import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { ballTeam, bestAim, shotProb } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
@@ -82,6 +82,7 @@ export class Match {
   private slow = 0;
   private frames: Frame[] = [];
   private replay: { f: Frame[]; pos: number; t: number } | null = null;
+  private ctlA = 1;
   private replayAt = -1;
   private goalIdx = 0;
   private inp: [Input, Input] = [noInput(), noInput()];
@@ -560,7 +561,12 @@ export class Match {
     } else if (this.me >= 0 && !this.replay && !this.fight) {
       const c = s.P[s.ctrl[0]];
       r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
-      this.ctl.draw(r.ctx, this.labels(), s.grit[0] >= 1, s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1);
+      // controls step back while the play is dead so the celebration owns the screen
+      const quiet = s.phase === PH.GOAL || s.phase === PH.QEND || s.phase === PH.FINAL ? 0.3 : 1;
+      this.ctlA += (quiet - this.ctlA) * Math.min(1, DT * 8);
+      r.ctx.globalAlpha = this.ctlA;
+      this.ctl.draw(r.ctx, this.labels(), s.grit[0] >= 1, s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / 10);
+      r.ctx.globalAlpha = 1;
     }
     if (this.paused) {
       const g = r.ctx;
@@ -664,6 +670,13 @@ export class Match {
           else if (e.s === 'pp') head = 'POWER PLAY GOAL!';
           const sub = `#${this.num(e.p!)} ${this.nm(e.p!)}` + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : '  ·  UNASSISTED');
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
+          {
+            // call out where it went in, so picking a spot pays off on screen
+            const by = Math.abs(s.ball.y);
+            const bz = s.ball.z;
+            const spot = by > GOAL_HALF * 0.55 ? (bz > GOAL_H * 0.55 ? 'TOP CORNER!' : bz < 1.4 ? 'LOW CORNER!' : 'PAINTED THE POST!') : bz < 1.3 ? 'FIVE HOLE!' : bz > GOAL_H * 0.7 ? 'UNDER THE BAR!' : '';
+            if (spot) fx.pop(gx, s.ball.y, spot, '#ffe14a', 1.15, Math.max(5, bz + 3));
+          }
           this.slow = 0.5;
           this.goalIdx = this.frames.length;
           if (this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 : 1.5);

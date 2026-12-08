@@ -249,8 +249,9 @@ export class Controls {
     return i;
   }
 
-  draw(g: CanvasRenderingContext2D, lab: Labels, gritReady: boolean, gritOn: boolean, charge: number, t: number, color: string) {
+  draw(g: CanvasRenderingContext2D, lab: Labels, gritReady: boolean, gritOn: boolean, charge: number, t: number, color: string, gritLeft = 0) {
     const ui = this.ui;
+    const base = g.globalAlpha;
     // pause
     const pb = this.btns.find((b) => b.id === 'pause');
     if (pb) {
@@ -313,14 +314,22 @@ export class Controls {
       if (b.id === 'g') {
         if (!gritReady && !gritOn) continue;
         const pulse = 1 + Math.sin(t * 10) * 0.08;
-        g.fillStyle = gritOn ? 'rgba(255,90,20,0.5)' : '#ff7a1a';
-        g.strokeStyle = '#ffe14a';
+        g.fillStyle = gritOn ? 'rgba(120,30,10,0.75)' : '#ff7a1a';
+        g.strokeStyle = gritOn ? 'rgba(255,225,74,0.25)' : '#ffe14a';
         g.lineWidth = 4 * ui;
         g.beginPath();
-        g.arc(b.x, b.y, b.r * pulse, 0, Math.PI * 2);
+        g.arc(b.x, b.y, b.r * (gritOn ? 1 : pulse), 0, Math.PI * 2);
         g.fill();
         g.stroke();
-        label = gritOn ? '🔥' : 'GRIT';
+        if (gritOn) {
+          // time left, burning down round the rim
+          g.strokeStyle = Math.sin(t * 14) > 0 ? '#ffe14a' : '#ff7a1a';
+          g.lineWidth = 5 * ui;
+          g.beginPath();
+          g.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, gritLeft)));
+          g.stroke();
+        }
+        label = gritOn ? 'ON' : 'GRIT';
       } else {
         // the main action wears the team colour; the rest stay quiet
         const main = b.id === 'b' && label !== '';
@@ -330,11 +339,11 @@ export class Controls {
         g.arc(b.x, b.y + 3 * ui, rr, 0, Math.PI * 2);
         g.fill();
         g.fillStyle = main ? color : 'rgba(16,18,24,0.62)';
-        g.globalAlpha = main ? (b.down ? 1 : 0.88) : 1;
+        g.globalAlpha = base * (main ? (b.down ? 1 : 0.88) : 1);
         g.beginPath();
         g.arc(b.x, b.y, rr, 0, Math.PI * 2);
         g.fill();
-        g.globalAlpha = 1;
+        g.globalAlpha = base;
         if (b.down && !main) {
           g.fillStyle = 'rgba(255,255,255,0.22)';
           g.fill();

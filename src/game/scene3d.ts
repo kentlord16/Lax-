@@ -686,8 +686,9 @@ export class Scene3 {
       // low and tight from the wing, swinging round as the play develops
       const f = focus || { x: tx, y: ty };
       const sd = f.y > 4 ? -1 : 1;
-      e = [Math.min(HL - 22, tx - 30), 9.5, sd * Math.min(HW - 4, 26)];
-      c = [tx * 0.6 + f.x * 0.4 + 6, 3.2, ty * 0.6 + f.y * 0.4];
+      // high enough that bodies near the lens don't wall off the play
+      e = [Math.min(HL - 24, tx - 28), 17, sd * Math.min(HW - 6, 30)];
+      c = [tx * 0.6 + f.x * 0.4 + 5, 2.6, ty * 0.6 + f.y * 0.4];
     } else {
       this.def += ((mode === 1 ? 1 : 0) - this.def) * (snap ? 1 : Math.min(1, dt * 1.6));
       const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08));
