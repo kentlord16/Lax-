@@ -77,6 +77,23 @@ the first thing worth doing is playing ten games on a real device and adjusting.
 
 ## Camera
 
+**Default is now the 3D view** (`src/game/scene3d.ts` on the tiny WebGL layer in `gl3.ts`, no library):
+camera behind the play looking up the floor, your goal to attack at the top of the screen. `Renderer.use3d()`
+turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old 2D sideline view below is used.
+- GL axes are (sim x, height, sim y). Everything is CPU-built triangles: `Geo.tube / ball / box / quad`.
+  Static arena batches are built once in `Scene3.build()`; players are rebuilt every frame in `figure()`
+  (joints in local feet, two-bone IK for arms and legs, poses per state at the top of the function).
+- Shadows are the dynamic batch squashed onto the floor through a stencil. Boards and glass are culled
+  from outside so the camera can sit over the end boards when you defend deep.
+- The 2D canvas sits on top, transparent, for HUD, particles, labels and touch controls. Anything placed
+  on the floor from 2D must go through `Renderer.pt(x, y, z)`.
+- In 3D the stick is turned in `Match.toSim` (screen up = +x, screen right = +y). The sim still sees floor
+  directions only. Shot aim: `Input.ay / az` from the aim pad (`Controls.aim()`, thumb slid on SHOOT);
+  `az` only sets ball height, it does not change the odds. HUD for it is `Renderer.shotUI`.
+- Camera numbers (distance 54, height 36, look-ahead 13, FOV 36°) are in `Scene3.follow`; replay cam too.
+
+The 2D fallback:
+
 The renderer has two projections, switched by `Renderer.persp` (Settings → Broadcast camera, default on).
 Broadcast is a real perspective from a sideline camera: use `X(x, y)`, `Y(y, z)` and `S(y)` (pixels per
 foot at that depth), never `cam.z` directly for anything on the floor. Flat images go on the floor through

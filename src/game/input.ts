@@ -20,6 +20,9 @@ export class Controls {
   touchUsed = false;
   lefty = false;
   autoSprint = true;
+  /** While true the shoot button is an aim pad: sliding the thumb on it aims instead of rolling to another button. */
+  aimMode = false;
+  private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
   onPause: () => void = () => {};
   onTap: () => void = () => {};
   private keys = new Set<string>();
@@ -112,6 +115,7 @@ export class Controls {
       }
       b.down = true;
       this.ptr.set(e.pointerId, b.id);
+      if (b.id === 'b') this.drag = { on: true, ox: x, oy: y, x, y };
     } else {
       const stickSide = this.lefty ? x > this.W * 0.5 : x < this.W * 0.5;
       if (stickSide && e.pointerType !== 'mouse') {
@@ -143,6 +147,9 @@ export class Controls {
         this.stick.ox = x - (dx / d) * R * 1.25;
         this.stick.oy = y - (dy / d) * R * 1.25;
       }
+    } else if (k === 'b' && this.aimMode && this.drag.on) {
+      this.drag.x = x;
+      this.drag.y = y;
     } else {
       // roll the thumb between buttons
       const b = this.hit(x, y);
@@ -162,7 +169,17 @@ export class Controls {
     else if (k) {
       const b = this.btns.find((q) => q.id === k);
       if (b) b.down = false;
+      if (k === 'b') this.drag.on = false;
     }
+  }
+
+  /** Thumb slide on the shoot button: x right, y up, each -1..1. Null when it has not moved (auto aim). */
+  aim(): { x: number; y: number } | null {
+    if (!this.drag.on || !this.aimMode) return null;
+    const R = 42 * this.ui;
+    const x = Math.max(-1, Math.min(1, (this.drag.x - this.drag.ox) / R));
+    const y = Math.max(-1, Math.min(1, (this.drag.oy - this.drag.y) / R));
+    return Math.hypot(x, y) < 0.2 ? null : { x, y };
   }
 
   private btn(id: Btn['id']) {
@@ -318,6 +335,13 @@ export class Controls {
           g.beginPath();
           g.arc(b.x, b.y, b.r + 6 * ui, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, charge));
           g.stroke();
+          const a = this.aim();
+          if (a) {
+            g.fillStyle = 'rgba(255,255,255,0.9)';
+            g.beginPath();
+            g.arc(b.x + a.x * b.r * 0.7, b.y - a.y * b.r * 0.7, 9 * ui, 0, Math.PI * 2);
+            g.fill();
+          }
         }
       }
       g.font = `${Math.round((b.id === 'b' ? 16 : 13.5) * ui * (label.length > 7 ? 0.82 : 1))}px ${FONT}`;

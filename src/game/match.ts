@@ -2,8 +2,8 @@
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
 import { createState, fightResult, passTarget, step } from '../sim/sim';
-import { BM, Cfg, DT, Ev, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
-import { ballTeam } from '../sim/util';
+import { BM, Cfg, DT, Ev, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { ballTeam, bestAim, shotProb } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
@@ -63,6 +63,7 @@ const GOAL_SAY = ['Buried!', 'Top shelf!', 'He scores!', 'Back of the net!', 'Fi
 const HIT_SAY = ['Oh! He got wrecked!', 'Leveled!', 'Somebody check on him!', 'That is a big hit!'];
 const SAVE_SAY = ['Denied!', 'Robbery!', 'What a stop!'];
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const bestSide = bestAim;
 
 export class Match {
   s: S;
@@ -95,6 +96,8 @@ export class Match {
   private hintSeen = new Set<string>();
   private lastSnap = 0;
   private lastRaw: Input = noInput();
+  private lastIn: Input = noInput(); // the same input turned to floor directions
+  private aimKeep = { y: NaN, z: NaN, t: -1 };
   private quiet: boolean;
   // scraps: a big hit sometimes ends with the gloves on the floor
   private fight: Fight | null = null;
@@ -117,7 +120,9 @@ export class Match {
     this.s = createState(o.cfg, o.teams, o.seed ?? (Math.random() * 1e9) | 0);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
-    this.r.persp = o.broadcast !== false;
+    this.r.persp = true;
+    this.r.lefty = !!o.lefty;
+    if (o.broadcast !== false) this.r.use3d();
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;
@@ -155,6 +160,7 @@ export class Match {
     window.removeEventListener('resize', this.resize);
     window.removeEventListener('orientationchange', this.resize);
     this.ctl.destroy();
+    this.r.destroy();
     if (!this.quiet) this.o.audio.crowd(false);
     this.done = true;
   }
@@ -222,6 +228,36 @@ export class Match {
     }
   }
 
+  /**
+   * Screen input -> floor input. In the 3D view the camera looks up the floor, so "up" on the
+   * stick is +x and "right" is +y. Also folds in the aim pad (thumb slid on the shoot button).
+   */
+  private toSim(raw: Input): Input {
+    const three = !!this.r.gl;
+    const i: Input = three ? { ...raw, mx: -raw.my, my: raw.mx } : { ...raw };
+    const s = this.s;
+    const c = s.P[s.ctrl[0]];
+    this.ctl.aimMode = this.me >= 0 && !!c && s.ball.owner === c.id && !this.fight && !this.ask;
+    const a = this.ctl.aim();
+    let ay = NaN;
+    let az = NaN;
+    if (a) {
+      if (three) {
+        ay = a.x;
+        az = a.y;
+      } else ay = -a.y;
+    } else if (three && raw.b && Math.abs(raw.my) > 0.3) az = -raw.my;
+    // the shot goes on the frame the thumb lifts, so remember where it was pointing
+    if (raw.b) this.aimKeep = { y: ay, z: az, t: this.t };
+    else if (this.t - this.aimKeep.t < 0.2) {
+      ay = this.aimKeep.y;
+      az = this.aimKeep.z;
+    }
+    i.ay = ay;
+    i.az = az;
+    return i;
+  }
+
   private endReplay() {
     this.replay = null;
     this.frames.length = 0;
@@ -238,6 +274,8 @@ export class Match {
       this.t += dt;
       const raw = this.ctl.read();
       this.lastRaw = raw;
+      const sim = this.toSim(raw);
+      this.lastIn = sim;
       if (this.replayAt > 0 && this.t >= this.replayAt) {
         this.replayAt = -1;
         const a = Math.max(0, this.goalIdx - 84);
@@ -320,7 +358,7 @@ export class Match {
           b.x = c.x + Math.cos(c.face) * 1.1;
           b.y = c.y + Math.sin(c.face) * 1.1;
         }
-        const pk = packInput(raw, true);
+        const pk = packInput(sim, true);
         const key = pk.join(',');
         if (key !== this.lastPacked || now - this.lastSent > 50) {
           this.lastPacked = key;
@@ -338,7 +376,7 @@ export class Match {
           n++;
           if (o.mode === 'demo') {
             this.inp[0] = noInput();
-          } else this.inp[0] = raw;
+          } else this.inp[0] = sim;
           this.inp[1] = o.mode === 'host' ? this.guestIn : noInput();
           step(s, this.inp);
           if (s.ev.length) {
@@ -400,7 +438,7 @@ export class Match {
         if (s.phase === PH.PLAY) {
           if (s.grit[0] >= 1) tryHint('grit', touch ? 'GRIT IS FULL — TAP THE FLAME TO GO OFF' : 'GRIT IS FULL — PRESS E TO GO OFF');
           if (mine && dirOf(0) * b.x > 40) tryHint('shoot', 'HOLD SHOOT — LET GO IN THE GREEN');
-          if (mine && dirOf(0) * b.x > 10) tryHint('aim', 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
+          if (mine && dirOf(0) * b.x > 10) tryHint('aim', this.r.gl ? (touch ? 'WHILE HOLDING SHOOT, SLIDE YOUR THUMB TO PICK A CORNER' : 'WHILE WINDING UP, STEER LEFT OR RIGHT TO PICK A CORNER') : 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
           if (mine && dirOf(0) * b.x > 0) tryHint('qs', 'HOLD SHOOT WHILE THE PASS IS IN THE AIR FOR A QUICK-STICK');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
@@ -450,15 +488,30 @@ export class Match {
     }
     // on touch the action buttons sit over the right end: let the camera run past the boards so the net stays clear
     r.padR = this.me >= 0 && this.ctl.touchUsed ? Math.max(0, GOAL_X + ((this.ctl.lefty ? 150 : 235) * r.ui) / r.cam.z - (HL + 9)) : 0;
-    r.follow(tx, ty, dt);
+    const three = !!r.gl;
+    const mode = this.replay ? 2 : ballTeam(s) === 1 ? 1 : 0;
+    let focus: { x: number; y: number } | undefined;
+    if (this.replay && s.lastScorer >= 0 && P[s.lastScorer]) focus = P[s.lastScorer];
+    r.follow(tx, ty, dt, false, mode, focus);
     let passTo = -1;
     if (this.me >= 0 && !this.replay && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
       const c = s.P[s.ctrl[0]];
-      const raw = this.lastRaw;
-      const tg = passTarget(s, c, this.o.mode === 'guest' ? raw.mx : raw.mx, raw.my);
+      const raw = this.lastIn;
+      const tg = passTarget(s, c, raw.mx, raw.my);
       if (tg) passTo = tg.id;
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo, aim: Math.abs(this.lastRaw.my) > 0.3 ? this.lastRaw.my : NaN };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo, mode };
+    {
+      const li = this.lastIn;
+      v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
+      v.aimZ = Number.isFinite(li.az) ? li.az! : NaN;
+      const c = this.me >= 0 ? s.P[s.ctrl[0]] : null;
+      if (three && c && c.charge > 0 && s.ball.owner === c.id) {
+        const n = Number.isNaN(v.aim) ? NaN : Math.max(-1, Math.min(1, v.aim));
+        // the same call the sim makes when the ball leaves the stick, at a clean release
+        v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * 0.82, false) : shotProb(s, c, 0.9, n * GOAL_HALF * 0.82, false);
+      }
+    }
     if (this.fight) {
       const g = r.ctx;
       g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);

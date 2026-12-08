@@ -4,6 +4,8 @@ import { ppState } from '../sim/sim';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PH, PS, S, TeamDef } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
+import { sharedGL } from './gl3';
+import { Scene3 } from './scene3d';
 
 export const YS = 0.74;
 export const ZS = 0.95;
@@ -58,7 +60,10 @@ export interface RView {
   hint: string;
   dt: number;
   passTo: number; // teammate a pass would go to right now, -1 for none
-  aim?: number; // stick aim across the goal mouth -1..1, NaN = auto
+  aim?: number; // aim across the goal mouth -1..1, NaN = auto
+  aimZ?: number; // aim low..high -1..1, NaN = none
+  odds?: number; // chance this look goes in if the release is clean
+  mode?: number; // 3D camera: 0 attacking, 1 defending
 }
 
 function hexRgb(h: string): [number, number, number] {
@@ -124,6 +129,9 @@ export class Renderer {
   ui = 1; // HUD scale
   persp = false; // broadcast (perspective) camera; off gives the flat overhead look
   padR = 0; // extra world feet the camera may show past the right end, so thumbs don't cover the net
+  gl: Scene3 | null = null; // the 3D view, when WebGL is there
+  lefty = false;
+  private pv = [0, 0, 0];
 
   constructor(
     public canvas: HTMLCanvasElement,
@@ -131,7 +139,9 @@ export class Renderer {
     public teams: [TeamDef, TeamDef],
     public fx: Fx,
   ) {
-    this.ctx = canvas.getContext('2d', { alpha: false })!;
+    this.ctx = canvas.getContext('2d')!;
+    const old = document.getElementById('game3d');
+    if (old) old.style.display = 'none';
     this.floorTex = buildFloor(arena);
     this.lights = buildLights(arena);
     this.grain = buildGrain();
@@ -139,6 +149,35 @@ export class Renderer {
     this.kits = makeKits(teams);
     for (let i = 0; i < 400; i++) this.crowdSeed.push(Math.random());
     this.resize();
+  }
+
+  /** Switch to the 3D view. False (and nothing changes) if the device has no WebGL. */
+  use3d(): boolean {
+    const g = sharedGL(this.canvas);
+    if (!g) return false;
+    try {
+      this.gl = new Scene3(g, this.arena, this.teams, this.kits, this.fx);
+    } catch {
+      this.gl = null;
+      return false;
+    }
+    g.canvas.style.display = 'block';
+    this.resize();
+    return true;
+  }
+
+  destroy() {
+    if (this.gl) this.gl.dispose();
+    this.gl = null;
+  }
+
+  /** Floor point to screen: [x, y, pixels per foot]. The array is reused, so read it straight away. */
+  pt(x: number, y: number, z = 0): number[] {
+    if (this.gl) return this.gl.project(x, y, z, this.pv);
+    this.pv[0] = this.X(x, y);
+    this.pv[1] = this.Y(y, z);
+    this.pv[2] = this.S(y);
+    return this.pv;
   }
 
   resize() {
@@ -151,6 +190,11 @@ export class Renderer {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.ui = Math.max(0.75, Math.min(1.5, Math.min(h / 390, w / 760)));
+    if (this.gl) {
+      this.gl.gl.resize(w, h, dpr);
+      this.gl.W = w;
+      this.gl.H = h;
+    }
   }
 
   baseZoom() {
@@ -225,7 +269,12 @@ export class Renderer {
     }
   }
 
-  follow(tx: number, ty: number, dt: number, snap = false) {
+  follow(tx: number, ty: number, dt: number, snap = false, mode = 0, focus?: { x: number; y: number }) {
+    if (this.gl) {
+      this.gl.zoom = this.userZoom;
+      this.gl.follow(tx, ty, dt, snap, mode, focus);
+      return;
+    }
     const z = this.baseZoom() * this.zoomMul * (1 + this.fx.zoomKick * 0.06);
     const cam = this.cam;
     cam.z += (z - cam.z) * Math.min(1, dt * 4);
@@ -1049,12 +1098,13 @@ export class Renderer {
     const z = this.cam.z;
     const p = v.P[s.ctrl[v.me]];
     if (!p || p.st === PS.BOX) return;
-    if (p.charge > 0 && s.ball.owner === p.id && s.ball.mode === BM.HELD) this.aimGuide(v, p);
+    if (!this.gl && p.charge > 0 && s.ball.owner === p.id && s.ball.mode === BM.HELD) this.aimGuide(v, p);
     // who the pass is going to
     if (v.passTo >= 0 && v.P[v.passTo]) {
       const m = v.P[v.passTo];
-      const mx = this.X(m.x, m.y);
-      const my = this.Y(m.y, 8.2 + Math.sin(v.t * 9) * 0.5);
+      const q = this.pt(m.x, m.y, 9.2 + Math.sin(v.t * 9) * 0.5);
+      const mx = q[0];
+      const my = q[1];
       const w = 6 * this.ui;
       g.beginPath();
       g.moveTo(mx - w, my - w * 1.2);
@@ -1068,8 +1118,9 @@ export class Renderer {
       g.fill();
     }
     const def = this.teams[p.team].roster[p.id % 6];
-    const x = this.X(p.x, p.y);
-    const y = this.Y(p.y, 8.4);
+    const q = this.pt(p.x, p.y, this.gl ? 9.6 : 8.4);
+    const x = q[0];
+    const y = q[1];
     const ui = this.ui;
     g.font = `${Math.round(11 * ui)}px ${FONT}`;
     g.textAlign = 'center';
@@ -1089,7 +1140,7 @@ export class Renderer {
     g.fill();
     g.stroke();
     g.fill();
-    if (p.charge > 0) {
+    if (p.charge > 0 && !this.gl) {
       const w = 84 * ui;
       const h = 12 * ui;
       const bx = x - w / 2;
@@ -1141,17 +1192,20 @@ export class Renderer {
   private particles() {
     const g = this.ctx;
     for (const p of this.fx.parts) {
-      const z = this.S(p.y);
+      const q = this.pt(p.x, p.y, p.z);
+      const z = q[2];
+      if (!z) continue;
       const a = Math.min(1, p.life / p.max);
-      const x = this.X(p.x, p.y);
-      const y = this.Y(p.y, p.z);
+      const x = q[0];
+      const y = q[1];
       if (p.kind === 1) {
         g.strokeStyle = p.color;
         g.globalAlpha = a;
         g.lineWidth = Math.max(1.5, p.size * z);
         g.beginPath();
         g.moveTo(x, y);
-        g.lineTo(x - p.vx * 0.03 * z, y - (p.vy * YS - p.vz * ZS) * 0.03 * z);
+        const q2 = this.pt(p.x - p.vx * 0.03, p.y - p.vy * 0.03, p.z - p.vz * 0.03);
+        g.lineTo(q2[0], q2[1]);
         g.stroke();
       } else if (p.kind === 2) {
         g.fillStyle = p.color;
@@ -1186,7 +1240,8 @@ export class Renderer {
       const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size;
       const a = k > 0.75 ? (1 - k) / 0.25 : 1;
       g.save();
-      g.translate(this.X(p.x, p.y), this.Y(p.y, p.z));
+      const q = this.pt(p.x, p.y, p.z);
+      g.translate(q[0], q[1]);
       g.rotate(p.rot);
       g.scale(sc, sc);
       g.globalAlpha = a;
@@ -1398,6 +1453,10 @@ export class Renderer {
   private radar(v: RView) {
     const g = this.ctx;
     const ui = this.ui;
+    if (this.gl) {
+      this.radar3(v);
+      return;
+    }
     const w = 104 * ui;
     const h = w * 0.425;
     const x = this.W / 2 - w / 2;
@@ -1431,6 +1490,258 @@ export class Renderer {
     g.arc(x + ((v.ball.x + HL) / (HL * 2)) * w, y + ((v.ball.y + HW) / (HW * 2)) * h, 2.2 * ui, 0, Math.PI * 2);
     g.fill();
     g.globalAlpha = 1;
+  }
+
+  /** Mini-map for the 3D view: stood on end so up the map is up the floor. */
+  private radar3(v: RView) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const w = 42 * ui;
+    const h = w / 0.425;
+    const x = this.lefty ? this.W - w - 12 * ui : 12 * ui;
+    const y = 10 * ui;
+    g.globalAlpha = 0.6;
+    g.fillStyle = '#0c0d10';
+    g.beginPath();
+    g.roundRect(x, y, w, h, 8 * ui);
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.4)';
+    g.lineWidth = 1;
+    g.stroke();
+    g.beginPath();
+    g.moveTo(x, y + h / 2);
+    g.lineTo(x + w, y + h / 2);
+    g.stroke();
+    g.globalAlpha = 0.95;
+    const mx = (wy: number) => x + ((wy + HW) / (HW * 2)) * w;
+    const my = (wx: number) => y + (1 - (wx + HL) / (HL * 2)) * h;
+    for (const p of v.P) {
+      if (p.st === PS.BOX) continue;
+      g.fillStyle = this.kits[p.team].c1;
+      const px = mx(p.y);
+      const py = my(p.x);
+      g.fillRect(px - 2 * ui, py - 2 * ui, 4 * ui, 4 * ui);
+      if (v.me >= 0 && v.s.ctrl[v.me] === p.id) {
+        g.strokeStyle = '#fff';
+        g.strokeRect(px - 3 * ui, py - 3 * ui, 6 * ui, 6 * ui);
+      }
+    }
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(mx(v.ball.y), my(v.ball.x), 2.2 * ui, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 1;
+  }
+
+  /** What the shooter is looking at: where the goalie sits on the goal line and where the shot is pointed. */
+  private shotLook(v: RView, p: RP) {
+    const dir = p.team === 0 ? 1 : -1;
+    const gx = dir * GOAL_X;
+    const gk = v.P[p.team === 0 ? 11 : 5];
+    if (!gk || dir * (gx - p.x) < 1) return null;
+    const k = Math.max(1, Math.min(4, (gx - p.x) / (gk.x - p.x || 0.01)));
+    const gp = p.y + (gk.y - p.y) * k;
+    const hard = 0.9 * k;
+    const soft = 1.8 * k;
+    const auto = v.aim === undefined || Number.isNaN(v.aim);
+    let n = auto ? 0 : Math.max(-1, Math.min(1, v.aim!));
+    if (auto) {
+      const t = Math.max(0, Math.min(1, (gk.x - p.x) / (gx - p.x || 0.01)));
+      n = gk.y > p.y * (1 - t) ? -0.8 : 0.8;
+    }
+    const ty = n * GOAL_HALF * 0.82;
+    const off = Math.abs(ty - gp);
+    const col = off > soft ? '#2bd65b' : off > hard ? '#ffe14a' : '#ff4a3a';
+    const word = off > soft ? 'OPEN' : off > hard ? 'TIGHT' : 'COVERED';
+    return { gx, gp, hard, soft, auto, n, ty, col, word, gkTeam: gk.team };
+  }
+
+  /** The shooting HUD for the 3D view: a goal face to aim on and a release bar to time. */
+  private shotUI(v: RView, p: RP, L: NonNullable<ReturnType<Renderer['shotLook']>>) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const W = this.W;
+    const H = this.H;
+    // ---- goal face
+    const mw = 118 * ui;
+    const mh = mw * (GOAL_H / (GOAL_HALF * 2));
+    const pw = mw + 22 * ui;
+    const phh = mh + 44 * ui;
+    const px = this.lefty ? 14 * ui : W - pw - 14 * ui;
+    const py = Math.max(54 * ui, H - 200 * ui - phh);
+    g.save();
+    g.fillStyle = 'rgba(12,13,16,0.86)';
+    g.beginPath();
+    g.roundRect(px, py, pw, phh, 7 * ui);
+    g.fill();
+    g.fillStyle = L.col;
+    g.fillRect(px, py + 7 * ui, 4 * ui, phh - 14 * ui);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = `${Math.round(13 * ui)}px ${FONT}`;
+    g.fillText(L.word, px + 12 * ui, py + 14 * ui);
+    if (v.odds !== undefined) {
+      g.textAlign = 'right';
+      g.fillStyle = '#fff';
+      g.fillText(`${Math.round(v.odds * 100)}%`, px + pw - 11 * ui, py + 14 * ui);
+    }
+    const x0 = px + 11 * ui;
+    const y0 = py + 27 * ui;
+    const sx = (wy: number) => x0 + mw / 2 + Math.max(-1, Math.min(1, wy / GOAL_HALF)) * (mw / 2);
+    g.fillStyle = '#12341f';
+    g.fillRect(x0, y0, mw, mh);
+    const band = (half: number, col: string) => {
+      const a = sx(L.gp - half);
+      const b = sx(L.gp + half);
+      if (b > a) {
+        g.fillStyle = col;
+        g.fillRect(a, y0, b - a, mh);
+      }
+    };
+    g.fillStyle = '#1f9a45';
+    g.fillRect(x0, y0, mw, mh);
+    band(L.soft, '#b99412');
+    band(L.hard, '#a8281f');
+    // the goalie
+    const gxp = sx(L.gp);
+    if (gxp > x0 + 2 && gxp < x0 + mw - 2) {
+      const kit = this.kits[L.gkTeam];
+      const bw = Math.min(mw * 0.42, Math.max(16 * ui, sx(L.gp + L.hard) - sx(L.gp - L.hard))) * 0.8;
+      g.fillStyle = kit.c1;
+      g.strokeStyle = '#0c0d10';
+      g.lineWidth = 2 * ui;
+      g.beginPath();
+      g.roundRect(gxp - bw / 2, y0 + mh * 0.3, bw, mh * 0.7, 5 * ui);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#e9e9e9';
+      g.beginPath();
+      g.arc(gxp, y0 + mh * 0.22, mh * 0.13, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.18)';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 1; i < 3; i++) {
+      g.moveTo(x0 + (mw * i) / 3, y0);
+      g.lineTo(x0 + (mw * i) / 3, y0 + mh);
+    }
+    g.moveTo(x0, y0 + mh / 2);
+    g.lineTo(x0 + mw, y0 + mh / 2);
+    g.stroke();
+    g.strokeStyle = '#f0531f';
+    g.lineWidth = 4 * ui;
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(x0, y0 + mh);
+    g.lineTo(x0, y0);
+    g.lineTo(x0 + mw, y0);
+    g.lineTo(x0 + mw, y0 + mh);
+    g.stroke();
+    // the aim spot
+    const az = v.aimZ !== undefined && Number.isFinite(v.aimZ) ? Math.max(-1, Math.min(1, v.aimZ)) : 0;
+    const ax = x0 + mw / 2 + L.n * 0.82 * (mw / 2);
+    const ay = y0 + mh - (0.2 + ((az + 1) / 2) * 0.6) * mh;
+    g.strokeStyle = '#0c0d10';
+    g.lineWidth = 6 * ui;
+    g.beginPath();
+    g.arc(ax, ay, 9 * ui, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = '#fff';
+    g.lineWidth = 3 * ui;
+    g.stroke();
+    g.fillStyle = L.col;
+    g.beginPath();
+    g.arc(ax, ay, 4 * ui, 0, Math.PI * 2);
+    g.fill();
+    g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.fillText(L.auto ? 'AUTO AIM · DRAG SHOOT TO PICK A SPOT' : 'KEEP IT OFF THE RED', px + pw / 2, y0 + mh + 9 * ui, pw - 12 * ui);
+    // ---- release bar
+    const full = 1.3;
+    const c = Math.min(p.charge, full);
+    const bw = Math.min(250 * ui, W * 0.34);
+    const bh = 14 * ui;
+    const bx = W / 2 - bw / 2;
+    const by = H - 30 * ui;
+    const good = c >= 0.8 && c <= 1;
+    const late = c > 1;
+    g.fillStyle = 'rgba(12,13,16,0.86)';
+    g.beginPath();
+    g.roundRect(bx - 8 * ui, by - 24 * ui, bw + 16 * ui, bh + 32 * ui, 7 * ui);
+    g.fill();
+    g.font = `${Math.round(13 * ui)}px ${FONT}`;
+    g.fillStyle = good ? '#2bd65b' : late ? '#ff4a3a' : '#fff';
+    g.fillText(good ? 'LET GO!' : late ? 'TOO LONG' : 'WIND UP…', W / 2, by - 11 * ui);
+    g.fillStyle = '#2a2c31';
+    g.fillRect(bx, by, bw, bh);
+    g.fillStyle = good && Math.sin(v.t * 30) > 0 ? '#7dffa0' : '#2bd65b';
+    g.fillRect(bx + (bw * 0.8) / full, by, (bw * 0.2) / full, bh);
+    g.fillStyle = 'rgba(255,60,40,0.6)';
+    g.fillRect(bx + bw / full, by, bw - bw / full, bh);
+    g.fillStyle = late ? '#ff5a3a' : '#ffffff';
+    g.globalAlpha = 0.85;
+    g.fillRect(bx, by + 3 * ui, (bw * c) / full, bh - 6 * ui);
+    g.globalAlpha = 1;
+    g.fillStyle = '#fff';
+    g.fillRect(bx + (bw * c) / full - 2 * ui, by - 3 * ui, 4 * ui, bh + 6 * ui);
+    g.restore();
+  }
+
+  private trail3(v: RView) {
+    const b = v.ball;
+    const tr = this.fx.trail;
+    if (v.replay || tr.length < 2 || !(b.mode === BM.SHOT || b.mode === BM.PASS || b.hot)) return;
+    const g = this.ctx;
+    g.lineCap = 'round';
+    let q = this.pt(tr[0].x, tr[0].y, tr[0].z);
+    let lx = q[0];
+    let ly = q[1];
+    for (let i = 1; i < tr.length; i++) {
+      q = this.pt(tr[i].x, tr[i].y, tr[i].z);
+      const a = i / tr.length;
+      if (q[2]) {
+        g.strokeStyle = tr[i].hot ? `rgba(255,${120 + a * 80},20,${a * 0.8})` : `rgba(255,255,255,${a * 0.5})`;
+        g.lineWidth = Math.max(1, q[2] * (tr[i].hot ? 0.9 : 0.5) * a);
+        g.beginPath();
+        g.moveTo(lx, ly);
+        g.lineTo(q[0], q[1]);
+        g.stroke();
+      }
+      lx = q[0];
+      ly = q[1];
+    }
+  }
+
+  private draw3(v: RView) {
+    const g = this.ctx;
+    const s = v.s;
+    this.ox = 0;
+    this.oy = 0;
+    const me = v.me >= 0 && !v.replay ? v.P[s.ctrl[v.me]] : null;
+    const charging = !!me && me.charge > 0 && v.ball.owner === me.id && v.ball.mode === BM.HELD;
+    const look = charging ? this.shotLook(v, me!) : null;
+    this.gl!.draw(v, v.dt, {
+      ctrl: me && me.st !== PS.BOX ? me.id : -1,
+      passTo: v.replay ? -1 : v.passTo,
+      mode: v.mode || 0,
+      aim: look ? { x0: me!.x, y0: me!.y, x1: look.gx, y1: look.ty, col: look.col } : undefined,
+    });
+    g.clearRect(0, 0, this.W, this.H);
+    this.trail3(v);
+    this.particles();
+    this.overhead(v);
+    this.popups();
+    this.weather(v);
+    this.post(v);
+    if (!v.demo) {
+      this.hud(v);
+      if (!v.replay) this.radar(v);
+    }
+    if (look) this.shotUI(v, me!, look);
+    this.banners(v);
   }
 
   private banners(v: RView) {
@@ -1524,6 +1835,10 @@ export class Renderer {
     const sh = fx.shake * fx.shake * 9;
     this.ox = (Math.random() - 0.5) * sh;
     this.oy = (Math.random() - 0.5) * sh;
+    if (this.gl) {
+      this.draw3(v);
+      return;
+    }
     this.backdrop(v);
     this.crowd(v);
     // players serving time sit behind the glass

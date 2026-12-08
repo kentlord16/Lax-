@@ -396,7 +396,7 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   ev(s, { k: 'pass', p: p.id, p2: tgt.id });
 }
 
-function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean) {
+function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = NaN) {
   const b = s.ball;
   if (b.owner !== p.id) return;
   const t = p.team;
@@ -431,7 +431,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean) {
   wide = clamp(wide, 0.03, 0.55);
   let out: number;
   let tyy = ty;
-  let tz = 0.6 + rnd(s) * 3.1;
+  const rz = rnd(s);
+  let tz = Number.isFinite(aimZ) ? clamp(0.75 + (clamp(aimZ, -1, 1) + 1) * 1.4 + (rz - 0.5) * 0.7, 0.4, GOAL_H - 0.4) : 0.6 + rz * 3.1;
   if (rnd(s) < wide) {
     out = OUT.WIDE;
     if (rnd(s) < 0.3) tz = GOAL_H + 1 + rnd(s) * 3;
@@ -1000,7 +1001,7 @@ function ballTick(s: S) {
             if (human && qsT > 0.02) {
               if (dg < 45 && dir * (dir * GOAL_X - o.x) > 1) {
                 const in0 = s.prev[t];
-                doShot(s, o, clamp(0.62 + qsT * 0.7, 0.62, 0.97), Math.abs(in0.my) > 0.3 ? in0.my : NaN, true);
+                doShot(s, o, clamp(0.62 + qsT * 0.7, 0.62, 0.97), aimOf(in0), true, Number.isFinite(in0.az) ? in0.az! : NaN);
               } else o.charge = Math.min(0.9, qsT / 0.8);
             } else if (!human && wasQs && !o.gk) {
               const lvl = s.cfg.lvl[t];
@@ -1059,6 +1060,7 @@ const it: Intent = {
   charge: false,
   shoot: false,
   aimY: NaN,
+  aimZ: NaN,
   dodge: false,
   check: false,
   hit: false,
@@ -1077,6 +1079,7 @@ function resetIntent() {
   it.charge = false;
   it.shoot = false;
   it.aimY = NaN;
+  it.aimZ = NaN;
   it.dodge = false;
   it.check = false;
   it.hit = false;
@@ -1084,6 +1087,12 @@ function resetIntent() {
   it.sw = false;
   it.qs = false;
   it.call = false;
+}
+
+/** Where a human is aiming across the goal mouth: the aim pad if it is in use, else the stick. */
+function aimOf(inp: Input): number {
+  if (Number.isFinite(inp.ay)) return inp.ay!;
+  return Math.abs(inp.my) > 0.3 ? inp.my : NaN;
 }
 
 function humanIntent(s: S, p: P, inp: Input, prev: Input) {
@@ -1102,7 +1111,8 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     it.pass = eA;
     it.charge = inp.b;
     it.shoot = !inp.b && prev.b && p.charge > 0;
-    it.aimY = Math.abs(inp.my) > 0.3 ? inp.my : NaN;
+    it.aimY = aimOf(inp);
+    it.aimZ = Number.isFinite(inp.az) ? inp.az! : NaN;
     it.dodge = eC;
   } else if (toMe) {
     it.qs = inp.b;
@@ -1301,7 +1311,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       const has = b.owner === p.id;
       if (has) {
         if (it.pass) doPass(s, p, it.passTo, it.mx, it.my);
-        else if (it.shoot && p.charge > 0) doShot(s, p, p.charge, it.aimY, false);
+        else if (it.shoot && p.charge > 0) doShot(s, p, p.charge, it.aimY, false, it.aimZ);
         else if (it.charge) p.charge = Math.min(1.3, p.charge + DT / 0.8);
         else p.charge = 0;
         if (it.dodge && b.owner === p.id && p.cdDodge <= 0 && p.stam > 0.1 && !p.gk) startDodge(s, p, it.mx, it.my);

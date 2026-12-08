@@ -82,6 +82,8 @@ export interface Input {
   b: boolean; // shoot (hold) / stick check
   c: boolean; // dodge / body check
   g: boolean; // unleash grit
+  ay?: number; // shot aim across the goal mouth -1..1 (NaN / missing = use the stick)
+  az?: number; // shot aim low..high -1..1 (NaN / missing = wherever it goes)
 }
 
 export const noInput = (): Input => ({ mx: 0, my: 0, spr: false, a: false, b: false, c: false, g: false });
@@ -95,6 +97,7 @@ export interface Intent {
   charge: boolean;
   shoot: boolean;
   aimY: number; // -1..1 or NaN = auto
+  aimZ: number; // -1 low .. 1 high, NaN = no preference
   dodge: boolean;
   check: boolean;
   hit: boolean;
