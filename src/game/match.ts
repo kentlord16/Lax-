@@ -506,9 +506,10 @@ export class Match {
     r.padR = this.me >= 0 && this.ctl.touchUsed ? Math.max(0, GOAL_X + ((this.ctl.lefty ? 150 : 235) * r.ui) / r.cam.z - (HL + 9)) : 0;
     const three = !!r.gl;
     r.touch = this.ctl.touchUsed;
-    const mode = this.replay ? 2 : ballTeam(s) === 1 ? 1 : 0;
+    const goalCam = !this.replay && s.phase === PH.GOAL && s.lastScorer >= 0;
+    const mode = this.replay ? 2 : goalCam ? 3 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
-    if (this.replay && s.lastScorer >= 0 && P[s.lastScorer]) focus = P[s.lastScorer];
+    if ((this.replay || goalCam) && s.lastScorer >= 0 && P[s.lastScorer]) focus = P[s.lastScorer];
     r.follow(tx, ty, dt, false, mode, focus);
     let passTo = -1;
     if (this.me >= 0 && !this.replay && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
@@ -633,6 +634,7 @@ export class Match {
           sfx('shot', 0.6 + Math.min(1, e.v || 0) * 0.5);
           if (p) {
             fx.shootT[p.id] = 0.28;
+            if (p.team === 0 && this.me >= 0) fx.zoomKick = Math.max(fx.zoomKick, 0.35 + Math.min(1, e.v || 0) * 0.35);
             if (e.s?.includes('qs')) fx.pop(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
             else if (e.s?.includes('perfect')) {
               fx.pop(p.x, p.y, 'LASER!', '#2bd65b', 1);

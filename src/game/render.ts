@@ -1828,6 +1828,108 @@ export class Renderer {
     }
   }
 
+  /** Wind lines off anyone going flat out. */
+  private streaks(v: RView) {
+    const g = this.ctx;
+    g.lineCap = 'round';
+    for (const p of v.P) {
+      if (p.st === PS.BOX || p.st === PS.DOWN) continue;
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sp < 21) continue;
+      const k = Math.min(1, (sp - 21) / 10);
+      const ux = p.vx / sp;
+      const uy = p.vy / sp;
+      for (let i = 0; i < 3; i++) {
+        const side = (i - 1) * 1.1;
+        const h = 2.2 + i * 1.3;
+        const ph = (v.t * 3 + p.id * 0.37 + i * 0.31) % 1;
+        const bx = p.x - ux * (1.5 + ph * 3) - uy * side;
+        const by = p.y - uy * (1.5 + ph * 3) + ux * side;
+        const a = this.pt(bx, by, h);
+        if (!a[2]) continue;
+        const ax = a[0];
+        const ay = a[1];
+        const w = a[2];
+        const b = this.pt(bx - ux * 3.2, by - uy * 3.2, h);
+        g.strokeStyle = `rgba(255,255,255,${0.32 * k * (1 - ph)})`;
+        g.lineWidth = Math.max(1, w * 0.16);
+        g.beginPath();
+        g.moveTo(ax, ay);
+        g.lineTo(b[0], b[1]);
+        g.stroke();
+      }
+    }
+  }
+
+  /** A soft glow round a ball in flight, so a hard shot reads at a glance. */
+  private ballGlow(v: RView) {
+    const b = v.ball;
+    if (b.mode === BM.HELD) return;
+    const fast = b.mode === BM.SHOT || b.hot;
+    if (!fast && b.mode !== BM.PASS) return;
+    const q = this.pt(b.x, b.y, Math.max(0.42, b.z));
+    if (!q[2]) return;
+    const g = this.ctx;
+    const r = Math.max(10, q[2] * (fast ? 2.6 : 1.8));
+    const gr = g.createRadialGradient(q[0], q[1], 0, q[0], q[1], r);
+    gr.addColorStop(0, b.hot ? 'rgba(255,190,60,0.7)' : 'rgba(255,255,255,0.55)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(q[0] - r, q[1] - r, r * 2, r * 2);
+  }
+
+  /** Dotted line on the floor to whoever the pass would go to. */
+  private passLane(v: RView, me: RP | null) {
+    if (!me || v.replay || v.passTo < 0 || me.charge > 0) return;
+    const m = v.P[v.passTo];
+    if (!m) return;
+    const g = this.ctx;
+    const n = 14;
+    const off = (v.t * 2) % 1;
+    g.fillStyle = 'rgba(60,240,255,0.75)';
+    for (let i = 1; i < n; i++) {
+      const f = (i + off) / n;
+      if (f > 0.92) continue;
+      const q = this.pt(me.x + (m.x - me.x) * f, me.y + (m.y - me.y) * f, 0.1);
+      if (!q[2]) continue;
+      g.beginPath();
+      g.ellipse(q[0], q[1], Math.max(1.5, q[2] * 0.32), Math.max(1, q[2] * 0.16), 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  /** When your man is off screen, an arrow on the edge says where. */
+  private edgeArrow(v: RView, p: RP) {
+    const q = this.pt(p.x, p.y, 3);
+    const W = this.W;
+    const H = this.H;
+    const m = 30 * this.ui;
+    const off = !q[2] || q[0] < 0 || q[0] > W || q[1] < 0 || q[1] > H;
+    if (!off) return;
+    let x = q[2] ? q[0] : W / 2;
+    let y = q[2] ? q[1] : H - m;
+    x = Math.max(m, Math.min(W - m, x));
+    y = Math.max(m + 60 * this.ui, Math.min(H - m, y));
+    const an = Math.atan2((q[2] ? q[1] : H * 2) - y, (q[2] ? q[0] : x) - x || 0.001);
+    const g = this.ctx;
+    g.save();
+    g.translate(x, y);
+    g.rotate(an);
+    g.fillStyle = '#ffe14a';
+    g.strokeStyle = '#0c0d10';
+    g.lineWidth = 2.5;
+    const u = 11 * this.ui;
+    g.beginPath();
+    g.moveTo(u, 0);
+    g.lineTo(-u * 0.7, u * 0.75);
+    g.lineTo(-u * 0.35, 0);
+    g.lineTo(-u * 0.7, -u * 0.75);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
+  }
+
   private draw3(v: RView) {
     const g = this.ctx;
     const s = v.s;
@@ -1843,9 +1945,13 @@ export class Renderer {
       aim: look ? { x0: me!.x, y0: me!.y, x1: look.gx, y1: look.ty, col: look.col } : undefined,
     });
     g.clearRect(0, 0, this.W, this.H);
+    this.streaks(v);
+    this.passLane(v, me);
     this.trail3(v);
+    this.ballGlow(v);
     this.particles();
     this.overhead(v);
+    if (me && !v.replay) this.edgeArrow(v, me);
     this.popups();
     this.weather(v);
     this.post(v);
@@ -1925,7 +2031,7 @@ export class Renderer {
       }
     }
     const meC = v.me >= 0 ? v.P[s.ctrl[v.me]] : null;
-    if (v.hint && !(this.gl && meC && meC.charge > 0)) {
+    if (v.hint && s.phase === PH.PLAY && !(this.gl && meC && meC.charge > 0)) {
       g.font = `${Math.round(13 * ui)}px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';

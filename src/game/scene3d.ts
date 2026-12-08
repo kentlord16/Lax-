@@ -55,7 +55,12 @@ export class Scene3 {
   private dyn: Batch;
   private rings: Batch;
   private gDyn = new Geo(62000, 190000);
-  private gRing = new Geo(4000, 12000);
+  private gRing = new Geo(6000, 18000);
+  private gNet = new Geo(800, 2400);
+  private orbit = 0;
+  private orbitA = 0;
+  private wasGoal = false;
+  private time = 0;
   private tex: WebGLTexture[] = [];
   private atlas: WebGLTexture;
   private pose: Pose[] = [];
@@ -419,20 +424,13 @@ export class Scene3 {
         T(bl, br, 0.11);
         T(tl, bl, 0.07);
         T(tr, br, 0.07);
-        const s = 0.85;
-        const tri = (p0: V3, p1: V3, p2: V3, p3: V3) => {
-          const w = len(sub(p1, p0)) / s;
-          const h = len(sub(p3, p0)) / s;
-          n.quad(p0, p1, p2, p3, net, UNLIT, [0, 0, Math.max(1, Math.round(w)), Math.max(1, Math.round(h))]);
-        };
-        tri(tl, tr, br, bl);
-        tri(pl, tl, bl, bl);
-        tri(pr, tr, br, br);
       }
+      void net;
       this.casters = gl.batch(g, null);
       const nt = gl.texture(this.gridTex(false, 'rgba(255,255,255,1)', 2.4), true);
       this.tex.push(nt);
-      this.netB = gl.batch(n, nt);
+      this.buildNet(n, 0);
+      this.netB = gl.batch(n, nt, true);
     }
 
     // seats and the people in them
@@ -614,6 +612,46 @@ export class Scene3 {
     for (const g of geos) this.statics.push(gl.batch(g, null));
   }
 
+  /** The mesh, rebuilt each frame so it can balloon when the ball hits it. */
+  private buildNet(n: Geo, t: number) {
+    n.reset();
+    const col: RGBA = [1, 1, 1, 0.8];
+    const cell = 0.85;
+    const N = 4;
+    for (const sd of [-1, 1]) {
+      const rip = this.fx.net[sd < 0 ? 0 : 1];
+      const wob = rip * (0.65 + 0.35 * Math.sin(t * 26));
+      const gx = sd * GOAL_X;
+      const bx = sd * (GOAL_X + GOAL_DEPTH);
+      const pl = G(gx, -GOAL_HALF, 0);
+      const pr = G(gx, GOAL_HALF, 0);
+      const tl = G(gx, -GOAL_HALF, GOAL_H);
+      const tr = G(gx, GOAL_HALF, GOAL_H);
+      const bl = G(bx, -GOAL_HALF * 0.55, 0.12);
+      const br = G(bx, GOAL_HALF * 0.55, 0.12);
+      const panel = (p0: V3, p1: V3, p2: V3, p3: V3, push: V3) => {
+        const W = Math.max(1, Math.round(len(sub(p1, p0)) / cell));
+        const H = Math.max(1, Math.round(len(sub(p3, p0)) / cell));
+        const P = (u: number, v: number): V3 => {
+          const q = mix(mix(p0, p1, u), mix(p3, p2, u), v);
+          const b = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+          return add(q, sc(push, b));
+        };
+        for (let i = 0; i < N; i++)
+          for (let j = 0; j < N; j++) {
+            const u0 = i / N;
+            const u1 = (i + 1) / N;
+            const v0 = j / N;
+            const v1 = (j + 1) / N;
+            n.quad(P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), col, UNLIT, [u0 * W, v0 * H, u1 * W, v1 * H]);
+          }
+      };
+      panel(tl, tr, br, bl, [sd * 1.9 * wob, -0.5 * wob, 0]);
+      panel(pl, tl, bl, bl, [0, 0, -0.8 * wob]);
+      panel(pr, tr, br, br, [0, 0, 0.8 * wob]);
+    }
+  }
+
   // ------------------------------------------------------------ camera
 
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
@@ -623,7 +661,24 @@ export class Scene3 {
     this.wasReplay = replay;
     let e: V3;
     let c: V3;
-    if (replay) {
+    const goal = mode === 3;
+    if (goal && !this.wasGoal) {
+      const f = focus || { x: tx, y: ty };
+      this.orbitA = Math.atan2(f.y - this.eye[2], f.x - this.eye[0]);
+      this.orbit = 0;
+    }
+    this.wasGoal = goal;
+    if (goal) {
+      // swing down to the scorer and slowly round him
+      const f = focus || { x: tx, y: ty };
+      this.orbit += dt;
+      const t = this.orbit;
+      const sd = f.y > 0 ? -1 : 1;
+      const a = this.orbitA + sd * (1.7 * (1 - Math.exp(-t * 1.3)) + t * 0.2);
+      const dist = 33 - Math.min(4, t * 2);
+      e = [Math.max(-HL - 2, Math.min(HL + 2, f.x - Math.cos(a) * dist)), 8.5, Math.max(-HW - 2, Math.min(HW + 2, f.y - Math.sin(a) * dist))];
+      c = [f.x, 7.6, f.y];
+    } else if (replay) {
       // low and tight from the wing, swinging round as the play develops
       const f = focus || { x: tx, y: ty };
       const sd = f.y > 4 ? -1 : 1;
@@ -631,7 +686,7 @@ export class Scene3 {
       c = [tx * 0.6 + f.x * 0.4 + 6, 3.2, ty * 0.6 + f.y * 0.4];
     } else {
       this.def += ((mode === 1 ? 1 : 0) - this.def) * (snap ? 1 : Math.min(1, dt * 1.6));
-      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.05));
+      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08));
       const x = Math.max(-HL + 6, Math.min(HL - 10, tx));
       const back = (62 + 12 * this.def) * zf;
       // deep in our own end the camera sits out over the end boards (their near faces are culled)
@@ -640,7 +695,7 @@ export class Scene3 {
       e = [ex, 41 * zf + lost * 0.6, ty * 0.5];
       c = [x + 14 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
     }
-    const k = snap ? 1 : Math.min(1, dt * (replay ? 3 : 5));
+    const k = snap ? 1 : Math.min(1, dt * (replay ? 3 : goal ? 2.4 : 5));
     this.eye = mix(this.eye, e, k);
     this.look = mix(this.look, c, k);
     const sh = fx.shake * fx.shake * 0.7;
@@ -686,10 +741,13 @@ export class Scene3 {
     const down = p.st === PS.DOWN;
     const grit = s.gritT[p.team] > 0;
     const skin = rgba(SKINS[def.look.skin % 6]);
-    const c1 = rgba(kit.c1);
-    const c2 = rgba(kit.c2);
-    const shorts = rgba(kit.shorts);
-    const helmet = rgba(def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1);
+    const flash = Math.max(0, this.fx.hitT[p.id] || 0) / 0.3;
+    const wh = (c: RGBA): RGBA => (flash > 0 ? [c[0] + (1 - c[0]) * flash * 0.75, c[1] + (1 - c[1]) * flash * 0.75, c[2] + (1 - c[2]) * flash * 0.75, c[3]] : c);
+    const c1 = wh(rgba(kit.c1));
+    const c2 = wh(rgba(kit.c2));
+    const shorts = wh(rgba(kit.shorts));
+    const helmet0 = rgba(def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1);
+    const helmet = wh(helmet0);
     const glove = rgba(def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2);
 
     // ---- pose targets (local feet: x forward, y up, z to the player's right)
@@ -913,7 +971,8 @@ export class Scene3 {
     arm(h > 0 ? shR : shL, top, h);
     arm(h > 0 ? shL : shR, b0, -h);
     if (has) g.ball(this.pocket[p.id], 0.4 * S, grit ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, grit ? UNLIT : LIT);
-    if (grit && Math.random() < 0.6) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
+    const hot = (s.stats?.[p.id]?.g ?? 0) >= 3;
+    if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }
 
   /** Soft dark patch under a player so he sits on the floor. */
@@ -961,6 +1020,10 @@ export class Scene3 {
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
       this.blob(r, p.x, p.y, 2.6, 0.42);
+      if (v.s.gritT[p.team] > 0) {
+        const pu = 0.5 + 0.5 * Math.sin(v.t * 10 + p.id);
+        this.ring(r, p.x, p.y, 2.0, 3.2 + pu * 0.6, rgba('#ff7a1a', 0.35 + pu * 0.25));
+      }
       const c = rgba(this.kits[p.team].c1, 0.75);
       this.ring(r, p.x, p.y, 1.75, 2.1, c);
     }
@@ -992,7 +1055,22 @@ export class Scene3 {
         r.quad(G(p0[0] - nx, p0[1] - ny, 0.07), G(p0[0] + nx, p0[1] + ny, 0.07), G(p1[0] + nx, p1[1] + ny, 0.07), G(p1[0] - nx, p1[1] - ny, 0.07), col, UNLIT, undefined, [0, 1, 0]);
       }
     }
+    // goal lights on top of the end glass: spin red after a goal
+    for (const sd of [-1, 1]) {
+      const rip = this.fx.net[sd < 0 ? 0 : 1];
+      const lx = sd * (HL + 0.5);
+      const on = rip > 0.02;
+      r.abox(G(lx, 0, 10.1), 0.7, 0.8, 0.7, on && Math.sin(v.t * 30) > -0.3 ? [1, 0.2, 0.1, 1] : [0.35, 0.06, 0.04, 1], UNLIT);
+      if (on) {
+        const a = v.t * 9;
+        const tip = G(lx - sd * 30, Math.sin(a) * 26, 10.1 + Math.cos(a) * 8);
+        r.tube(G(lx, 0, 10.1), tip, null, 0.6, 0.6, 6, 6, [1, 0.25, 0.12, 0.35 * Math.min(1, rip * 2)], 8, false, UNLIT, [1, 0.25, 0.12, 0]);
+      }
+    }
     gl.upload(this.rings, r);
+    this.time += dt;
+    this.buildNet(this.gNet, this.time);
+    gl.upload(this.netB, this.gNet);
 
     gl.begin(this.vp, { L: this.L, amb: this.amb, sun: this.sun, fog: this.fog, fogR: [320, 1100], t: v.t, hype: this.fx.hype, clear: this.clear, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
