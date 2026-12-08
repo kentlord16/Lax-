@@ -294,7 +294,7 @@ export function howToBody(): HTMLDivElement {
         'ul',
         null,
         h('li', null, h('b', null, 'PASS'), ' — point the stick at a teammate and tap. ', k('J')),
-        h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. While you hold, slide your thumb on the button (or steer) to move the aim spot: the goal picture shows what the goalie covers in red and the open net in green. ', k('K')),
+        h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. While you hold, slide your thumb on the button (or steer) to move the aim spot: the goal picture shades what the goalie covers, and the corners he can\'t reach light up green. Beat him to a corner. ', k('K')),
         h('li', null, h('b', null, 'QUICK-STICK'), ' — hold SHOOT while a pass is in the air.'),
         h('li', null, h('b', null, 'DODGE'), ' — a burst that slips checks. Time it as they swing. ', k('L')),
         h('li', null, h('b', null, 'SPRINT'), ' — push the stick to the edge. Watch the yellow ring. ', k('SHIFT')),
@@ -319,7 +319,7 @@ export function howToBody(): HTMLDivElement {
       'div',
       { class: 'panel' },
       h('h3', null, 'GRIT'),
-      h('p', null, 'Hits, strips, dodges, saves and goals fill the orange bar under your score. When it is full, tap the flame ', k('E'), ' and your whole crew goes off for ten seconds: faster, heavier, and nearly unstoppable shooting.'),
+      h('p', null, 'Hits, strips, dodges, saves and goals fill the orange bar under your score. When it is full, tap GRIT ', k('E'), ' and your whole crew goes off for ten seconds: faster, heavier, and nearly unstoppable shooting.'),
     ),
     h(
       'div',

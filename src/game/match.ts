@@ -668,15 +668,13 @@ export class Match {
           else if (g === 3) head = 'HAT TRICK!';
           else if (e.v) head = 'UNSTOPPABLE!';
           else if (e.s === 'pp') head = 'POWER PLAY GOAL!';
-          const sub = `#${this.num(e.p!)} ${this.nm(e.p!)}` + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : '  ·  UNASSISTED');
+          // where it went in, so picking a spot pays off on screen
+          const by = Math.abs(s.ball.y);
+          const bz = s.ball.z;
+          const spot = by > GOAL_HALF * 0.55 ? (bz > GOAL_H * 0.55 ? 'TOP CORNER' : bz < 1.4 ? 'LOW CORNER' : 'OFF THE POST') : bz < 1.3 ? 'FIVE HOLE' : bz > GOAL_H * 0.7 ? 'UNDER THE BAR' : '';
+          const who = `#${this.num(e.p!)} ${this.nm(e.p!)}`;
+          const sub = who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '');
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
-          {
-            // call out where it went in, so picking a spot pays off on screen
-            const by = Math.abs(s.ball.y);
-            const bz = s.ball.z;
-            const spot = by > GOAL_HALF * 0.55 ? (bz > GOAL_H * 0.55 ? 'TOP CORNER!' : bz < 1.4 ? 'LOW CORNER!' : 'PAINTED THE POST!') : bz < 1.3 ? 'FIVE HOLE!' : bz > GOAL_H * 0.7 ? 'UNDER THE BAR!' : '';
-            if (spot) fx.pop(gx, s.ball.y, spot, '#ffe14a', 1.15, Math.max(5, bz + 3));
-          }
           this.slow = 0.5;
           this.goalIdx = this.frames.length;
           if (this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 : 1.5);

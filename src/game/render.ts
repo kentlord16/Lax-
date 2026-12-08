@@ -1254,6 +1254,8 @@ export class Renderer {
 
   private popups() {
     const g = this.ctx;
+    // a big banner owns the screen; small pop-ups would only fight it
+    if (this.fx.banners[0]?.big) return;
     for (const p of this.fx.pops) {
       const k = 1 - p.life / p.max;
       const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size;
@@ -1410,6 +1412,11 @@ export class Renderer {
         g.lineTo(bx, y0 + h);
       }
       g.fill();
+      // gloss and a kit-colour underline
+      g.fillStyle = 'rgba(255,255,255,0.13)';
+      g.fillRect(bx, y0, bw, h * 0.45);
+      g.fillStyle = kit.c2;
+      g.fillRect(bx, y0 + h - 3 * ui, bw, 3 * ui);
       const tc = lum(kit.c1) > 0.62 ? '#111' : '#fff';
       g.font = `${Math.round(17 * ui)}px ${FONT}`;
       g.fillStyle = tc;
@@ -1464,6 +1471,8 @@ export class Renderer {
     const cx = W / 2 - mid / 2;
     g.fillStyle = '#0c0d10';
     g.fillRect(cx, y0 - 2, mid, h + 4);
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.fillRect(cx, y0 - 2, mid, (h + 4) * 0.45);
     g.fillStyle = '#f1f1f1';
     g.font = `${Math.round(10 * ui)}px ${FONT}`;
     g.textAlign = 'center';
@@ -1558,21 +1567,41 @@ export class Renderer {
     g.globalAlpha = 0.95;
     const mx = (wy: number) => x + ((wy + HW) / (HW * 2)) * w;
     const my = (wx: number) => y + (1 - (wx + HL) / (HL * 2)) * h;
+    // creases and nets at each end
+    g.strokeStyle = 'rgba(255,255,255,0.3)';
+    for (const e of [-1, 1]) {
+      const cy = my(e * GOAL_X);
+      g.beginPath();
+      g.arc(x + w / 2, cy, (CREASE_R / (HW * 2)) * w, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = '#f0531f';
+      g.fillRect(x + w / 2 - 3 * ui, cy - 1 * ui, 6 * ui, 2 * ui);
+    }
+    g.lineWidth = 1.2 * ui;
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
-      g.fillStyle = this.kits[p.team].c1;
       const px = mx(p.y);
       const py = my(p.x);
-      g.fillRect(px - 2 * ui, py - 2 * ui, 4 * ui, 4 * ui);
-      if (v.me >= 0 && v.s.ctrl[v.me] === p.id) {
-        g.strokeStyle = '#fff';
-        g.strokeRect(px - 3 * ui, py - 3 * ui, 6 * ui, 6 * ui);
+      const meP = v.me >= 0 && v.s.ctrl[v.me] === p.id;
+      g.fillStyle = this.kits[p.team].c1;
+      g.strokeStyle = this.kits[p.team].c2;
+      g.beginPath();
+      g.arc(px, py, (meP ? 3.2 : 2.3) * ui, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      if (meP) {
+        g.strokeStyle = '#ffe14a';
+        g.beginPath();
+        g.arc(px, py, 5 * ui, 0, Math.PI * 2);
+        g.stroke();
       }
     }
     g.fillStyle = '#fff';
+    g.strokeStyle = '#0c0d10';
     g.beginPath();
-    g.arc(mx(v.ball.y), my(v.ball.x), 2.2 * ui, 0, Math.PI * 2);
+    g.arc(mx(v.ball.y), my(v.ball.x), 1.8 * ui, 0, Math.PI * 2);
     g.fill();
+    g.stroke();
     g.globalAlpha = 1;
   }
 
@@ -1841,6 +1870,7 @@ export class Renderer {
     const tr = this.fx.trail;
     if (v.replay || tr.length < 2 || !(b.mode === BM.SHOT || b.mode === BM.PASS || b.hot)) return;
     const g = this.ctx;
+    const shot = b.mode === BM.SHOT;
     g.lineCap = 'round';
     let q = this.pt(tr[0].x, tr[0].y, tr[0].z);
     let lx = q[0];
@@ -1849,12 +1879,22 @@ export class Renderer {
       q = this.pt(tr[i].x, tr[i].y, tr[i].z);
       const a = i / tr.length;
       if (q[2]) {
-        g.strokeStyle = tr[i].hot ? `rgba(255,${120 + a * 80},20,${a * 0.8})` : `rgba(255,255,255,${a * 0.5})`;
-        g.lineWidth = Math.max(1, q[2] * (tr[i].hot ? 0.9 : 0.5) * a);
         g.beginPath();
         g.moveTo(lx, ly);
         g.lineTo(q[0], q[1]);
-        g.stroke();
+        if (shot && !tr[i].hot) {
+          // a shot is a comet: warm glow with a white-hot core
+          g.strokeStyle = `rgba(255,214,90,${a * 0.35})`;
+          g.lineWidth = Math.max(2, q[2] * 1.2 * a);
+          g.stroke();
+          g.strokeStyle = `rgba(255,255,255,${a * 0.85})`;
+          g.lineWidth = Math.max(1, q[2] * 0.4 * a);
+          g.stroke();
+        } else {
+          g.strokeStyle = tr[i].hot ? `rgba(255,${120 + a * 80},20,${a * 0.8})` : `rgba(255,255,255,${a * 0.5})`;
+          g.lineWidth = Math.max(1, q[2] * (tr[i].hot ? 0.9 : 0.5) * a);
+          g.stroke();
+        }
       }
       lx = q[0];
       ly = q[1];
@@ -1992,6 +2032,7 @@ export class Renderer {
     const me = v.me >= 0 && !v.replay ? v.P[s.ctrl[v.me]] : null;
     const charging = !!me && me.charge > 0 && v.ball.owner === me.id && v.ball.mode === BM.HELD;
     const look = charging ? this.shotLook(v, me!) : null;
+    this.gl!.push = look && !v.replay ? Math.min(1, me!.charge) : 0;
     this.gl!.draw(v, v.dt, {
       ctrl: me && me.st !== PS.BOX ? me.id : -1,
       passTo: v.replay ? -1 : v.passTo,

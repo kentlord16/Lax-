@@ -73,8 +73,8 @@ export function play(spec: Spec) {
   const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
   const el = scr(
     'versus',
-    h('div', { class: 'side a', style: `background:${a.c1};color:${tc(a.c1)}` }, h('div', { class: 'hood' }, a.hood), h('h2', null, a.name), h('div', { class: 'o' }, `${teamOverall(a)} OVR`)),
-    h('div', { class: 'side b', style: `background:${b.c1};color:${tc(b.c1)}` }, h('div', { class: 'hood' }, b.hood), h('h2', null, b.name), h('div', { class: 'o' }, `${teamOverall(b)} OVR`)),
+    h('div', { class: 'side a', style: `background:${a.c1};color:${tc(a.c1)};--c2:${a.c2}` }, h('div', { class: 'mark' }, a.abbr), h('div', { class: 'hood' }, a.hood), h('h2', null, a.name), h('div', { class: 'o' }, `${teamOverall(a)} OVR`)),
+    h('div', { class: 'side b', style: `background:${b.c1};color:${tc(b.c1)};--c2:${b.c2}` }, h('div', { class: 'mark' }, b.abbr), h('div', { class: 'hood' }, b.hood), h('h2', null, b.name), h('div', { class: 'o' }, `${teamOverall(b)} OVR`)),
     h('div', { class: 'mid' }, 'VS'),
     h(
       'div',

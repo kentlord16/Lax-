@@ -586,6 +586,58 @@ button {
     transform: translateX(-100%);
   }
 }
+/* stripes, a spotlight and a team-colour band give each half some texture */
+.versus .side::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.22), transparent 62%),
+    repeating-linear-gradient(-62deg, rgba(0, 0, 0, 0.1) 0 14px, transparent 14px 34px),
+    linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.35));
+  pointer-events: none;
+}
+.versus .side::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  background: var(--c2);
+  box-shadow: 0 -3px 0 rgba(0, 0, 0, 0.5);
+}
+.versus .side > * {
+  position: relative;
+}
+.versus .side .mark {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-54%);
+  font-family: var(--head);
+  font-style: italic;
+  font-size: 46vh;
+  line-height: 1;
+  opacity: 0.1;
+  pointer-events: none;
+  letter-spacing: -0.04em;
+  animation: drift 3.2s linear;
+}
+.versus .side.a .mark {
+  left: 2vw;
+}
+.versus .side.b .mark {
+  right: 2vw;
+  animation-direction: reverse;
+}
+@keyframes drift {
+  from {
+    margin-left: 6vw;
+  }
+  to {
+    margin-left: -2vw;
+  }
+}
 @keyframes slamr {
   from {
     transform: translateX(100%);

@@ -654,6 +654,10 @@ export class Scene3 {
 
   // ------------------------------------------------------------ camera
 
+  /** Shot wind-up, 0..1, set by the renderer each frame. */
+  push = 0;
+  private pushS = 0;
+
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
     const fx = this.fx;
     const replay = mode === 2;
@@ -691,7 +695,9 @@ export class Scene3 {
       c = [tx * 0.6 + f.x * 0.4 + 5, 2.6, ty * 0.6 + f.y * 0.4];
     } else {
       this.def += ((mode === 1 ? 1 : 0) - this.def) * (snap ? 1 : Math.min(1, dt * 1.6));
-      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08));
+      // lean in a little while the shooter winds up
+      this.pushS += (this.push - this.pushS) * Math.min(1, dt * 4);
+      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.1));
       const x = Math.max(-HL + 6, Math.min(HL - 10, tx));
       const back = (62 + 12 * this.def) * zf;
       // deep in our own end the camera sits out over the end boards (their near faces are culled)
