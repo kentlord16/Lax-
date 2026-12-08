@@ -132,6 +132,10 @@ export class Renderer {
   gl: Scene3 | null = null; // the 3D view, when WebGL is there
   lefty = false;
   touch = false;
+  private scoreSeen = [-1, -1];
+  private scorePop = [0, 0];
+  private lastCtrl = -1;
+  private switchT = 0;
   private pv = [0, 0, 0];
 
   constructor(
@@ -1406,10 +1410,31 @@ export class Renderer {
       g.fillStyle = tc;
       g.textAlign = t === 0 ? 'left' : 'right';
       g.fillText(tm[t].abbr, t === 0 ? bx + 7 * ui : bx + bw - 7 * ui, y0 + h / 2 + 1);
+      // the number jumps and glows when it changes
+      if (this.scoreSeen[t] !== s.score[t]) {
+        if (this.scoreSeen[t] >= 0 && s.score[t] > this.scoreSeen[t]) this.scorePop[t] = 1;
+        this.scoreSeen[t] = s.score[t];
+      }
+      const sp = this.scorePop[t];
+      this.scorePop[t] = Math.max(0, sp - v.dt * 0.9);
+      if (sp > 0) {
+        g.fillStyle = `rgba(255,255,255,${sp * sp * 0.6})`;
+        g.fillRect(bx, y0, bw, h);
+      }
+      const big = sp > 0.6 ? 1 + (1 - (sp - 0.6) / 0.4) * 0.8 * (sp > 0.85 ? 1 : (sp - 0.6) / 0.25) : 1 + sp * 0.3;
+      g.save();
+      g.translate(t === 0 ? bx + bw * 0.8 : bx + bw * 0.2, y0 + h / 2 + 1);
+      g.scale(big, big);
       g.font = `${Math.round(23 * ui)}px ${FONT}`;
-      g.fillStyle = '#fff';
       g.textAlign = 'center';
-      g.fillText(String(s.score[t]), t === 0 ? bx + bw * 0.8 : bx + bw * 0.2, y0 + h / 2 + 1);
+      if (sp > 0) {
+        g.lineWidth = 4 * ui;
+        g.strokeStyle = '#0c0d10';
+        g.strokeText(String(s.score[t]), 0, 0);
+      }
+      g.fillStyle = sp > 0.15 ? '#ffe14a' : '#fff';
+      g.fillText(String(s.score[t]), 0, 0);
+      g.restore();
       // grit meter
       const gy = y0 + h + 3 * ui;
       const on = s.gritT[t] > 0;
@@ -1930,6 +1955,27 @@ export class Renderer {
     g.restore();
   }
 
+  /** A ring that bursts out from the player you just switched to. */
+  private switchFlash(v: RView, me: RP | null) {
+    const id = me && me.st !== PS.BOX ? me.id : -1;
+    if (id !== this.lastCtrl) {
+      if (this.lastCtrl >= 0 && id >= 0) this.switchT = 0.45;
+      this.lastCtrl = id;
+    }
+    if (this.switchT <= 0 || !me) return;
+    this.switchT -= v.dt;
+    const k = 1 - Math.max(0, this.switchT) / 0.45;
+    const q = this.pt(me.x, me.y, 0.1);
+    if (!q[2]) return;
+    const g = this.ctx;
+    const rx = q[2] * (2.5 + k * 5);
+    g.strokeStyle = `rgba(255,225,74,${(1 - k) * 0.95})`;
+    g.lineWidth = Math.max(2, q[2] * 0.7 * (1 - k));
+    g.beginPath();
+    g.ellipse(q[0], q[1], rx, rx * 0.5, 0, 0, Math.PI * 2);
+    g.stroke();
+  }
+
   private draw3(v: RView) {
     const g = this.ctx;
     const s = v.s;
@@ -1952,6 +1998,7 @@ export class Renderer {
     this.particles();
     this.overhead(v);
     if (me && !v.replay) this.edgeArrow(v, me);
+    this.switchFlash(v, me);
     this.popups();
     this.weather(v);
     this.post(v);
@@ -2019,7 +2066,7 @@ export class Renderer {
       g.strokeStyle = '#0c0d10';
       const early = s.fo.early[v.me];
       const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : 'FACE-OFF';
-      const yy = H * 0.34;
+      const yy = this.gl ? H * 0.25 : H * 0.34;
       g.strokeText(txt, W / 2, yy);
       g.fillStyle = live ? '#2bd65b' : early ? '#ff4a3a' : '#fff';
       g.fillText(txt, W / 2, yy);

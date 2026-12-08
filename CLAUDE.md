@@ -93,6 +93,12 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
   high or low adds up to +0.04 to the odds for humans (`doShot`). HUD: `Renderer.shotUI` (goal picture,
   marker on the real net, release bar).
 - Camera numbers (distance 62, height 41, look-ahead 14, FOV 36°) are in `Scene3.follow`; replay cam too.
+  Camera modes (from `Match.render`): 0 attack, 1 defend, 2 replay, 3 goal (swings round the scorer until
+  the replay at +2.4 s), 4 face-off (low behind the draw).
+- Juice that lives in the 3D view: nets rebuilt each frame (`buildNet`, bulge from `fx.net`), goal lights,
+  crowd flashbulbs when `fx.hype` is high, hit flash from `fx.hitT`, GRIT floor glow, celebration styles
+  in `figure()`. 2D extras in `Renderer`: `streaks`, `ballGlow`, `passLane`, `edgeArrow`, `switchFlash`,
+  score pop in `hud`.
 
 The 2D fallback:
 

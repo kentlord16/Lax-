@@ -507,7 +507,7 @@ export class Match {
     const three = !!r.gl;
     r.touch = this.ctl.touchUsed;
     const goalCam = !this.replay && s.phase === PH.GOAL && s.lastScorer >= 0;
-    const mode = this.replay ? 2 : goalCam ? 3 : ballTeam(s) === 1 ? 1 : 0;
+    const mode = this.replay ? 2 : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
     if ((this.replay || goalCam) && s.lastScorer >= 0 && P[s.lastScorer]) focus = P[s.lastScorer];
     r.follow(tx, ty, dt, false, mode, focus);
@@ -666,7 +666,7 @@ export class Match {
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           this.slow = 0.5;
           this.goalIdx = this.frames.length;
-          if (this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + 1.5;
+          if (this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 : 1.5);
           say(g === 3 ? 'Hat trick!' : pick(GOAL_SAY), true);
           buzz(t === 0 ? [60, 40, 120] : 80);
           break;
@@ -722,6 +722,7 @@ export class Match {
               fx.rattle = 1;
             }
             fx.kick(boards ? 1.1 : 0.85);
+            fx.zoomKick = Math.max(fx.zoomKick, 0.6);
             this.freeze = 0.085;
             fx.pop(e.x!, e.y!, boards ? 'INTO THE BOARDS!' : pick(HIT_WORDS), '#ffe14a', 1.25);
             fx.hype = Math.min(1, fx.hype + 0.5);

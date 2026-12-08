@@ -678,6 +678,10 @@ export class Scene3 {
       const dist = 33 - Math.min(4, t * 2);
       e = [Math.max(-HL - 2, Math.min(HL + 2, f.x - Math.cos(a) * dist)), 8.5, Math.max(-HW - 2, Math.min(HW + 2, f.y - Math.sin(a) * dist))];
       c = [f.x, 7.6, f.y];
+    } else if (mode === 4) {
+      // face-off: down low behind the draw
+      e = [-38, 17, 0];
+      c = [8, 1.5, 0];
     } else if (replay) {
       // low and tight from the wing, swinging round as the play develops
       const f = focus || { x: tx, y: ty };
@@ -695,7 +699,7 @@ export class Scene3 {
       e = [ex, 41 * zf + lost * 0.6, ty * 0.5];
       c = [x + 14 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
     }
-    const k = snap ? 1 : Math.min(1, dt * (replay ? 3 : goal ? 2.4 : 5));
+    const k = snap ? 1 : Math.min(1, dt * (replay ? 3 : goal ? 2.4 : mode === 4 ? 2.5 : 5));
     this.eye = mix(this.eye, e, k);
     this.look = mix(this.look, c, k);
     const sh = fx.shake * fx.shake * 0.7;
@@ -761,8 +765,21 @@ export class Scene3 {
     const shoot = this.fx.shootT[p.id];
     if (down) tilt = Math.PI / 2;
     else if (celeb) {
-      B = [0.1, 5.7, 0.7 * h];
-      d = [0, 1, 0.25 * h];
+      const style = (p.id + s.score[0] + s.score[1]) % 3;
+      if (style === 0) {
+        B = [0.1, 5.7, 0.7 * h];
+        d = [0, 1, 0.25 * h];
+      } else if (style === 1) {
+        // stick held up in both hands, pumping
+        B = [0.15, 5.3 + Math.sin(v.t * 12 + p.id) * 0.45, -0.9 * h];
+        d = [0, 0.12, 1 * h];
+      } else {
+        // drop to a knee and fire the stick at the crowd
+        B = [0.9, 4.0, 0.1 * h];
+        d = [1, 0.65, 0.1 * h];
+        crouch = 0.75;
+        tw = 0.3 * h;
+      }
     } else if (shoot > 0) {
       const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
       d = mix([-0.75, 0.6, 0.55 * h], [1, -0.2, -0.35 * h], k);
@@ -820,7 +837,7 @@ export class Scene3 {
     const sf = Math.sin(p.face + spin);
     const ct = Math.cos(tilt);
     const st = Math.sin(tilt);
-    const jump = celeb ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
+    const jump = celeb && (p.id + s.score[0] + s.score[1]) % 3 === 0 ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
     const Wd = (l: V3): V3 => {
       const x = l[0] * ct - l[1] * st;
       const y = l[0] * st + l[1] * ct;
@@ -1053,6 +1070,19 @@ export class Scene3 {
         const p0 = [a.x0 + dx * f0, a.y0 + dy * f0];
         const p1 = [a.x0 + dx * f1, a.y0 + dy * f1];
         r.quad(G(p0[0] - nx, p0[1] - ny, 0.07), G(p0[0] + nx, p0[1] + ny, 0.07), G(p1[0] + nx, p1[1] + ny, 0.07), G(p1[0] - nx, p1[1] - ny, 0.07), col, UNLIT, undefined, [0, 1, 0]);
+      }
+    }
+    // phones and flashbulbs going off in the stands when the place is loud
+    const hype = this.fx.hype;
+    if (hype > 0.4 && this.arena.crowd > 0) {
+      const n = Math.floor((hype - 0.4) * 30);
+      for (let i = 0; i < n; i++) {
+        const sd = Math.random() < 0.5 ? -1 : 1;
+        const row = Math.floor(Math.random() * 4);
+        const x = (Math.random() * 2 - 1) * (HL - 16);
+        const y = sd * (HW + 5.5 + row * 2.7);
+        const z = 0.4 + row * 1.75 + 3.2;
+        r.abox(G(x, y, z), 0.28, 0.28, 0.28, [1, 1, 0.95, 1], UNLIT);
       }
     }
     // goal lights on top of the end glass: spin red after a goal
