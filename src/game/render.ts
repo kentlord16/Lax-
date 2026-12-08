@@ -1233,10 +1233,16 @@ export class Renderer {
         g.arc(x, y, p.size * z * (1.6 - a * 0.8), 0, Math.PI * 2);
         g.fill();
       } else if (p.kind === 3) {
+        // a fluttering paper strip; capped so pieces by the lens don't turn into slabs
         g.fillStyle = p.color;
         g.globalAlpha = Math.min(1, a * 2);
-        const w = p.size * z;
-        g.fillRect(x - w / 2, y - w / 2, w, w * (0.4 + 0.6 * Math.abs(Math.sin(p.life * 14 + p.x))));
+        const w = Math.min(p.size * z, 9 * this.ui);
+        const fl = Math.sin(p.life * 13 + p.x * 3);
+        g.save();
+        g.translate(x, y);
+        g.rotate(p.life * 6 + p.y);
+        g.fillRect(-w / 2, (-w * 0.3 * Math.abs(fl)) / 2, w, Math.max(1, w * 0.3 * Math.abs(fl) + 1));
+        g.restore();
       } else if (p.kind === 4) {
         g.fillStyle = p.color;
         g.globalAlpha = a * 0.85;

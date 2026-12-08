@@ -21,6 +21,8 @@ interface Pose {
   tilt: number;
   crouch: number;
   init: boolean;
+  roll: number;
+  pf: number;
 }
 
 export interface Extra {
@@ -86,7 +88,7 @@ export class Scene3 {
     public kits: [Kit, Kit],
     public fx: Fx,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, pf: 0 });
     const a = arena;
     this.L = norm([0.32, 1, -0.42]);
     const k = Math.max(0.56, 0.95 - a.dark * 0.5);
@@ -825,6 +827,13 @@ export class Scene3 {
       lean = -0.3;
     }
     const P = this.pose[p.id];
+    // bank into turns: the faster the run and the sharper the cut, the more the body leans in
+    let dF = p.face - P.pf;
+    dF = Math.atan2(Math.sin(dF), Math.cos(dF));
+    P.pf = p.face;
+    const turn = P.init && dt > 0 && moving && !down ? dF / dt : 0;
+    const rollT = Math.max(-0.32, Math.min(0.32, turn * sp * 0.006));
+    P.roll += (rollT - P.roll) * Math.min(1, dt * 8);
     const k = P.init ? Math.min(1, dt * 16) : 1;
     P.init = true;
     P.b = mix(P.b, B, k);
@@ -845,10 +854,14 @@ export class Scene3 {
     const ct = Math.cos(tilt);
     const st = Math.sin(tilt);
     const jump = celeb && (p.id + s.score[0] + s.score[1]) % 3 === 0 ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
+    const cr = Math.cos(P.roll);
+    const sr = Math.sin(P.roll);
     const Wd = (l: V3): V3 => {
-      const x = l[0] * ct - l[1] * st;
-      const y = l[0] * st + l[1] * ct;
-      return [x * cf - l[2] * sf, y, x * sf + l[2] * cf];
+      const y0 = l[1] * cr - l[2] * sr;
+      const z0 = l[1] * sr + l[2] * cr;
+      const x = l[0] * ct - y0 * st;
+      const y = l[0] * st + y0 * ct;
+      return [x * cf - z0 * sf, y, x * sf + z0 * cf];
     };
     const W = (l: V3): V3 => {
       const q = Wd(l);
