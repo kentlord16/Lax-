@@ -82,6 +82,8 @@ export class Match {
   private slow = 0;
   private frames: Frame[] = [];
   private replay: { f: Frame[]; pos: number; t: number } | null = null;
+  private shotAim = NaN;
+  private coach = false;
   private ctlA = 1;
   private replayAt = -1;
   private goalIdx = 0;
@@ -453,7 +455,8 @@ export class Match {
           this.hintT = 4.5;
         };
         if (s.phase === PH.PLAY) {
-          if (s.grit[0] >= 1) tryHint('grit', touch ? 'GRIT IS FULL — TAP THE FLAME TO GO OFF' : 'GRIT IS FULL — PRESS E TO GO OFF');
+          if (this.coach && this.r.gl) tryHint('corner', touch ? 'SAVED — SLIDE YOUR THUMB ALL THE WAY TO A GREEN CORNER' : 'SAVED — STEER ALL THE WAY TO A GREEN CORNER');
+          if (s.grit[0] >= 1) tryHint('grit', touch ? 'GRIT IS FULL — TAP GRIT TO GO OFF' : 'GRIT IS FULL — PRESS E TO GO OFF');
           if (mine && dirOf(0) * b.x > 40) tryHint('shoot', 'HOLD SHOOT — LET GO IN THE GREEN');
           if (mine && dirOf(0) * b.x > 10) tryHint('aim', this.r.gl ? (touch ? 'WHILE HOLDING SHOOT, SLIDE YOUR THUMB TO PICK A CORNER' : 'WHILE WINDING UP, STEER LEFT OR RIGHT TO PICK A CORNER') : 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
@@ -640,6 +643,7 @@ export class Match {
           sfx('shot', 0.6 + Math.min(1, e.v || 0) * 0.5);
           if (p) {
             fx.shootT[p.id] = 0.28;
+            if (p.team === 0 && this.me >= 0) this.shotAim = this.t - this.aimKeep.t < 0.4 ? Math.abs(this.aimKeep.y) : NaN;
             if (p.team === 0 && this.me >= 0) fx.zoomKick = Math.max(fx.zoomKick, 0.35 + Math.min(1, e.v || 0) * 0.35);
             if (e.s?.includes('qs')) fx.pop(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
             else if (e.s?.includes('perfect')) {
@@ -683,6 +687,8 @@ export class Match {
           break;
         }
         case 'save':
+          // shot it into the goalie from the middle: worth a word of coaching
+          if (p && p.team === 1 && this.me >= 0 && !(this.shotAim > 0.6)) this.coach = true;
           sfx('save');
           sfx('ooh', 0.7);
           if (p) fx.pop(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
