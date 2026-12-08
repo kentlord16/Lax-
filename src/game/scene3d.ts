@@ -772,6 +772,7 @@ export class Scene3 {
     let B: V3 = [0.5, 3.55, -0.45 * h];
     let d: V3 = [0.25, 0.8, 0.65 * h];
     const shoot = this.fx.shootT[p.id];
+    let saveSide = 0;
     if (down) tilt = Math.PI / 2;
     else if (celeb) {
       const style = (p.id + s.score[0] + s.score[1]) % 3;
@@ -815,6 +816,16 @@ export class Scene3 {
       const cr = Math.sin(v.t * 11 + p.id) * 0.3;
       B = [0.55, 3.65, -0.1 * h];
       d = [0.15 + cr * 0.2, 1, 0.45 * h + cr * 0.25];
+    } else if (p.gk && p.st === PS.SAVE) {
+      // lunge: reach the stick toward the ball's side and height, body leaning into it
+      const bx = v.ball.x - p.x;
+      const by = v.ball.y - p.y;
+      const lz = -bx * Math.sin(p.face) + by * Math.cos(p.face);
+      saveSide = Math.max(-1, Math.min(1, lz / 2));
+      const hz = Math.max(0, Math.min(5, v.ball.z));
+      B = [0.7, 2.6 + hz * 0.45, saveSide * 1.3];
+      d = [0.35, 1, saveSide * 0.7];
+      crouch = 0.35 + (hz < 1.5 ? 0.25 : 0);
     } else if (p.gk) {
       B = [0.5, 3.1, 0.8 * h];
       d = [0.2, 1, 0.15 * h];
@@ -832,8 +843,8 @@ export class Scene3 {
     dF = Math.atan2(Math.sin(dF), Math.cos(dF));
     P.pf = p.face;
     const turn = P.init && dt > 0 && moving && !down ? dF / dt : 0;
-    const rollT = Math.max(-0.32, Math.min(0.32, turn * sp * 0.006));
-    P.roll += (rollT - P.roll) * Math.min(1, dt * 8);
+    const rollT = saveSide ? saveSide * 0.38 : Math.max(-0.32, Math.min(0.32, turn * sp * 0.006));
+    P.roll += (rollT - P.roll) * Math.min(1, dt * (saveSide ? 14 : 8));
     const k = P.init ? Math.min(1, dt * 16) : 1;
     P.init = true;
     P.b = mix(P.b, B, k);
