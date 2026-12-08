@@ -1,5 +1,5 @@
 // CPU brains: team-level assignments plus per-player intents.
-import { BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, S, dirOf } from './types';
+import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, S, dirOf } from './types';
 import { able, ballTeam, bestAim, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, shotProb } from './util';
 
 const LV = {
@@ -201,7 +201,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
     p.think = LV.think[lvl] * (0.7 + rnd(s) * 0.6);
     const thr = LV.shootThr[lvl];
     const aim = bestAim(s, p);
-    const est = shotProb(s, p, 0.9, aim * GOAL_HALF * 0.82, false);
+    const est = shotProb(s, p, 0.9, aim * GOAL_HALF * AIM_REACH, false);
     if (offHalf) {
       const picky = s.sc > 24 ? 0.14 : s.sc > 17 ? 0.07 : s.sc > 9 ? 0.02 : -0.06;
       if ((s.sc < 2.5 && front > 1) || (est > thr + picky && rnd(s) < 0.75)) {
@@ -222,7 +222,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
         if (dir * m.x < 1) continue; // never pass back over centre
         const lane = laneOpen(s, p.x, p.y, m.x, m.y, p.team);
         if (lane < 3) continue;
-        const me = shotProb(s, m, 0.85, bestAim(s, m) * GOAL_HALF * 0.82, true);
+        const me = shotProb(s, m, 0.85, bestAim(s, m) * GOAL_HALF * AIM_REACH, true);
         if (me > be) {
           be = me;
           bm = m;

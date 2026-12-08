@@ -2,7 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
 import { createState, fightResult, passTarget, step } from '../sim/sim';
-import { BM, Cfg, DT, Ev, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { ballTeam, bestAim, shotProb } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
@@ -249,11 +249,11 @@ export class Match {
         // the spot starts on the open side and the thumb (or the stick, off touch) moves it from there
         if (!A.on) {
           A.on = true;
-          A.by = A.y = bestAim(s, c) * 0.85;
+          A.by = A.y = bestAim(s, c) * 0.35;
           A.bz = A.z = 0.3;
         }
         if (a) {
-          A.y = cl(A.by + a.x * 1.8);
+          A.y = cl(A.by + a.x * 1.6);
           A.z = cl(A.bz + a.y * 1.6);
         } else if (!this.ctl.touchUsed) {
           A.y = cl(A.y + raw.mx * dt * 2.6);
@@ -527,7 +527,7 @@ export class Match {
       if (three && c && c.charge > 0 && s.ball.owner === c.id) {
         const n = Number.isNaN(v.aim) ? NaN : Math.max(-1, Math.min(1, v.aim));
         // the same call the sim makes when the ball leaves the stick, at a clean release
-        v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * 0.82, false) : shotProb(s, c, 0.9, n * GOAL_HALF * 0.82, false) + (Number.isFinite(v.aimZ) ? 0.04 * Math.abs(Math.max(-1, Math.min(1, v.aimZ!))) : 0);
+        v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * AIM_REACH, false) : shotProb(s, c, 0.9, n * GOAL_HALF * AIM_REACH, false) + (Number.isFinite(v.aimZ) ? 0.04 * Math.abs(Math.max(-1, Math.min(1, v.aimZ!))) : 0);
       }
     }
     if (this.fight) {
@@ -586,7 +586,7 @@ export class Match {
 
   private labels(): Labels {
     const s = this.s;
-    if (s.phase === PH.FACEOFF) return { a: 'DRAW', b: 'DRAW', c: 'DRAW' };
+    if (s.phase === PH.FACEOFF) return { a: '', b: 'DRAW', c: '' };
     const bt = ballTeam(s);
     const c = s.P[s.ctrl[0]];
     if (s.ball.owner === c.id || bt === 0) return { a: s.ball.owner === c.id || s.ball.mode !== BM.HELD ? 'PASS' : 'CALL', b: 'SHOOT', c: 'DODGE' };

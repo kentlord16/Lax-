@@ -348,6 +348,13 @@ export class Controls {
           g.beginPath();
           g.arc(b.x, b.y, b.r + 6 * ui, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, charge));
           g.stroke();
+          // four corner dots show where to slide the thumb
+          g.fillStyle = 'rgba(255,255,255,0.45)';
+          for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            g.beginPath();
+            g.arc(b.x + dx * b.r * 0.62, b.y + dy * b.r * 0.55, 3.5 * ui, 0, Math.PI * 2);
+            g.fill();
+          }
           const a = this.aim();
           if (a) {
             g.fillStyle = 'rgba(255,255,255,0.9)';

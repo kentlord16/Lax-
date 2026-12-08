@@ -36,7 +36,8 @@ Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 8
 
 | What | Where |
 |---|---|
-| Chance a shot scores | `shotProb` in `src/sim/util.ts` |
+| Chance a shot scores | `shotProb` in `src/sim/util.ts` (low base; most of the odds come from how far the shot line misses the goalie) |
+| Goal size, aim reach, aim height | `GOAL_HALF`, `GOAL_H`, `AIM_REACH`, `aimHeight` in `src/sim/types.ts` (goals are oversized on purpose; a picked corner beats auto-aim, which only goes 70% as wide) |
 | Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
 | Check and hit success, penalties | `resolveCheck`, `resolveHit` |
 | GRIT gain | `addGrit(...)` calls in `sim.ts` (meter is 0..1; active for 10 s) |

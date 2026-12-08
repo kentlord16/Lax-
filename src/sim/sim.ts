@@ -9,8 +9,10 @@ import {
   DT,
   EIGHT,
   Ev,
+  AIM_REACH,
   GOAL_H,
   GOAL_HALF,
+  aimHeight,
   GOAL_X,
   HW,
   Input,
@@ -420,7 +422,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
     b.noPickT = 0.3;
     return;
   }
-  const ty = (Number.isNaN(aimY) ? bestAim(s, p) : clamp(aimY, -1, 1)) * GOAL_HALF * 0.82;
+  const ty = (Number.isNaN(aimY) ? bestAim(s, p) * 0.7 : clamp(aimY, -1, 1)) * GOAL_HALF * AIM_REACH;
   const d = Math.hypot(gx - p.x, p.y);
   // a human who picks a corner (high or low, off the goalie) earns a little for it
   const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0);
@@ -433,7 +435,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   let out: number;
   let tyy = ty;
   const rz = rnd(s);
-  let tz = Number.isFinite(aimZ) ? clamp(0.75 + (clamp(aimZ, -1, 1) + 1) * 1.4 + (rz - 0.5) * 0.7, 0.4, GOAL_H - 0.4) : 0.6 + rz * 3.1;
+  let tz = Number.isFinite(aimZ) ? clamp(aimHeight(aimZ) + (rz - 0.5) * 0.7, 0.4, GOAL_H - 0.4) : 0.6 + rz * (GOAL_H - 1.1);
   if (rnd(s) < wide) {
     out = OUT.WIDE;
     if (rnd(s) < 0.3) tz = GOAL_H + 1 + rnd(s) * 3;
@@ -1007,7 +1009,7 @@ function ballTick(s: S) {
             } else if (!human && wasQs && !o.gk) {
               const lvl = s.cfg.lvl[t];
               const aim = bestAim(s, o);
-              const est = shotProb(s, o, 0.85, aim * GOAL_HALF * 0.82, true);
+              const est = shotProb(s, o, 0.85, aim * GOAL_HALF * AIM_REACH, true);
               if (est > [0.26, 0.24, 0.22, 0.2][lvl]) doShot(s, o, 0.72 + rnd(s) * 0.25, aim * (0.7 + rnd(s) * 0.3), true);
             }
           } else {

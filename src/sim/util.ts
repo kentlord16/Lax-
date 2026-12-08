@@ -193,7 +193,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   const ang = Math.atan2(Math.abs(p.y), front);
   const angF = Math.pow(Math.max(0, Math.cos(ang)), 1.2);
   const g = goalieOf(s, 1 - p.team);
-  let q = 0.2;
+  let q = 0.13;
   q += (p.a.sht - 70) * 0.006;
   q += (p.a.pow - 70) * 0.002;
   q += Math.min(charge, 1) * 0.14 - 0.06;
@@ -207,7 +207,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   const yAtG = p.y + (ty - p.y) * clamp(t, 0, 1);
   const err = Math.abs(yAtG - g.y);
   // a goalie caught off his angle matters up close; from range he has time to get across
-  q += clamp(err - 0.9, -0.9, 3.2) * 0.09 * clamp(1.5 - d / 26, 0.1, 1);
+  q += clamp(err - 1.2, -0.9, 3.6) * 0.11 * clamp(1.5 - d / 26, 0.1, 1);
   if (g.st === PS.DOWN || g.st === PS.BOX) q += 0.3;
   if (qs) q += 0.08;
   const no = nearestOpp(s, p, p.team);

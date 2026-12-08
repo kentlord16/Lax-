@@ -5,8 +5,12 @@ export const HL = 100; // half length of the floor (200 ft)
 export const HW = 42.5; // half width (85 ft)
 export const CORNER = 20; // corner radius of the boards
 export const GOAL_X = 88; // goal line distance from centre
-export const GOAL_HALF = 2.6; // half the goal mouth
-export const GOAL_H = 4.2;
+export const GOAL_HALF = 3.3; // half the goal mouth (bigger than a real box net, so picking a spot matters)
+export const GOAL_H = 4.9;
+/** How far toward the post a full aim goes, as a share of GOAL_HALF. */
+export const AIM_REACH = 0.88;
+/** Shot height on the goal line for an aim of -1 (low) .. 1 (high). */
+export const aimHeight = (az: number) => 0.6 + ((Math.max(-1, Math.min(1, az)) + 1) / 2) * (GOAL_H - 1.3);
 export const GOAL_DEPTH = 3.6;
 export const CREASE_R = 9.25;
 export const DT = 1 / 60;

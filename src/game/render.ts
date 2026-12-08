@@ -1,7 +1,7 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
 import { shortName } from '../data/teams';
 import { ppState } from '../sim/sim';
-import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PH, PS, S, TeamDef } from '../sim/types';
+import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, HL, HW, PH, PS, S, TeamDef } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
 import { sharedGL } from './gl3';
@@ -1017,9 +1017,9 @@ export class Renderer {
     let n = auto ? 0 : Math.max(-1, Math.min(1, v.aim!));
     if (auto) {
       const t = Math.max(0, Math.min(1, (gk.x - p.x) / (gx - p.x || 0.01)));
-      n = gk.y > p.y * (1 - t) ? -0.8 : 0.8;
+      n = gk.y > p.y * (1 - t) ? -0.56 : 0.56;
     }
-    const ty = n * GOAL_HALF * 0.82;
+    const ty = n * GOAL_HALF * AIM_REACH;
     const off = Math.abs(ty - gp);
     const col = off > soft ? '#2bd65b' : off > hard ? '#ffe14a' : '#ff4a3a';
     // line along the floor
@@ -1134,6 +1134,8 @@ export class Renderer {
         g.fillText(t, mx, my - w * 1.2 - 3 * this.ui);
       }
     }
+    // in 3D the ring already marks you: the name only shows in open play, and steps aside for the shot HUD
+    if (this.gl && (s.phase !== PH.PLAY || p.charge > 0)) return;
     const def = this.teams[p.team].roster[p.id % 6];
     const q = this.pt(p.x, p.y, this.gl ? 9.6 : 8.4);
     const x = q[0];
@@ -1439,12 +1441,12 @@ export class Renderer {
       const gy = y0 + h + 3 * ui;
       const on = s.gritT[t] > 0;
       const val = on ? s.gritT[t] / 10 : s.grit[t];
-      g.fillStyle = '#0c0d10';
-      g.fillRect(bx - 2, gy, bw + 4, 7 * ui);
+      g.fillStyle = 'rgba(12,13,16,0.55)';
+      g.fillRect(bx - 2, gy, bw + 4, 6 * ui);
       const full = val >= 1 || on;
       g.fillStyle = full ? (Math.sin(v.t * 14) > 0 ? '#ffe14a' : '#ff7a1a') : '#ff7a1a';
       const fw = (bw - 2) * Math.min(1, val);
-      g.fillRect(t === 0 ? bx + 1 : bx + bw - 1 - fw, gy + 1.5 * ui, fw, 4 * ui);
+      g.fillRect(t === 0 ? bx + 1 : bx + bw - 1 - fw, gy + 1.5 * ui, fw, 3 * ui);
       // power play
       if (pp[t] > 0) {
         let tl = 0;
@@ -1585,9 +1587,9 @@ export class Renderer {
     let n = auto ? 0 : Math.max(-1, Math.min(1, v.aim!));
     if (auto) {
       const t = Math.max(0, Math.min(1, (gk.x - p.x) / (gx - p.x || 0.01)));
-      n = gk.y > p.y * (1 - t) ? -0.8 : 0.8;
+      n = gk.y > p.y * (1 - t) ? -0.56 : 0.56;
     }
-    const ty = n * GOAL_HALF * 0.82;
+    const ty = n * GOAL_HALF * AIM_REACH;
     const off = Math.abs(ty - gp);
     const col = off > soft ? '#2bd65b' : off > hard ? '#ffe14a' : '#ff4a3a';
     const word = off > soft ? 'OPEN' : off > hard ? 'TIGHT' : 'COVERED';
@@ -1605,7 +1607,7 @@ export class Renderer {
     g.lineJoin = 'round';
     // ---- marker on the net itself, so the eye can stay on the play
     {
-      const q = this.pt(L.gx, L.ty, 0.75 + (az + 1) * 1.4);
+      const q = this.pt(L.gx, L.ty, aimHeight(az));
       if (q[2]) {
         const r = Math.max(8 * ui, q[2] * 0.75);
         const x = q[0];
@@ -1663,109 +1665,112 @@ export class Renderer {
     g.beginPath();
     g.rect(x0, y0, mw, mh);
     g.clip();
-    g.fillStyle = '#143a24';
+    // the open net is lit, the goalie's reach is shaded: hard reach dark red, soft reach amber
+    g.fillStyle = '#16402a';
     g.fillRect(x0, y0, mw, mh);
-    // open net glows green, the goalie's reach fades from red through amber
     const gxp = sx(L.gp);
-    const rh = Math.max(10 * ui, sx(L.gp + L.hard) - gxp);
-    const rs = Math.max(rh * 1.6, sx(L.gp + L.soft) - gxp);
-    const gr = g.createLinearGradient(gxp - rs * 1.25, 0, gxp + rs * 1.25, 0);
-    gr.addColorStop(0, 'rgba(40,200,95,0.55)');
-    gr.addColorStop(0.1, 'rgba(225,180,30,0.55)');
-    gr.addColorStop(0.5 - (rh / rs) * 0.4, 'rgba(200,45,35,0.85)');
-    gr.addColorStop(0.5 + (rh / rs) * 0.4, 'rgba(200,45,35,0.85)');
-    gr.addColorStop(0.9, 'rgba(225,180,30,0.55)');
-    gr.addColorStop(1, 'rgba(40,200,95,0.55)');
-    g.fillStyle = 'rgba(40,200,95,0.55)';
-    g.fillRect(x0, y0, mw, mh);
+    const rh = Math.max(8 * ui, sx(L.gp + L.hard) - gxp);
+    const rs = Math.max(rh * 1.5, sx(L.gp + L.soft) - gxp);
+    const gr = g.createLinearGradient(gxp - rs, 0, gxp + rs, 0);
+    gr.addColorStop(0, 'rgba(232,178,40,0)');
+    gr.addColorStop(0.5 - (rh / rs) * 0.5, 'rgba(232,178,40,0.5)');
+    gr.addColorStop(0.5 - (rh / rs) * 0.45, 'rgba(150,34,30,0.85)');
+    gr.addColorStop(0.5 + (rh / rs) * 0.45, 'rgba(150,34,30,0.85)');
+    gr.addColorStop(0.5 + (rh / rs) * 0.5, 'rgba(232,178,40,0.5)');
+    gr.addColorStop(1, 'rgba(232,178,40,0)');
     g.fillStyle = gr;
-    g.fillRect(gxp - rs * 1.25, y0, rs * 2.5, mh);
-    // net lines
-    g.strokeStyle = 'rgba(255,255,255,0.13)';
+    g.fillRect(gxp - rs, y0, rs * 2, mh);
+    // diamond mesh
+    g.strokeStyle = 'rgba(255,255,255,0.09)';
     g.lineWidth = 1;
     g.beginPath();
-    for (let i = 1; i < 9; i++) {
-      g.moveTo(x0 + (mw * i) / 9, y0);
-      g.lineTo(x0 + (mw * i) / 9, y0 + mh);
-    }
-    for (let i = 1; i < 7; i++) {
-      g.moveTo(x0, y0 + (mh * i) / 7);
-      g.lineTo(x0 + mw, y0 + (mh * i) / 7);
+    const cell = mw / 10;
+    for (let i = -10; i < 20; i++) {
+      g.moveTo(x0 + i * cell, y0);
+      g.lineTo(x0 + i * cell + mh, y0 + mh);
+      g.moveTo(x0 + i * cell, y0);
+      g.lineTo(x0 + i * cell - mh, y0 + mh);
     }
     g.stroke();
-    // the goalie: pads, body, arms, mask and the big stick
+    // four corner targets: the shots that beat a set goalie
+    const ax = x0 + mw / 2 + L.n * AIM_REACH * (mw / 2);
+    const ay = y0 + mh - (aimHeight(az) / GOAL_H) * mh;
+    for (const cxn of [-1, 1])
+      for (const czn of [-1, 1]) {
+        const tx = x0 + mw / 2 + cxn * AIM_REACH * (mw / 2);
+        const ty = y0 + mh - (aimHeight(czn * 0.85) / GOAL_H) * mh;
+        const open = Math.abs(cxn * GOAL_HALF * AIM_REACH - L.gp) > L.soft;
+        const near = Math.hypot(ax - tx, ay - ty) < 12 * ui;
+        g.strokeStyle = open ? (near ? '#8dffb0' : 'rgba(141,255,176,0.55)') : 'rgba(255,255,255,0.18)';
+        g.lineWidth = (near ? 2.5 : 1.5) * ui;
+        g.beginPath();
+        g.arc(tx, ty, 9 * ui, 0, Math.PI * 2);
+        g.stroke();
+        g.beginPath();
+        g.arc(tx, ty, 4 * ui, 0, Math.PI * 2);
+        g.stroke();
+      }
+    // the goalie, drawn to scale on his line
     {
       const kit = this.kits[L.gkTeam];
-      const u = mh / 4.6;
-      const bw = Math.max(1.5 * u, rh * 1.3);
+      const u = mh / 4.9;
+      const bw = Math.min(mw * 0.55, Math.max(rh * 1.2, (mw * 2.3) / (GOAL_HALF * 2)));
       const fy = y0 + mh;
+      g.globalAlpha = 0.92;
       g.strokeStyle = '#0c0d10';
-      g.lineWidth = 2 * ui;
-      g.fillStyle = '#ecebe6';
+      g.lineWidth = 1.6 * ui;
+      g.fillStyle = '#e6e5df';
       for (const sg of [-1, 1]) {
         g.beginPath();
-        g.roundRect(gxp + sg * bw * 0.27 - bw * 0.21, fy - u * 1.7, bw * 0.42, u * 1.7, 3 * ui);
+        g.roundRect(gxp + sg * bw * 0.25 - bw * 0.19, fy - u * 1.6, bw * 0.38, u * 1.6, 3 * ui);
         g.fill();
         g.stroke();
       }
       g.fillStyle = kit.c1;
       g.beginPath();
-      g.roundRect(gxp - bw / 2, fy - u * 3.5, bw, u * 2.1, 5 * ui);
+      g.roundRect(gxp - bw / 2, fy - u * 3.4, bw, u * 2, 5 * ui);
       g.fill();
       g.stroke();
-      for (const sg of [-1, 1]) {
-        g.beginPath();
-        g.roundRect(gxp + sg * bw * 0.5 - (sg < 0 ? u * 0.55 : 0), fy - u * 3.4, u * 0.55, u * 1.5, 3 * ui);
-        g.fill();
-        g.stroke();
-      }
       g.strokeStyle = '#d9dde2';
-      g.lineWidth = 2.5 * ui;
+      g.lineWidth = 2.2 * ui;
       g.beginPath();
-      g.moveTo(gxp + bw * 0.62, fy - u * 2.1);
-      g.lineTo(gxp + bw * 0.74, fy - u * 4.3);
+      g.moveTo(gxp + bw * 0.55, fy - u * 2);
+      g.lineTo(gxp + bw * 0.66, fy - u * 4.2);
       g.stroke();
       g.strokeStyle = '#0c0d10';
-      g.lineWidth = 2 * ui;
+      g.lineWidth = 1.6 * ui;
       g.fillStyle = '#e9e9e9';
       g.beginPath();
-      g.arc(gxp, fy - u * 3.95, u * 0.52, 0, Math.PI * 2);
+      g.arc(gxp, fy - u * 3.85, u * 0.48, 0, Math.PI * 2);
       g.fill();
       g.stroke();
       g.fillStyle = '#1a1b1f';
-      g.fillRect(gxp - u * 0.3, fy - u * 4.05, u * 0.6, u * 0.32);
+      g.fillRect(gxp - u * 0.28, fy - u * 3.95, u * 0.56, u * 0.28);
+      g.globalAlpha = 1;
     }
     g.restore();
     g.strokeStyle = '#f0531f';
-    g.lineWidth = 4.5 * ui;
+    g.lineWidth = 4 * ui;
+    g.lineCap = 'round';
     g.beginPath();
     g.moveTo(x0, y0 + mh);
     g.lineTo(x0, y0);
     g.lineTo(x0 + mw, y0);
     g.lineTo(x0 + mw, y0 + mh);
     g.stroke();
-    // the aim spot, with hairlines out to the frame so it is easy to track
-    const ax = x0 + mw / 2 + L.n * 0.82 * (mw / 2);
-    const ay = y0 + mh - (0.16 + ((az + 1) / 2) * 0.68) * mh;
-    g.strokeStyle = 'rgba(255,255,255,0.55)';
-    g.lineWidth = 1.2 * ui;
-    g.beginPath();
-    g.moveTo(x0, ay);
-    g.lineTo(x0 + mw, ay);
-    g.moveTo(ax, y0);
-    g.lineTo(ax, y0 + mh);
-    g.stroke();
+    g.lineCap = 'butt';
+    // the aim spot
     g.strokeStyle = '#0c0d10';
-    g.lineWidth = 7 * ui;
+    g.lineWidth = 6 * ui;
     g.beginPath();
-    g.arc(ax, ay, 10 * ui, 0, Math.PI * 2);
+    g.arc(ax, ay, 9 * ui, 0, Math.PI * 2);
     g.stroke();
     g.strokeStyle = '#fff';
-    g.lineWidth = 3.5 * ui;
+    g.lineWidth = 3 * ui;
     g.stroke();
     g.fillStyle = L.col;
     g.beginPath();
-    g.arc(ax, ay, 5 * ui, 0, Math.PI * 2);
+    g.arc(ax, ay, 4.5 * ui, 0, Math.PI * 2);
     g.fill();
     // verdict and how to move it
     g.textAlign = 'left';
