@@ -61,7 +61,7 @@ export function mainMenu() {
   refreshBounties();
   const st = save.stats;
   const el = scr(
-    '',
+    'home',
     h(
       'div',
       { class: 'row', style: 'flex:1;min-height:0' },

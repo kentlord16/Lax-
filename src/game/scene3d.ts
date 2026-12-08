@@ -994,7 +994,7 @@ export class Scene3 {
     };
     arm(h > 0 ? shR : shL, top, h);
     arm(h > 0 ? shL : shR, b0, -h);
-    if (has) g.ball(this.pocket[p.id], 0.4 * S, grit ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, grit ? UNLIT : LIT);
+    if (has) g.ball(this.pocket[p.id], 0.48 * S, grit ? rgba('#ffb020') : rgba('#fbfbf6'), 8, 5, UNLIT);
     const hot = (s.stats?.[p.id]?.g ?? 0) >= 3;
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }

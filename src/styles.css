@@ -413,6 +413,7 @@ button {
 }
 .bounty em {
   float: right;
+  margin-left: 10px;
   font-style: normal;
   color: var(--g);
   font-family: var(--head);
@@ -1316,4 +1317,71 @@ input[type='color'] {
   padding-top: 2px;
   padding-bottom: 2px;
   font-size: 13px;
+}
+
+/* ------------------------------------------------------------ home: let the game show through */
+.scr.home {
+  background:
+    linear-gradient(100deg, rgba(12, 13, 16, 0.92) 0%, rgba(12, 13, 16, 0.66) 38%, rgba(12, 13, 16, 0.12) 72%, rgba(12, 13, 16, 0.4) 100%),
+    radial-gradient(140% 100% at 50% 120%, rgba(0, 0, 0, 0.55), transparent 60%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.menu > * {
+  animation: menuIn 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+}
+.menu > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+.menu > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+.menu > :nth-child(4) {
+  animation-delay: 0.12s;
+}
+.menu > :nth-child(5) {
+  animation-delay: 0.16s;
+}
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+.scr.home .panel {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  background: rgba(18, 19, 23, 0.78);
+  animation: menuIn 0.4s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+}
+
+/* the main call to action catches the light now and then */
+.btn.pri {
+  position: relative;
+  overflow: hidden;
+}
+.btn.pri::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.55) 48%, transparent 66%);
+  transform: translateX(-120%);
+  animation: shine 3.6s 1s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes shine {
+  0%,
+  70% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn.pri::after,
+  .menu > *,
+  .scr.home .panel {
+    animation: none;
+  }
 }
