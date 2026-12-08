@@ -1153,7 +1153,7 @@ function movePlayer(s: S, p: P, live: boolean) {
   if (grit) max *= 1.12;
   if (spr) max *= 1.3;
   if (has) max *= 0.95;
-  if (p.charge > 0) max *= 0.6;
+  if (p.charge > 0) max *= 0.7;
   if (p.st === PS.STAGGER) max *= 0.4;
   if (p.st === PS.CHECK) max *= 0.65;
   if (!live) max *= 0.75;

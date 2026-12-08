@@ -837,7 +837,8 @@ export class Match {
           sfx('buzzer');
           const qn = e.v || 1;
           const txt = qn === 2 ? 'HALFTIME' : qn >= 4 ? (s.score[0] === s.score[1] ? 'END OF REGULATION' : 'FINAL HORN') : `END OF Q${qn}`;
-          fx.banner(txt, `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}`, '#16171b', '#ffe14a', false, 2.4);
+          // the 3D view shows a break card instead
+          if (!this.r.gl || this.me < 0) fx.banner(txt, `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}`, '#16171b', '#ffe14a', false, 2.4);
           break;
         }
         case 'overtime':

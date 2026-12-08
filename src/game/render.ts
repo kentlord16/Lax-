@@ -2056,7 +2056,94 @@ export class Renderer {
       this.radar(v);
     }
     if (look) this.shotUI(v, me!, look);
+    this.breakCard(v);
     this.banners(v);
+  }
+
+  /** Between quarters: the score and how the teams stack up, on a card that slides in. */
+  private breakCard(v: RView) {
+    const s = v.s;
+    if (s.phase !== PH.QEND || v.replay || v.demo) return;
+    const g = this.ctx;
+    const ui = this.ui;
+    const life = 3 - s.pt; // card runs for the 3 s break
+    const inA = Math.min(1, life / 0.35);
+    const outA = Math.min(1, s.pt / 0.3);
+    const a = Math.min(inA, outA);
+    if (a <= 0) return;
+    const e = 1 - Math.pow(1 - inA, 3);
+    const w = Math.min(this.W * 0.62, 330 * ui);
+    const hgt = 150 * ui;
+    const x = this.W / 2 - w / 2;
+    const y = this.H * 0.5 - hgt / 2 + (1 - e) * 24 * ui;
+    g.save();
+    g.globalAlpha = a;
+    g.fillStyle = 'rgba(12,13,17,0.9)';
+    g.fillRect(x, y, w, hgt);
+    g.fillStyle = '#ffe14a';
+    g.fillRect(x, y, w, 4 * ui);
+    const qn = s.q;
+    const head = qn === 2 ? 'HALFTIME' : qn >= 4 ? (s.score[0] === s.score[1] ? 'END OF REGULATION' : 'FINAL HORN') : `END OF Q${qn}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `italic ${Math.round(15 * ui)}px ${FONT}`;
+    g.fillStyle = '#ffe14a';
+    g.fillText(head, this.W / 2, y + 18 * ui);
+    // score row with kit chips
+    const tm = this.teams;
+    const ry = y + 48 * ui;
+    for (let t = 0; t < 2; t++) {
+      const kit = this.kits[t];
+      const sd = t === 0 ? -1 : 1;
+      const cx = this.W / 2 + sd * w * 0.33;
+      g.fillStyle = kit.c1;
+      g.beginPath();
+      g.moveTo(cx - 26 * ui, ry - 11 * ui);
+      g.lineTo(cx + 30 * ui, ry - 11 * ui);
+      g.lineTo(cx + 26 * ui, ry + 11 * ui);
+      g.lineTo(cx - 30 * ui, ry + 11 * ui);
+      g.fill();
+      g.fillStyle = lum(kit.c1) > 0.62 ? '#111' : '#fff';
+      g.font = `${Math.round(14 * ui)}px ${FONT}`;
+      g.fillText(tm[t].abbr, cx, ry + 1);
+      g.fillStyle = '#fff';
+      g.font = `${Math.round(34 * ui)}px ${FONT}`;
+      g.fillText(String(s.score[t]), this.W / 2 + sd * w * 0.12, ry + 1);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.4)';
+    g.font = `${Math.round(18 * ui)}px ${FONT}`;
+    g.fillText('–', this.W / 2, ry);
+    // tug-of-war rows
+    const rows: [string, number, number][] = [
+      ['SHOTS', s.ts[0].shots, s.ts[1].shots],
+      ['HITS', s.ts[0].hits, s.ts[1].hits],
+      ['LOOSE BALLS', s.ts[0].lb, s.ts[1].lb],
+    ];
+    rows.forEach(([l, p, q], i) => {
+      const yy = y + 80 * ui + i * 22 * ui;
+      const k = Math.min(1, Math.max(0, (life - 0.3 - i * 0.12) / 0.4));
+      const tot = p + q;
+      const f = tot > 0 ? p / tot : 0.5;
+      const bw = w * 0.5;
+      const bx = this.W / 2 - bw / 2;
+      g.font = `${Math.round(11 * ui)}px ${FONT}`;
+      g.fillStyle = 'rgba(255,255,255,0.6)';
+      g.fillText(l, this.W / 2, yy);
+      // the split eases from even to the real share
+      const fk = 0.5 + (f - 0.5) * k;
+      g.fillStyle = this.kits[0].c1;
+      g.fillRect(bx, yy + 7 * ui, bw * fk - 1 * ui, 4 * ui);
+      g.fillStyle = this.kits[1].c1;
+      g.fillRect(bx + bw * fk + 1 * ui, yy + 7 * ui, bw * (1 - fk) - 1 * ui, 4 * ui);
+      g.fillStyle = '#ffffff';
+      g.font = `${Math.round(15 * ui)}px ${FONT}`;
+      g.globalAlpha = a * (p >= q ? 1 : 0.55);
+      g.fillText(String(p), x + 26 * ui, yy + 6 * ui);
+      g.globalAlpha = a * (q >= p ? 1 : 0.55);
+      g.fillText(String(q), x + w - 26 * ui, yy + 6 * ui);
+      g.globalAlpha = a;
+    });
+    g.restore();
   }
 
   private banners(v: RView) {
