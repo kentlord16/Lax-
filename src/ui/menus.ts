@@ -295,6 +295,7 @@ export function howToBody(): HTMLDivElement {
         null,
         h('li', null, h('b', null, 'PASS'), ' — point the stick at a teammate and tap. ', k('J')),
         h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. While you hold, slide your thumb on the button (or steer) to move the aim spot: the goal picture shades what the goalie covers, and the corners he can\'t reach light up green. Beat him to a corner. ', k('K')),
+        h('li', null, h('b', null, 'PUMP FAKE'), ' — just tap SHOOT. The goalie bites toward your aim side: then wind up and go the other way.'),
         h('li', null, h('b', null, 'QUICK-STICK'), ' — hold SHOOT while a pass is in the air.'),
         h('li', null, h('b', null, 'DODGE'), ' — a burst that slips checks. Time it as they swing. ', k('L')),
         h('li', null, h('b', null, 'SPRINT'), ' — push the stick to the edge. Watch the yellow ring. ', k('SHIFT')),

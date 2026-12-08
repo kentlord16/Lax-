@@ -463,6 +463,7 @@ export class Match {
           if (mine && dirOf(0) * b.x > 10) tryHint('aim', this.r.gl ? (touch ? 'WHILE HOLDING SHOOT, SLIDE YOUR THUMB TO PICK A CORNER' : 'WHILE WINDING UP, STEER LEFT OR RIGHT TO PICK A CORNER') : 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
           if (mine && dirOf(0) * b.x > 0) tryHint('qs', 'HOLD SHOOT WHILE THE PASS IS IN THE AIR FOR A QUICK-STICK');
+          if (mine && dirOf(0) * b.x > 55) tryHint('fake', 'TAP SHOOT TO PUMP FAKE — THEN GO THE OTHER WAY');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
           if (def) tryHint('check', 'CHECK POKES IT LOOSE · HIT FLATTENS THEM');
           if (def) tryHint('switch', 'SWITCH JUMPS TO THE MAN NEAREST THE BALL');
@@ -655,6 +656,11 @@ export class Match {
       switch (e.k) {
         case 'pass':
           sfx('pass');
+          break;
+        case 'fake':
+          sfx('whiff', 0.8);
+          if (p) fx.pop(p.x, p.y, 'PUMP FAKE!', '#3cf0ff', 0.85);
+          buzz(10);
           break;
         case 'catch':
           sfx('catch');

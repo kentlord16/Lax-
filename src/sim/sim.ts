@@ -399,6 +399,35 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   ev(s, { k: 'pass', p: p.id, p2: tgt.id });
 }
 
+/** A quick tap of shoot sells a shot: the goalie bites toward the aim side and a close defender may lunge. */
+function pumpFake(s: S, p: P, aimY: number) {
+  p.charge = 0;
+  p.aiCharge = 0;
+  p.cdCheck = 0.9;
+  const t = p.team;
+  const g = goalieOf(s, 1 - t);
+  const side = Number.isFinite(aimY) && Math.abs(aimY) > 0.15 ? Math.sign(aimY) : rnd(s) < 0.5 ? -1 : 1;
+  const d = dist(p, g);
+  if (able(g) && d < 45) {
+    // closer shooters sell it harder
+    const k = clamp(1.4 - d / 40, 0.4, 1);
+    g.y = clamp(g.y + side * 1.7 * k, -GOAL_HALF, GOAL_HALF);
+    g.vy = side * 9 * k;
+    g.st = PS.STAGGER;
+    g.stT = 0.32 + 0.12 * k;
+  }
+  for (const o of s.P) {
+    if (o.team === t || o.gk || !able(o) || o.st !== PS.FREE) continue;
+    if (dist(o, p) < 5.5 && rnd(s) < 0.4) {
+      o.st = PS.STAGGER;
+      o.stT = 0.35;
+      o.vx *= 0.4;
+      o.vy *= 0.4;
+    }
+  }
+  ev(s, { k: 'fake', p: p.id, t, x: p.x, y: p.y });
+}
+
 function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = NaN) {
   const b = s.ball;
   if (b.owner !== p.id) return;
@@ -1324,6 +1353,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       const has = b.owner === p.id;
       if (has) {
         if (it.pass) doPass(s, p, it.passTo, it.mx, it.my);
+        else if (it.shoot && p.charge > 0 && p.charge < 0.14 && human && p.cdCheck <= 0) pumpFake(s, p, it.aimY);
         else if (it.shoot && p.charge > 0) doShot(s, p, p.charge, it.aimY, false, it.aimZ);
         else if (it.charge) p.charge = Math.min(1.3, p.charge + DT / 0.8);
         else p.charge = 0;
