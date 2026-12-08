@@ -176,10 +176,10 @@ export class Controls {
   /** Thumb slide on the shoot button: x right, y up, each -1..1. Null when it has not moved (auto aim). */
   aim(): { x: number; y: number } | null {
     if (!this.drag.on || !this.aimMode) return null;
-    const R = 42 * this.ui;
+    const R = 58 * this.ui;
     const x = Math.max(-1, Math.min(1, (this.drag.x - this.drag.ox) / R));
     const y = Math.max(-1, Math.min(1, (this.drag.oy - this.drag.y) / R));
-    return Math.hypot(x, y) < 0.2 ? null : { x, y };
+    return Math.hypot(x, y) < 0.05 ? { x: 0, y: 0 } : { x, y };
   }
 
   private btn(id: Btn['id']) {
@@ -322,12 +322,25 @@ export class Controls {
         g.stroke();
         label = gritOn ? '🔥' : 'GRIT';
       } else {
-        g.fillStyle = b.down ? color : 'rgba(12,13,16,0.5)';
-        g.strokeStyle = b.down ? '#fff' : 'rgba(255,255,255,0.7)';
-        g.lineWidth = 3 * ui;
+        // the main action wears the team colour; the rest stay quiet
+        const main = b.id === 'b' && label !== '';
+        const rr = b.r * (b.down ? 0.93 : 1);
+        g.fillStyle = 'rgba(0,0,0,0.28)';
         g.beginPath();
-        g.arc(b.x, b.y, b.r * (b.down ? 0.94 : 1), 0, Math.PI * 2);
+        g.arc(b.x, b.y + 3 * ui, rr, 0, Math.PI * 2);
         g.fill();
+        g.fillStyle = main ? color : 'rgba(16,18,24,0.62)';
+        g.globalAlpha = main ? (b.down ? 1 : 0.88) : 1;
+        g.beginPath();
+        g.arc(b.x, b.y, rr, 0, Math.PI * 2);
+        g.fill();
+        g.globalAlpha = 1;
+        if (b.down && !main) {
+          g.fillStyle = 'rgba(255,255,255,0.22)';
+          g.fill();
+        }
+        g.strokeStyle = b.down ? '#fff' : main ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.5)';
+        g.lineWidth = (main ? 3.5 : 2.5) * ui;
         g.stroke();
         if (b.id === 'b' && charge > 0) {
           g.strokeStyle = charge >= 0.8 && charge <= 1 ? '#2bd65b' : charge > 1 ? '#ff4a3a' : '#ffe14a';
@@ -344,7 +357,10 @@ export class Controls {
           }
         }
       }
-      g.font = `${Math.round((b.id === 'b' ? 16 : 13.5) * ui * (label.length > 7 ? 0.82 : 1))}px ${FONT}`;
+      g.font = `${Math.round((b.id === 'b' ? 17 : 14) * ui * (label.length > 7 ? 0.82 : 1))}px ${FONT}`;
+      g.lineWidth = 3 * ui;
+      g.strokeStyle = 'rgba(0,0,0,0.55)';
+      g.strokeText(label, b.x, b.y + 1);
       g.fillStyle = '#fff';
       g.fillText(label, b.x, b.y + 1);
     }

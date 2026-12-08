@@ -98,6 +98,7 @@ export class Match {
   private lastRaw: Input = noInput();
   private lastIn: Input = noInput(); // the same input turned to floor directions
   private aimKeep = { y: NaN, z: NaN, t: -1 };
+  private aimCur = { on: false, y: 0, z: 0.3, by: 0, bz: 0.3 };
   private quiet: boolean;
   // scraps: a big hit sometimes ends with the gloves on the floor
   private fight: Fight | null = null;
@@ -232,7 +233,7 @@ export class Match {
    * Screen input -> floor input. In the 3D view the camera looks up the floor, so "up" on the
    * stick is +x and "right" is +y. Also folds in the aim pad (thumb slid on the shoot button).
    */
-  private toSim(raw: Input): Input {
+  private toSim(raw: Input, dt: number): Input {
     const three = !!this.r.gl;
     const i: Input = three ? { ...raw, mx: -raw.my, my: raw.mx } : { ...raw };
     const s = this.s;
@@ -241,12 +242,27 @@ export class Match {
     const a = this.ctl.aim();
     let ay = NaN;
     let az = NaN;
-    if (a) {
-      if (three) {
-        ay = a.x;
-        az = a.y;
-      } else ay = -a.y;
-    } else if (three && raw.b && Math.abs(raw.my) > 0.3) az = -raw.my;
+    const A = this.aimCur;
+    const cl = (v: number) => Math.max(-1, Math.min(1, v));
+    if (three) {
+      if (this.ctl.aimMode && raw.b && c) {
+        // the spot starts on the open side and the thumb (or the stick, off touch) moves it from there
+        if (!A.on) {
+          A.on = true;
+          A.by = A.y = bestAim(s, c) * 0.85;
+          A.bz = A.z = 0.3;
+        }
+        if (a) {
+          A.y = cl(A.by + a.x * 1.8);
+          A.z = cl(A.bz + a.y * 1.6);
+        } else if (!this.ctl.touchUsed) {
+          A.y = cl(A.y + raw.mx * dt * 2.6);
+          A.z = cl(A.z - raw.my * dt * 2.2);
+        }
+        ay = A.y;
+        az = A.z;
+      } else A.on = false;
+    } else if (a && Math.hypot(a.x, a.y) > 0.2) ay = -a.y;
     // the shot goes on the frame the thumb lifts, so remember where it was pointing
     if (raw.b) this.aimKeep = { y: ay, z: az, t: this.t };
     else if (this.t - this.aimKeep.t < 0.2) {
@@ -274,7 +290,7 @@ export class Match {
       this.t += dt;
       const raw = this.ctl.read();
       this.lastRaw = raw;
-      const sim = this.toSim(raw);
+      const sim = this.toSim(raw, dt);
       this.lastIn = sim;
       if (this.replayAt > 0 && this.t >= this.replayAt) {
         this.replayAt = -1;
@@ -489,6 +505,7 @@ export class Match {
     // on touch the action buttons sit over the right end: let the camera run past the boards so the net stays clear
     r.padR = this.me >= 0 && this.ctl.touchUsed ? Math.max(0, GOAL_X + ((this.ctl.lefty ? 150 : 235) * r.ui) / r.cam.z - (HL + 9)) : 0;
     const three = !!r.gl;
+    r.touch = this.ctl.touchUsed;
     const mode = this.replay ? 2 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
     if (this.replay && s.lastScorer >= 0 && P[s.lastScorer]) focus = P[s.lastScorer];
@@ -509,7 +526,7 @@ export class Match {
       if (three && c && c.charge > 0 && s.ball.owner === c.id) {
         const n = Number.isNaN(v.aim) ? NaN : Math.max(-1, Math.min(1, v.aim));
         // the same call the sim makes when the ball leaves the stick, at a clean release
-        v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * 0.82, false) : shotProb(s, c, 0.9, n * GOAL_HALF * 0.82, false);
+        v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * 0.82, false) : shotProb(s, c, 0.9, n * GOAL_HALF * 0.82, false) + (Number.isFinite(v.aimZ) ? 0.04 * Math.abs(Math.max(-1, Math.min(1, v.aimZ!))) : 0);
       }
     }
     if (this.fight) {

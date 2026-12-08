@@ -422,7 +422,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   }
   const ty = (Number.isNaN(aimY) ? bestAim(s, p) : clamp(aimY, -1, 1)) * GOAL_HALF * 0.82;
   const d = Math.hypot(gx - p.x, p.y);
-  const pg = shotProb(s, p, charge, ty, qs);
+  // a human who picks a corner (high or low, off the goalie) earns a little for it
+  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0);
   const perfect = charge >= 0.8 && charge <= 1.0;
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);

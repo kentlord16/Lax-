@@ -228,20 +228,20 @@ export function mmul(a: M4, b: M4): M4 {
 const VS = `
 attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute vec4 aC; attribute float aF;
 uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow; uniform float uT; uniform float uHype;
-varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD;
+varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW;
 void main(){
   vec3 p = aP;
   if (aF >= 10.0) p.y += abs(sin(uT * 9.0 + aF * 7.3)) * uHype * 0.9;
   vec4 w = vec4(p, 1.0);
   if (uShadow > 0.5) w = uSh * w;
   gl_Position = uVP * w;
-  vN = aN; vU = aU; vC = aC; vF = aF; vD = gl_Position.w;
+  vN = aN; vU = aU; vC = aC; vF = aF; vD = gl_Position.w; vW = w.xyz;
 }`;
 const FS = `
 precision mediump float;
 uniform sampler2D uTex; uniform float uUseTex; uniform vec3 uL; uniform vec3 uAmb; uniform vec3 uSun;
-uniform vec3 uFog; uniform vec2 uFogR; uniform float uShF; uniform float uShA;
-varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD;
+uniform vec3 uFog; uniform vec2 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim;
+varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW;
 void main(){
   if (uShF > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uShA); return; }
   vec4 c = vC;
@@ -249,8 +249,17 @@ void main(){
   vec3 col = c.rgb;
   if (vF < 0.5 || vF >= 10.0) {
     vec3 n = normalize(vN);
-    float d = max(dot(n, uL), 0.0);
-    col *= uAmb * (0.72 + 0.28 * n.y) + uSun * d;
+    float nl = dot(n, uL);
+    float d = max(nl, 0.0);
+    float wrap = nl * 0.5 + 0.5;
+    vec3 base = col;
+    col *= uAmb * (0.7 + 0.3 * n.y) + uSun * (d * 0.8 + wrap * wrap * 0.3);
+    if (uRim > 0.0) {
+      vec3 vd = normalize(uEye - vW);
+      float r = pow(1.0 - max(dot(n, vd), 0.0), 3.0);
+      col += base * r * uRim * 0.45 * (uAmb + uSun);
+      col += pow(max(dot(n, normalize(vd + uL)), 0.0), 28.0) * uRim * 0.16 * uSun;
+    }
   }
   if (vF < 1.5 || vF >= 10.0) col = mix(col, uFog, clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0));
   gl_FragColor = vec4(col, c.a);
@@ -291,7 +300,7 @@ export class GL3 {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
     this.prog = p;
     gl.useProgram(p);
-    for (const n of ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uShF', 'uL', 'uAmb', 'uSun', 'uFog', 'uFogR', 'uShA']) this.loc[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uShF', 'uEye', 'uRim', 'uL', 'uAmb', 'uSun', 'uFog', 'uFogR', 'uShA']) this.loc[n] = gl.getUniformLocation(p, n);
     this.att = ['aP', 'aN', 'aU', 'aC', 'aF'].map((n) => gl.getAttribLocation(p, n));
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     this.white = gl.createTexture()!;
@@ -353,7 +362,7 @@ export class GL3 {
     if (t) this.gl.deleteTexture(t);
   }
 
-  begin(vp: M4, o: { L: V3; amb: V3; sun: V3; fog: V3; fogR: [number, number]; t: number; hype: number; clear: V3 }) {
+  begin(vp: M4, o: { L: V3; amb: V3; sun: V3; fog: V3; fogR: [number, number]; t: number; hype: number; clear: V3; eye: V3 }) {
     const gl = this.gl;
     const u = this.loc;
     gl.viewport(0, 0, this.W, this.H);
@@ -374,6 +383,8 @@ export class GL3 {
     gl.uniform1f(u.uT, o.t);
     gl.uniform1f(u.uHype, o.hype);
     gl.uniform1f(u.uShadow, 0);
+    gl.uniform3fv(u.uEye, o.eye);
+    gl.uniform1f(u.uRim, 0);
     gl.uniform1f(u.uShF, 0);
     gl.uniform1i(u.uTex, 0);
     // flatten along the light onto the floor
@@ -381,6 +392,11 @@ export class GL3 {
     const L = o.L;
     const m = new Float32Array([1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, (L[0] / L[1]) * h, h, (L[2] / L[1]) * h, 1]);
     gl.uniformMatrix4fv(u.uSh, false, m);
+  }
+
+  /** Rim light and a little shine, for the players. */
+  rim(v: number) {
+    this.gl.uniform1f(this.loc.uRim, v);
   }
 
   private bind(b: Batch) {

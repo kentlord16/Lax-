@@ -131,6 +131,7 @@ export class Renderer {
   padR = 0; // extra world feet the camera may show past the right end, so thumbs don't cover the net
   gl: Scene3 | null = null; // the 3D view, when WebGL is there
   lefty = false;
+  touch = false;
   private pv = [0, 0, 0];
 
   constructor(
@@ -1116,6 +1117,18 @@ export class Renderer {
       g.lineWidth = 2.5;
       g.stroke();
       g.fill();
+      if (this.gl) {
+        const d2 = this.teams[m.team].roster[m.id % 6];
+        const t = `PASS  ${shortName(d2.name).toUpperCase()}`;
+        g.font = `${Math.round(10 * this.ui)}px ${FONT}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'bottom';
+        const tw = g.measureText(t).width + 10 * this.ui;
+        g.fillStyle = 'rgba(12,13,16,0.8)';
+        g.fillRect(mx - tw / 2, my - w * 1.2 - 16 * this.ui, tw, 14 * this.ui);
+        g.fillStyle = '#3cf0ff';
+        g.fillText(t, mx, my - w * 1.2 - 3 * this.ui);
+      }
     }
     const def = this.teams[p.team].roster[p.id % 6];
     const q = this.pt(p.x, p.y, this.gl ? 9.6 : 8.4);
@@ -1556,137 +1569,237 @@ export class Renderer {
     return { gx, gp, hard, soft, auto, n, ty, col, word, gkTeam: gk.team };
   }
 
-  /** The shooting HUD for the 3D view: a goal face to aim on and a release bar to time. */
+  /** The shooting HUD for the 3D view: a goal face to aim on, a marker on the real net and a release bar to time. */
   private shotUI(v: RView, p: RP, L: NonNullable<ReturnType<Renderer['shotLook']>>) {
     const g = this.ctx;
     const ui = this.ui;
     const W = this.W;
     const H = this.H;
-    // ---- goal face
-    const mw = 118 * ui;
-    const mh = mw * (GOAL_H / (GOAL_HALF * 2));
-    const pw = mw + 22 * ui;
-    const phh = mh + 44 * ui;
-    const px = this.lefty ? 14 * ui : W - pw - 14 * ui;
-    const py = Math.max(54 * ui, H - 200 * ui - phh);
+    const az = v.aimZ !== undefined && Number.isFinite(v.aimZ) ? Math.max(-1, Math.min(1, v.aimZ)) : 0.2;
     g.save();
-    g.fillStyle = 'rgba(12,13,16,0.86)';
+    g.lineJoin = 'round';
+    // ---- marker on the net itself, so the eye can stay on the play
+    {
+      const q = this.pt(L.gx, L.ty, 0.75 + (az + 1) * 1.4);
+      if (q[2]) {
+        const r = Math.max(8 * ui, q[2] * 0.75);
+        const x = q[0];
+        const y = q[1];
+        const pulse = 1 + Math.sin(v.t * 12) * 0.08;
+        g.strokeStyle = 'rgba(12,13,16,0.85)';
+        g.lineWidth = 5.5 * ui;
+        g.beginPath();
+        g.arc(x, y, r * pulse, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = L.col;
+        g.lineWidth = 3 * ui;
+        g.stroke();
+        g.beginPath();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          g.moveTo(x + dx * r * 0.55, y + dy * r * 0.55);
+          g.lineTo(x + dx * r * 1.5, y + dy * r * 1.5);
+        }
+        g.stroke();
+        g.fillStyle = '#fff';
+        g.beginPath();
+        g.arc(x, y, 2.2 * ui, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // ---- goal face
+    const mw = 138 * ui;
+    const mh = mw * (GOAL_H / (GOAL_HALF * 2));
+    const pw = mw + 20 * ui;
+    const phh = mh + 52 * ui;
+    const px = this.lefty ? 52 * ui : W - pw - 52 * ui;
+    const py = Math.max(8 * ui, H - 198 * ui - phh);
+    g.fillStyle = 'rgba(12,13,16,0.9)';
     g.beginPath();
-    g.roundRect(px, py, pw, phh, 7 * ui);
+    g.roundRect(px, py, pw, phh, 8 * ui);
     g.fill();
-    g.fillStyle = L.col;
-    g.fillRect(px, py + 7 * ui, 4 * ui, phh - 14 * ui);
+    g.strokeStyle = L.col;
+    g.lineWidth = 2 * ui;
+    g.stroke();
     g.textBaseline = 'middle';
     g.textAlign = 'left';
-    g.font = `${Math.round(13 * ui)}px ${FONT}`;
-    g.fillText(L.word, px + 12 * ui, py + 14 * ui);
+    g.font = `${Math.round(11 * ui)}px ${FONT}`;
+    g.fillStyle = 'rgba(255,255,255,0.7)';
+    g.fillText('PICK YOUR SPOT', px + 10 * ui, py + 13 * ui);
     if (v.odds !== undefined) {
       g.textAlign = 'right';
-      g.fillStyle = '#fff';
-      g.fillText(`${Math.round(v.odds * 100)}%`, px + pw - 11 * ui, py + 14 * ui);
+      g.font = `${Math.round(17 * ui)}px ${FONT}`;
+      g.fillStyle = L.col;
+      g.fillText(`${Math.round(v.odds * 100)}%`, px + pw - 10 * ui, py + 13 * ui);
     }
-    const x0 = px + 11 * ui;
-    const y0 = py + 27 * ui;
+    const x0 = px + 10 * ui;
+    const y0 = py + 26 * ui;
     const sx = (wy: number) => x0 + mw / 2 + Math.max(-1, Math.min(1, wy / GOAL_HALF)) * (mw / 2);
-    g.fillStyle = '#12341f';
+    g.save();
+    g.beginPath();
+    g.rect(x0, y0, mw, mh);
+    g.clip();
+    g.fillStyle = '#143a24';
     g.fillRect(x0, y0, mw, mh);
-    const band = (half: number, col: string) => {
-      const a = sx(L.gp - half);
-      const b = sx(L.gp + half);
-      if (b > a) {
-        g.fillStyle = col;
-        g.fillRect(a, y0, b - a, mh);
-      }
-    };
-    g.fillStyle = '#1f9a45';
-    g.fillRect(x0, y0, mw, mh);
-    band(L.soft, '#b99412');
-    band(L.hard, '#a8281f');
-    // the goalie
+    // open net glows green, the goalie's reach fades from red through amber
     const gxp = sx(L.gp);
-    if (gxp > x0 + 2 && gxp < x0 + mw - 2) {
-      const kit = this.kits[L.gkTeam];
-      const bw = Math.min(mw * 0.42, Math.max(16 * ui, sx(L.gp + L.hard) - sx(L.gp - L.hard))) * 0.8;
-      g.fillStyle = kit.c1;
-      g.strokeStyle = '#0c0d10';
-      g.lineWidth = 2 * ui;
-      g.beginPath();
-      g.roundRect(gxp - bw / 2, y0 + mh * 0.3, bw, mh * 0.7, 5 * ui);
-      g.fill();
-      g.stroke();
-      g.fillStyle = '#e9e9e9';
-      g.beginPath();
-      g.arc(gxp, y0 + mh * 0.22, mh * 0.13, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-    }
-    g.strokeStyle = 'rgba(255,255,255,0.18)';
+    const rh = Math.max(10 * ui, sx(L.gp + L.hard) - gxp);
+    const rs = Math.max(rh * 1.6, sx(L.gp + L.soft) - gxp);
+    const gr = g.createLinearGradient(gxp - rs * 1.25, 0, gxp + rs * 1.25, 0);
+    gr.addColorStop(0, 'rgba(40,200,95,0.55)');
+    gr.addColorStop(0.1, 'rgba(225,180,30,0.55)');
+    gr.addColorStop(0.5 - (rh / rs) * 0.4, 'rgba(200,45,35,0.85)');
+    gr.addColorStop(0.5 + (rh / rs) * 0.4, 'rgba(200,45,35,0.85)');
+    gr.addColorStop(0.9, 'rgba(225,180,30,0.55)');
+    gr.addColorStop(1, 'rgba(40,200,95,0.55)');
+    g.fillStyle = 'rgba(40,200,95,0.55)';
+    g.fillRect(x0, y0, mw, mh);
+    g.fillStyle = gr;
+    g.fillRect(gxp - rs * 1.25, y0, rs * 2.5, mh);
+    // net lines
+    g.strokeStyle = 'rgba(255,255,255,0.13)';
     g.lineWidth = 1;
     g.beginPath();
-    for (let i = 1; i < 3; i++) {
-      g.moveTo(x0 + (mw * i) / 3, y0);
-      g.lineTo(x0 + (mw * i) / 3, y0 + mh);
+    for (let i = 1; i < 9; i++) {
+      g.moveTo(x0 + (mw * i) / 9, y0);
+      g.lineTo(x0 + (mw * i) / 9, y0 + mh);
     }
-    g.moveTo(x0, y0 + mh / 2);
-    g.lineTo(x0 + mw, y0 + mh / 2);
+    for (let i = 1; i < 7; i++) {
+      g.moveTo(x0, y0 + (mh * i) / 7);
+      g.lineTo(x0 + mw, y0 + (mh * i) / 7);
+    }
     g.stroke();
+    // the goalie: pads, body, arms, mask and the big stick
+    {
+      const kit = this.kits[L.gkTeam];
+      const u = mh / 4.6;
+      const bw = Math.max(1.5 * u, rh * 1.3);
+      const fy = y0 + mh;
+      g.strokeStyle = '#0c0d10';
+      g.lineWidth = 2 * ui;
+      g.fillStyle = '#ecebe6';
+      for (const sg of [-1, 1]) {
+        g.beginPath();
+        g.roundRect(gxp + sg * bw * 0.27 - bw * 0.21, fy - u * 1.7, bw * 0.42, u * 1.7, 3 * ui);
+        g.fill();
+        g.stroke();
+      }
+      g.fillStyle = kit.c1;
+      g.beginPath();
+      g.roundRect(gxp - bw / 2, fy - u * 3.5, bw, u * 2.1, 5 * ui);
+      g.fill();
+      g.stroke();
+      for (const sg of [-1, 1]) {
+        g.beginPath();
+        g.roundRect(gxp + sg * bw * 0.5 - (sg < 0 ? u * 0.55 : 0), fy - u * 3.4, u * 0.55, u * 1.5, 3 * ui);
+        g.fill();
+        g.stroke();
+      }
+      g.strokeStyle = '#d9dde2';
+      g.lineWidth = 2.5 * ui;
+      g.beginPath();
+      g.moveTo(gxp + bw * 0.62, fy - u * 2.1);
+      g.lineTo(gxp + bw * 0.74, fy - u * 4.3);
+      g.stroke();
+      g.strokeStyle = '#0c0d10';
+      g.lineWidth = 2 * ui;
+      g.fillStyle = '#e9e9e9';
+      g.beginPath();
+      g.arc(gxp, fy - u * 3.95, u * 0.52, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#1a1b1f';
+      g.fillRect(gxp - u * 0.3, fy - u * 4.05, u * 0.6, u * 0.32);
+    }
+    g.restore();
     g.strokeStyle = '#f0531f';
-    g.lineWidth = 4 * ui;
-    g.lineJoin = 'round';
+    g.lineWidth = 4.5 * ui;
     g.beginPath();
     g.moveTo(x0, y0 + mh);
     g.lineTo(x0, y0);
     g.lineTo(x0 + mw, y0);
     g.lineTo(x0 + mw, y0 + mh);
     g.stroke();
-    // the aim spot
-    const az = v.aimZ !== undefined && Number.isFinite(v.aimZ) ? Math.max(-1, Math.min(1, v.aimZ)) : 0;
+    // the aim spot, with hairlines out to the frame so it is easy to track
     const ax = x0 + mw / 2 + L.n * 0.82 * (mw / 2);
-    const ay = y0 + mh - (0.2 + ((az + 1) / 2) * 0.6) * mh;
-    g.strokeStyle = '#0c0d10';
-    g.lineWidth = 6 * ui;
+    const ay = y0 + mh - (0.16 + ((az + 1) / 2) * 0.68) * mh;
+    g.strokeStyle = 'rgba(255,255,255,0.55)';
+    g.lineWidth = 1.2 * ui;
     g.beginPath();
-    g.arc(ax, ay, 9 * ui, 0, Math.PI * 2);
+    g.moveTo(x0, ay);
+    g.lineTo(x0 + mw, ay);
+    g.moveTo(ax, y0);
+    g.lineTo(ax, y0 + mh);
+    g.stroke();
+    g.strokeStyle = '#0c0d10';
+    g.lineWidth = 7 * ui;
+    g.beginPath();
+    g.arc(ax, ay, 10 * ui, 0, Math.PI * 2);
     g.stroke();
     g.strokeStyle = '#fff';
-    g.lineWidth = 3 * ui;
+    g.lineWidth = 3.5 * ui;
     g.stroke();
     g.fillStyle = L.col;
     g.beginPath();
-    g.arc(ax, ay, 4 * ui, 0, Math.PI * 2);
+    g.arc(ax, ay, 5 * ui, 0, Math.PI * 2);
     g.fill();
+    // verdict and how to move it
+    g.textAlign = 'left';
+    g.font = `${Math.round(13 * ui)}px ${FONT}`;
+    g.fillStyle = L.col;
+    g.fillText(L.word, x0, y0 + mh + 14 * ui);
+    g.textAlign = 'right';
     g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
-    g.textAlign = 'center';
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    g.fillText(L.auto ? 'AUTO AIM · DRAG SHOOT TO PICK A SPOT' : 'KEEP IT OFF THE RED', px + pw / 2, y0 + mh + 9 * ui, pw - 12 * ui);
+    g.fillStyle = 'rgba(255,255,255,0.7)';
+    g.fillText(this.touch ? 'SLIDE YOUR THUMB ON SHOOT' : 'STEER TO MOVE THE SPOT', x0 + mw, y0 + mh + 14 * ui, mw - 62 * ui);
     // ---- release bar
     const full = 1.3;
     const c = Math.min(p.charge, full);
-    const bw = Math.min(250 * ui, W * 0.34);
-    const bh = 14 * ui;
+    const bw = Math.min(300 * ui, W * 0.38);
+    const bh = 18 * ui;
     const bx = W / 2 - bw / 2;
-    const by = H - 30 * ui;
+    const by = H - 34 * ui;
     const good = c >= 0.8 && c <= 1;
     const late = c > 1;
-    g.fillStyle = 'rgba(12,13,16,0.86)';
+    g.fillStyle = 'rgba(12,13,16,0.9)';
     g.beginPath();
-    g.roundRect(bx - 8 * ui, by - 24 * ui, bw + 16 * ui, bh + 32 * ui, 7 * ui);
+    g.roundRect(bx - 10 * ui, by - 28 * ui, bw + 20 * ui, bh + 38 * ui, 8 * ui);
     g.fill();
-    g.font = `${Math.round(13 * ui)}px ${FONT}`;
+    if (good) {
+      g.strokeStyle = '#2bd65b';
+      g.lineWidth = 2.5 * ui;
+      g.stroke();
+    }
+    g.textAlign = 'left';
+    g.font = `${Math.round(15 * ui)}px ${FONT}`;
     g.fillStyle = good ? '#2bd65b' : late ? '#ff4a3a' : '#fff';
-    g.fillText(good ? 'LET GO!' : late ? 'TOO LONG' : 'WIND UP…', W / 2, by - 11 * ui);
+    g.fillText(good ? 'LET GO NOW!' : late ? 'HELD TOO LONG' : 'HOLD…', bx, by - 13 * ui);
+    g.textAlign = 'right';
+    g.font = `${Math.round(10 * ui)}px ${FONT}`;
+    g.fillStyle = 'rgba(255,255,255,0.7)';
+    g.fillText(`POWER ${Math.round(Math.min(1, c) * 100)}%`, bx + bw, by - 13 * ui);
     g.fillStyle = '#2a2c31';
     g.fillRect(bx, by, bw, bh);
-    g.fillStyle = good && Math.sin(v.t * 30) > 0 ? '#7dffa0' : '#2bd65b';
-    g.fillRect(bx + (bw * 0.8) / full, by, (bw * 0.2) / full, bh);
-    g.fillStyle = 'rgba(255,60,40,0.6)';
-    g.fillRect(bx + bw / full, by, bw - bw / full, bh);
+    const gx0 = bx + (bw * 0.8) / full;
+    const gw = (bw * 0.2) / full;
+    g.fillStyle = good && Math.sin(v.t * 30) > 0 ? '#8dffb0' : '#2bd65b';
+    g.fillRect(gx0, by, gw, bh);
+    g.fillStyle = 'rgba(255,60,40,0.65)';
+    g.fillRect(gx0 + gw, by, bx + bw - gx0 - gw, bh);
     g.fillStyle = late ? '#ff5a3a' : '#ffffff';
-    g.globalAlpha = 0.85;
-    g.fillRect(bx, by + 3 * ui, (bw * c) / full, bh - 6 * ui);
+    g.globalAlpha = 0.9;
+    g.fillRect(bx, by + 4 * ui, (bw * c) / full, bh - 8 * ui);
     g.globalAlpha = 1;
     g.fillStyle = '#fff';
-    g.fillRect(bx + (bw * c) / full - 2 * ui, by - 3 * ui, 4 * ui, bh + 6 * ui);
+    g.strokeStyle = '#0c0d10';
+    g.lineWidth = 1.5 * ui;
+    g.beginPath();
+    g.rect(bx + (bw * c) / full - 2.5 * ui, by - 4 * ui, 5 * ui, bh + 8 * ui);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#0c0d10';
+    g.font = `${Math.round(9 * ui)}px ${FONT}`;
+    g.textAlign = 'center';
+    g.fillText('GREEN', gx0 + gw / 2, by + bh / 2 + 1, gw);
     g.restore();
   }
 
@@ -1811,12 +1924,13 @@ export class Renderer {
         g.fillText('TAP ANY BUTTON ON THE WHISTLE', W / 2, yy + 30 * ui);
       }
     }
-    if (v.hint) {
+    const meC = v.me >= 0 ? v.P[s.ctrl[v.me]] : null;
+    if (v.hint && !(this.gl && meC && meC.charge > 0)) {
       g.font = `${Math.round(13 * ui)}px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       const tw = g.measureText(v.hint).width + 24 * ui;
-      const hy = 74 * ui;
+      const hy = this.gl ? H - 20 * ui : 74 * ui;
       g.fillStyle = 'rgba(12,13,16,0.82)';
       g.fillRect(W / 2 - tw / 2, hy - 13 * ui, tw, 26 * ui);
       g.fillStyle = '#ffe14a';

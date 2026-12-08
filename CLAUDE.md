@@ -89,8 +89,10 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
   on the floor from 2D must go through `Renderer.pt(x, y, z)`.
 - In 3D the stick is turned in `Match.toSim` (screen up = +x, screen right = +y). The sim still sees floor
   directions only. Shot aim: `Input.ay / az` from the aim pad (`Controls.aim()`, thumb slid on SHOOT);
-  `az` only sets ball height, it does not change the odds. HUD for it is `Renderer.shotUI`.
-- Camera numbers (distance 54, height 36, look-ahead 13, FOV 36°) are in `Scene3.follow`; replay cam too.
+  the spot starts on the open side (`Match.aimCur`) and the thumb moves it from there. Picking a corner
+  high or low adds up to +0.04 to the odds for humans (`doShot`). HUD: `Renderer.shotUI` (goal picture,
+  marker on the real net, release bar).
+- Camera numbers (distance 62, height 41, look-ahead 14, FOV 36°) are in `Scene3.follow`; replay cam too.
 
 The 2D fallback:
 

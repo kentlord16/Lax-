@@ -30,6 +30,8 @@ export interface Extra {
   mode: number; // 0 attack, 1 defend, 2 replay
 }
 
+const lum3 = (c: RGBA) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+
 function rnd(seed: number) {
   let a = seed | 0;
   return () => {
@@ -47,9 +49,12 @@ export class Scene3 {
   private casters!: Batch;
   private glassB!: Batch;
   private netB!: Batch;
+  private hazeB!: Batch;
+  private aoB!: Batch;
+  private signB!: Batch;
   private dyn: Batch;
   private rings: Batch;
-  private gDyn = new Geo(40000, 120000);
+  private gDyn = new Geo(62000, 190000);
   private gRing = new Geo(4000, 12000);
   private tex: WebGLTexture[] = [];
   private atlas: WebGLTexture;
@@ -96,7 +101,7 @@ export class Scene3 {
 
   dispose() {
     const gl = this.gl;
-    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.dyn, this.rings]) gl.free(b);
+    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.rings]) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
   }
@@ -176,6 +181,20 @@ export class Scene3 {
       vline(gx);
       g.globalAlpha = 0.95;
     }
+    g.restore();
+    // pools of light under the lamps
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    for (const lx of [-70, 0, 70])
+      for (const ly of [-1, 1]) {
+        const cx = ((lx + HL) / (HL * 2)) * c.width;
+        const cy = ((ly * 24 + HW) / (HW * 2)) * c.height;
+        const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 420);
+        gr.addColorStop(0, 'rgba(255,250,235,0.13)');
+        gr.addColorStop(1, 'rgba(255,250,235,0)');
+        g.fillStyle = gr;
+        g.fillRect(cx - 420, cy - 420, 840, 840);
+      }
     g.restore();
     const li = buildLights(a);
     if (li) {
@@ -297,6 +316,10 @@ export class Scene3 {
         g.tri(i0, i2, i3);
       }
       g.quad([-900, -0.08, -900], [900, -0.08, -900], [900, -0.08, 900], [-900, -0.08, 900], rgba(a.ground), LIT, undefined, [0, 1, 0]);
+      const ap = mul(rgba(a.ground), 1.3);
+      const ax = HL + 5;
+      const ay = HW + 4.4;
+      g.quad([-ax, -0.05, -ay], [ax, -0.05, -ay], [ax, -0.05, ay], [-ax, -0.05, ay], [ap[0] + 0.03, ap[1] + 0.03, ap[2] + 0.03, 1], LIT, undefined, [0, 1, 0]);
     }
 
     // floor
@@ -340,6 +363,26 @@ export class Scene3 {
         if (i % 2 === 0) o.tube(G(p[0], p[1], hb), G(p[0], p[1], ht), null, 0.11, 0.11, 0.11, 0.11, rail, 5, false);
         u += l;
       }
+      // a soft shade where the floor meets the boards
+      {
+        const ao = new Geo(600, 1800);
+        const dk: RGBA = [0, 0, 0, 0.34];
+        const cl: RGBA = [0, 0, 0, 0];
+        const base = ao.nv;
+        for (const p of loop) {
+          const l = Math.hypot(p[0], p[1] * 2.2) || 1;
+          const ix = p[0] - (p[0] / l) * 5.5;
+          const iy = p[1] - ((p[1] * 2.2) / l) * 5.5;
+          ao.vert(G(p[0], p[1], 0.03), [0, 1, 0], -1, -1, dk, UNLIT);
+          ao.vert(G(ix, iy, 0.03), [0, 1, 0], -1, -1, cl, UNLIT);
+        }
+        for (let i = 0; i < loop.length - 1; i++) {
+          const o = base + i * 2;
+          ao.tri(o, o + 1, o + 3);
+          ao.tri(o, o + 3, o + 2);
+        }
+        this.aoB = gl.batch(ao, null);
+      }
       const bt = gl.texture(this.boardTex(), true);
       this.tex.push(bt);
       this.boardB = gl.batch(g, bt);
@@ -376,7 +419,7 @@ export class Scene3 {
         T(bl, br, 0.11);
         T(tl, bl, 0.07);
         T(tr, br, 0.07);
-        const s = 1.9;
+        const s = 0.85;
         const tri = (p0: V3, p1: V3, p2: V3, p3: V3) => {
           const w = len(sub(p1, p0)) / s;
           const h = len(sub(p3, p0)) / s;
@@ -387,7 +430,7 @@ export class Scene3 {
         tri(pr, tr, br, br);
       }
       this.casters = gl.batch(g, null);
-      const nt = gl.texture(this.gridTex(false, 'rgba(255,255,255,1)', 3), true);
+      const nt = gl.texture(this.gridTex(false, 'rgba(255,255,255,1)', 2.4), true);
       this.tex.push(nt);
       this.netB = gl.batch(n, nt);
     }
@@ -399,8 +442,14 @@ export class Scene3 {
       const q = R();
       const col = q < 0.62 ? dull[Math.floor(R() * dull.length)] : q < 0.82 ? rgba(this.kits[0].c1) : rgba(this.kits[1].c1);
       const fl = 10 + Math.floor(R() * 40);
-      g.abox(G(x, y, z + 1.25), 0.72, 1.25, 0.6, col, fl);
-      g.abox(G(x, y, z + 2.95), 0.42, 0.45, 0.42, rgba(SKINS[Math.floor(R() * 6)]), fl);
+      const sk = rgba(SKINS[Math.floor(R() * 6)]);
+      const tall = 0.85 + R() * 0.3;
+      g.tube(G(x, y, z), G(x, y, z + 2.3 * tall), null, 0.62, 0.5, 0.78, 0.52, mul(col, 0.8), 6, false, fl, col);
+      g.ball(G(x, y, z + 2.95 * tall), 0.48, sk, 6, 4, fl);
+      if (R() < 0.3) {
+        // a few have their arms in the air
+        for (const sd of [-1, 1]) g.tube(G(x + sd * 0.7, y, z + 2.1 * tall), G(x + sd * 1.0, y, z + 3.7 * tall), null, 0.16, 0.16, 0.14, 0.14, col, 4, false, fl);
+      }
     };
     const stand = (rows: number, wood: boolean) => {
       const stepC = rgba(wood ? '#5a4128' : '#3a3d42');
@@ -517,6 +566,51 @@ export class Scene3 {
       }
     }
 
+    // shafts of light falling from the lamps
+    {
+      const hz = new Geo(1200, 3600);
+      const lit: RGBA = [1, 0.97, 0.86, 0.035 + a.dark * 0.07];
+      const none: RGBA = [1, 0.97, 0.86, 0];
+      if (D !== 'tunnel' && D !== 'stands') {
+        for (const x of [-70, 0, 70]) for (const sd of [-1, 1]) hz.tube(G(x, sd * (HW + 17.5), 46), G(x * 0.9, sd * 14, 0), null, 1.6, 1.6, 22, 22, lit, 12, false, UNLIT, none);
+      } else if (D === 'stands') {
+        for (let x = -120; x <= 120; x += 40) for (const y of [-22, 22]) hz.tube(G(x, y, 47), G(x, y, 0), null, 1.2, 1.2, 15, 15, lit, 10, false, UNLIT, none);
+      } else {
+        for (let x = -200; x <= 200; x += 40) hz.tube(G(x, 0, 53), G(x, 0, 0), null, 6, 1, 26, 14, lit, 10, false, UNLIT, none);
+      }
+      this.hazeB = gl.batch(hz, null);
+    }
+    // the venue's name over the far end
+    {
+      const cv = document.createElement('canvas');
+      cv.width = 512;
+      cv.height = 128;
+      const q = cv.getContext('2d')!;
+      q.fillStyle = '#0e0f12';
+      q.fillRect(0, 0, 512, 128);
+      q.fillStyle = a.boardTrim;
+      q.fillRect(0, 0, 512, 8);
+      q.fillRect(0, 120, 512, 8);
+      q.fillStyle = a.kick;
+      q.font = `76px ${FONT}`;
+      q.textAlign = 'center';
+      q.textBaseline = 'middle';
+      q.fillText(a.name, 256, 68, 480);
+      const t = gl.texture(cv);
+      this.tex.push(t);
+      const sg = new Geo(100, 300);
+      const zx = D === 'stands' ? 36 : 30;
+      const z0 = D === 'stands' ? 24 : 15;
+      for (const sd of [1, -1]) {
+        const x = sd * (HL + zx);
+        sg.quad(G(x, -sd * 26, z0 + 13), G(x, sd * 26, z0 + 13), G(x, sd * 26, z0), G(x, -sd * 26, z0), [1, 1, 1, 1], UNLIT, [0, 0, 1, 1]);
+        const o = geos[geos.length - 1];
+        o.abox(G(x + sd * 0.4, 0, z0 + 6.5), 0.3, 7.2, 27, rgba('#0e0f12'));
+        for (const y of [-22, 22]) o.tube(G(x + sd * 0.8, y, 0), G(x + sd * 0.8, y, z0), null, 0.5, 0.5, 0.5, 0.5, rgba('#2c2f34'), 6, false);
+      }
+      this.signB = gl.batch(sg, t);
+    }
+
     for (const g of geos) this.statics.push(gl.batch(g, null));
   }
 
@@ -539,12 +633,12 @@ export class Scene3 {
       this.def += ((mode === 1 ? 1 : 0) - this.def) * (snap ? 1 : Math.min(1, dt * 1.6));
       const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.05));
       const x = Math.max(-HL + 6, Math.min(HL - 10, tx));
-      const back = (54 + 12 * this.def) * zf;
+      const back = (62 + 12 * this.def) * zf;
       // deep in our own end the camera sits out over the end boards (their near faces are culled)
       const ex = Math.max(-HL - 32, x - back);
       const lost = ex - (x - back);
-      e = [ex, 36 * zf + lost * 0.6, ty * 0.5];
-      c = [x + 13 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
+      e = [ex, 41 * zf + lost * 0.6, ty * 0.5];
+      c = [x + 14 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
     }
     const k = snap ? 1 : Math.min(1, dt * (replay ? 3 : 5));
     this.eye = mix(this.eye, e, k);
@@ -694,52 +788,92 @@ export class Scene3 {
     const bob = moving ? Math.abs(Math.sin(ph)) * 0.16 : 0;
     const hipY = 3.05 - crouch + bob;
     const side: V3 = [Math.sin(tw), 0, Math.cos(tw)];
+    const fwd: V3 = [Math.cos(tw), 0, -Math.sin(tw)];
     const Hc: V3 = [0, hipY, 0];
     const C: V3 = [lean, hipY + 2.2 - lean * 0.25, 0];
+    const dark = rgba('#16171a');
+    const pad = rgba('#ecebe6');
+    const sock = c2[0] + c2[1] + c2[2] > 1.2 ? c2 : rgba('#f1f1f1');
 
     // legs
     const stride = moving ? Math.min(1.5, 0.45 + sp * 0.045) : 0;
     for (const sg of [-1, 1]) {
       const pp = ph + (sg > 0 ? 0 : Math.PI);
       const fz = sg * (p.gk ? 0.95 : 0.5);
-      const foot: V3 = [Math.sin(pp) * stride, Math.max(0, Math.cos(pp)) * 0.75 * (stride / 1.5) + 0.28, fz];
+      const foot: V3 = [Math.sin(pp) * stride, Math.max(0, Math.cos(pp)) * 0.75 * (stride / 1.5) + 0.3, fz];
       const hip: V3 = [0, hipY, sg * 0.42];
       const knee = ik(hip, foot, 1.55, 1.55, [1, 0.2, 0]);
-      tube(hip, knee, null, 0.43, 0.43, 0.35, 0.35, shorts, 6);
-      tube(knee, foot, null, p.gk ? 0.42 : 0.3, p.gk ? 0.42 : 0.3, p.gk ? 0.36 : 0.22, p.gk ? 0.36 : 0.22, p.gk ? rgba('#ecebe6') : skin, 6);
-      ball(knee, 0.34, p.gk ? rgba('#ecebe6') : skin);
-      const fc = W([foot[0] + 0.28, foot[1] - 0.1, foot[2]]);
-      g.box(fc, sc(Wd([1, 0, 0]), 0.52 * S), sc(Wd([0, 1, 0]), 0.17 * S), sc(Wd([0, 0, 1]), 0.23 * S), rgba('#16171a'));
+      const midT = mix(hip, knee, 0.62);
+      tube(hip, midT, null, 0.47, 0.47, 0.44, 0.44, shorts, 7);
+      tube(mix(hip, knee, 0.5), mix(hip, knee, 0.66), null, 0.455, 0.455, 0.45, 0.45, c2, 7);
+      if (p.gk) {
+        tube(midT, knee, null, 0.42, 0.42, 0.44, 0.44, pad, 7);
+        tube(knee, foot, [0, 0, 1], 0.5, 0.42, 0.44, 0.36, pad, 7);
+        tube(mix(knee, foot, 0.3), mix(knee, foot, 0.42), [0, 0, 1], 0.51, 0.43, 0.5, 0.42, c1, 7);
+      } else {
+        tube(midT, knee, null, 0.34, 0.34, 0.3, 0.3, skin, 7);
+        ball(knee, 0.31, skin);
+        const ms = mix(knee, foot, 0.5);
+        tube(knee, ms, null, 0.3, 0.3, 0.27, 0.27, skin, 7);
+        tube(ms, foot, null, 0.27, 0.27, 0.22, 0.22, sock, 7);
+      }
+      const fc = W([foot[0] + 0.3, foot[1] - 0.1, foot[2]]);
+      g.box(fc, sc(Wd([1, 0, 0]), 0.56 * S), sc(Wd([0, 1, 0]), 0.18 * S), sc(Wd([0, 0, 1]), 0.24 * S), dark);
+      g.box(W([foot[0] + 0.3, foot[1] - 0.25, foot[2]]), sc(Wd([1, 0, 0]), 0.58 * S), sc(Wd([0, 1, 0]), 0.05 * S), sc(Wd([0, 0, 1]), 0.25 * S), rgba('#e8e8e8'));
     }
 
     // shorts, jersey, shoulders
-    tube([0, hipY - 0.5, 0], [0, hipY + 0.3, 0], [0, 0, 1], 0.82, 0.55, 0.8, 0.52, shorts, 8);
-    const rw = p.gk ? 1.32 : 1.06;
-    tube([Hc[0], Hc[1] + 0.1, 0], C, side, 0.8, 0.5, rw, 0.6, c1, 8);
-    const shL = add(C, add(sc(side, -rw * 0.9), [0, -0.12, 0]));
-    const shR = add(C, add(sc(side, rw * 0.9), [0, -0.12, 0]));
-    ball(shL, 0.46, c2);
-    ball(shR, 0.46, c2);
+    tube([0, hipY - 0.55, 0], [0, hipY + 0.3, 0], [0, 0, 1], 0.84, 0.56, 0.82, 0.54, shorts, 10);
+    const rw = p.gk ? 1.3 : 1.04;
+    const waist: V3 = [Hc[0], Hc[1] + 0.12, 0];
+    const chest = mix(waist, C, 0.72);
+    tube(waist, mix(waist, C, 0.09), side, 0.83, 0.55, 0.84, 0.56, c2, 10);
+    tube(mix(waist, C, 0.09), chest, side, 0.82, 0.53, rw, p.gk ? 0.74 : 0.64, c1, 10);
+    tube(chest, C, side, rw, p.gk ? 0.74 : 0.64, rw * 0.9, 0.56, c1, 10);
+    const shL = add(C, add(sc(side, -rw * 0.92), [0, -0.16, 0]));
+    const shR = add(C, add(sc(side, rw * 0.92), [0, -0.16, 0]));
+    // shoulder pads: a yoke across the top with a cap each side
+    tube(add(shL, [0, 0.12, 0]), add(shR, [0, 0.12, 0]), [0, 1, 0], 0.34, 0.52, 0.34, 0.52, c1, 8);
+    for (const sh of [shL, shR]) {
+      const out = sub(sh, C);
+      tube(add(sh, sc(out, -0.12)), add(sh, sc(out, 0.3)), [0, 1, 0], 0.4, 0.5, 0.34, 0.42, c2, 8);
+    }
 
     // number, front and back
     {
       const u0 = (p.id % 4) / 4;
       const v0 = Math.floor(p.id / 4) / 4;
-      const mid = mix(Hc, C, 0.56);
-      const fw: V3 = [Math.cos(tw), 0, -Math.sin(tw)];
-      const up = norm(sub(C, Hc));
-      const hw = 0.66;
-      const corner = (o: number, sx: number, sy: number): V3 => W(add(add(add(mid, sc(fw, o)), sc(side, sx * hw)), sc(up, sy * hw)));
+      const mid = mix(waist, C, 0.56);
+      const up = norm(sub(C, waist));
+      const hw = 0.72;
+      const off = p.gk ? 0.76 : 0.66;
+      const corner = (o: number, sx: number, sy: number): V3 => W(add(add(add(mid, sc(fwd, o)), sc(side, sx * hw)), sc(up, sy * hw)));
       const white: RGBA = [1, 1, 1, 1];
-      g.quad(corner(-0.63, -1, 1), corner(-0.63, 1, 1), corner(-0.63, 1, -1), corner(-0.63, -1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(sc(fw, -1)));
-      g.quad(corner(0.63, 1, 1), corner(0.63, -1, 1), corner(0.63, -1, -1), corner(0.63, 1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(fw));
+      g.quad(corner(-off, -1, 1), corner(-off, 1, 1), corner(-off, 1, -1), corner(-off, -1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(sc(fwd, -1)));
+      g.quad(corner(off, 1, 1), corner(off, -1, 1), corner(off, -1, -1), corner(off, 1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(fwd));
     }
 
-    // head
-    const head: V3 = [C[0] + 0.14 + lean * 0.25, C[1] + 0.92, 0];
-    ball(head, 0.64, helmet);
-    ball([head[0] + 0.3, head[1] - 0.1, 0], 0.46, rgba('#1a1b1f'));
-    tube([head[0] - 0.55, head[1] + 0.3, 0], [head[0] + 0.45, head[1] + 0.52, 0], [0, 0, 1], 0.12, 0.1, 0.12, 0.1, c2, 5);
+    // head: neck, face, helmet shell, cage
+    const neck: V3 = [C[0] + 0.05, C[1] + 0.1, 0];
+    const head: V3 = [C[0] + 0.16 + lean * 0.25, C[1] + 0.95, 0];
+    tube(neck, head, null, 0.26, 0.26, 0.26, 0.26, skin, 6);
+    ball([head[0] + 0.1, head[1] - 0.06, 0], 0.5, skin);
+    g.ball(W([head[0] - 0.06, head[1] + 0.1, 0]), 0.64 * S, helmet, 9, 6, LIT);
+    tube([head[0] - 0.62, head[1] + 0.32, 0], [head[0] + 0.5, head[1] + 0.56, 0], [0, 0, 1], 0.13, 0.1, 0.13, 0.1, c2, 5);
+    tube([head[0] + 0.3, head[1] + 0.36, 0], [head[0] + 0.78, head[1] + 0.3, 0], [0, 0, 1], 0.46, 0.06, 0.36, 0.05, helmet, 6);
+    const cage = rgba('#c9ced6');
+    for (const yy of [0.14, -0.1, -0.34]) {
+      const r = yy < -0.2 ? 0.4 : 0.52;
+      let prev: V3 | null = null;
+      for (let i = -2; i <= 2; i++) {
+        const an = (i / 2) * 1.15;
+        const q: V3 = [head[0] + 0.12 + Math.cos(an) * r, head[1] + yy, Math.sin(an) * r];
+        if (prev) tube(prev, q, null, 0.035, 0.035, 0.035, 0.035, cage, 4);
+        prev = q;
+      }
+    }
+    tube([head[0] + 0.64, head[1] + 0.2, 0], [head[0] + 0.5, head[1] - 0.4, 0], null, 0.035, 0.035, 0.035, 0.035, cage, 4);
+    tube([head[0] + 0.1, head[1] - 0.52, -0.3], [head[0] + 0.1, head[1] - 0.52, 0.3], null, 0.1, 0.1, 0.1, 0.1, helmet, 5);
 
     // stick and arms
     const b0 = P.b.slice() as V3;
@@ -749,22 +883,49 @@ export class Scene3 {
     const butt = sub(b0, sc(dn, 0.55));
     const sl = p.gk ? 3.3 : 2.95;
     const hb = add(b0, sc(dn, sl));
-    const tip = add(hb, sc(dn, p.gk ? 1.25 : 0.95));
-    tube(butt, hb, null, 0.075, 0.075, 0.075, 0.075, rgba('#d9dde2'), 5);
+    const hl = p.gk ? 1.3 : 1.0;
+    const hwd = p.gk ? 0.72 : 0.4;
+    const tip = add(hb, sc(dn, hl));
+    tube(butt, hb, null, 0.075, 0.075, 0.075, 0.075, rgba('#d9dde2'), 6);
+    ball(butt, 0.1, dark);
+    // head of the stick: two rails, a scoop across the top, mesh between
     const flat = norm(cross(dn, [dn[1], -dn[0], 0.3]));
-    tube(hb, tip, flat, 0.14, 0.07, p.gk ? 0.72 : 0.4, 0.07, c2, 6, rgba('#f4f4f0'));
-    this.pocket[p.id] = W(add(hb, sc(dn, p.gk ? 0.8 : 0.6)));
+    const hc = lum3(c2) < 0.25 ? rgba('#e9e9e9') : c2;
+    const tl = add(tip, sc(flat, -hwd));
+    const trr = add(tip, sc(flat, hwd));
+    const ml = add(add(hb, sc(dn, hl * 0.55)), sc(flat, -hwd * 0.85));
+    const mr = add(add(hb, sc(dn, hl * 0.55)), sc(flat, hwd * 0.85));
+    for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
+    const mesh = rgba('#d6d6cf');
+    g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);
+    g.quad(W(hb), W(tip), W(trr), W(mr), mesh, LIT);
+    this.pocket[p.id] = W(add(hb, sc(dn, hl * 0.6)));
     const arm = (sh: V3, hand: V3, sgn: number) => {
       const el = ik(sh, hand, 1.2, 1.2, [-0.3, -1, sgn * 0.7]);
-      tube(sh, el, null, 0.33, 0.33, 0.28, 0.28, c1, 6);
-      tube(el, hand, null, 0.26, 0.26, 0.21, 0.21, skin, 6);
+      tube(sh, el, null, 0.34, 0.34, 0.29, 0.29, c1, 7);
+      tube(mix(sh, el, 0.72), el, null, 0.305, 0.305, 0.3, 0.3, c2, 7);
       ball(el, 0.3, c2);
-      ball(hand, 0.36, glove);
+      const wr = mix(el, hand, 0.55);
+      tube(el, wr, null, 0.26, 0.26, 0.22, 0.22, skin, 7);
+      tube(wr, hand, null, 0.3, 0.3, 0.34, 0.34, glove, 7);
+      ball(hand, 0.37, glove);
     };
     arm(h > 0 ? shR : shL, top, h);
     arm(h > 0 ? shL : shR, b0, -h);
-    if (has) g.ball(this.pocket[p.id], 0.4 * S, grit ? rgba('#ffb020') : rgba('#f7f7f2'), 7, 5, grit ? UNLIT : LIT);
+    if (has) g.ball(this.pocket[p.id], 0.4 * S, grit ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, grit ? UNLIT : LIT);
     if (grit && Math.random() < 0.6) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
+  }
+
+  /** Soft dark patch under a player so he sits on the floor. */
+  private blob(g: Geo, x: number, y: number, rad: number, a: number) {
+    const n = 14;
+    const ci = g.vert(G(x, y, 0.05), [0, 1, 0], -1, -1, [0, 0, 0, a], UNLIT);
+    const first = g.nv;
+    for (let i = 0; i <= n; i++) {
+      const an = (i / n) * Math.PI * 2;
+      g.vert(G(x + Math.cos(an) * rad, y + Math.sin(an) * rad, 0.05), [0, 1, 0], -1, -1, [0, 0, 0, 0], UNLIT);
+    }
+    for (let i = 0; i < n; i++) g.tri(ci, first + i, first + i + 1);
   }
 
   private ring(g: Geo, x: number, y: number, r0: number, r1: number, col: RGBA, a0 = 0, a1 = Math.PI * 2) {
@@ -799,6 +960,7 @@ export class Scene3 {
     r.reset();
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
+      this.blob(r, p.x, p.y, 2.6, 0.42);
       const c = rgba(this.kits[p.team].c1, 0.75);
       this.ring(r, p.x, p.y, 1.75, 2.1, c);
     }
@@ -832,17 +994,22 @@ export class Scene3 {
     }
     gl.upload(this.rings, r);
 
-    gl.begin(this.vp, { L: this.L, amb: this.amb, sun: this.sun, fog: this.fog, fogR: [320, 1100], t: v.t, hype: this.fx.hype, clear: this.clear });
+    gl.begin(this.vp, { L: this.L, amb: this.amb, sun: this.sun, fog: this.fog, fogR: [320, 1100], t: v.t, hype: this.fx.hype, clear: this.clear, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     gl.draw(this.floorB);
+    gl.draw(this.aoB, true);
     gl.draw(this.boardB, false, true);
     gl.draw(this.rings, true);
     const sa = 0.34 - this.arena.dark * 0.12;
     gl.shadow(this.casters, sa);
     gl.shadow(this.dyn, sa);
     gl.draw(this.casters);
+    gl.rim(1);
     gl.draw(this.dyn);
+    gl.rim(0);
+    gl.draw(this.signB);
     gl.draw(this.netB, true);
+    gl.draw(this.hazeB, true);
     gl.draw(this.glassB, true, true);
   }
 }
