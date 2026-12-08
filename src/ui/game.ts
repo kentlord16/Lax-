@@ -204,7 +204,19 @@ function postGame(r: MatchResult, spec: Spec) {
   audio.music('menu');
   const [a, b] = spec.teams;
   const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
-  const row = (l: string, x: number | string, y: number | string) => h('tr', null, h('td', null, String(x)), h('td', null, l), h('td', null, String(y)));
+  // each stat gets a tug-of-war bar in the two kit colours; the bigger number lights up
+  const row = (l: string, x: number, y: number, lowWins = false) => {
+    const t = x + y;
+    const pa = t > 0 ? (x / t) * 100 : 50;
+    const lead = x === y ? -1 : (x > y) !== lowWins ? 0 : 1;
+    return h(
+      'tr',
+      null,
+      h('td', { class: lead === 0 ? 'lead' : '' }, String(x)),
+      h('td', null, l, h('div', { class: 'tug' }, h('i', { style: `width:${pa}%;background:${a.c1}` }), h('i', { style: `width:${100 - pa}%;background:${b.c1}` }))),
+      h('td', { class: lead === 1 ? 'lead' : '' }, String(y)),
+    );
+  };
   const ts = r.ts;
   const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
@@ -215,7 +227,7 @@ function postGame(r: MatchResult, spec: Spec) {
     else playSetup();
   };
   const el = scr(
-    'solid',
+    'solid result',
     h(
       'div',
       { class: 'top' },
@@ -251,7 +263,7 @@ function postGame(r: MatchResult, spec: Spec) {
             row('TAKEAWAYS', ts[0].ta, ts[1].ta),
             row('FACE-OFFS', ts[0].fo, ts[1].fo),
             row('LOOSE BALLS', ts[0].lb, ts[1].lb),
-            row('PENALTIES', ts[0].pen, ts[1].pen),
+            row('PENALTIES', ts[0].pen, ts[1].pen, true),
           ),
         ),
         h(

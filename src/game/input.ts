@@ -331,8 +331,10 @@ export class Controls {
         }
         label = gritOn ? 'ON' : 'GRIT';
       } else {
+        // a button with nothing to do right now stays out of sight (taps still count)
+        if (label === '') continue;
         // the main action wears the team colour; the rest stay quiet
-        const main = b.id === 'b' && label !== '';
+        const main = b.id === 'b';
         const rr = b.r * (b.down ? 0.93 : 1);
         g.fillStyle = 'rgba(0,0,0,0.28)';
         g.beginPath();

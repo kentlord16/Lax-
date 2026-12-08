@@ -99,7 +99,11 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
 - Juice that lives in the 3D view: nets rebuilt each frame (`buildNet`, bulge from `fx.net`), goal lights,
   crowd flashbulbs when `fx.hype` is high, hit flash from `fx.hitT`, GRIT floor glow, celebration styles
   in `figure()`. 2D extras in `Renderer`: `streaks`, `ballGlow`, `passLane`, `edgeArrow`, `switchFlash`,
-  score pop in `hud`.
+  score pop in `hud`, comet shot trail in `trail3`, wind-up push-in (`Scene3.push`).
+- Screen discipline in 3D: big banners (`banners`) are compact slanted plates and hide the small pop-ups
+  while up; the goal spot (top corner, five hole...) rides in the banner subline. Controls fade to 30%
+  while play is dead, the HUD and minimap hide during replays, the player name hides outside open play
+  and while charging, and buttons with an empty label are not drawn (taps still count).
 
 The 2D fallback:
 
