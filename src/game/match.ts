@@ -588,7 +588,10 @@ export class Match {
         const bo = s.ball.owner >= 0 && s.ball.mode === BM.HELD ? s.P[s.ball.owner] : null;
         const live = s.phase === PH.PLAY && !!me && !!bo && bo.team !== 0;
         const d = live ? Math.hypot(bo!.x - me!.x, bo!.y - me!.y) : 99;
-        this.ctl.hot.b = live && d < 4.6 && me!.cdCheck <= 0;
+        const bl = s.ball;
+        // an enemy pass about to go by: swing now
+        const lane = s.phase === PH.PLAY && !!me && bl.mode === BM.PASS && bl.fromTeam === 1 && me.cdCheck <= 0 && Math.hypot(bl.x + bl.vx * 0.12 - me.x, bl.y + bl.vy * 0.12 - me.y) < 6;
+        this.ctl.hot.b = (live && d < 4.6 && me!.cdCheck <= 0) || lane;
         this.ctl.hot.c = live && d < 7.5 && me!.cdHit <= 0 && !bo!.gk;
       }
       this.ctl.draw(r.ctx, this.labels(), s.grit[0] >= 1, s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / 10);
