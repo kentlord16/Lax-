@@ -168,6 +168,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     why: '',
     prev: [noInput(), noInput()],
     bufA: [0, 0],
+    bufC: [0, 0],
     ptg: [-1, -1],
     idle: [0, 0],
     stats: P.map(() => ({ g: 0, a: 0, sh: 0, sv: 0, hit: 0, lb: 0, ta: 0 })),
@@ -1178,24 +1179,30 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
   const toMe = b.mode === BM.PASS && b.tgt === p.id && b.fromTeam === p.team;
   const tm = p.team;
   if (s.bufA[tm] > 0) s.bufA[tm] -= DT;
+  if (s.bufC[tm] > 0) s.bufC[tm] -= DT;
+  if (eC && (teamHas || mine)) s.bufC[tm] = 0.2;
+  const dodgeNow = p.st === PS.FREE && p.cdDodge <= 0 && s.bufC[tm] > 0;
+  if (dodgeNow) s.bufC[tm] = 0;
   if (mine) {
     const pt = passTarget(s, p, inp.mx, inp.my, s.ptg[tm]);
     s.ptg[tm] = pt ? pt.id : -1;
     it.passTo = s.ptg[tm];
-    it.pass = eA || s.bufA[tm] > 0;
-    s.bufA[tm] = 0;
+    // a pass pressed mid-dodge (or while staggered) fires the moment you're free again
+    if (eA) s.bufA[tm] = 0.25;
+    it.pass = p.st === PS.FREE && s.bufA[tm] > 0;
+    if (it.pass) s.bufA[tm] = 0;
     it.charge = inp.b;
     it.shoot = !inp.b && prev.b && p.charge > 0;
     it.aimY = aimOf(inp);
     it.aimZ = Number.isFinite(inp.az) ? inp.az! : NaN;
-    it.dodge = eC;
+    it.dodge = dodgeNow;
   } else if (toMe) {
     s.ptg[tm] = -1;
     it.qs = inp.b;
     if (eA) s.bufA[tm] = 0.22;
   } else if (teamHas) {
     it.call = eA;
-    it.dodge = eC;
+    it.dodge = dodgeNow;
   } else {
     it.sw = eA;
     it.check = eB;
