@@ -452,6 +452,13 @@ export class Scene3 {
       const tall = 0.85 + R() * 0.3;
       g.tube(G(x, y, z), G(x, y, z + 2.3 * tall), null, 0.62, 0.5, 0.78, 0.52, mul(col, 0.8), 6, false, fl, col);
       g.ball(G(x, y, z + 2.95 * tall), 0.48, sk, 6, 4, fl);
+      const hat = R();
+      if (hat < 0.28) {
+        // ball caps and beanies break up the rows of identical heads
+        const hc = hat < 0.12 ? rgba(this.kits[0].c1) : dull[Math.floor(R() * dull.length)];
+        g.tube(G(x, y, z + 3.08 * tall), G(x, y, z + 3.42 * tall), null, 0.51, 0.51, 0.4, 0.4, hc, 6, true, fl);
+        if (hat < 0.2) g.abox(G(x, y - Math.sign(y) * 0.55, z + 3.1 * tall), 0.36, 0.05, 0.3, hc, fl);
+      } else if (hat < 0.5) g.ball(G(x, y + Math.sign(y) * 0.06, z + 3.12 * tall), 0.44, mul(rgba('#2a211b'), 0.6 + R() * 0.8), 6, 3, fl);
       if (R() < 0.3) {
         // a few have their arms in the air
         for (const sd of [-1, 1]) g.tube(G(x + sd * 0.7, y, z + 2.1 * tall), G(x + sd * 1.0, y, z + 3.7 * tall), null, 0.16, 0.16, 0.14, 0.14, col, 4, false, fl);
