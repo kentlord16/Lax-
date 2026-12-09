@@ -1075,14 +1075,18 @@ export class Scene3 {
     gh.reset();
     // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
     const follow = v.mode === 0 || v.mode === 1;
+    const close = v.mode === 2 || v.mode === 3;
+    const star = v.s.lastScorer;
     for (const p of v.P) {
       let want = 1;
-      if (follow && p.id !== ex.ctrl && p.id !== v.ball.owner && p.st !== PS.BOX) {
+      if ((follow || close) && p.id !== ex.ctrl && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
         const q = this.project(p.x, p.y, 3, this.prj);
         if (q[2] > 0) {
           const big = (q[2] * 6) / this.H; // body height as a share of the screen
           const low = q[1] / this.H;
-          want = 1 - Math.max(0, Math.min(1, (big - 0.1) / 0.07)) * Math.max(0, Math.min(1, (low - 0.7) / 0.12)) * 0.5;
+          if (follow) want = 1 - Math.max(0, Math.min(1, (big - 0.1) / 0.07)) * Math.max(0, Math.min(1, (low - 0.7) / 0.12)) * 0.5;
+          // low replay / goal cameras: whoever crowds the lens fades so the scorer reads
+          else want = 1 - Math.max(0, Math.min(1, (big - 0.42) / 0.18)) * 0.55;
         }
       }
       const a = (this.ghA[p.id] ??= 1);
