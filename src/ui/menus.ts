@@ -300,6 +300,7 @@ export function howToBody(): HTMLDivElement {
         h('li', null, h('b', null, 'QUICK-STICK'), ' — hold SHOOT while a pass is in the air.'),
         h('li', null, h('b', null, 'DODGE'), ' — a burst that slips checks. Time it as they swing. ', k('L')),
         h('li', null, h('b', null, 'SPRINT'), ' — push the stick to the edge. Watch the yellow ring. ', k('SHIFT')),
+        h('li', null, h('b', null, 'SHIELD'), ' — turn your back on a checker. He has to reach through you, so strips are harder. Wind up facing him and you\'re easy pickings.'),
       ),
     ),
     h(

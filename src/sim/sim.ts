@@ -699,6 +699,9 @@ function resolveCheck(s: S, c: P) {
       let pr = 0.16 + (c.a.def - v.a.stk) * 0.006;
       if (Math.hypot(v.vx, v.vy) > 22) pr += 0.07;
       if (v.charge > 0) pr += 0.16;
+      // shielding: a carrier turned away keeps his body between the stick and the ball
+      const fc = (Math.cos(v.face) * (c.x - v.x) + Math.sin(v.face) * (c.y - v.y)) / (d || 1);
+      if (v.charge <= 0) pr += fc > 0.3 ? 0.05 : fc < -0.3 ? -0.08 : 0;
       if (s.gritT[c.team] > 0) pr += 0.2;
       if (s.gritT[v.team] > 0) pr -= 0.12;
       pr += s.cfg.checkBias[c.team];

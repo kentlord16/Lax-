@@ -136,6 +136,8 @@ export class Renderer {
   private scorePop = [0, 0];
   private lastCtrl = -1;
   private switchT = 0;
+  private lastPassTo = -1;
+  private passPopT = 0;
   private pv = [0, 0, 0];
 
   constructor(
@@ -1105,12 +1107,18 @@ export class Renderer {
     if (!p || p.st === PS.BOX) return;
     if (!this.gl && p.charge > 0 && s.ball.owner === p.id && s.ball.mode === BM.HELD) this.aimGuide(v, p);
     // who the pass is going to
+    if (v.passTo !== this.lastPassTo) {
+      if (v.passTo >= 0 && this.lastPassTo >= 0) this.passPopT = 0.18;
+      this.lastPassTo = v.passTo;
+    }
+    if (this.passPopT > 0) this.passPopT -= v.dt;
     if (v.passTo >= 0 && v.P[v.passTo]) {
       const m = v.P[v.passTo];
       const q = this.pt(m.x, m.y, 9.2 + Math.sin(v.t * 9) * 0.5);
       const mx = q[0];
       const my = q[1];
-      const w = 6 * this.ui;
+      // the arrow pops when the target hops to someone new, so the change is noticed
+      const w = 6 * this.ui * (1 + Math.max(0, this.passPopT) * 3);
       g.beginPath();
       g.moveTo(mx - w, my - w * 1.2);
       g.lineTo(mx + w, my - w * 1.2);
@@ -1145,19 +1153,21 @@ export class Renderer {
     g.textAlign = 'center';
     g.textBaseline = 'bottom';
     const name = shortName(def.name).toUpperCase();
-    g.lineWidth = 3;
-    g.strokeStyle = 'rgba(0,0,0,0.8)';
-    g.strokeText(name, x, y);
+    // a small dark pill, like the pass tag, so the name reads over busy floors and bodies
+    const tw = g.measureText(name).width + 10 * ui;
+    const th = 14 * ui;
+    g.fillStyle = 'rgba(14,15,18,0.78)';
+    g.fillRect(x - tw / 2, y - th - 1 * ui, tw, th);
+    g.fillStyle = '#ffe14a';
+    g.fillRect(x - tw / 2, y - 1 * ui - 2 * ui, tw, 2 * ui);
     g.fillStyle = '#fff';
-    g.fillText(name, x, y);
+    g.fillText(name, x, y - 3 * ui);
     g.beginPath();
-    g.moveTo(x - 5 * ui, y + 1);
-    g.lineTo(x + 5 * ui, y + 1);
-    g.lineTo(x, y + 7 * ui);
+    g.moveTo(x - 5 * ui, y);
+    g.lineTo(x + 5 * ui, y);
+    g.lineTo(x, y + 6 * ui);
     g.closePath();
     g.fillStyle = '#ffe14a';
-    g.fill();
-    g.stroke();
     g.fill();
     if (p.charge > 0 && !this.gl) {
       const w = 84 * ui;
