@@ -629,7 +629,10 @@ export class Match {
     const c = s.P[s.ctrl[0]];
     const toMe = s.ball.mode === BM.PASS && s.ball.tgt === c.id && s.ball.fromTeam === 0;
     if (toMe) return (this.lab = { a: 'PASS', b: 'ONE-TIME', c: 'DODGE' });
-    if (s.ball.owner === c.id || bt === 0) return (this.lab = { a: s.ball.owner === c.id || s.ball.mode !== BM.HELD ? 'PASS' : 'CALL', b: 'SHOOT', c: 'DODGE' });
+    if (s.ball.owner === c.id) return (this.lab = { a: 'PASS', b: 'SHOOT', c: 'DODGE' });
+    // a teammate has it: ask for it, or ask and hold the one-timer
+    if (bt === 0 && s.ball.mode === BM.HELD) return (this.lab = { a: 'CALL', b: 'ONE-TIME', c: 'DODGE' });
+    if (bt === 0) return (this.lab = { a: 'PASS', b: 'SHOOT', c: 'DODGE' });
     return (this.lab = { a: 'SWITCH', b: 'CHECK', c: 'HIT' });
   }
 
@@ -749,6 +752,12 @@ export class Match {
           sfx('check');
           sfx('thud');
           fx.pop(e.x!, e.y!, 'BLOCKED!', '#fff', 0.9);
+          break;
+        case 'call':
+          if (e.p === s.ctrl[0]) {
+            sfx('click', 0.6);
+            fx.pop(s.P[e.p].x, s.P[e.p].y, 'HERE!', '#3cf0ff', 0.8);
+          }
           break;
         case 'intercept':
           sfx('catch');

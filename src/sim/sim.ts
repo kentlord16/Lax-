@@ -1204,7 +1204,8 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     it.qs = inp.b;
     if (eA) s.bufA[tm] = 0.22;
   } else if (teamHas) {
-    it.call = eA;
+    // PASS asks for it; SHOOT asks for it too and holds a one-timer for when it arrives
+    it.call = eA || eB;
     it.dodge = dodgeNow;
   } else {
     it.sw = eA;
@@ -1427,8 +1428,12 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         if (human) p.qsT = it.qs ? p.qsT + DT : 0;
         if (it.sw) switchCtrl(s, p.team, it.mx, it.my);
         else if (it.call) {
-          const g = goalieOf(s, p.team);
-          if (b.owner === g.id) doPass(s, g, p.id, 0, 0);
+          const o = b.owner >= 0 ? s.P[b.owner] : null;
+          // a teammate gives it up unless he's mid-shot or mid-move; the goalie always does
+          if (o && o.team === p.team && o.id !== p.id && (o.gk || (o.st === PS.FREE && o.aiCharge <= 0 && o.charge <= 0))) {
+            doPass(s, o, p.id, 0, 0);
+            ev(s, { k: 'call', p: p.id });
+          }
         } else if (it.check && p.cdCheck <= 0 && !p.gk) {
           p.st = PS.CHECK;
           p.stT = 0.3;
