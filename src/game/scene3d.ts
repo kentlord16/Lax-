@@ -23,6 +23,7 @@ interface Pose {
   init: boolean;
   roll: number;
   pf: number;
+  hy: number;
 }
 
 export interface Extra {
@@ -93,7 +94,7 @@ export class Scene3 {
     public kits: [Kit, Kit],
     public fx: Fx,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, pf: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, pf: 0, hy: 0 });
     const a = arena;
     this.L = norm([0.32, 1, -0.42]);
     const k = Math.max(0.56, 0.95 - a.dark * 0.5);
@@ -939,6 +940,7 @@ export class Scene3 {
       g.tube(W(a), W(b), side ? Wd(side) : null, ru0 * S, rv0 * S, ru1 * S, rv1 * S, col, Math.round(seg * dq), true, LIT, col1);
     const ball = (c: V3, r: number, col: RGBA, flag = LIT) => g.ball(W(c), r * S, col, Math.round(7 * dq), Math.round(5 * dq), flag);
     const v0 = g.nv;
+    const Wside = (sy: number, cy: number): V3 => [-sy, 0, cy];
     const ik = (a: V3, b: V3, l1: number, l2: number, bend: V3): V3 => {
       const dd = sub(b, a);
       const L = Math.min(len(dd), l1 + l2 - 0.02);
@@ -1014,9 +1016,15 @@ export class Scene3 {
     const shR = add(C, add(sc(side, rw * 0.92), [0, -0.16, 0]));
     // shoulder pads: a yoke across the top with a cap each side
     tube(add(shL, [0, 0.12, 0]), add(shR, [0, 0.12, 0]), [0, 1, 0], 0.34, 0.52, 0.34, 0.52, c1, 8);
+    const gp = p.gk ? 1.45 : 1;
     for (const sh of [shL, shR]) {
       const out = sub(sh, C);
-      tube(add(sh, sc(out, -0.12)), add(sh, sc(out, 0.3)), [0, 1, 0], 0.4, 0.5, 0.34, 0.42, c2, 8);
+      tube(add(sh, sc(out, -0.12)), add(sh, sc(out, 0.3 * gp)), [0, 1, 0], 0.4 * gp, 0.5 * gp, 0.34 * gp, 0.42 * gp, c2, 8);
+    }
+    if (p.gk) {
+      // goalie chest protector: a rounded slab out front, arcs riding up over the shoulders
+      g.ball(W(add(mix(waist, C, 0.62), sc(fwd, 0.26))), 0.94 * S, c1, Math.round(10 * dq), Math.round(7 * dq), LIT, 1.05);
+      for (const sh of [shL, shR]) g.ball(W(add(sh, [0, 0.38, 0])), 0.42 * S, c2, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.7);
     }
 
     // number, front and back
@@ -1026,38 +1034,49 @@ export class Scene3 {
       const mid = mix(waist, C, 0.56);
       const up = norm(sub(C, waist));
       const hw = 0.72;
-      const off = p.gk ? 0.76 : 0.66;
+      const off = p.gk ? 1.24 : 0.66;
       const corner = (o: number, sx: number, sy: number): V3 => W(add(add(add(mid, sc(fwd, o)), sc(side, sx * hw)), sc(up, sy * hw)));
       const white: RGBA = [1, 1, 1, 1];
       g.quad(corner(-off, -1, 1), corner(-off, 1, 1), corner(-off, 1, -1), corner(-off, -1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(sc(fwd, -1)));
       g.quad(corner(off, 1, 1), corner(off, -1, 1), corner(off, -1, -1), corner(off, 1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(fwd));
     }
 
-    // head: neck, face, helmet shell, cage
+    // head: neck, face, helmet shell, cage. The head turns to keep an eye on the ball.
+    {
+      const bx = v.ball.x - p.x;
+      const by = v.ball.y - p.y;
+      const lx = Math.cos(p.face) * bx + Math.sin(p.face) * by;
+      const lz = -Math.sin(p.face) * bx + Math.cos(p.face) * by;
+      const want = down || celeb || has ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
+      P.hy += (want - P.hy) * Math.min(1, dt * 6);
+    }
+    const hcy = Math.cos(P.hy);
+    const hsy = Math.sin(P.hy);
     const neck: V3 = [C[0] + 0.05, C[1] + 0.1, 0];
-    const head: V3 = [C[0] + 0.16 + lean * 0.25, C[1] + 0.95, 0];
+    const head: V3 = [C[0] + 0.16 + lean * 0.25, C[1] + 0.95 + (moving ? 0 : Math.sin(v.t * 2.3 + p.id) * 0.03), 0];
+    const hp = (dx: number, dy: number, dz: number): V3 => [head[0] + dx * hcy - dz * hsy, head[1] + dy, head[2] + dx * hsy + dz * hcy];
     tube(neck, head, null, 0.26, 0.26, 0.26, 0.26, skin, 6);
-    ball([head[0] + 0.1, head[1] - 0.06, 0], 0.5, skin);
-    g.ball(W([head[0] - 0.06, head[1] + 0.1, 0]), 0.64 * S, helmet, Math.round(10 * dq), Math.round(7 * dq), LIT);
-    tube([head[0] - 0.62, head[1] + 0.32, 0], [head[0] + 0.5, head[1] + 0.56, 0], [0, 0, 1], 0.13, 0.1, 0.13, 0.1, c2, 5);
-    tube([head[0] + 0.3, head[1] + 0.36, 0], [head[0] + 0.78, head[1] + 0.3, 0], [0, 0, 1], 0.46, 0.06, 0.36, 0.05, helmet, 6);
+    ball(hp(0.1, -0.06, 0), 0.5, skin);
+    g.ball(W(hp(-0.06, 0.1, 0)), 0.64 * S, helmet, Math.round(10 * dq), Math.round(7 * dq), LIT);
+    tube(hp(-0.62, 0.32, 0), hp(0.5, 0.56, 0), Wside(hsy, hcy), 0.17, 0.1, 0.17, 0.1, c2, 5);
+    tube(hp(0.3, 0.36, 0), hp(0.78, 0.3, 0), Wside(hsy, hcy), 0.46, 0.06, 0.36, 0.05, helmet, 6);
     // back of the shell flares out over the neck
-    g.ball(W([head[0] - 0.28, head[1] - 0.2, 0]), 0.56 * S, helmet, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.62);
+    g.ball(W(hp(-0.28, -0.2, 0)), 0.56 * S, helmet, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.62);
     // ear pieces where the cage bolts on
-    for (const sd of [-1, 1]) g.ball(W([head[0] + 0.12, head[1] - 0.12, sd * 0.6]), 0.12 * S, wh(rgba('#d9dde2')), 6, 4, LIT);
+    for (const sd of [-1, 1]) g.ball(W(hp(0.12, -0.12, sd * 0.6)), 0.12 * S, wh(rgba('#d9dde2')), 6, 4, LIT);
     const cage = rgba('#c9ced6');
     for (const yy of [0.14, -0.1, -0.34]) {
       const r = yy < -0.2 ? 0.4 : 0.52;
       let prev: V3 | null = null;
       for (let i = -2; i <= 2; i++) {
         const an = (i / 2) * 1.15;
-        const q: V3 = [head[0] + 0.12 + Math.cos(an) * r, head[1] + yy, Math.sin(an) * r];
+        const q = hp(0.12 + Math.cos(an) * r, yy, Math.sin(an) * r);
         if (prev) tube(prev, q, null, 0.035, 0.035, 0.035, 0.035, cage, 4);
         prev = q;
       }
     }
-    tube([head[0] + 0.64, head[1] + 0.2, 0], [head[0] + 0.5, head[1] - 0.4, 0], null, 0.035, 0.035, 0.035, 0.035, cage, 4);
-    tube([head[0] + 0.1, head[1] - 0.52, -0.3], [head[0] + 0.1, head[1] - 0.52, 0.3], null, 0.1, 0.1, 0.1, 0.1, helmet, 5);
+    tube(hp(0.64, 0.2, 0), hp(0.5, -0.4, 0), null, 0.035, 0.035, 0.035, 0.035, cage, 4);
+    tube(hp(0.1, -0.52, -0.3), hp(0.1, -0.52, 0.3), null, 0.1, 0.1, 0.1, 0.1, helmet, 5);
 
     // stick and arms
     const b0 = P.b.slice() as V3;
@@ -1086,9 +1105,11 @@ export class Scene3 {
     this.pocket[p.id] = W(add(hb, sc(dn, hl * 0.6)));
     const arm = (sh: V3, hand: V3, sgn: number) => {
       const el = ik(sh, hand, 1.2, 1.2, [-0.3, -1, sgn * 0.7]);
-      tube(sh, el, null, 0.34, 0.34, 0.29, 0.29, c1, 7);
-      tube(mix(sh, el, 0.72), el, null, 0.305, 0.305, 0.3, 0.3, c2, 7);
-      ball(el, 0.3, c2);
+      const ar = p.gk ? 1.4 : 1;
+      tube(sh, el, null, 0.34 * ar, 0.34 * ar, 0.29 * ar, 0.29 * ar, c1, 7);
+      tube(mix(sh, el, 0.72), el, null, 0.305 * ar, 0.305 * ar, 0.3 * ar, 0.3 * ar, c2, 7);
+      ball(el, 0.3 * ar, c2);
+      if (p.gk) tube(el, mix(el, hand, 0.6), null, 0.36, 0.36, 0.32, 0.32, c1, 7);
       const wr = mix(el, hand, 0.55);
       tube(el, wr, null, 0.26, 0.26, 0.22, 0.22, skin, 7);
       tube(wr, hand, null, 0.32, 0.32, 0.36, 0.36, glove, 7);
