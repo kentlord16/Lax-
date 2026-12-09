@@ -314,7 +314,7 @@ export function howToBody(): HTMLDivElement {
         h('li', null, h('b', null, 'HANDS OFF'), ' — let go of the stick on defence and your man drifts back to his mark. Grab it again and he\'s all yours.'),
         h('li', null, h('b', null, 'CHECK'), ' — poke the ball loose. Works best on a guy winding up. ', k('K')),
         h('li', null, h('b', null, 'HIT'), ' — lunge and flatten him. Into the boards hurts more. ', k('L')),
-        h('li', null, h('b', null, 'SCRAPS'), ' — after a big hit somebody may want to go. Jab, haymaker, block, and lean away from his wind-up to slip it. Win and your GRIT fills.'),
+        h('li', null, h('b', null, 'SCRAPS'), ' — once in a while a big hit gets somebody\'s blood up. Jab, haymaker, block, and lean away from his wind-up to slip it. Win and your GRIT fills.'),
         h('li', null, 'Stand in a passing lane with your man to pick it off.'),
         h('li', null, h('b', null, 'FACE-OFF'), ' — tap any button the instant the whistle goes. Early costs you.'),
       ),
@@ -392,7 +392,7 @@ export function settingsScreen() {
           'div',
           { class: 'panel grow', style: 'min-width:260px' },
           h('h3', null, 'SOUND'),
-          h('div', { class: 'set' }, h('label', null, 'Effects'), slider('sfx', 0, 1), h('label', null, 'Music'), slider('music', 0, 1), h('label', null, 'Announcer'), slider('voice', 0, 1), h('label', null, 'Beat during games'), tog('gameMusic'), h('label', null, 'Vibration'), tog('vibrate')),
+          h('div', { class: 'set' }, h('label', null, 'Effects'), slider('sfx', 0, 1), h('label', null, 'Music'), slider('music', 0, 1), h('label', null, 'Announcer'), slider('voice', 0, 1), h('label', null, 'Game music'), tog('gameMusic'), h('label', null, 'Vibration'), tog('vibrate')),
         ),
         h(
           'div',
