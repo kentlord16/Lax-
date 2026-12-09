@@ -1140,6 +1140,14 @@ export class Scene3 {
 
     const r = this.gRing;
     r.reset();
+    {
+      // straight-down shadow under a ball in the air: reads height on lobs and bounces
+      const bb = v.ball;
+      if (bb.mode !== BM.HELD && bb.z > 0.5) {
+        const hz = Math.min(1, bb.z / 14);
+        this.blob(r, bb.x, bb.y, 0.95 + hz * 0.5, 0.5 * (1 - hz * 0.6));
+      }
+    }
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
       this.blob(r, p.x, p.y, 2.6, 0.42);
