@@ -1199,6 +1199,8 @@ export class Scene3 {
       const rip = this.fx.net[sd < 0 ? 0 : 1];
       const lx = sd * (HL + 0.5);
       const on = rip > 0.02;
+      // right under the lens (deep defence camera) the lamp is just a red smear: skip it
+      if (sd * this.eye[0] > HL - 14 && !on) continue;
       r.abox(G(lx, 0, 10.1), 0.7, 0.8, 0.7, on && Math.sin(v.t * 30) > -0.3 ? [1, 0.2, 0.1, 1] : [0.35, 0.06, 0.04, 1], UNLIT);
       if (on) {
         const a = v.t * 9;
