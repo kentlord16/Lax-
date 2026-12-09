@@ -1085,7 +1085,7 @@ export class Scene3 {
     const star = v.s.lastScorer;
     for (const p of v.P) {
       let want = 1;
-      if ((follow || close) && p.id !== ex.ctrl && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
+      if ((follow || close) && p.id !== ex.ctrl && p.id !== ex.passTo && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
         const q = this.project(p.x, p.y, 3, this.prj);
         if (q[2] > 0) {
           const big = (q[2] * 6) / this.H; // body height as a share of the screen
