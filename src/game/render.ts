@@ -138,6 +138,7 @@ export class Renderer {
   private switchT = 0;
   private lastPassTo = -1;
   private passPopT = 0;
+  private passNameT = 0;
   private pv = [0, 0, 0];
 
   constructor(
@@ -1109,9 +1110,12 @@ export class Renderer {
     // who the pass is going to
     if (v.passTo !== this.lastPassTo) {
       if (v.passTo >= 0 && this.lastPassTo >= 0) this.passPopT = 0.18;
+      // the name shows when the target changes, then steps back to just the arrow
+      if (v.passTo >= 0) this.passNameT = 1.6;
       this.lastPassTo = v.passTo;
     }
     if (this.passPopT > 0) this.passPopT -= v.dt;
+    if (this.passNameT > 0) this.passNameT -= v.dt;
     if (v.passTo >= 0 && v.P[v.passTo]) {
       const m = v.P[v.passTo];
       const q = this.pt(m.x, m.y, 9.2 + Math.sin(v.t * 9) * 0.5);
@@ -1129,9 +1133,12 @@ export class Renderer {
       g.lineWidth = 2.5;
       g.stroke();
       g.fill();
-      if (this.gl) {
+      const na = Math.max(0, Math.min(1, this.passNameT / 0.3));
+      if (this.gl && na > 0) {
         const d2 = this.teams[m.team].roster[m.id % 6];
         const t = `PASS  ${shortName(d2.name).toUpperCase()}`;
+        g.save();
+        g.globalAlpha *= na;
         g.font = `${Math.round(10 * this.ui)}px ${FONT}`;
         g.textAlign = 'center';
         g.textBaseline = 'bottom';
@@ -1140,6 +1147,7 @@ export class Renderer {
         g.fillRect(mx - tw / 2, my - w * 1.2 - 16 * this.ui, tw, 14 * this.ui);
         g.fillStyle = '#3cf0ff';
         g.fillText(t, mx, my - w * 1.2 - 3 * this.ui);
+        g.restore();
       }
     }
     // in 3D the ring already marks you: the name only shows in open play, and steps aside for the shot HUD
