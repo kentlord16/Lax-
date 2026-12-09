@@ -611,7 +611,7 @@ export class Match {
     const b = s.P[e.p2];
     if (!a || !b || a.team === b.team || a.gk || b.gk) return;
     // rare: a fight should feel like an event, not a routine
-    if (Math.random() > (e.s === 'boards' ? 0.16 : 0.07)) return;
+    if (Math.random() > (e.s === 'boards' ? 0.1 : 0.028)) return;
     this.askIds = a.team === 0 ? [a.id, b.id] : [b.id, a.id];
     this.askAt = this.t + 0.8;
   }
