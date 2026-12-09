@@ -665,6 +665,9 @@ export class Scene3 {
   /** Shot wind-up, 0..1, set by the renderer each frame. */
   push = 0;
   private pushS = 0;
+  /** Title / menu backdrop: the face-off camera drifts. */
+  demo = false;
+  private drift = 0;
 
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
     const fx = this.fx;
@@ -694,6 +697,12 @@ export class Scene3 {
       // face-off: down low behind the draw
       e = [-36, 25, -24];
       c = [5, 0, 1];
+      if (this.demo) {
+        // behind the title: a slow drift so the menu feels alive
+        this.drift += dt;
+        const T = this.drift;
+        e = [-36 + Math.sin(T * 0.13) * 7, 24 + Math.sin(T * 0.09) * 3, -24 + Math.sin(T * 0.07) * 16];
+      }
     } else if (replay) {
       // low and tight from the wing, swinging round as the play develops
       const f = focus || { x: tx, y: ty };

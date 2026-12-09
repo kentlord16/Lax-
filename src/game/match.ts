@@ -129,6 +129,7 @@ export class Match {
     this.r.persp = true;
     this.r.lefty = !!o.lefty;
     if (o.broadcast !== false) this.r.use3d();
+    if (this.r.gl) this.r.gl.demo = o.mode === 'demo';
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;
