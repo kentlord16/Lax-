@@ -338,7 +338,7 @@ export class Controls {
           g.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, gritLeft)));
           g.stroke();
         }
-        label = gritOn ? 'ON' : 'GRIT';
+        label = gritOn ? `${Math.ceil(Math.max(0, gritLeft) * 10)}` : 'GRIT';
       } else {
         // a button with nothing to do right now stays out of sight (taps still count)
         if (label === '') continue;
