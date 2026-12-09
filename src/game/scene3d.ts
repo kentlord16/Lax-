@@ -871,7 +871,13 @@ export class Scene3 {
     crouch = P.crouch;
 
     // ---- local -> world
-    const spin = p.st === PS.DODGE ? p.stT * 18 : 0;
+    // dodge: one full roll, turning toward the side you cut to (starts and ends square, no snap)
+    let spin = 0;
+    if (p.st === PS.DODGE) {
+      const e = Math.max(0, Math.min(1, p.stT / 0.4));
+      const side = Math.sin(Math.atan2(p.vy, p.vx) - p.face) < 0 ? -1 : 1;
+      spin = side * Math.PI * 2 * Math.pow(e, 1.4);
+    }
     const cf = Math.cos(p.face + spin);
     const sf = Math.sin(p.face + spin);
     const ct = Math.cos(tilt);
