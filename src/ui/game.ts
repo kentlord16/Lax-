@@ -9,7 +9,7 @@ import { lum } from '../game/render';
 import { cfgForDifficulty, defaultCfg } from '../sim/sim';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { persist, save, settle } from '../store';
-import { btn, h, modal, mount, root, scr } from './dom';
+import { btn, h, modal, mount, root, scr, seg } from './dom';
 import { circuitScreen, howToBody, mainMenu, playSetup } from './menus';
 import { onlineScreen } from './online';
 
@@ -184,7 +184,7 @@ function pauseMenu(m: Match, spec: Spec) {
   const resume = () => m.setPaused(false);
   modal(
     online ? 'MENU' : 'PAUSED',
-    [pauseCard(m, spec), online ? h('p', null, "The clock doesn't stop for online games.") : null],
+    [pauseCard(m, spec), quickSettings(m, online), online ? h('p', null, "The clock doesn't stop for online games.") : null],
     [
       ['RESUME', resume, 'pri'],
       [
@@ -202,6 +202,29 @@ function pauseMenu(m: Match, spec: Spec) {
         'red',
       ],
     ],
+  );
+}
+
+/** The few switches worth flipping mid-game; they apply at once and are saved. */
+function quickSettings(m: Match, online: boolean) {
+  const st = save.settings;
+  const tog = (label: string, key: 'gameMusic' | 'vibrate' | 'fights', on?: (v: boolean) => void) => {
+    const el = seg([['ON', true], ['OFF', false]] as [string, boolean][], st[key] !== false, (v) => {
+      st[key] = v;
+      (m.o as any)[key] = v;
+      on?.(v);
+      persist();
+      audio.play('click');
+    });
+    el.classList.add('tog');
+    return [h('label', null, label), el];
+  };
+  return h(
+    'div',
+    { class: 'set quick' },
+    ...tog('Music', 'gameMusic', (v) => audio.music(v ? 'game' : '')),
+    ...tog('Vibration', 'vibrate'),
+    ...(online ? [] : tog('Fights', 'fights')),
   );
 }
 

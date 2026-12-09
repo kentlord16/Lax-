@@ -1421,3 +1421,22 @@ input[type='color'] {
   transform: skewX(-10deg);
   vertical-align: 2px;
 }
+
+/* pause: quick switches in one tight row */
+.set.quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+  justify-content: center;
+}
+.set.quick label {
+  font-size: 12px;
+  opacity: 0.75;
+  margin-left: 6px;
+}
+.set.quick .seg.tog button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
