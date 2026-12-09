@@ -43,6 +43,10 @@ Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 8
 | Pass buffer / scoop assist | `s.bufA` (0.22 s, only while a pass is coming to you); steered player scoops from 3.2 ft vs 2.7 |
 | Pump fake | `pumpFake` in `src/sim/sim.ts`: human tap under 0.14 charge; goalie lurches 1.7 ft toward aim side and staggers; reuses `cdCheck` as cooldown |
 | Camera look-ahead | `lead` in `Match` camera block (±9 ft x, ±5 ft y, eased) |
+| Pass target / switching | `s.ptg` sticky target (+0.45/0.6 hysteresis in `passTarget`); `switchCtrl` picks by stick direction when held past 0.55 |
+| Defensive assist | `s.idle`: human defender's stick idle 0.7 s → AI mark movement at 60% |
+| Shielding | `resolveCheck`: checker in front of carrier +0.05, behind −0.08 (not while winding up) |
+| Gait | `figure` in `scene3d.ts`: phase rate = speed / stride, so feet don't slide |
 | Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
 | Check and hit success, penalties | `resolveCheck`, `resolveHit` |
 | GRIT gain | `addGrit(...)` calls in `sim.ts` (meter is 0..1; active for 10 s) |

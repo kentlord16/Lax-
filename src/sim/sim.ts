@@ -169,6 +169,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     prev: [noInput(), noInput()],
     bufA: [0, 0],
     ptg: [-1, -1],
+    idle: [0, 0],
     stats: P.map(() => ({ g: 0, a: 0, sh: 0, sv: 0, hit: 0, lb: 0, ta: 0 })),
     ts: [tstat(), tstat()],
     winner: -1,
@@ -1132,6 +1133,12 @@ const it: Intent = {
   call: false,
 };
 
+const it2: Intent = { ...it };
+function resetIntent2() {
+  Object.assign(it2, it);
+  it2.mx = it2.my = 0;
+}
+
 function resetIntent() {
   it.mx = 0;
   it.my = 0;
@@ -1299,8 +1306,24 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
   if (p.cdDodge > 0) p.cdDodge -= DT;
   const human = s.cfg.human[p.team] && s.ctrl[p.team] === p.id;
   resetIntent();
-  if (human) humanIntent(s, p, inp[p.team], s.prev[p.team]);
-  else aiIntent(s, p, it);
+  if (human) {
+    humanIntent(s, p, inp[p.team], s.prev[p.team]);
+    // defensive assist: a thumb off the stick for a beat drifts your man back to his mark
+    // at a jog, so a moment's thought doesn't leave a pylon in the lane
+    const t = p.team;
+    const bt = ballTeam(s);
+    if (!p.gk && bt >= 0 && bt !== t && Math.hypot(it.mx, it.my) < 0.1) {
+      s.idle[t] += DT;
+      if (s.idle[t] > 0.7) {
+        resetIntent2();
+        aiIntent(s, p, it2);
+        const m = Math.hypot(it2.mx, it2.my);
+        const k = m > 0.6 ? 0.6 / m : 1;
+        it.mx = it2.mx * k;
+        it.my = it2.my * k;
+      }
+    } else s.idle[t] = 0;
+  } else aiIntent(s, p, it);
   if (!live) {
     it.pass = it.charge = it.shoot = it.dodge = it.check = it.hit = it.grit = it.sw = it.call = false;
   }

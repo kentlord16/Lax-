@@ -247,6 +247,8 @@ export interface S {
   bufA: [number, number];
   /** Sticky pass target per team while a human carries: what the arrow shows is what the pass hits. */
   ptg: [number, number];
+  /** Seconds each human's stick has been idle on defence (drives the drift-to-your-man assist). */
+  idle: [number, number];
   stats: PStat[];
   ts: [TStat, TStat];
   winner: number;
