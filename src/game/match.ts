@@ -112,6 +112,7 @@ export class Match {
   private askAt = -1;
   private askIds: [number, number] = [-1, -1];
   private fightsLeft = 1;
+  private lastScv = 0;
   private fightCd = 75;
   private fw = 0;
   private resize = () => {
@@ -577,6 +578,12 @@ export class Match {
       this.ctl.draw(g, { a: "DROP 'EM", b: '', c: 'WALK' }, false, false, 0, this.t, r.kits[0].c1);
     } else if (this.me >= 0 && !this.replay && !this.fight) {
       const c = s.P[s.ctrl[0]];
+      {
+        // last five on our shot clock: a tick per second says shoot it
+        const scv = Math.ceil(s.sc - 0.001);
+        if (!this.paused && !this.quiet && s.phase === PH.PLAY && s.poss === 0 && scv >= 1 && scv <= 5 && scv !== this.lastScv) this.o.audio.play('click', { vol: 0.35 + (5 - scv) * 0.08 });
+        this.lastScv = scv;
+      }
       r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
       // controls step back while the play is dead so the celebration owns the screen
       const quiet = s.phase === PH.GOAL || s.phase === PH.QEND || s.phase === PH.FINAL ? 0.3 : 1;
