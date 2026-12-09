@@ -312,7 +312,7 @@ export function howToBody(): HTMLDivElement {
         null,
         h('li', null, h('b', null, 'SWITCH'), ' — jump to the man nearest the ball. Hold the stick toward a teammate as you tap to pick him instead. ', k('J')),
         h('li', null, h('b', null, 'HANDS OFF'), ' — let go of the stick on defence and your man drifts back to his mark. Grab it again and he\'s all yours.'),
-        h('li', null, h('b', null, 'CHECK'), ' — poke the ball loose. Works best on a guy winding up. ', k('K')),
+        h('li', null, h('b', null, 'CHECK'), ' — poke the ball loose. Works best on a guy winding up. Swing it as a pass goes by to knock it down. ', k('K')),
         h('li', null, h('b', null, 'HIT'), ' — lunge and flatten him. Into the boards hurts more. ', k('L')),
         h('li', null, h('b', null, 'SCRAPS'), ' — once in a while a big hit gets somebody\'s blood up. Jab, haymaker, block, and lean away from his wind-up to slip it. Win and your GRIT fills.'),
         h('li', null, 'Stand in a passing lane with your man to pick it off.'),

@@ -1020,11 +1020,14 @@ function ballTick(s: S) {
       // pick-offs
       for (const o of s.P) {
         if (o.team === t || !able(o) || (b.miss >> o.id) & 1) continue;
-        if (dist(o, b) < (o.gk ? 3.3 : 2.9)) {
+        // a stick swung into the lane reaches further and gets more of it
+        const swing = o.st === PS.CHECK;
+        if (dist(o, b) < (o.gk ? 3.3 : swing ? 3.7 : 2.9)) {
           b.miss |= 1 << o.id;
           let pi = 0.17 + (o.a.def - 70) * 0.004 + [-0.08, -0.03, 0, 0.05][s.cfg.lvl[o.team]];
           const mine = s.cfg.human[o.team] && s.ctrl[o.team] === o.id;
           if (mine) pi += 0.3;
+          if (swing) pi += 0.18;
           else if (s.cfg.human[o.team]) pi -= 0.02;
           if (o.gk) pi += 0.2;
           if (rnd(s) < pi) {
