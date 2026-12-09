@@ -55,8 +55,12 @@ export class Scene3 {
   private aoB!: Batch;
   private signB!: Batch;
   private dyn: Batch;
+  private ghostB: Batch;
   private rings: Batch;
   private gDyn = new Geo(62000, 190000);
+  private gGhost = new Geo(16000, 48000);
+  private ghA: number[] = [];
+  private prj = [0, 0, 0];
   private gRing = new Geo(6000, 18000);
   private gNet = new Geo(800, 2400);
   private orbit = 0;
@@ -104,12 +108,13 @@ export class Scene3 {
     this.build();
     this.atlas = gl.texture(this.numbers());
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
+    this.ghostB = gl.batch(this.gGhost, this.atlas, true);
     this.rings = gl.batch(this.gRing, null, true);
   }
 
   dispose() {
     const gl = this.gl;
-    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.rings]) gl.free(b);
+    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings]) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
   }
@@ -1066,7 +1071,30 @@ export class Scene3 {
     const gl = this.gl;
     const g = this.gDyn;
     g.reset();
-    for (const p of v.P) this.figure(g, p, v, dt);
+    const gh = this.gGhost;
+    gh.reset();
+    // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
+    const follow = v.mode === 0 || v.mode === 1;
+    for (const p of v.P) {
+      let want = 1;
+      if (follow && p.id !== ex.ctrl && p.id !== v.ball.owner && p.st !== PS.BOX) {
+        const q = this.project(p.x, p.y, 3, this.prj);
+        if (q[2] > 0) {
+          const big = (q[2] * 6) / this.H; // body height as a share of the screen
+          const low = q[1] / this.H;
+          want = 1 - Math.max(0, Math.min(1, (big - 0.1) / 0.07)) * Math.max(0, Math.min(1, (low - 0.7) / 0.12)) * 0.5;
+        }
+      }
+      const a = (this.ghA[p.id] ??= 1);
+      this.ghA[p.id] = a + (want - a) * Math.min(1, dt * 8);
+      if (this.ghA[p.id] < 0.97 && !gh.full(6000, 18000)) {
+        const v0 = gh.nv;
+        this.figure(gh, p, v, dt);
+        const al = this.ghA[p.id];
+        for (let i = v0; i < gh.nv; i++) gh.v[i * 13 + 11] *= al;
+      } else this.figure(g, p, v, dt);
+    }
+    gl.upload(this.ghostB, gh);
     const b = v.ball;
     if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(0.42, b.z)), 0.5, b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot ? UNLIT : LIT);
     gl.upload(this.dyn, g);
@@ -1160,9 +1188,11 @@ export class Scene3 {
     const sa = 0.34 - this.arena.dark * 0.12;
     gl.shadow(this.casters, sa);
     gl.shadow(this.dyn, sa);
+    gl.shadow(this.ghostB, sa * 0.7);
     gl.draw(this.casters);
     gl.rim(1);
     gl.draw(this.dyn);
+    if (this.ghostB.n) gl.ghost(this.ghostB);
     gl.rim(0);
     gl.draw(this.signB);
     gl.draw(this.netB, true);

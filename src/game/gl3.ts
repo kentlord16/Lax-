@@ -447,6 +447,22 @@ export class GL3 {
     if (inside) gl.disable(gl.CULL_FACE);
   }
 
+  /** See-through bodies: depth first so only the nearest surface blends (no inner limbs showing). */
+  ghost(b: Batch) {
+    if (!b.n) return;
+    const gl = this.gl;
+    this.bind(b);
+    gl.colorMask(false, false, false, false);
+    gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_SHORT, 0);
+    gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_SHORT, 0);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
   /** Draw a batch squashed onto the floor as one even shadow. */
   shadow(b: Batch, alpha: number) {
     if (!b.n) return;
