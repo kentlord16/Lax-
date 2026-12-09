@@ -245,6 +245,8 @@ export interface S {
   prev: [Input, Input];
   /** Pass taps a human made just before the ball reached them, so a quick catch-and-move still goes. */
   bufA: [number, number];
+  /** Sticky pass target per team while a human carries: what the arrow shows is what the pass hits. */
+  ptg: [number, number];
   stats: PStat[];
   ts: [TStat, TStat];
   winner: number;

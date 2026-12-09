@@ -254,6 +254,12 @@ void main(){
     float wrap = nl * 0.5 + 0.5;
     vec3 base = col;
     col *= uAmb * (0.7 + 0.3 * n.y) + uSun * (d * 0.8 + wrap * wrap * 0.3);
+    if (n.y > 0.97 && vW.y < 0.08) {
+      // sealed concrete: a broad soft sheen toward the lamps
+      vec3 ve = normalize(uEye - vW);
+      float h = max(dot(n, normalize(ve + uL)), 0.0);
+      col += uSun * (pow(h, 14.0) * 0.14 + pow(h, 90.0) * 0.08);
+    }
     if (uRim > 0.0) {
       vec3 vd = normalize(uEye - vW);
       float r = pow(1.0 - max(dot(n, vd), 0.0), 3.0);

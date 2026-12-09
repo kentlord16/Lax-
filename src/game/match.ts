@@ -111,8 +111,8 @@ export class Match {
   private ask: { mine: number; theirs: number; t: number; armed: boolean } | null = null;
   private askAt = -1;
   private askIds: [number, number] = [-1, -1];
-  private fightsLeft = 2;
-  private fightCd = 25;
+  private fightsLeft = 1;
+  private fightCd = 75;
   private fw = 0;
   private resize = () => {
     this.r.resize();
@@ -338,7 +338,7 @@ export class Match {
         if (q.armed && raw.a) {
           this.ask = null;
           this.fightsLeft--;
-          this.fightCd = this.t + 45;
+          this.fightCd = this.t + 150;
           this.fightIds = [q.mine, q.theirs];
           const au = o.audio;
           this.fight = new Fight({
@@ -354,7 +354,7 @@ export class Match {
           au.say('The gloves are off!', true);
         } else if ((q.armed && raw.c) || q.t <= 0) {
           this.ask = null;
-          this.fightCd = this.t + 20;
+          this.fightCd = this.t + 70;
         }
       } else if (this.replay) {
         this.replay.pos += dt * 30 * 0.6;
@@ -527,10 +527,12 @@ export class Match {
     r.follow(tx, ty, dt, false, mode, focus);
     let passTo = -1;
     if (this.me >= 0 && !this.replay && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
-      const c = s.P[s.ctrl[0]];
-      const raw = this.lastIn;
-      const tg = passTarget(s, c, raw.mx, raw.my);
-      if (tg) passTo = tg.id;
+      // the sim keeps a sticky target each tick; fall back to a fresh pick before its first tick
+      if (s.ptg[0] >= 0) passTo = s.ptg[0];
+      else {
+        const tg = passTarget(s, s.P[s.ctrl[0]], this.lastIn.mx, this.lastIn.my);
+        if (tg) passTo = tg.id;
+      }
     }
     const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo, mode };
     {
@@ -608,7 +610,8 @@ export class Match {
     const a = s.P[e.p];
     const b = s.P[e.p2];
     if (!a || !b || a.team === b.team || a.gk || b.gk) return;
-    if (Math.random() > (e.s === 'boards' ? 0.5 : 0.33)) return;
+    // rare: a fight should feel like an event, not a routine
+    if (Math.random() > (e.s === 'boards' ? 0.16 : 0.07)) return;
     this.askIds = a.team === 0 ? [a.id, b.id] : [b.id, a.id];
     this.askAt = this.t + 0.8;
   }

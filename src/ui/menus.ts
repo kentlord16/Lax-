@@ -294,7 +294,7 @@ export function howToBody(): HTMLDivElement {
       h(
         'ul',
         null,
-        h('li', null, h('b', null, 'PASS'), ' — point the stick at a teammate and tap. ', k('J')),
+        h('li', null, h('b', null, 'PASS'), ' — point the stick at a teammate and tap. The name tag shows who it goes to. ', k('J')),
         h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. While you hold, slide your thumb on the button (or steer) to move the aim spot: the goal picture shades what the goalie covers, and the corners he can\'t reach light up green. Beat him to a corner. ', k('K')),
         h('li', null, h('b', null, 'PUMP FAKE'), ' — just tap SHOOT. The goalie bites toward your aim side: then wind up and go the other way.'),
         h('li', null, h('b', null, 'QUICK-STICK'), ' — hold SHOOT while a pass is in the air.'),
@@ -309,7 +309,7 @@ export function howToBody(): HTMLDivElement {
       h(
         'ul',
         null,
-        h('li', null, h('b', null, 'SWITCH'), ' — jump to the man nearest the ball. ', k('J')),
+        h('li', null, h('b', null, 'SWITCH'), ' — jump to the man nearest the ball. Hold the stick toward a teammate as you tap to pick him instead. ', k('J')),
         h('li', null, h('b', null, 'CHECK'), ' — poke the ball loose. Works best on a guy winding up. ', k('K')),
         h('li', null, h('b', null, 'HIT'), ' — lunge and flatten him. Into the boards hurts more. ', k('L')),
         h('li', null, h('b', null, 'SCRAPS'), ' — after a big hit somebody may want to go. Jab, haymaker, block, and lean away from his wind-up to slip it. Win and your GRIT fills.'),

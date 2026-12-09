@@ -168,6 +168,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     why: '',
     prev: [noInput(), noInput()],
     bufA: [0, 0],
+    ptg: [-1, -1],
     stats: P.map(() => ({ g: 0, a: 0, sh: 0, sv: 0, hit: 0, lb: 0, ta: 0 })),
     ts: [tstat(), tstat()],
     winner: -1,
@@ -323,8 +324,29 @@ function defTouch(s: S) {
   s.eight = EIGHT;
 }
 
-function switchCtrl(s: S, t: number) {
+function switchCtrl(s: S, t: number, mx = 0, my = 0) {
   const b = s.ball;
+  const cur = s.P[s.ctrl[t]];
+  // stick held: hop to the man that way (from the current one), like a right-stick switch
+  if (Math.hypot(mx, my) > 0.55) {
+    const sa = Math.atan2(my, mx);
+    let best: P | null = null;
+    let bs = 1e9;
+    for (const m of s.P) {
+      if (m.team !== t || m.id === cur.id || m.gk || !able(m)) continue;
+      const ad = Math.abs(angDiff(Math.atan2(m.y - cur.y, m.x - cur.x), sa));
+      if (ad > 1.1) continue;
+      const sc = ad * 22 + dist(m, cur);
+      if (sc < bs) {
+        bs = sc;
+        best = m;
+      }
+    }
+    if (best) {
+      s.ctrl[t] = best.id;
+      return;
+    }
+  }
   const n = nearestMate(s, t, b.x, b.y, s.ctrl[t]);
   if (n) s.ctrl[t] = n.id;
 }
@@ -332,7 +354,7 @@ function switchCtrl(s: S, t: number) {
 // ---------------------------------------------------------------- actions
 
 /** Who a pass thrown right now would go to, given where the stick is pointing. */
-export function passTarget(s: S, p: P, mx: number, my: number): P | null {
+export function passTarget(s: S, p: P, mx: number, my: number, keep = -1): P | null {
   const dir = dirOf(p.team);
   const stick = Math.hypot(mx, my) > 0.3;
   const sa = Math.atan2(my, mx);
@@ -352,6 +374,8 @@ export function passTarget(s: S, p: P, mx: number, my: number): P | null {
       sc = open * 0.1 + dir * (m.x - p.x) * 0.012 - d * 0.012;
       if (s.crossed && dir * m.x < 1) sc -= 5;
     }
+    // hysteresis: the target already shown holds unless another is clearly better
+    if (m.id === keep) sc += stick ? 0.45 : 0.6;
     if (sc > bs) {
       bs = sc;
       tgt = m;
@@ -1145,6 +1169,9 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
   const tm = p.team;
   if (s.bufA[tm] > 0) s.bufA[tm] -= DT;
   if (mine) {
+    const pt = passTarget(s, p, inp.mx, inp.my, s.ptg[tm]);
+    s.ptg[tm] = pt ? pt.id : -1;
+    it.passTo = s.ptg[tm];
     it.pass = eA || s.bufA[tm] > 0;
     s.bufA[tm] = 0;
     it.charge = inp.b;
@@ -1153,6 +1180,7 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     it.aimZ = Number.isFinite(inp.az) ? inp.az! : NaN;
     it.dodge = eC;
   } else if (toMe) {
+    s.ptg[tm] = -1;
     it.qs = inp.b;
     if (eA) s.bufA[tm] = 0.22;
   } else if (teamHas) {
@@ -1289,7 +1317,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         p.st = PS.STAGGER;
         p.stT = 0.25;
       }
-      if (human && it.sw) switchCtrl(s, p.team);
+      if (human && it.sw) switchCtrl(s, p.team, it.mx, it.my);
       break;
     }
     case PS.DODGE: {
@@ -1340,7 +1368,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       movePlayer(s, p, live);
       p.stT -= DT;
       if (p.stT <= 0) p.st = PS.FREE;
-      if (human && it.sw) switchCtrl(s, p.team);
+      if (human && it.sw) switchCtrl(s, p.team, it.mx, it.my);
       break;
     }
     case PS.CELEB: {
@@ -1361,7 +1389,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       } else {
         p.charge = 0;
         if (human) p.qsT = it.qs ? p.qsT + DT : 0;
-        if (it.sw) switchCtrl(s, p.team);
+        if (it.sw) switchCtrl(s, p.team, it.mx, it.my);
         else if (it.call) {
           const g = goalieOf(s, p.team);
           if (b.owner === g.id) doPass(s, g, p.id, 0, 0);

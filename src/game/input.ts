@@ -20,6 +20,7 @@ export class Controls {
   touchUsed = false;
   lefty = false;
   autoSprint = true;
+  private sprOn = false;
   /** While true the shoot button is an aim pad: sliding the thumb on it aims instead of rolling to another button. */
   aimMode = false;
   /** Buttons whose move would land right now: they glow. */
@@ -223,7 +224,8 @@ export class Controls {
         const k = (m * (0.35 + 0.65 * m)) / Math.min(d, 1);
         mx = dx * k;
         my = dy * k;
-        if (this.autoSprint && d > 0.9) i.spr = true;
+        // hysteresis: a thumb resting on the rim shouldn't flicker in and out of a sprint
+        if (this.autoSprint && d > (this.sprOn ? 0.78 : 0.9)) i.spr = true;
       }
     }
     i.a = i.a || this.btn('a');
@@ -250,6 +252,7 @@ export class Controls {
       this.padPause = B(9);
       break;
     }
+    this.sprOn = i.spr;
     i.mx = mx;
     i.my = my;
     return i;
@@ -300,7 +303,7 @@ export class Controls {
       }
       kx += dx;
       ky += dy;
-      if (d > R * 0.9) {
+      if (this.sprOn) {
         g.strokeStyle = 'rgba(255,225,74,0.8)';
         g.beginPath();
         g.arc(sx, sy, R + 5 * ui, 0, Math.PI * 2);
