@@ -1,5 +1,5 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
-import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PS, TeamDef } from '../sim/types';
+import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PH, PS, TeamDef } from '../sim/types';
 import { Arena, buildFloor, buildLights, LIGHT_MARGIN } from './arenas';
 import { Fx } from './fx';
 import { Batch, GL3, Geo, LIT, M4, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
@@ -794,8 +794,15 @@ export class Scene3 {
     let d: V3 = [0.25, 0.8, 0.65 * h];
     const shoot = this.fx.shootT[p.id];
     let saveSide = 0;
+    const foC = s.phase === PH.FACEOFF && !p.gk && Math.hypot(p.x, p.y) < 5;
     if (down) tilt = Math.PI / 2;
-    else if (celeb) {
+    else if (foC) {
+      // face-off: down in a crouch, stick laid flat on the floor by the ball
+      B = [0.9, 2.6, 0.1 * h];
+      d = [0.85, -0.53, -0.05 * h];
+      crouch = 0.8;
+      lean = 0.62;
+    } else if (celeb) {
       const style = (p.id + s.score[0] + s.score[1]) % 3;
       if (style === 0) {
         B = [0.1, 5.7, 0.7 * h];
