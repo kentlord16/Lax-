@@ -70,6 +70,7 @@ export class Scene3 {
   private eye: V3 = [-60, 34, 0];
   private look: V3 = [0, 0, 0];
   private def = 0;
+  private gph: number[] = [];
   private wasReplay = false;
   private L: V3;
   private amb: V3;
@@ -749,7 +750,13 @@ export class Scene3 {
     const has = v.ball.owner === p.id && v.ball.mode === BM.HELD;
     const sp = Math.hypot(p.vx, p.vy);
     const moving = sp > 2.5 && p.st !== PS.DOWN;
-    const ph = p.run * 0.62;
+    // gait phase advances with ground speed over stride length, so planted feet stay planted
+    const strideT = moving ? Math.min(1.65, 0.5 + sp * 0.058) : 0;
+    let ph = this.gph[p.id] || 0;
+    if (moving) {
+      ph += (sp / (strideT * S * 0.637)) * Math.max(0, Math.min(0.1, dt)) * (v.replay ? 0.6 : 1);
+      this.gph[p.id] = ph;
+    }
     const celeb = p.st === PS.CELEB;
     const down = p.st === PS.DOWN;
     const grit = s.gritT[p.team] > 0;
@@ -891,7 +898,8 @@ export class Scene3 {
       return add(add(a, sc(dn, x)), sc(bd, hh));
     };
 
-    const bob = moving ? Math.abs(Math.sin(ph)) * 0.16 : 0;
+    // high over the planted foot, low as the legs scissor apart
+    const bob = moving ? Math.abs(Math.cos(ph)) * 0.18 : 0;
     const hipY = 3.05 - crouch + bob;
     const side: V3 = [Math.sin(tw), 0, Math.cos(tw)];
     const fwd: V3 = [Math.cos(tw), 0, -Math.sin(tw)];
@@ -902,11 +910,11 @@ export class Scene3 {
     const sock = c2[0] + c2[1] + c2[2] > 1.2 ? c2 : rgba('#f1f1f1');
 
     // legs
-    const stride = moving ? Math.min(1.5, 0.45 + sp * 0.045) : 0;
+    const stride = strideT;
     for (const sg of [-1, 1]) {
       const pp = ph + (sg > 0 ? 0 : Math.PI);
       const fz = sg * (p.gk ? 0.95 : 0.5);
-      const foot: V3 = [Math.sin(pp) * stride, Math.max(0, Math.cos(pp)) * 0.75 * (stride / 1.5) + 0.3, fz];
+      const foot: V3 = [Math.sin(pp) * stride, Math.max(0, Math.cos(pp)) * 0.75 * Math.min(1, stride / 1.5) + 0.3, fz];
       const hip: V3 = [0, hipY, sg * 0.42];
       const knee = ik(hip, foot, 1.55, 1.55, [1, 0.2, 0]);
       const midT = mix(hip, knee, 0.62);
