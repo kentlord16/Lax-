@@ -675,6 +675,7 @@ export class Scene3 {
   /** Title / menu backdrop: the face-off camera drifts. */
   demo = false;
   private drift = 0;
+  camOverride: { e: V3; c: V3 } | null = null;
 
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
     const fx = this.fx;
@@ -729,6 +730,12 @@ export class Scene3 {
       const lost = ex - (x - back);
       e = [ex, 41 * zf + lost * 0.6, ty * 0.5];
       c = [x + 14 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
+    }
+    if (this.camOverride) {
+      // dev hook for close-up checks of the models
+      e = this.camOverride.e;
+      c = this.camOverride.c;
+      snap = true;
     }
     const k = snap ? 1 : Math.min(1, dt * (replay ? 3 : goal ? 2.4 : mode === 4 ? 2.5 : 5));
     this.eye = mix(this.eye, e, k);
@@ -925,9 +932,13 @@ export class Scene3 {
       const q = Wd(l);
       return [p.x + q[0] * S, q[1] * S + jump + st * 0.5, p.y + q[2] * S];
     };
+    // detail by screen size: close-ups (replays, goal cams, face-offs) get rounder limbs
+    const pr = this.project(p.x, p.y, 3, this.prj);
+    const dq = pr[2] > this.H / 34 ? 1.6 : pr[2] > this.H / 70 ? 1.25 : 1;
     const tube = (a: V3, b: V3, side: V3 | null, ru0: number, rv0: number, ru1: number, rv1: number, col: RGBA, seg = 7, col1?: RGBA) =>
-      g.tube(W(a), W(b), side ? Wd(side) : null, ru0 * S, rv0 * S, ru1 * S, rv1 * S, col, seg, true, LIT, col1);
-    const ball = (c: V3, r: number, col: RGBA, flag = LIT) => g.ball(W(c), r * S, col, 7, 5, flag);
+      g.tube(W(a), W(b), side ? Wd(side) : null, ru0 * S, rv0 * S, ru1 * S, rv1 * S, col, Math.round(seg * dq), true, LIT, col1);
+    const ball = (c: V3, r: number, col: RGBA, flag = LIT) => g.ball(W(c), r * S, col, Math.round(7 * dq), Math.round(5 * dq), flag);
+    const v0 = g.nv;
     const ik = (a: V3, b: V3, l1: number, l2: number, bend: V3): V3 => {
       const dd = sub(b, a);
       const L = Math.min(len(dd), l1 + l2 - 0.02);
@@ -947,6 +958,8 @@ export class Scene3 {
     const C: V3 = [lean, hipY + 2.2 - lean * 0.25, 0];
     const dark = rgba('#16171a');
     const pad = rgba('#ecebe6');
+    const shoe = rgba(def.look.gloves === 1 ? '#f1f1f1' : '#1b1c20');
+    const sole = rgba(def.look.gloves === 1 ? '#2a2b30' : '#ececea');
     const sock = c2[0] + c2[1] + c2[2] > 1.2 ? c2 : rgba('#f1f1f1');
 
     // legs
@@ -971,19 +984,32 @@ export class Scene3 {
         tube(knee, ms, null, 0.3, 0.3, 0.27, 0.27, skin, 7);
         tube(ms, foot, null, 0.27, 0.27, 0.22, 0.22, sock, 7);
       }
-      const fc = W([foot[0] + 0.3, foot[1] - 0.1, foot[2]]);
-      g.box(fc, sc(Wd([1, 0, 0]), 0.56 * S), sc(Wd([0, 1, 0]), 0.18 * S), sc(Wd([0, 0, 1]), 0.24 * S), dark);
-      g.box(W([foot[0] + 0.3, foot[1] - 0.25, foot[2]]), sc(Wd([1, 0, 0]), 0.58 * S), sc(Wd([0, 1, 0]), 0.05 * S), sc(Wd([0, 0, 1]), 0.25 * S), rgba('#e8e8e8'));
+      // shoe: a rounded upper from heel to toe sitting on a sole that just peeks out, heel tab in the kit colour
+      const fy = foot[1] - 0.1;
+      const heel: V3 = [foot[0] - 0.18, fy, foot[2]];
+      const toe: V3 = [foot[0] + 0.56, fy - 0.05, foot[2]];
+      tube(heel, toe, [0, 1, 0], 0.21, 0.23, 0.14, 0.2, shoe, 8);
+      ball(toe, 0.15, shoe);
+      tube([heel[0] - 0.02, fy - 0.17, foot[2]], [toe[0] + 0.06, fy - 0.19, foot[2]], [0, 1, 0], 0.05, 0.245, 0.05, 0.215, sole, 7);
+      tube([heel[0] - 0.06, fy + 0.02, foot[2]], [heel[0] + 0.12, fy + 0.06, foot[2]], [0, 1, 0], 0.2, 0.235, 0.22, 0.24, c2, 6);
     }
 
     // shorts, jersey, shoulders
-    tube([0, hipY - 0.55, 0], [0, hipY + 0.3, 0], [0, 0, 1], 0.84, 0.56, 0.82, 0.54, shorts, 10);
+    tube([0, hipY - 0.6, 0], [0, hipY + 0.3, 0], [0, 0, 1], 0.88, 0.6, 0.82, 0.54, shorts, 12);
     const rw = p.gk ? 1.3 : 1.04;
     const waist: V3 = [Hc[0], Hc[1] + 0.12, 0];
     const chest = mix(waist, C, 0.72);
-    tube(waist, mix(waist, C, 0.09), side, 0.83, 0.55, 0.84, 0.56, c2, 10);
-    tube(mix(waist, C, 0.09), chest, side, 0.82, 0.53, rw, p.gk ? 0.74 : 0.64, c1, 10);
-    tube(chest, C, side, rw, p.gk ? 0.74 : 0.64, rw * 0.9, 0.56, c1, 10);
+    tube(waist, mix(waist, C, 0.09), side, 0.83, 0.55, 0.84, 0.56, c2, 12);
+    tube(mix(waist, C, 0.09), chest, side, 0.8, 0.53, rw, p.gk ? 0.74 : 0.64, c1, 12);
+    tube(chest, C, side, rw, p.gk ? 0.74 : 0.64, rw * 0.9, 0.56, c1, 12);
+    // side panels in the second colour give the jersey a cut instead of a tube
+    for (const sd of [-1, 1]) {
+      const a0 = add(mix(waist, C, 0.12), sc(side, sd * 0.79));
+      const a1 = add(mix(waist, C, 0.8), sc(side, sd * rw * 0.97));
+      tube(a0, a1, fwd, 0.07, 0.3, 0.07, p.gk ? 0.42 : 0.36, c2, 6);
+    }
+    // collar
+    tube(add(C, [-0.02, -0.05, 0]), add(C, [0.04, 0.16, 0]), side, 0.42, 0.34, 0.36, 0.3, c2, 10);
     const shL = add(C, add(sc(side, -rw * 0.92), [0, -0.16, 0]));
     const shR = add(C, add(sc(side, rw * 0.92), [0, -0.16, 0]));
     // shoulder pads: a yoke across the top with a cap each side
@@ -1012,9 +1038,13 @@ export class Scene3 {
     const head: V3 = [C[0] + 0.16 + lean * 0.25, C[1] + 0.95, 0];
     tube(neck, head, null, 0.26, 0.26, 0.26, 0.26, skin, 6);
     ball([head[0] + 0.1, head[1] - 0.06, 0], 0.5, skin);
-    g.ball(W([head[0] - 0.06, head[1] + 0.1, 0]), 0.64 * S, helmet, 9, 6, LIT);
+    g.ball(W([head[0] - 0.06, head[1] + 0.1, 0]), 0.64 * S, helmet, Math.round(10 * dq), Math.round(7 * dq), LIT);
     tube([head[0] - 0.62, head[1] + 0.32, 0], [head[0] + 0.5, head[1] + 0.56, 0], [0, 0, 1], 0.13, 0.1, 0.13, 0.1, c2, 5);
     tube([head[0] + 0.3, head[1] + 0.36, 0], [head[0] + 0.78, head[1] + 0.3, 0], [0, 0, 1], 0.46, 0.06, 0.36, 0.05, helmet, 6);
+    // back of the shell flares out over the neck
+    g.ball(W([head[0] - 0.28, head[1] - 0.2, 0]), 0.56 * S, helmet, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.62);
+    // ear pieces where the cage bolts on
+    for (const sd of [-1, 1]) g.ball(W([head[0] + 0.12, head[1] - 0.12, sd * 0.6]), 0.12 * S, wh(rgba('#d9dde2')), 6, 4, LIT);
     const cage = rgba('#c9ced6');
     for (const yy of [0.14, -0.1, -0.34]) {
       const r = yy < -0.2 ? 0.4 : 0.52;
@@ -1061,12 +1091,26 @@ export class Scene3 {
       ball(el, 0.3, c2);
       const wr = mix(el, hand, 0.55);
       tube(el, wr, null, 0.26, 0.26, 0.22, 0.22, skin, 7);
-      tube(wr, hand, null, 0.3, 0.3, 0.34, 0.34, glove, 7);
-      ball(hand, 0.37, glove);
+      tube(wr, hand, null, 0.32, 0.32, 0.36, 0.36, glove, 7);
+      // padded cuff with a trim ring, then the fist
+      tube(mix(wr, hand, 0.05), mix(wr, hand, 0.22), null, 0.335, 0.335, 0.34, 0.34, c1, 7);
+      ball(hand, 0.38, glove);
     };
     arm(h > 0 ? shR : shL, top, h);
     arm(h > 0 ? shL : shR, b0, -h);
     if (has) g.ball(this.pocket[p.id], 0.48 * S, grit ? rgba('#ffb020') : rgba('#fbfbf6'), 8, 5, UNLIT);
+    {
+      // grounding: a touch of occlusion toward the feet, so bodies don't look pasted on
+      const base = S * 6.2;
+      for (let i = v0; i < g.nv; i++) {
+        const o = i * 13;
+        const hgt = Math.max(0, Math.min(1, g.v[o + 1] / base));
+        const f = 0.74 + 0.26 * Math.sqrt(hgt);
+        g.v[o + 8] *= f;
+        g.v[o + 9] *= f;
+        g.v[o + 10] *= f;
+      }
+    }
     const hot = (s.stats?.[p.id]?.g ?? 0) >= 3;
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }
