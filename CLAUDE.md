@@ -47,6 +47,9 @@ Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 8
 | Defensive assist | `s.idle`: human defender's stick idle 0.7 s → AI mark movement at 60% |
 | Lane swing | pick-offs in `ballTick`: a defender mid-CHECK reaches 3.7 ft (vs 2.9) and gets +0.18 |
 | Shielding | `resolveCheck`: checker in front of carrier +0.05, behind −0.08 (not while winding up) |
+| Input buffers | `humanIntent`: `bufA` 0.25 s for a pass pressed while dodging/staggered, `bufC` 0.2 s for dodge |
+| Call for the ball | `it.call` (PASS or SHOOT off the ball): any teammate carrier passes unless mid-shot/move; SHOOT held → one-timer on arrival (needs < 45 ft) |
+| See-through bodies | `draw` in `scene3d.ts`: `ghA` per player, follow cams fade big low bodies to 50%, replay/goal cams fade lens-huggers (never ctrl, carrier, pass target, scorer) |
 | Gait | `figure` in `scene3d.ts`: phase rate = speed / stride, so feet don't slide |
 | Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
 | Check and hit success, penalties | `resolveCheck`, `resolveHit` |
