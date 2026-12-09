@@ -861,6 +861,12 @@ export class Scene3 {
       B = [0.45, 3.6, -0.4 * h];
       d = [1, 0.25, 0.45 * h];
     }
+    if (moving && !has && !p.gk && !foC && p.st === PS.FREE && shoot <= 0) {
+      // carry rhythm: hands and stick ride the stride instead of hanging still
+      const amp = Math.min(1, sp / 18);
+      B = [B[0] + Math.sin(ph) * 0.14 * amp, B[1] + Math.abs(Math.cos(ph)) * 0.12 * amp, B[2]];
+      tw += Math.sin(ph) * 0.12 * amp;
+    }
     if (p.st === PS.STAGGER) {
       tw = Math.sin(v.t * 22) * 0.5;
       lean = -0.3;
