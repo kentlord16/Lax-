@@ -18,6 +18,7 @@ What's in the file:
   trim, shorts, socks, gloves, number panels) and weighted to 13 bones.
 - `helm`: shell, visor, stripe, chin cup, ear bolts and a wire cage, rigid on the head bone.
 - `shoes_sk` / `shoes_gk`: lofted sneakers with a sole band, side stripe and heel tab, rigid on the foot bones.
+- `stick`: head with sidewalls, scoop, throat and a strung pocket (`stick.py`), placed rigidly on the stick frame.
 
 Bones are posed from the same joints the procedural figure computes (`scene3d.ts` `figure()` / `skin()`),
 so the sim, IK and animation code don't change. Number panels carry UVs into the jersey-number atlas and

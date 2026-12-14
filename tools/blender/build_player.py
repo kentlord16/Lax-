@@ -1,6 +1,8 @@
 # Builds the Concrete Lax player body + helmet in Blender and exports a rigged, zoned mesh for the game.
 # Game local frame: x forward, y up, z right. Blender: (x, -z, y).
-import bpy, bmesh, math, sys, json
+import bpy, bmesh, math, sys, json, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stick as stickmod
 from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:]
 OUT = args[0]
@@ -377,6 +379,18 @@ for h in helmet():
     hv, hi_ = export(h, J, lambda c, b, t, f, z=h['zone']: z, rigid=BONES.index('head'))
     base = len(v); v += hv; i += [x + base for x in hi_]
 out['helm'] = {'v': v, 'i': i}
+bpy.ops.wm.read_factory_settings(use_empty=True)
+v, i = [], []
+for o in stickmod.build():
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.normal_update()
+    base = len(v)
+    for vv in bm.verts:
+        # stick frame is its own: x across, y along, z out of the face (no Blender axis swap)
+        v.append([round(vv.co.x, 4), round(vv.co.y, 4), round(vv.co.z, 4), round(vv.normal.x, 3), round(vv.normal.y, 3), round(vv.normal.z, 3), 0, 0, 1.0, o['zone'], 0.0, 0.0])
+    for f in bm.faces: i += [base + lv.index for lv in f.verts]
+    bm.free()
+out['stick'] = {'v': v, 'i': i}
+print('stick verts', len(v))
 for variant, gk in (('sk', False), ('gk', True)):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     J = skeleton(gk)[0]

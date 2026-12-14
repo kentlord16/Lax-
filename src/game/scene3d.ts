@@ -1119,10 +1119,22 @@ export class Scene3 {
     const trr = add(tip, sc(flat, hwd));
     const ml = add(add(hb, sc(dn, hl * 0.55)), sc(flat, -hwd * 0.85));
     const mr = add(add(hb, sc(dn, hl * 0.55)), sc(flat, hwd * 0.85));
-    for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
     const mesh = rgba('#d6d6cf');
-    g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);
-    g.quad(W(hb), W(tip), W(trr), W(mr), mesh, LIT);
+    if (M) {
+      // modelled head: open face turned toward the player's front
+      let Zf = norm(cross(flat, dn));
+      let Xf = flat;
+      if (Zf[0] < 0) {
+        Zf = sc(Zf, -1);
+        Xf = sc(Xf, -1);
+      }
+      const k = p.gk ? 1.3 : 1;
+      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5, p.y], [...Array(14).fill(hc), hc, wh(rgba('#ecebe4'))]);
+    } else {
+      for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
+      g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);
+      g.quad(W(hb), W(tip), W(trr), W(mr), mesh, LIT);
+    }
     this.pocket[p.id] = W(add(hb, sc(dn, hl * 0.6)));
     const arm = (sh: V3, hand: V3, sgn: number) => {
       const el = ik(sh, hand, 1.32, 1.28, [-0.3, -1, sgn * 0.7]);
@@ -1249,6 +1261,27 @@ export class Scene3 {
       const wh1 = Wd(h1);
       for (let i = 0; i < 3; i++) bm[o + 9 + i] = S * wh1[i] + O[i] - (bm[o + i * 3] * h0[0] + bm[o + i * 3 + 1] * h0[1] + bm[o + i * 3 + 2] * h0[2]);
     }
+    this.emit(g, mesh, cols, tile);
+  }
+
+  /** A rigid model placed by a frame in player-local space: o + X*x + Y*y + Z*z. */
+  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[]) {
+    if (g.full(mesh.nv, mesh.ni)) return;
+    const bm = this.bm;
+    const ax = [Wd(X), Wd(Y), Wd(Z)];
+    const ln = ax.map((a) => len(a) || 1);
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++) {
+        bm[i * 3 + j] = S * ax[j][i];
+        bm[12 + i * 3 + j] = ax[j][i] / ln[j];
+      }
+    const wo = Wd(o);
+    for (let i = 0; i < 3; i++) bm[9 + i] = S * wo[i] + O[i];
+    this.emit(g, mesh, cols, [0, 0]);
+  }
+
+  private emit(g: Geo, mesh: SkinMesh, cols: RGBA[], tile: [number, number]) {
+    const bm = this.bm;
     const base = g.nv;
     const V = g.v;
     const { pos, nrm, b0, b1, w, zone } = mesh;
