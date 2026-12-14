@@ -805,6 +805,12 @@ button {
   width: 12px;
   align-self: stretch;
 }
+.stage .pt {
+  width: 40px;
+  height: 48px;
+  margin: -4px 0 -5px -4px;
+  flex: none;
+}
 .stage h4 {
   font-family: var(--head);
   font-weight: 400;

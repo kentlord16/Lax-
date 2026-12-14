@@ -2,6 +2,7 @@
 import { TEAMS, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
+import { portrait } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { persist, refreshBounties, resetSave, save } from '../store';
@@ -268,6 +269,11 @@ export function circuitScreen() {
           },
           h('div', { class: 'n' }, i + 1),
           h('div', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` }),
+          (() => {
+            const cv = h('canvas', { class: 'pt' });
+            requestAnimationFrame(() => portrait(cv, t, 1, false));
+            return cv;
+          })(),
           h('div', { class: 'grow' }, h('h4', null, t.name), h('p', null, `${t.hood} · ${ar.name} · ${DIFFS[STAGE_DIFF[i]]} · ${t.blurb}`)),
           h('div', { class: 'st' }, `${teamOverall(t)} OVR`, h('br'), done ? '✔ BEATEN' : next ? `$${150 + i * 50} + RECRUIT` : 'LOCKED'),
           next ? h('div', { class: 'go' }, 'PLAY ▶') : null,
