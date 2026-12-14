@@ -99,6 +99,7 @@ export class Scene3 {
     public teams: [TeamDef, TeamDef],
     public kits: [Kit, Kit],
     public fx: Fx,
+    bare = false,
   ) {
     for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, pf: 0, hy: 0 });
     const a = arena;
@@ -113,7 +114,7 @@ export class Scene3 {
     this.fog = [hz[0], hz[1], hz[2]];
     this.clear = [top[0], top[1], top[2]];
     this.mdl = peekModels();
-    this.build();
+    if (!bare) this.build();
     this.atlas = gl.texture(this.numbers());
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
     this.ghostB = gl.batch(this.gGhost, this.atlas, true);
@@ -123,7 +124,7 @@ export class Scene3 {
 
   dispose() {
     const gl = this.gl;
-    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings]) gl.free(b);
+    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings]) if (b) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
   }
@@ -1400,6 +1401,29 @@ export class Scene3 {
   }
 
   // ------------------------------------------------------------ frame
+
+  /** One player alone on a clear background, framed head to toe (or from the chest up): the crew screen's portraits. */
+  studio(p: RP, v: RView, w: number, h: number, close: boolean) {
+    const gl = this.gl;
+    const g = this.gDyn;
+    g.reset();
+    this.hiN = 0;
+    this.W = w;
+    this.H = h;
+    const def = this.teams[p.team].roster[p.id % 6];
+    const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
+    const ty = close ? 5.0 * S : 4.0 * S;
+    const dist = close ? 16 : 23;
+    this.look = [0, ty, 0];
+    this.eye = [Math.cos(0.15) * dist, ty + (close ? 0.6 : 1.6), Math.sin(0.15) * dist];
+    this.vp = mmul(perspective(0.42, w / h, 1, 200), lookAt(this.eye, this.look, [0, 1, 0]));
+    this.figure(g, p, v, 0);
+    gl.upload(this.dyn, g);
+    gl.begin(this.vp, { L: norm([0.55, 0.9, -0.5]), amb: [0.62, 0.62, 0.66], sun: [0.62, 0.6, 0.55], fog: [0, 0, 0], fogR: [5000, 9000], t: v.t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
+    gl.rim(1);
+    gl.draw(this.dyn);
+    gl.rim(0);
+  }
 
   draw(v: RView, dt: number, ex: Extra) {
     const gl = this.gl;

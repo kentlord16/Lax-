@@ -289,8 +289,8 @@ export class GL3 {
   W = 1;
   H = 1;
 
-  constructor(public canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl', { antialias: true, alpha: false, stencil: true, depth: true, powerPreference: 'high-performance' }) as WebGLRenderingContext | null;
+  constructor(public canvas: HTMLCanvasElement, alpha = false) {
+    const gl = canvas.getContext('webgl', { antialias: true, alpha, stencil: true, depth: true, powerPreference: 'high-performance' }) as WebGLRenderingContext | null;
     if (!gl) throw new Error('no webgl');
     this.gl = gl;
     const sh = (t: number, src: string) => {
@@ -369,11 +369,11 @@ export class GL3 {
     if (t) this.gl.deleteTexture(t);
   }
 
-  begin(vp: M4, o: { L: V3; amb: V3; sun: V3; fog: V3; fogR: [number, number]; t: number; hype: number; clear: V3; eye: V3 }) {
+  begin(vp: M4, o: { L: V3; amb: V3; sun: V3; fog: V3; fogR: [number, number]; t: number; hype: number; clear: V3; eye: V3; clearA?: number }) {
     const gl = this.gl;
     const u = this.loc;
     gl.viewport(0, 0, this.W, this.H);
-    gl.clearColor(o.clear[0], o.clear[1], o.clear[2], 1);
+    gl.clearColor(o.clear[0], o.clear[1], o.clear[2], o.clearA ?? 1);
     gl.clearStencil(0);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
