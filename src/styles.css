@@ -1475,3 +1475,21 @@ input[type='color'] {
   padding: 4px 10px;
   font-size: 12px;
 }
+
+/* every tappable thing gives under the thumb */
+.pl,
+.seg button,
+.swatches button,
+.stage,
+.back {
+  transition: transform 0.08s ease-out, filter 0.08s;
+}
+.pl:active,
+.seg button:active,
+.swatches button:active {
+  transform: scale(0.97);
+  filter: brightness(1.15);
+}
+.back:active {
+  transform: skewX(-10deg) scale(0.95);
+}

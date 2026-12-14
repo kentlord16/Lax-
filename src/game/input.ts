@@ -7,6 +7,8 @@ interface Btn {
   y: number;
   r: number;
   down: boolean;
+  /** performance.now() of the last press, for the ripple. */
+  at?: number;
   id: 'a' | 'b' | 'c' | 'g' | 'pause';
 }
 
@@ -20,6 +22,8 @@ export class Controls {
   touchUsed = false;
   lefty = false;
   autoSprint = true;
+  /** A short buzz under the thumb on each button press (phones that support it). */
+  haptic = true;
   private sprOn = false;
   /** While true the shoot button is an aim pad: sliding the thumb on it aims instead of rolling to another button. */
   aimMode = false;
@@ -117,6 +121,8 @@ export class Controls {
         return;
       }
       b.down = true;
+      b.at = performance.now();
+      this.tick();
       this.ptr.set(e.pointerId, b.id);
       if (b.id === 'b') this.drag = { on: true, ox: x, oy: y, x, y };
     } else {
@@ -132,6 +138,10 @@ export class Controls {
       /* fine */
     }
     e.preventDefault();
+  }
+
+  private tick() {
+    if (this.haptic) navigator.vibrate?.(8);
   }
 
   private pm(e: PointerEvent) {
@@ -160,6 +170,8 @@ export class Controls {
         const old = this.btns.find((q) => q.id === k);
         if (old) old.down = false;
         b.down = true;
+        b.at = performance.now();
+        this.tick();
         this.ptr.set(e.pointerId, b.id);
       }
     }
@@ -375,6 +387,19 @@ export class Controls {
         g.strokeStyle = b.down ? '#fff' : main ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.5)';
         g.lineWidth = (main ? 3.5 : 2.5) * ui;
         g.stroke();
+        const age = b.at ? (performance.now() - b.at) / 260 : 1;
+        if (age < 1) {
+          // a ring pops off the button on each press: the thumb gets an answer even mid-scramble
+          g.save();
+          g.strokeStyle = `rgba(255,255,255,${0.6 * (1 - age)})`;
+          g.lineWidth = 3 * ui * (1 - age) + 1;
+          g.beginPath();
+          g.arc(b.x, b.y, rr + age * 16 * ui, 0, Math.PI * 2);
+          g.stroke();
+          g.restore();
+          g.beginPath();
+          g.arc(b.x, b.y, rr, 0, Math.PI * 2);
+        }
         if (b.id === 'b' && charge > 0) {
           g.strokeStyle = charge >= 0.8 && charge <= 1 ? '#2bd65b' : charge > 1 ? '#ff4a3a' : '#ffe14a';
           g.lineWidth = 6 * ui;

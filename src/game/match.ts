@@ -77,6 +77,8 @@ export class Match {
   private raf = 0;
   private last = 0;
   private acc = 0;
+  /** Where everything was one sim tick ago: frames between ticks blend from there, so 90/120 Hz screens and uneven frame times stay smooth. */
+  private prev: { P: Float32Array; b: Float32Array; ok: boolean; a: number } = { P: new Float32Array(36), b: new Float32Array(3), ok: false, a: 1 };
   private t = 0;
   private freeze = 0;
   private slow = 0;
@@ -134,6 +136,7 @@ export class Match {
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;
+    this.ctl.haptic = o.vibrate !== false;
     this.ctl.onPause = () => {
       if (!this.done && this.me >= 0) o.onPause?.();
     };
@@ -401,6 +404,7 @@ export class Match {
             this.inp[0] = noInput();
           } else this.inp[0] = sim;
           this.inp[1] = o.mode === 'host' ? this.guestIn : noInput();
+          this.snap();
           step(s, this.inp);
           if (s.ev.length) {
             this.events(s.ev);
@@ -416,6 +420,7 @@ export class Match {
           if (this.freeze > 0) break;
         }
         if (n >= 6) this.acc = 0;
+        this.prev.a = this.freeze > 0 || this.slow > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
         if (s.phase === PH.FINAL && this.endAt < 0) {
           this.endAt = this.t + 2.6;
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
@@ -475,11 +480,41 @@ export class Match {
     } else this.hint = '';
   }
 
+  private snap() {
+    const pv = this.prev;
+    const s = this.s;
+    for (let j = 0; j < s.P.length && j < 12; j++) {
+      pv.P[j * 3] = s.P[j].x;
+      pv.P[j * 3 + 1] = s.P[j].y;
+      pv.P[j * 3 + 2] = s.P[j].face;
+    }
+    pv.b[0] = s.ball.x;
+    pv.b[1] = s.ball.y;
+    pv.b[2] = s.ball.z;
+    pv.ok = true;
+  }
+
   private render(dt: number) {
     const s = this.s;
     const r = this.r;
     let P: RP[] = s.P;
     let ball: RB = s.ball;
+    const pv = this.prev;
+    if (!this.replay && pv.ok && pv.a < 0.999 && this.o.mode !== 'guest') {
+      const k = pv.a;
+      const q = pv.P;
+      P = s.P.map((p, j) => {
+        const x0 = q[j * 3];
+        const y0 = q[j * 3 + 1];
+        // a teleport (face-off reset, penalty box) snaps rather than sliding across the floor
+        if (Math.abs(p.x - x0) + Math.abs(p.y - y0) > 6) return p;
+        let df = p.face - q[j * 3 + 2];
+        df = Math.atan2(Math.sin(df), Math.cos(df));
+        return { ...p, x: x0 + (p.x - x0) * k, y: y0 + (p.y - y0) * k, face: p.face - df * (1 - k) };
+      });
+      const b = pv.b;
+      if (Math.abs(s.ball.x - b[0]) + Math.abs(s.ball.y - b[1]) < 8) ball = { ...s.ball, x: b[0] + (s.ball.x - b[0]) * k, y: b[1] + (s.ball.y - b[1]) * k, z: b[2] + (s.ball.z - b[2]) * k };
+    }
     if (this.replay) {
       const rp = this.replay;
       const i = Math.floor(rp.pos);
