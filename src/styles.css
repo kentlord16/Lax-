@@ -1199,6 +1199,15 @@ input[type='color'] {
   justify-content: space-between;
   gap: 8px;
 }
+.star {
+  align-items: center;
+}
+.star .pic {
+  width: 30px;
+  height: 36px;
+  flex: none;
+  margin: -3px 0;
+}
 .star i {
   color: var(--y);
   font-style: normal;

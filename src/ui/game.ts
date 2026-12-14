@@ -333,7 +333,7 @@ function postGame(r: MatchResult, spec: Spec) {
             { class: 'panel' },
             h('h3', null, 'THREE STARS'),
             stars(r, spec).map((s, i) =>
-              h('div', { class: 'star' }, h('b', null, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', { class: 'chip', style: `background:${spec.teams[s.t].c1};color:${tc(spec.teams[s.t].c1)}` }, spec.teams[s.t].abbr)), h('span', null, s.line)),
+              h('div', { class: 'star' }, starPic(spec.teams[s.t], s.p), h('b', { class: 'grow' }, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', { class: 'chip', style: `background:${spec.teams[s.t].c1};color:${tc(spec.teams[s.t].c1)}` }, spec.teams[s.t].abbr)), h('span', null, s.line)),
             ),
           ),
           h(
@@ -361,6 +361,13 @@ function postGame(r: MatchResult, spec: Spec) {
 }
 
 /** Beat a crew for the first time and you get to poach one of their guys. */
+function starPic(t: TeamDef, p: PlayerDef) {
+  const cv = h('canvas', { class: 'pic' });
+  const i = t.roster.indexOf(p);
+  if (i >= 0) requestAnimationFrame(() => portrait(cv, t, i));
+  return cv;
+}
+
 function recruit(spec: Spec) {
   const pool = spec.teams[1].roster.slice(0, 5).sort((x, y) => overall(y) - overall(x)).slice(0, 3);
   const take = (p: PlayerDef) => {
