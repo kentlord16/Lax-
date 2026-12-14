@@ -11,6 +11,21 @@ const FONT = '"Anton", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
 
+/** Smooth-damp toward a target (critically damped), carrying velocity in v between frames. */
+function damp(cur: V3, to: V3, v: V3, time: number, dt: number): V3 {
+  const om = 2 / Math.max(0.0001, time);
+  const x = om * Math.min(dt, 0.1);
+  const ex = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const out: V3 = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    const ch = cur[i] - to[i];
+    const tmp = (v[i] + om * ch) * Math.min(dt, 0.1);
+    v[i] = (v[i] - om * tmp) * ex;
+    out[i] = to[i] + (ch + tmp) * ex;
+  }
+  return out;
+}
+
 /** sim (x, y, height) -> GL (x, up, y) */
 const G = (x: number, y: number, z = 0): V3 => [x, z, y];
 
@@ -79,6 +94,8 @@ export class Scene3 {
   private hiN = 0;
   private vp: M4 = new Float32Array(16);
   private eye: V3 = [-60, 34, 0];
+  private eV: V3 = [0, 0, 0];
+  private lV: V3 = [0, 0, 0];
   private look: V3 = [0, 0, 0];
   private def = 0;
   private gph: number[] = [];
@@ -777,9 +794,17 @@ export class Scene3 {
       c = this.camOverride.c;
       snap = true;
     }
-    const k = snap ? 1 : Math.min(1, dt * (replay ? 3 : goal ? 2.4 : mode === 4 ? 2.5 : 5));
-    this.eye = mix(this.eye, e, k);
-    this.look = mix(this.look, c, k);
+    if (snap) {
+      this.eye = e;
+      this.look = c;
+      this.eV = [0, 0, 0];
+      this.lV = [0, 0, 0];
+    } else {
+      // a critically damped spring: the frame eases in and out of every move with no kink when the play turns
+      const st = replay ? 0.55 : goal ? 0.7 : mode === 4 ? 0.65 : 0.32;
+      this.eye = damp(this.eye, e, this.eV, st, dt);
+      this.look = damp(this.look, c, this.lV, st * 0.9, dt);
+    }
     const sh = fx.shake * fx.shake * 0.7;
     const ey: V3 = [this.eye[0] + (Math.random() - 0.5) * sh, this.eye[1] + (Math.random() - 0.5) * sh, this.eye[2] + (Math.random() - 0.5) * sh];
     const proj = perspective(replay ? FOV * 0.92 : FOV, this.W / this.H, 2, 3000);
