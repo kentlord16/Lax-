@@ -24,6 +24,8 @@ export interface Spec {
   qLen: number;
   street: boolean;
   stage?: number;
+  /** Set by RESTART in the pause menu: the quit goes straight back into a fresh game. */
+  restart?: boolean;
   online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer };
 }
 
@@ -195,6 +197,17 @@ function pauseMenu(m: Match, spec: Spec) {
     [pauseCard(m, spec), quickSettings(m, online), online ? h('p', null, "The clock doesn't stop for online games.") : null],
     [
       ['RESUME', resume, 'pri'],
+      ...(online
+        ? []
+        : ([
+            [
+              'RESTART',
+              () => {
+                spec.restart = true;
+                m.quit();
+              },
+            ],
+          ] as [string, () => void][])),
       [
         'HOW TO PLAY',
         () =>
@@ -231,7 +244,7 @@ function quickSettings(m: Match, online: boolean) {
     'div',
     { class: 'set quick' },
     ...tog('Music', 'gameMusic', (v) => audio.music(v ? 'game' : '')),
-    ...tog('Vibration', 'vibrate'),
+    ...tog('Vibration', 'vibrate', (v) => (m.ctl.haptic = v)),
     ...(online ? [] : tog('Fights', 'fights')),
   );
 }
@@ -258,6 +271,11 @@ function postGame(r: MatchResult, spec: Spec) {
   if (spec.kind === 'online') {
     net.send({ t: 'result', won: r.winner === 0 });
     net.leaveGame();
+  }
+  if (r.quit && spec.restart) {
+    spec.restart = false;
+    begin(spec);
+    return;
   }
   if (r.quit) {
     startDemo();
