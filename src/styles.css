@@ -635,6 +635,26 @@ button {
 .versus .side > * {
   position: relative;
 }
+.versus .side .hero {
+  position: absolute;
+  bottom: 0;
+  height: 92%;
+  aspect-ratio: 3 / 4;
+  pointer-events: none;
+  animation: rise 0.5s 0.15s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.versus .side.a .hero {
+  right: 6%;
+}
+.versus .side.b .hero {
+  left: 12%;
+}
+@keyframes rise {
+  from {
+    transform: translateY(18%);
+    opacity: 0;
+  }
+}
 .versus .side .mark {
   position: absolute;
   top: 50%;

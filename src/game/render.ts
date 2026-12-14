@@ -2352,7 +2352,7 @@ function lum2(c: string) {
 let studio: { gl: GL3; sc: Scene3 | null; key: string } | null = null;
 let noStudio = false;
 /** Draws the Blender-built player, in kit, into a 2D canvas. False when 3D or the models aren't there. */
-function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall: boolean, w: number, h: number, dpr: number): boolean {
+function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean): boolean {
   if (noStudio || !peekModels()) return false;
   try {
     if (!studio) studio = { gl: new GL3(document.createElement('canvas'), true), sc: null, key: '' };
@@ -2372,17 +2372,19 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall: 
   st.gl.resize(W, H, 1);
   const gk = idx === 5;
   const p: RP = { id: idx, team: 0, gk, x: 0, y: 0, vx: 0, vy: 0, face: 0.42, st: 0, stT: 0, run: 0, charge: 0, stam: 1 };
-  const v: any = { s: { gritT: [0, 0], poss: -1, phase: PH.PLAY, score: [0, 0] }, ball: { owner: withBall && !gk ? idx : -1, mode: BM.HELD, x: 0, y: 0, z: 0 }, t: 0.2, P: [p] };
+  const v: any = { s: { gritT: [0, 0], poss: -1, phase: PH.PLAY, score: [0, 0] }, ball: { owner: -1, mode: BM.HELD, x: 0, y: 0, z: 0 }, t: 0.2, P: [p] };
   st.sc.studio(p, v, W, H, w < 60);
   const ctx = cv.getContext('2d')!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
   // a soft team-coloured spotlight behind, and a contact shadow at the feet
-  const gr = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.62);
-  gr.addColorStop(0, shade(team.c1, -0.35).replace('rgb', 'rgba').replace(')', ',0.55)'));
-  gr.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = gr;
-  ctx.fillRect(0, 0, W, H);
+  if (bg) {
+    const gr = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.62);
+    gr.addColorStop(0, shade(team.c1, -0.35).replace('rgb', 'rgba').replace(')', ',0.55)'));
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, W, H);
+  }
   if (w >= 60) {
     const sg = ctx.createRadialGradient(W * 0.5, H * 0.93, 0, W * 0.5, H * 0.93, W * 0.3);
     sg.addColorStop(0, 'rgba(0,0,0,0.55)');
@@ -2399,13 +2401,13 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall: 
   return true;
 }
 
-export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true) {
+export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = cv.clientWidth || 44;
   const h = cv.clientHeight || 52;
   cv.width = Math.round(w * dpr);
   cv.height = Math.round(h * dpr);
-  if (portrait3(cv, team, idx, withBall, w, h, dpr)) return;
+  if (portrait3(cv, team, idx, w, h, dpr, bg)) return;
   const r: any = Object.create(Renderer.prototype);
   r.ctx = cv.getContext('2d');
   r.W = w;

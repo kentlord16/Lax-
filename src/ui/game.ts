@@ -5,7 +5,7 @@ import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
 import { Match, MatchResult, NetLink } from '../game/match';
 import { Peer, net } from '../game/net';
-import { lum } from '../game/render';
+import { lum, portrait } from '../game/render';
 import { cfgForDifficulty, defaultCfg } from '../sim/sim';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { persist, save, settle } from '../store';
@@ -84,6 +84,14 @@ export function play(spec: Spec) {
       h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
     ),
   );
+  // each crew's top player, rendered in kit, squares up beside the VS
+  for (const [i, t] of [a, b].entries()) {
+    const cv = h('canvas', { class: 'hero' });
+    el.querySelector(i ? '.side.b' : '.side.a')!.prepend(cv);
+    let best = 0;
+    for (let k = 1; k < 5; k++) if (overall(t.roster[k]) > overall(t.roster[best])) best = k;
+    requestAnimationFrame(() => portrait(cv, t, best, false, false));
+  }
   mount(el);
   audio.play('bighit', { vol: 0.7 });
   setTimeout(() => audio.play('boards', { vol: 0.5 }), 300);
