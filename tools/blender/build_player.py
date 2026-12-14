@@ -1,0 +1,396 @@
+# Builds the Concrete Lax player body + helmet in Blender and exports a rigged, zoned mesh for the game.
+# Game local frame: x forward, y up, z right. Blender: (x, -z, y).
+import bpy, bmesh, math, sys, json
+from mathutils import Vector
+args = sys.argv[sys.argv.index('--') + 1:]
+OUT = args[0]
+def B(p): return Vector((p[0], -p[2], p[1]))
+def G(v): return (v.x, v.z, -v.y)
+def lerp(a, b, t): return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+HIPY = 3.45
+# zones
+SKIN, JER, TRIM, SHORTS, SOCK, SHOE, SOLE, GLOVE, HELM, CAGE, PAD, DARK, NUMF, NUMB = range(14)
+NUM_Y, NUM_H = HIPY + 0.15 + 0.56 * (2.12 - 0.15), 0.56
+
+def skeleton(gk):
+    J, R, E, BN = {}, {}, [], {}
+    g = 1.18 if gk else 1.0
+    def j(n, p, r, bone, t=None):
+        J[n] = p; R[n] = r if isinstance(r, tuple) else (r, r); BN[n] = bone
+    hy = HIPY
+    j('pel', (0, hy, 0), (0.66 * g, 0.46), 'pel')
+    j('waist', (0.01, hy + 0.15, 0), (0.6 * g, 0.41), 'spine')
+    j('belly', (0.04, hy + 0.75, 0), (0.63 * g, 0.43 * g), 'spine')
+    j('chest', (0.06, hy + 1.4, 0), (0.86 * (1.1 if gk else 1), 0.53 * (1.25 if gk else 1)), 'spine')
+    j('upper', (0.03, hy + 1.88, 0), (0.92 * (1.04 if gk else 1), 0.5 * (1.15 if gk else 1)), 'spine')
+    j('C', (0, hy + 2.12, 0), (0.36, 0.3), 'spine')
+    j('neck', (0.06, hy + 2.36, 0), 0.2, 'head')
+    j('jaw', (0.2, hy + 2.68, 0), (0.24, 0.27), 'head')
+    j('skull', (0.13, hy + 2.95, 0), (0.33, 0.36), 'head')
+    j('crown', (0.1, hy + 3.22, 0), 0.16, 'head')
+    E.extend([('pel', 'waist'), ('waist', 'belly'), ('belly', 'chest'), ('chest', 'upper'), ('upper', 'C'), ('C', 'neck'), ('neck', 'jaw'), ('jaw', 'skull'), ('skull', 'crown')])
+    for s, n in ((-1, 'L'), (1, 'R')):
+        hip = (0, hy - 0.05, s * 0.36)
+        knee = (0.04, hy - 0.05 - 1.75, s * 0.37)
+        ank = (0, knee[1] - 1.75, s * 0.38)
+        j('hip' + n, hip, 0.42 * g, 'thigh' + n)
+        j('hem' + n, lerp(hip, knee, 0.6), 0.4 * g, 'thigh' + n)
+        j('thg' + n, lerp(hip, knee, 0.64), 0.29 if not gk else 0.36, 'thigh' + n)
+        j('knee' + n, knee, 0.23 if not gk else 0.38, 'shin' + n)
+        j('calf' + n, (knee[0] - 0.05, knee[1] - 0.55, knee[2]), (0.25, 0.27) if not gk else 0.4, 'shin' + n)
+        j('ank' + n, ank, 0.16 if not gk else 0.3, 'shin' + n)
+        j('stub' + n, (ank[0] + 0.02, ank[1] - 0.22, ank[2]), 0.14 if not gk else 0.26, 'shin' + n)
+        E.extend([('pel', 'hip' + n), ('hip' + n, 'hem' + n), ('hem' + n, 'thg' + n), ('thg' + n, 'knee' + n), ('knee' + n, 'calf' + n), ('calf' + n, 'ank' + n), ('ank' + n, 'stub' + n)])
+        sh = (0, hy + 1.96, s * 0.83 * g)
+        a = math.radians(30)
+        el = (-0.04, sh[1] - 1.32 * math.cos(a), sh[2] + s * 1.32 * math.sin(a))
+        hand = (0.2, el[1] - 1.28 * math.cos(a), el[2] + s * 1.28 * math.sin(a))
+        j('clav' + n, (0.02, hy + 1.98, s * 0.56 * g), (0.44 * (1.04 if gk else 1), 0.4 * (1.04 if gk else 1)), 'spine')
+        j('sh' + n, sh, 0.4 * (1.12 if gk else 1), 'uarm' + n)
+        j('bic' + n, lerp(sh, el, 0.4), 0.255 * g, 'uarm' + n)
+        j('el' + n, el, 0.22 * g, 'farm' + n)
+        j('fa' + n, lerp(el, hand, 0.22), 0.2 * g, 'farm' + n)
+        j('wr' + n, lerp(el, hand, 0.45), 0.16, 'farm' + n)
+        j('gl' + n, lerp(el, hand, 0.52), 0.25, 'farm' + n)
+        j('hand' + n, hand, 0.25, 'farm' + n)
+        j('fist' + n, lerp(el, hand, 1.13), 0.17, 'farm' + n)
+        E.extend([('upper', 'clav' + n), ('clav' + n, 'sh' + n), ('sh' + n, 'bic' + n), ('bic' + n, 'el' + n), ('el' + n, 'fa' + n), ('fa' + n, 'wr' + n),
+                  ('wr' + n, 'gl' + n), ('gl' + n, 'hand' + n), ('hand' + n, 'fist' + n)])
+    return J, R, E, BN
+
+def bones(J):
+    # bone segments in rest (game coords): name -> (head, tail)
+    b = {'pel': (J['pel'], J['waist']), 'spine': (J['waist'], J['C']), 'head': ((J['C'][0] + 0.05, J['C'][1] + 0.1, 0), (0.14, HIPY + 2.12 + 0.8, 0))}
+    for n in 'LR':
+        b['thigh' + n] = (J['hip' + n], J['knee' + n]); b['shin' + n] = (J['knee' + n], J['ank' + n])
+        b['foot' + n] = (J['ank' + n], (J['ank' + n][0] + 0.5, J['ank' + n][1] - 0.32, J['ank' + n][2]))
+        b['uarm' + n] = (J['sh' + n], J['el' + n]); b['farm' + n] = (J['el' + n], J['hand' + n])
+    return b
+BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR']
+ADJ = {'pel': ['spine', 'thighL', 'thighR'], 'spine': ['pel', 'head', 'uarmL', 'uarmR'], 'head': ['spine']}
+for n in 'LR':
+    ADJ['thigh' + n] = ['pel', 'shin' + n]; ADJ['shin' + n] = ['thigh' + n, 'foot' + n]; ADJ['foot' + n] = ['shin' + n]
+    ADJ['uarm' + n] = ['spine', 'farm' + n]; ADJ['farm' + n] = ['uarm' + n]
+
+def segdist(p, a, b):
+    ab = [b[i] - a[i] for i in range(3)]; ap = [p[i] - a[i] for i in range(3)]
+    L2 = sum(x * x for x in ab) or 1e-9
+    t = max(0, min(1, sum(ab[i] * ap[i] for i in range(3)) / L2))
+    q = [a[i] + ab[i] * t for i in range(3)]
+    return math.dist(p, q), sum(ab[i] * ap[i] for i in range(3)) / L2
+
+def build_body(gk, subs):
+    J, R, E, BN = skeleton(gk)
+    names = list(J)
+    me = bpy.data.meshes.new('body')
+    me.from_pydata([B(J[k]) for k in names], [(names.index(a), names.index(b)) for a, b in E], [])
+    ob = bpy.data.objects.new('body', me); bpy.context.scene.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+    sk = ob.modifiers.new('skin', 'SKIN'); sk.use_smooth_shade = True
+    for i, k in enumerate(names):
+        r = R[k]; me.skin_vertices[0].data[i].radius = (r[1], r[0])
+    me.skin_vertices[0].data[names.index('pel')].use_root = True
+    s = ob.modifiers.new('sub', 'SUBSURF'); s.levels = subs; s.render_levels = subs
+    bpy.ops.object.convert(target='MESH')
+    ob.select_set(False)
+    cut(ob, J, gk)
+    return ob, J
+
+def nearest_bone(p, BB):
+    return min(((segdist(p, *BB[b])[0], b) for b in BONES))[1]
+
+def cut(ob, J, gk):
+    BB = bones(J)
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    cuts = []
+    def along(bone, t):
+        a, b = BB[bone]
+        co = lerp(a, b, t); no = tuple(b[i] - a[i] for i in range(3))
+        cuts.append(({bone} | set(ADJ[bone]), co, no, 0.7))
+    for n in 'LR':
+        along('thigh' + n, 0.52); along('thigh' + n, 0.6)
+        if gk: along('shin' + n, 0.28); along('shin' + n, 0.36)
+        else: along('shin' + n, 0.5); along('shin' + n, 0.97)
+        along('uarm' + n, 0.74)
+        if gk: along('farm' + n, 0.5)
+        else: along('farm' + n, 0.42)
+        along('farm' + n, 0.53)
+    for yy in (J['waist'][1] - 0.04, J['waist'][1] + 0.12):
+        cuts.append(({'pel', 'spine', 'thighL', 'thighR'}, (0, yy, 0), (0, 1, 0), 9))
+    for yy in (J['C'][1] + 0.1, J['C'][1] + 0.2):
+        cuts.append(({'spine', 'head'}, (0, yy, 0), (0, 1, 0), 9))
+    for n in 'LR': along('farm' + n, 0.05)
+    for sg in (-1, 1):
+        cuts.append(({'spine'}, (0, 0, sg * 0.6 * (1.18 if gk else 1)), (0, 0, 1), 9))
+        cuts.append(({'spine'}, (0, 0, sg * NUM_H), (0, 0, 1), 9))
+        cuts.append(({'spine'}, (0, NUM_Y + sg * NUM_H, 0), (0, 1, 0), 9))
+    for bset, co, no, rad in cuts:
+        bm.faces.ensure_lookup_table()
+        sel = [f for f in bm.faces if nearest_bone(G(f.calc_center_median()), BB) in bset]
+        if not sel: continue
+        vs = set(); es = set()
+        for f in sel:
+            vs.update(f.verts); es.update(f.edges)
+        bmesh.ops.bisect_plane(bm, geom=list(vs) + list(es) + sel, plane_co=B(co), plane_no=B(no).normalized() if False else Vector((no[0], -no[2], no[1])).normalized())
+    bm.to_mesh(ob.data); bm.free()
+
+def zone_body(p, bone, t, J, gk):
+    y = p[1]
+    if bone in ('pel', 'spine') or (bone.startswith('thigh') and t < 0.25):
+        if J['waist'][1] - 0.04 < y < J['waist'][1] + 0.12: return TRIM
+        if y < J['waist'][1]: return SHORTS
+    rad = math.hypot(p[0] - 0.04, p[2])
+    if bone in ('spine', 'head') and rad < 0.42 and y > J['C'][1] + 0.1:
+        return TRIM if y < J['C'][1] + 0.2 else SKIN
+    if bone == 'spine' and abs(p[2]) < NUM_H and abs(y - NUM_Y) < NUM_H:
+        return NUMF if p[0] > 0.04 else NUMB
+    if bone == 'spine':
+        if abs(p[2]) > 0.6 * (1.18 if gk else 1) and y < J['upper'][1]: return TRIM
+        return JER
+    if bone == 'head': return SKIN if y > J['C'][1] + 0.1 else JER
+    if bone.startswith('thigh'):
+        if t < 0.52: return SHORTS
+        if t < 0.6: return TRIM
+        return PAD if gk else SKIN
+    if bone.startswith('shin'):
+        if gk: return TRIM if 0.28 < t < 0.36 else (SOCK if t > 1.0 else PAD)
+        return SOCK if t > 0.5 else SKIN
+    if bone.startswith('foot'):
+        return SOCK
+        return SOLE if y < J['ankL'][1] - 0.36 else (TRIM if p[0] < J['ankL'][0] - 0.12 and y > J['ankL'][1] - 0.3 else SHOE)
+    if bone.startswith('uarm'):
+        return TRIM if t > 0.74 else JER
+    if bone.startswith('farm'):
+        if t < 0.05: return TRIM
+        if gk and t < 0.5: return JER
+        if t < 0.42: return SKIN
+        if t < 0.53: return JER
+        return GLOVE
+    return SKIN
+
+def export(ob, J, zonef, rigid=None):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.normal_update()
+    BB = bones(J)
+    verts, idx, key = [], [], {}
+    winfo = {}
+    for v in bm.verts:
+        p = G(v.co)
+        if rigid is not None:
+            winfo[v.index] = (rigid, rigid, 1.0, 0.0); continue
+        ds = sorted((segdist(p, *BB[b]) + (b,) for b in BONES), key=lambda x: x[0])
+        b0 = ds[0][2]
+        cand = [d for d in ds[1:] if d[2] in ADJ[b0]]
+        if cand:
+            d0, d1 = ds[0][0], cand[0][0]
+            w0 = (1 / max(d0, 1e-3) ** 4); w1 = (1 / max(d1, 1e-3) ** 4)
+            w = w0 / (w0 + w1)
+            w = min(1.0, max(0.0, (w - 0.5) * 1.6 + 0.5))
+            winfo[v.index] = (BONES.index(b0), BONES.index(cand[0][2]), w, ds[0][1])
+        else:
+            winfo[v.index] = (BONES.index(b0), BONES.index(b0), 1.0, ds[0][1])
+    for f in bm.faces:
+        c = G(f.calc_center_median())
+        ds = sorted((segdist(c, *BB[b]) + (b,) for b in BONES), key=lambda x: x[0])
+        z = zonef(c, ds[0][2], ds[0][1], f)
+        for lv in f.verts:
+            k = (lv.index, z)
+            if k not in key:
+                key[k] = len(verts)
+                p = G(lv.co); n = G(lv.normal)
+                b0, b1, w, _ = winfo[lv.index]
+                u = vv = 0.0
+                if z in (NUMF, NUMB):
+                    zn = max(-1, min(1, p[2] / NUM_H)); yn = max(-1, min(1, (p[1] - NUM_Y) / NUM_H))
+                    u = (1 - zn) / 2 if z == NUMF else (1 + zn) / 2
+                    vv = (1 - yn) / 2
+                verts.append([round(x, 4) for x in p] + [round(x, 3) for x in n] + [b0, b1, round(w, 3), z, round(u, 3), round(vv, 3)])
+            idx.append(key[k])
+    bm.free()
+    return verts, idx
+
+def shoe(J, n):
+    # lofted sneaker: superellipse plan, sole band, upper arc, side stripe; rigid on the foot bone
+    ank = J['ank' + n]
+    gy = ank[1] - 0.41          # floor under a planted foot
+    sole_t = 0.075
+    x0, x1 = ank[0] - 0.24, ank[0] + 0.58
+    NS, NA = 16, 10              # sections along, points over the upper arc per side
+    verts, faces, zones_v = [], [], []
+    rings = []
+    for si in range(NS + 1):
+        u = si / NS
+        x = x0 + (x1 - x0) * u
+        e = abs(2 * u - 1)
+        half = 0.19 * (1 - e ** 2.6) ** (1 / 2.6) * (0.92 + 0.12 * u)  # wider across the ball of the foot
+        half = max(half, 0.012)
+        # top line: collar at the heel, dropping over the instep to a low, round toe box
+        hp = [(0, 0.3), (0.18, 0.39), (0.34, 0.41), (0.55, 0.29), (0.78, 0.19), (1.0, 0.13)]
+        for (ua, ha), (ub, hb) in zip(hp, hp[1:]):
+            if ua <= u <= ub:
+                k_ = (u - ua) / (ub - ua); k_ = k_ * k_ * (3 - 2 * k_); hh = ha + (hb - ha) * k_
+        hh *= max(0.25, (1 - e ** 7)) ** 0.3
+        top = gy + sole_t + hh
+        ring = []
+        pts = []
+        for k in range(NA + 1):  # right side bottom -> over top -> left side bottom
+            a = math.pi * k / NA
+            c, s_ = math.cos(a), math.sin(a)
+            # superellipse arc of the upper
+            cz = math.copysign(abs(c) ** 0.7, c)
+            sy = abs(s_) ** 0.38
+            pts.append((x, gy + sole_t + (top - gy - sole_t) * sy, half * cz))
+        # sole: straight walls down to the floor and a flat bottom
+        sole_pts = [(x, gy, -half * 1.04), (x, gy, half * 1.04), (x, gy + sole_t, half * 1.04)]
+        ring = [sole_pts[1], sole_pts[2]] + pts[:] + [(x, gy + sole_t, -half * 1.04), sole_pts[0]]
+        rings.append(ring)
+    RN = len(rings[0])
+    for r in rings: verts += [B(p) for p in r]
+    zf = []
+    for si in range(NS):
+        for k in range(RN):
+            a = si * RN + k; b2 = si * RN + (k + 1) % RN; c = (si + 1) * RN + (k + 1) % RN; d = (si + 1) * RN + k
+            faces.append((a, d, c, b2))
+            # zone by ring slot: 0..1 sole wall, top arc upper, stripe slots 3-4 on each side mid-length
+            if k in (0, RN - 1, RN - 2) or k == 1 and False: z = SOLE
+            elif k == 0 + 1 and False: z = SOLE
+            else: z = SHOE
+            if k in (0, 1, RN - 2, RN - 1): z = SOLE
+            mid = 0.3 < si / NS < 0.82
+            if mid and k in (3, RN - 4): z = TRIM
+            if si / NS < 0.16 and 6 <= k <= RN - 7: z = TRIM   # heel tab
+            zf.append(z)
+    # caps at heel and toe
+    for si, rev in ((0, True), (NS, False)):
+        cx = sum(p[0] for p in rings[si]) / RN; cy = sum(p[1] for p in rings[si]) / RN
+        ci = len(verts); verts.append(B((cx, cy, 0)))
+        for k in range(RN):
+            a = si * RN + k; b2 = si * RN + (k + 1) % RN
+            faces.append((ci, b2, a) if rev else (ci, a, b2)); zf.append(SHOE)
+    me = bpy.data.meshes.new('shoe'); me.from_pydata(verts, [], faces)
+    ob = bpy.data.objects.new('shoe' + n, me); bpy.context.scene.collection.objects.link(ob)
+    for k, p in enumerate(me.polygons): p.material_index = 0; p.use_smooth = True
+    ob['zones'] = zf
+    return ob
+
+def export_zoned(ob, J, zf, bone):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
+    bm.faces.ensure_lookup_table()
+    fz = {f.index: zf[f.index] for f in bm.faces}
+    res = bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    fm = res['face_map']
+    verts, idx, key = [], [], {}
+    for f in bm.faces:
+        z = fz[fm[f].index] if f in fm else fz[f.index]
+        for lv in f.verts:
+            k = (lv.index, z)
+            if k not in key:
+                key[k] = len(verts)
+                p = G(lv.co); nn = G(lv.normal)
+                verts.append([round(x, 4) for x in p] + [round(x, 3) for x in nn] + [bone, bone, 1.0, z, 0.0, 0.0])
+            idx.append(key[k])
+    bm.free()
+    return verts, idx
+
+def helmet():
+    # shell, visor, back flare, stripe, ear bolts and a wire cage, built around the head joint
+    objs = []
+    hc = Vector((0.09, HIPY + 2.12 + 0.88, 0))   # game coords of the shell centre
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=0.5)
+    sh = bpy.context.active_object
+    bm = bmesh.new(); bm.from_mesh(sh.data)
+    # delete faces of the face opening (front, below brow)
+    kill = [f for f in bm.faces if (lambda c: c.x > 0.2 and c.z < 0.08)(f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=kill, context='FACES')
+    for v in bm.verts:
+        v.co.x *= 1.08; v.co.y *= 0.92
+        if v.co.z < -0.1 and v.co.x < 0: v.co.x -= (-0.1 - v.co.z) * 0.35  # back flare over the neck
+    bm.to_mesh(sh.data); bm.free()
+    so = sh.modifiers.new('so', 'SOLIDIFY'); so.thickness = 0.05; so.offset = 1
+    bpy.ops.object.shade_smooth()
+    sh.location = B(tuple(hc)); bpy.ops.object.transform_apply(location=True)
+    bpy.ops.object.convert(target='MESH')
+    sh['zone'] = HELM; objs.append(sh)
+    # visor brim
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.5, depth=0.06, end_fill_type='NGON')
+    vb = bpy.context.active_object
+    bm = bmesh.new(); bm.from_mesh(vb.data)
+    kill = [f for f in bm.faces if f.calc_center_median().x < 0.25 and len(f.verts) == 4]
+    for v in bm.verts:
+        v.co.x *= 1.15
+    bm.to_mesh(vb.data); bm.free()
+    vb.location = B((hc.x + 0.08, hc.y + 0.1, 0)); vb.rotation_euler = (0, -0.25, 0)
+    bpy.ops.object.transform_apply(location=True, rotation=True)
+    # keep only the front lip: intersect by deleting rear verts
+    bm = bmesh.new(); bm.from_mesh(vb.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.x < hc.x + 0.3], context='VERTS')
+    bm.to_mesh(vb.data); bm.free()
+    vb['zone'] = HELM; objs.append(vb)
+    # centre stripe
+    bpy.ops.curve.primitive_bezier_circle_add(radius=0.535)
+    cu = bpy.context.active_object
+    cu.data.bevel_depth = 0.06; cu.data.bevel_resolution = 1; cu.data.resolution_u = 6
+    cu.rotation_euler = (math.pi / 2, 0, 0); cu.scale = (1.08, 1, 1)
+    cu.location = B(tuple(hc)); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.ops.object.convert(target='MESH')
+    bm = bmesh.new(); bm.from_mesh(cu.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < hc.y + 0.12 or v.co.x > hc.x + 0.42], context='VERTS')
+    bm.to_mesh(cu.data); bm.free()
+    cu['zone'] = TRIM; objs.append(cu)
+    # cage: bevelled poly curves
+    def wire(pts, r=0.026):
+        cd = bpy.data.curves.new('w', 'CURVE'); cd.dimensions = '3D'; cd.bevel_depth = r; cd.bevel_resolution = 1
+        sp = cd.splines.new('POLY'); sp.points.add(len(pts) - 1)
+        for k, p in enumerate(pts): sp.points[k].co = (*B(p), 1)
+        o = bpy.data.objects.new('w', cd); bpy.context.scene.collection.objects.link(o)
+        for q in bpy.context.selected_objects: q.select_set(False)
+        bpy.context.view_layer.objects.active = o; o.select_set(True)
+        bpy.ops.object.convert(target='MESH'); bpy.ops.object.shade_smooth()
+        o['zone'] = CAGE; objs.append(o)
+    def arc(yy, r, a0, a1, n=9):
+        return [(hc.x + 0.06 + math.cos(a0 + (a1 - a0) * i / (n - 1)) * r, yy, math.sin(a0 + (a1 - a0) * i / (n - 1)) * r) for i in range(n)]
+    wire(arc(hc.y - 0.02, 0.52, -1.2, 1.2))
+    wire(arc(hc.y - 0.22, 0.5, -1.1, 1.1))
+    wire(arc(hc.y - 0.42, 0.4, -0.95, 0.95))
+    wire([(hc.x + 0.58, hc.y + 0.06, 0), (hc.x + 0.56, hc.y - 0.22, 0), (hc.x + 0.46, hc.y - 0.46, 0)])
+    for sg in (-1, 1):
+        wire([(hc.x + 0.06 + math.cos(0.62) * 0.52, hc.y - 0.02, sg * math.sin(0.62) * 0.52), (hc.x + 0.06 + math.cos(0.62) * 0.5, hc.y - 0.22, sg * math.sin(0.62) * 0.5), (hc.x + 0.06 + math.cos(0.62) * 0.4, hc.y - 0.42, sg * math.sin(0.62) * 0.4)])
+    # chin cup and ear bolts
+    for p, r, z in (((hc.x + 0.44, hc.y - 0.5, 0), (0.1, 0.17, 0.08), HELM), ((hc.x + 0.12, hc.y - 0.1, -0.5), (0.1, 0.1, 0.05), CAGE), ((hc.x + 0.12, hc.y - 0.1, 0.5), (0.1, 0.1, 0.05), CAGE)):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=1)
+        o = bpy.context.active_object; o.scale = (r[0], r[1], r[2]) if z == HELM else (r[0], r[2], r[1])
+        o.location = B(p); bpy.ops.object.transform_apply(location=True, scale=True); bpy.ops.object.shade_smooth()
+        o['zone'] = z; objs.append(o)
+    return objs
+
+out = {}
+for variant, gk in (('sk', False), ('gk', True)):
+    for lod, subs in (('hi', 2), ('lo', 1)):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        ob, J = build_body(gk, subs)
+        v, i = export(ob, J, lambda c, b, t, f: zone_body(c, b, t, J, gk))
+        out[variant + '_' + lod] = {'v': v, 'i': i}
+        print(variant, lod, 'verts', len(v), 'tris', len(i) // 3)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+J = skeleton(False)[0]
+v, i = [], []
+for h in helmet():
+    hv, hi_ = export(h, J, lambda c, b, t, f, z=h['zone']: z, rigid=BONES.index('head'))
+    base = len(v); v += hv; i += [x + base for x in hi_]
+out['helm'] = {'v': v, 'i': i}
+for variant, gk in (('sk', False), ('gk', True)):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    J = skeleton(gk)[0]
+    v, i = [], []
+    for n in 'LR':
+        o = shoe(J, n)
+        hv, hi_ = export_zoned(o, J, list(o['zones']), BONES.index('foot' + n))
+        base = len(v); v += hv; i += [x + base for x in hi_]
+    out['shoes_' + variant] = {'v': v, 'i': i}
+    print('shoes', variant, len(v))
+print('helm verts', len(v))
+_, J = skeleton(False)[0], None
+J = skeleton(False)[0]
+out['bones'] = {k: [list(a), list(b)] for k, (a, b) in bones(J).items()}
+out['bonesGk'] = {k: [list(a), list(b)] for k, (a, b) in bones(skeleton(True)[0]).items()}
+out['order'] = BONES
+json.dump(out, open(OUT + '.json', 'w'), separators=(',', ':'))

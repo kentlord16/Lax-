@@ -136,3 +136,7 @@ set distance, height and how tall things stand. Portraits and the old overhead l
 - The match loop runs at most 6 sim ticks per rendered frame: on a very slow device the game slows down
   rather than skipping.
 - GitHub Pages must be switched on by the repo owner once (Settings → Pages → GitHub Actions).
+- Player bodies, helmets and shoes come from `public/models/player.bin`, built in Blender by
+  `tools/blender/` (see its README). `scene3d.ts` `skin()` poses them on the figure's joints each frame
+  (CPU skinning into `gDyn`); `useMdl = false` or a failed fetch falls back to the procedural figure.
+  High-detail bodies are used for at most 3 close players a frame (`hiN`).

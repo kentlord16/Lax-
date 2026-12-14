@@ -245,7 +245,8 @@ varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying flo
 void main(){
   if (uShF > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uShA); return; }
   vec4 c = vC;
-  if (uUseTex > 0.5 && vU.x > -0.5) { vec4 t = texture2D(uTex, vU); if (t.a < 0.08) discard; c *= t; }
+  if (uUseTex > 0.5 && vU.x > 1.5) { vec4 t = texture2D(uTex, vU - vec2(2.0, 0.0)); c.rgb = mix(c.rgb, t.rgb, t.a); }
+  else if (uUseTex > 0.5 && vU.x > -0.5) { vec4 t = texture2D(uTex, vU); if (t.a < 0.08) discard; c *= t; }
   vec3 col = c.rgb;
   if (vF < 0.5 || vF >= 10.0) {
     vec3 n = normalize(vN);

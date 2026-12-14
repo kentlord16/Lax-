@@ -4,6 +4,7 @@ import { Arena, buildFloor, buildLights, LIGHT_MARGIN } from './arenas';
 import { Fx } from './fx';
 import { Batch, GL3, Geo, LIT, M4, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import type { Kit, RP, RView } from './render';
+import { getModels, PlayerModels, SkinMesh, Z } from './models';
 
 const SKINS = ['#f5d0b0', '#e2b48c', '#c8935f', '#a26a3d', '#7a4a28', '#54301a'];
 const FONT = '"Anton", Impact, "Arial Black", sans-serif';
@@ -58,7 +59,7 @@ export class Scene3 {
   private dyn: Batch;
   private ghostB: Batch;
   private rings: Batch;
-  private gDyn = new Geo(64000, 230000);
+  private gDyn = new Geo(64000, 400000);
   private gGhost = new Geo(16000, 48000);
   private ghA: number[] = [];
   private prj = [0, 0, 0];
@@ -71,6 +72,11 @@ export class Scene3 {
   private tex: WebGLTexture[] = [];
   private atlas: WebGLTexture;
   private pose: Pose[] = [];
+  /** Blender-built bodies; until they arrive (or if they fail) players use the procedural figure. */
+  mdl: PlayerModels | null = null;
+  useMdl = true;
+  private bm = new Float32Array(13 * 21);
+  private hiN = 0;
   private vp: M4 = new Float32Array(16);
   private eye: V3 = [-60, 34, 0];
   private look: V3 = [0, 0, 0];
@@ -111,6 +117,7 @@ export class Scene3 {
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
     this.ghostB = gl.batch(this.gGhost, this.atlas, true);
     this.rings = gl.batch(this.gRing, null, true);
+    getModels().then((m) => (this.mdl = m));
   }
 
   dispose() {
@@ -936,10 +943,13 @@ export class Scene3 {
     // detail by screen size: close-ups (replays, goal cams, face-offs) get rounder limbs
     const pr = this.project(p.x, p.y, 3, this.prj);
     const dq = pr[2] > this.H / 34 ? 1.6 : pr[2] > this.H / 70 ? 1.25 : 1;
+    const M = this.useMdl ? this.mdl : null;
+    let mute = false;
     const tube = (a: V3, b: V3, side: V3 | null, ru0: number, rv0: number, ru1: number, rv1: number, col: RGBA, seg = 7, col1?: RGBA) =>
+      mute ||
       // round limbs (no side vector) always meet a joint or another piece, so they skip end caps
       g.tube(W(a), W(b), side ? Wd(side) : null, ru0 * S, rv0 * S, ru1 * S, rv1 * S, col, Math.round(seg * dq), !!side, LIT, col1);
-    const ball = (c: V3, r: number, col: RGBA, flag = LIT) => g.ball(W(c), r * S, col, Math.round(7 * dq), Math.round(5 * dq), flag);
+    const ball = (c: V3, r: number, col: RGBA, flag = LIT) => mute || g.ball(W(c), r * S, col, Math.round(7 * dq), Math.round(5 * dq), flag);
     const v0 = g.nv;
     const Wside = (sy: number, cy: number): V3 => [-sy, 0, cy];
     const ik = (a: V3, b: V3, l1: number, l2: number, bend: V3): V3 => {
@@ -967,12 +977,16 @@ export class Scene3 {
 
     // legs
     const stride = strideT;
+    const LJ: V3[][] = [];
+    mute = !!M;
     for (const sg of [-1, 1]) {
       const pp = ph + (sg > 0 ? 0 : Math.PI);
       const fz = sg * (p.gk ? 0.95 : 0.5);
       const foot: V3 = [Math.sin(pp) * stride, Math.max(0, Math.cos(pp)) * 0.75 * Math.min(1, stride / 1.5) + 0.3, fz];
       const hip: V3 = [0, hipY, sg * 0.36];
+      if (M) foot[1] += 0.11; // the modelled shoe sits a little deeper under the ankle
       const knee = ik(hip, foot, 1.75, 1.75, [1, 0.2, 0]);
+      LJ.push([hip, knee, foot]);
       const midT = mix(hip, knee, 0.62);
       tube(hip, midT, null, 0.42, 0.42, 0.39, 0.39, shorts, 8);
       tube(mix(hip, knee, 0.5), mix(hip, knee, 0.66), null, 0.405, 0.405, 0.4, 0.4, c2, 8);
@@ -1025,7 +1039,7 @@ export class Scene3 {
       const out = sub(sh, C);
       tube(add(sh, sc(out, -0.12)), add(sh, sc(out, 0.3 * gp)), [0, 1, 0], 0.33 * gp, 0.42 * gp, 0.28 * gp, 0.35 * gp, c2, 8);
     }
-    if (p.gk) {
+    if (p.gk && !M) {
       // goalie chest protector: a rounded slab out front, arcs riding up over the shoulders
       g.ball(W(add(mix(waist, C, 0.62), sc(fwd, 0.26))), 0.94 * S, c1, Math.round(10 * dq), Math.round(7 * dq), LIT, 1.05);
       for (const sh of [shL, shR]) g.ball(W(add(sh, [0, 0.38, 0])), 0.42 * S, c2, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.7);
@@ -1037,12 +1051,12 @@ export class Scene3 {
       const v0 = Math.floor(p.id / 4) / 4;
       const mid = mix(waist, C, 0.56);
       const up = norm(sub(C, waist));
-      const hw = 0.6;
-      const off = p.gk ? 1.14 : 0.575;
+      const hw = M ? 0.56 : 0.6;
+      const off = M ? (p.gk ? 0.7 : 0.6) : p.gk ? 1.14 : 0.575;
       const corner = (o: number, sx: number, sy: number): V3 => W(add(add(add(mid, sc(fwd, o)), sc(side, sx * hw)), sc(up, sy * hw)));
       const white: RGBA = [1, 1, 1, 1];
-      g.quad(corner(-off, -1, 1), corner(-off, 1, 1), corner(-off, 1, -1), corner(-off, -1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(sc(fwd, -1)));
-      g.quad(corner(off, 1, 1), corner(off, -1, 1), corner(off, -1, -1), corner(off, 1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(fwd));
+      if (!M) g.quad(corner(-off, -1, 1), corner(-off, 1, 1), corner(-off, 1, -1), corner(-off, -1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(sc(fwd, -1)));
+      if (!M) g.quad(corner(off, 1, 1), corner(off, -1, 1), corner(off, -1, -1), corner(off, 1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(fwd));
     }
 
     // head: neck, face, helmet shell, cage. The head turns to keep an eye on the ball.
@@ -1062,13 +1076,13 @@ export class Scene3 {
     const hp = (dx: number, dy: number, dz: number): V3 => [head[0] + (dx * hcy - dz * hsy) * HS, head[1] + dy * HS, head[2] + (dx * hsy + dz * hcy) * HS];
     tube(neck, head, null, 0.22, 0.22, 0.22, 0.22, skin, 6);
     ball(hp(0.1, -0.06, 0), 0.5 * HS, skin);
-    g.ball(W(hp(-0.06, 0.1, 0)), 0.64 * HS * S, helmet, Math.round(10 * dq), Math.round(7 * dq), LIT);
+    if (!M) g.ball(W(hp(-0.06, 0.1, 0)), 0.64 * HS * S, helmet, Math.round(10 * dq), Math.round(7 * dq), LIT);
     tube(hp(-0.62, 0.32, 0), hp(0.5, 0.56, 0), Wside(hsy, hcy), 0.17 * HS, 0.1 * HS, 0.17 * HS, 0.1 * HS, c2, 5);
     tube(hp(0.3, 0.36, 0), hp(0.78, 0.3, 0), Wside(hsy, hcy), 0.46 * HS, 0.06 * HS, 0.36 * HS, 0.05 * HS, helmet, 6);
     // back of the shell flares out over the neck
-    g.ball(W(hp(-0.28, -0.2, 0)), 0.56 * HS * S, helmet, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.62);
+    if (!M) g.ball(W(hp(-0.28, -0.2, 0)), 0.56 * HS * S, helmet, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.62);
     // ear pieces where the cage bolts on
-    for (const sd of [-1, 1]) g.ball(W(hp(0.12, -0.12, sd * 0.6)), 0.12 * HS * S, wh(rgba('#d9dde2')), 6, 4, LIT);
+    if (!M) for (const sd of [-1, 1]) g.ball(W(hp(0.12, -0.12, sd * 0.6)), 0.12 * HS * S, wh(rgba('#d9dde2')), 6, 4, LIT);
     const cage = rgba('#c9ced6');
     for (const yy of [0.14, -0.1, -0.34]) {
       const r = yy < -0.2 ? 0.4 : 0.52;
@@ -1084,6 +1098,8 @@ export class Scene3 {
     tube(hp(0.1, -0.52, -0.3), hp(0.1, -0.52, 0.3), null, 0.08, 0.08, 0.08, 0.08, helmet, 5);
 
     // stick and arms
+    mute = false;
+    const AJ: V3[][] = [[], []];
     const b0 = P.b.slice() as V3;
     b0[1] += hipY - 3.05 + crouch * 0.4;
     const dn = P.d;
@@ -1110,6 +1126,10 @@ export class Scene3 {
     this.pocket[p.id] = W(add(hb, sc(dn, hl * 0.6)));
     const arm = (sh: V3, hand: V3, sgn: number) => {
       const el = ik(sh, hand, 1.32, 1.28, [-0.3, -1, sgn * 0.7]);
+      if (M) {
+        AJ[sh === shL ? 0 : 1] = [sh, el, hand];
+        return;
+      }
       const ar = p.gk ? 1.4 : 1;
       tube(sh, el, null, 0.29 * ar, 0.29 * ar, 0.245 * ar, 0.245 * ar, c1, 8);
       tube(mix(sh, el, 0.72), el, null, 0.26 * ar, 0.26 * ar, 0.255 * ar, 0.255 * ar, c2, 8);
@@ -1124,6 +1144,36 @@ export class Scene3 {
     };
     arm(h > 0 ? shR : shL, top, h);
     arm(h > 0 ? shL : shR, b0, -h);
+    if (M) {
+      const sock2 = sock;
+      const cols: RGBA[] = [skin, c1, c2, shorts, sock2, shoe, sole, glove, helmet, wh(rgba('#d3d7dd')), pad, dark, c1, c1];
+      const bend = (a: V3, m: V3, b: V3): V3 => {
+        const dd = sub(b, a);
+        const t = dot(sub(m, a), dd) / (dot(dd, dd) || 1);
+        return sub(m, add(a, sc(dd, t)));
+      };
+      const Z0: V3 = [0, 0, 1];
+      const neckJ: V3 = [C[0] + 0.05, C[1] + 0.1, 0];
+      const cur: [V3, V3, V3][] = [
+        [[0, hipY, 0], [0.01, hipY + 0.15, 0], Z0],
+        [waist, C, side],
+        [neckJ, head, [-hsy, 0, hcy]],
+      ];
+      for (const k of [0, 1]) cur.push([LJ[k][0], LJ[k][1], bend(LJ[k][0], LJ[k][1], LJ[k][2])]);
+      for (const k of [0, 1]) cur.push([LJ[k][1], LJ[k][2], bend(LJ[k][0], LJ[k][1], LJ[k][2])]);
+      for (const k of [0, 1]) cur.push([LJ[k][2], add(LJ[k][2], [0.5, -0.32, 0]), Z0]);
+      for (const k of [0, 1]) cur.push([AJ[k][0], AJ[k][1], bend(AJ[k][0], AJ[k][1], AJ[k][2])]);
+      for (const k of [0, 1]) cur.push([AJ[k][1], AJ[k][2], bend(AJ[k][0], AJ[k][1], AJ[k][2])]);
+      const O: V3 = [p.x, jump + st * 0.5, p.y];
+      const hi = M.m[p.gk ? 'gk_hi' : 'sk_hi'];
+      const big = dq > 1.4 && this.hiN < 3 && !g.full(hi.nv + 6000, hi.ni + 16000);
+      if (big) this.hiN++;
+      const body = big ? hi : M.m[p.gk ? 'gk_lo' : 'sk_lo'];
+      const rest = p.gk ? M.restGk : M.rest;
+      this.skin(g, M, body, rest, cur, Wd, S, O, cols, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4]);
+      this.skin(g, M, M.m.helm, M.rest, cur, Wd, S, O, cols);
+      this.skin(g, M, M.m[p.gk ? 'shoes_gk' : 'shoes_sk'], rest, cur, Wd, S, O, cols);
+    }
     if (has) g.ball(this.pocket[p.id], 0.48 * S, grit ? rgba('#ffb020') : rgba('#fbfbf6'), 8, 5, UNLIT);
     {
       // grounding: a touch of occlusion toward the feet, so bodies don't look pasted on
@@ -1139,6 +1189,121 @@ export class Scene3 {
     }
     const hot = (s.stats?.[p.id]?.g ?? 0) >= 3;
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
+  }
+
+  private restRef = new Map<object, V3[]>();
+  /** Pose a Blender mesh on the figure's joints: each bone maps its rest frame onto the live one. */
+  private skin(g: Geo, M: PlayerModels, mesh: SkinMesh, rest: Record<string, [V3, V3]>, cur: [V3, V3, V3][], Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], tile: [number, number] = [0, 0]) {
+    if (g.full(mesh.nv, mesh.ni)) return;
+    const order = M.order;
+    let rr = this.restRef.get(rest);
+    if (!rr) {
+      const bend = (a: V3, m: V3, b: V3): V3 => {
+        const dd = sub(b, a);
+        const t = dot(sub(m, a), dd) / (dot(dd, dd) || 1);
+        return sub(m, add(a, sc(dd, t)));
+      };
+      rr = order.map((n) => {
+        const sd = n.slice(-1);
+        if (n.startsWith('thigh') || n.startsWith('shin')) return bend(rest['thigh' + sd][0], rest['thigh' + sd][1], rest['shin' + sd][1]);
+        if (n.startsWith('uarm') || n.startsWith('farm')) return bend(rest['uarm' + sd][0], rest['uarm' + sd][1], rest['farm' + sd][1]);
+        return [0, 0, 1] as V3;
+      });
+      this.restRef.set(rest, rr);
+    }
+    const perp = (y: V3): V3 => (Math.abs(y[1]) < 0.9 ? norm(cross(y, [0, 1, 0])) : norm(cross(y, [1, 0, 0])));
+    const rx = Wd([1, 0, 0]);
+    const ry = Wd([0, 1, 0]);
+    const rz = Wd([0, 0, 1]);
+    const bm = this.bm;
+    for (let k = 0; k < order.length; k++) {
+      const [h0, t0] = rest[order[k]];
+      const [h1, t1, r1] = cur[k];
+      const d0 = sub(t0, h0);
+      const d1 = sub(t1, h1);
+      const L0 = len(d0) || 1;
+      const L1 = len(d1) || 1;
+      const y0 = sc(d0, 1 / L0);
+      const y1 = sc(d1, 1 / L1);
+      const r0 = rr[k];
+      let z0 = sub(r0, sc(y0, dot(r0, y0)));
+      z0 = len(z0) > 1e-4 ? norm(z0) : perp(y0);
+      let z1 = sub(r1, sc(y1, dot(r1, y1)));
+      z1 = len(z1) > 1e-4 ? norm(z1) : perp(y1);
+      const x0 = cross(y0, z0);
+      const x1 = cross(y1, z1);
+      const s = L1 / L0;
+      const o = k * 21;
+      for (let j = 0; j < 3; j++) {
+        const l0 = x1[0] * x0[j] + y1[0] * y0[j] * s + z1[0] * z0[j];
+        const l1 = x1[1] * x0[j] + y1[1] * y0[j] * s + z1[1] * z0[j];
+        const l2 = x1[2] * x0[j] + y1[2] * y0[j] * s + z1[2] * z0[j];
+        const n0 = x1[0] * x0[j] + y1[0] * y0[j] + z1[0] * z0[j];
+        const n1 = x1[1] * x0[j] + y1[1] * y0[j] + z1[1] * z0[j];
+        const n2 = x1[2] * x0[j] + y1[2] * y0[j] + z1[2] * z0[j];
+        for (let i = 0; i < 3; i++) {
+          bm[o + i * 3 + j] = S * (rx[i] * l0 + ry[i] * l1 + rz[i] * l2);
+          bm[o + 12 + i * 3 + j] = rx[i] * n0 + ry[i] * n1 + rz[i] * n2;
+        }
+      }
+      const wh1 = Wd(h1);
+      for (let i = 0; i < 3; i++) bm[o + 9 + i] = S * wh1[i] + O[i] - (bm[o + i * 3] * h0[0] + bm[o + i * 3 + 1] * h0[1] + bm[o + i * 3 + 2] * h0[2]);
+    }
+    const base = g.nv;
+    const V = g.v;
+    const { pos, nrm, b0, b1, w, zone } = mesh;
+    for (let i = 0; i < mesh.nv; i++) {
+      const px = pos[i * 3];
+      const py = pos[i * 3 + 1];
+      const pz = pos[i * 3 + 2];
+      const nx = nrm[i * 3];
+      const ny = nrm[i * 3 + 1];
+      const nz = nrm[i * 3 + 2];
+      const a = b0[i] * 21;
+      const wa = w[i];
+      let X = bm[a] * px + bm[a + 1] * py + bm[a + 2] * pz + bm[a + 9];
+      let Y = bm[a + 3] * px + bm[a + 4] * py + bm[a + 5] * pz + bm[a + 10];
+      let Zz = bm[a + 6] * px + bm[a + 7] * py + bm[a + 8] * pz + bm[a + 11];
+      let NX = bm[a + 12] * nx + bm[a + 13] * ny + bm[a + 14] * nz;
+      let NY = bm[a + 15] * nx + bm[a + 16] * ny + bm[a + 17] * nz;
+      let NZ = bm[a + 18] * nx + bm[a + 19] * ny + bm[a + 20] * nz;
+      if (wa < 0.999) {
+        const c = b1[i] * 21;
+        const wb = 1 - wa;
+        X = X * wa + (bm[c] * px + bm[c + 1] * py + bm[c + 2] * pz + bm[c + 9]) * wb;
+        Y = Y * wa + (bm[c + 3] * px + bm[c + 4] * py + bm[c + 5] * pz + bm[c + 10]) * wb;
+        Zz = Zz * wa + (bm[c + 6] * px + bm[c + 7] * py + bm[c + 8] * pz + bm[c + 11]) * wb;
+        NX = NX * wa + (bm[c + 12] * nx + bm[c + 13] * ny + bm[c + 14] * nz) * wb;
+        NY = NY * wa + (bm[c + 15] * nx + bm[c + 16] * ny + bm[c + 17] * nz) * wb;
+        NZ = NZ * wa + (bm[c + 18] * nx + bm[c + 19] * ny + bm[c + 20] * nz) * wb;
+      }
+      const nl = Math.hypot(NX, NY, NZ) || 1;
+      const col = cols[zone[i]];
+      const o = (base + i) * 13;
+      V[o] = X;
+      V[o + 1] = Y;
+      V[o + 2] = Zz;
+      V[o + 3] = NX / nl;
+      V[o + 4] = NY / nl;
+      V[o + 5] = NZ / nl;
+      if (zone[i] >= 12) {
+        // number decal: shader reads u >= 2 as "paint the atlas over the colour"
+        V[o + 6] = 2 + tile[0] + mesh.uv[i * 2] * 0.25;
+        V[o + 7] = tile[1] + mesh.uv[i * 2 + 1] * 0.25;
+      } else {
+        V[o + 6] = -1;
+        V[o + 7] = -1;
+      }
+      V[o + 8] = col[0];
+      V[o + 9] = col[1];
+      V[o + 10] = col[2];
+      V[o + 11] = col[3];
+      V[o + 12] = LIT;
+    }
+    g.nv += mesh.nv;
+    const I = g.i;
+    for (let j = 0; j < mesh.ni; j++) I[g.ni + j] = base + mesh.idx[j];
+    g.ni += mesh.ni;
   }
 
   /** Soft dark patch under a player so he sits on the floor. */
@@ -1176,6 +1341,7 @@ export class Scene3 {
     const gl = this.gl;
     const g = this.gDyn;
     g.reset();
+    this.hiN = 0;
     const gh = this.gGhost;
     gh.reset();
     // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
