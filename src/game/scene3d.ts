@@ -162,9 +162,13 @@ export class Scene3 {
       const light = c1[0] * 0.299 + c1[1] * 0.587 + c1[2] * 0.114 > 0.6;
       const x = (id % 4) * 128 + 64;
       const y = Math.floor(id / 4) * 128 + 68;
-      g.lineWidth = 10;
-      g.strokeStyle = light ? '#ffffff' : '#101114';
-      g.fillStyle = light ? '#111111' : kit.c2 === kit.c1 ? '#ffffff' : kit.c2;
+      const fill = light ? '#111111' : kit.c2 === kit.c1 ? '#ffffff' : kit.c2;
+      const f = rgba(fill);
+      // the outline always contrasts the fill, so a dark number on a mid jersey still reads
+      const dark = f[0] * 0.299 + f[1] * 0.587 + f[2] * 0.114 < 0.4;
+      g.lineWidth = dark ? 8 : 10;
+      g.strokeStyle = dark ? 'rgba(255,255,255,0.9)' : '#101114';
+      g.fillStyle = fill;
       const n = String(this.teams[t].roster[id % 6].num);
       g.strokeText(n, x, y, 116);
       g.fillText(n, x, y, 116);
