@@ -363,6 +363,21 @@ def helmet():
         o = bpy.context.active_object; o.scale = (r[0], r[1], r[2]) if z == HELM else (r[0], r[2], r[1])
         o.location = B(p); bpy.ops.object.transform_apply(location=True, scale=True); bpy.ops.object.shade_smooth()
         o['zone'] = z; objs.append(o)
+    # face: eyes, brows and a nose so close-ups through the cage read as a person
+    for sg in (-1, 1):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=1)
+        o = bpy.context.active_object; o.scale = (0.022, 0.038, 0.026)
+        o.location = B((0.452, HIPY + 2.9, sg * 0.13)); bpy.ops.object.transform_apply(location=True, scale=True); bpy.ops.object.shade_smooth()
+        o['zone'] = DARK; objs.append(o)
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        o = bpy.context.active_object; o.scale = (0.03, 0.13, 0.03)
+        o.rotation_euler = (sg * 0.15, 0, 0)
+        o.location = B((0.455, HIPY + 2.99, sg * 0.13)); bpy.ops.object.transform_apply(location=True, scale=True, rotation=True)
+        o['zone'] = DARK; objs.append(o)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=1)
+    o = bpy.context.active_object; o.scale = (0.07, 0.05, 0.1)
+    o.location = B((0.475, HIPY + 2.8, 0)); bpy.ops.object.transform_apply(location=True, scale=True); bpy.ops.object.shade_smooth()
+    o['zone'] = SKIN; objs.append(o)
     return objs
 
 out = {}
