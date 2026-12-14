@@ -1244,8 +1244,11 @@ export class Scene3 {
       const body = big ? hi : M.m[p.gk ? 'gk_lo' : 'sk_lo'];
       const rest = p.gk ? M.restGk : M.rest;
       this.skin(g, M, body, rest, cur, Wd, S, O, cols, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4]);
-      this.skin(g, M, M.m.helm, M.rest, cur, Wd, S, O, cols);
-      this.skin(g, M, M.m[p.gk ? 'shoes_gk' : 'shoes_sk'], rest, cur, Wd, S, O, cols);
+      // far players get the light helmet and shoes: the cage wires and stitching are sub-pixel up there anyway
+      const far = !big && dq < 1.2;
+      this.skin(g, M, (far && M.m.helm_lo) || M.m.helm, M.rest, cur, Wd, S, O, cols);
+      const sh = p.gk ? 'shoes_gk' : 'shoes_sk';
+      this.skin(g, M, (dq < 1.4 && M.m[sh + '_lo']) || M.m[sh], rest, cur, Wd, S, O, cols);
     }
     if (has) g.ball(this.pocket[p.id], 0.48 * S, grit ? rgba('#ffb020') : rgba('#fbfbf6'), 8, 5, UNLIT);
     {
@@ -1371,16 +1374,17 @@ export class Scene3 {
         NY = NY * wa + (bm[c + 15] * nx + bm[c + 16] * ny + bm[c + 17] * nz) * wb;
         NZ = NZ * wa + (bm[c + 18] * nx + bm[c + 19] * ny + bm[c + 20] * nz) * wb;
       }
-      const nl = Math.hypot(NX, NY, NZ) || 1;
-      const col = cols[zone[i]];
+      const nl = 1 / (Math.sqrt(NX * NX + NY * NY + NZ * NZ) || 1);
+      const zi = zone[i];
+      const col = cols[zi];
       const o = (base + i) * 13;
       V[o] = X;
       V[o + 1] = Y;
       V[o + 2] = Zz;
-      V[o + 3] = NX / nl;
-      V[o + 4] = NY / nl;
-      V[o + 5] = NZ / nl;
-      if (zone[i] >= 12) {
+      V[o + 3] = NX * nl;
+      V[o + 4] = NY * nl;
+      V[o + 5] = NZ * nl;
+      if (zi >= 12) {
         // number decal: shader reads u >= 2 as "paint the atlas over the colour"
         V[o + 6] = 2 + tile[0] + mesh.uv[i * 2] * 0.25;
         V[o + 7] = tile[1] + mesh.uv[i * 2 + 1] * 0.25;

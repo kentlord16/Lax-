@@ -211,13 +211,13 @@ def export(ob, J, zonef, rigid=None):
     bm.free()
     return verts, idx
 
-def shoe(J, n):
+def shoe(J, n, lo=False):
     # lofted sneaker: superellipse plan, sole band, upper arc, side stripe; rigid on the foot bone
     ank = J['ank' + n]
     gy = ank[1] - 0.41          # floor under a planted foot
     sole_t = 0.075
     x0, x1 = ank[0] - 0.24, ank[0] + 0.58
-    NS, NA = 16, 10              # sections along, points over the upper arc per side
+    NS, NA = (7, 4) if lo else (16, 10)   # sections along, points over the upper arc per side
     verts, faces, zones_v = [], [], []
     rings = []
     for si in range(NS + 1):
@@ -294,11 +294,11 @@ def export_zoned(ob, J, zf, bone):
     bm.free()
     return verts, idx
 
-def helmet():
+def helmet(lo=False):
     # shell, visor, back flare, stripe, ear bolts and a wire cage, built around the head joint
     objs = []
     hc = Vector((0.09, HIPY + 2.12 + 0.88, 0))   # game coords of the shell centre
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=0.5)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12 if lo else 20, ring_count=8 if lo else 12, radius=0.5)
     sh = bpy.context.active_object
     bm = bmesh.new(); bm.from_mesh(sh.data)
     # delete faces of the face opening (front, below brow)
@@ -314,7 +314,7 @@ def helmet():
     bpy.ops.object.convert(target='MESH')
     sh['zone'] = HELM; objs.append(sh)
     # visor brim
-    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.5, depth=0.06, end_fill_type='NGON')
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10 if lo else 16, radius=0.5, depth=0.06, end_fill_type='NGON')
     vb = bpy.context.active_object
     bm = bmesh.new(); bm.from_mesh(vb.data)
     kill = [f for f in bm.faces if f.calc_center_median().x < 0.25 and len(f.verts) == 4]
@@ -331,7 +331,7 @@ def helmet():
     # centre stripe
     bpy.ops.curve.primitive_bezier_circle_add(radius=0.535)
     cu = bpy.context.active_object
-    cu.data.bevel_depth = 0.06; cu.data.bevel_resolution = 1; cu.data.resolution_u = 6
+    cu.data.bevel_depth = 0.06; cu.data.bevel_resolution = 0 if lo else 1; cu.data.resolution_u = 3 if lo else 6
     cu.rotation_euler = (math.pi / 2, 0, 0); cu.scale = (1.08, 1, 1)
     cu.location = B(tuple(hc)); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.convert(target='MESH')
@@ -341,7 +341,7 @@ def helmet():
     cu['zone'] = TRIM; objs.append(cu)
     # cage: bevelled poly curves
     def wire(pts, r=0.026):
-        cd = bpy.data.curves.new('w', 'CURVE'); cd.dimensions = '3D'; cd.bevel_depth = r; cd.bevel_resolution = 1
+        cd = bpy.data.curves.new('w', 'CURVE'); cd.dimensions = '3D'; cd.bevel_depth = r * (1.25 if lo else 1); cd.bevel_resolution = 0 if lo else 1
         sp = cd.splines.new('POLY'); sp.points.add(len(pts) - 1)
         for k, p in enumerate(pts): sp.points[k].co = (*B(p), 1)
         o = bpy.data.objects.new('w', cd); bpy.context.scene.collection.objects.link(o)
@@ -349,7 +349,7 @@ def helmet():
         bpy.context.view_layer.objects.active = o; o.select_set(True)
         bpy.ops.object.convert(target='MESH'); bpy.ops.object.shade_smooth()
         o['zone'] = CAGE; objs.append(o)
-    def arc(yy, r, a0, a1, n=9):
+    def arc(yy, r, a0, a1, n=5 if lo else 9):
         return [(hc.x + 0.06 + math.cos(a0 + (a1 - a0) * i / (n - 1)) * r, yy, math.sin(a0 + (a1 - a0) * i / (n - 1)) * r) for i in range(n)]
     wire(arc(hc.y - 0.02, 0.52, -1.2, 1.2))
     wire(arc(hc.y - 0.22, 0.5, -1.1, 1.1))
@@ -358,6 +358,8 @@ def helmet():
     for sg in (-1, 1):
         wire([(hc.x + 0.06 + math.cos(0.62) * 0.52, hc.y - 0.02, sg * math.sin(0.62) * 0.52), (hc.x + 0.06 + math.cos(0.62) * 0.5, hc.y - 0.22, sg * math.sin(0.62) * 0.5), (hc.x + 0.06 + math.cos(0.62) * 0.4, hc.y - 0.42, sg * math.sin(0.62) * 0.4)])
     # chin cup and ear bolts
+    if lo:
+        return objs
     for p, r, z in (((hc.x + 0.44, hc.y - 0.5, 0), (0.1, 0.17, 0.08), HELM), ((hc.x + 0.12, hc.y - 0.1, -0.5), (0.1, 0.1, 0.05), CAGE), ((hc.x + 0.12, hc.y - 0.1, 0.5), (0.1, 0.1, 0.05), CAGE)):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=1)
         o = bpy.context.active_object; o.scale = (r[0], r[1], r[2]) if z == HELM else (r[0], r[2], r[1])
@@ -397,6 +399,13 @@ for h in helmet():
 out['helm'] = {'v': v, 'i': i}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 v, i = [], []
+for h in helmet(True):
+    hv, hi_ = export(h, J, lambda c, b, t, f, z=h['zone']: z, rigid=BONES.index('head'))
+    base = len(v); v += hv; i += [x + base for x in hi_]
+out['helm_lo'] = {'v': v, 'i': i}
+print('helm_lo verts', len(v), 'helm verts', len(out['helm']['v']))
+bpy.ops.wm.read_factory_settings(use_empty=True)
+v, i = [], []
 for o in stickmod.build():
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.normal_update()
     base = len(v)
@@ -421,6 +430,13 @@ for variant, gk in (('sk', False), ('gk', True)):
         base = len(v); v += hv; i += [x + base for x in hi_]
     out['shoes_' + variant] = {'v': v, 'i': i}
     print('shoes', variant, len(v))
+    v, i = [], []
+    for n in 'LR':
+        o = shoe(J, n, True)
+        hv, hi_ = export_zoned(o, J, list(o['zones']), BONES.index('foot' + n))
+        base = len(v); v += hv; i += [x + base for x in hi_]
+    out['shoes_' + variant + '_lo'] = {'v': v, 'i': i}
+    print('shoes lo', variant, len(v))
 print('helm verts', len(v))
 _, J = skeleton(False)[0], None
 J = skeleton(False)[0]
