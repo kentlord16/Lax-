@@ -384,12 +384,21 @@ function recruit(spec: Spec) {
         pool.map((p) =>
           h(
             'div',
-            { class: 'panel grow', style: 'min-width:170px' },
-            h('h3', null, p.name),
-            h('div', { class: 'kv' }, 'POSITION', h('b', null, { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENCE', G: 'GOALIE' }[p.pos])),
-            h('div', { class: 'kv' }, 'OVERALL', h('b', null, overall(p))),
-            h('div', { class: 'kv' }, 'SPD / SHT / TGH', h('b', null, `${p.a.spd} / ${p.a.sht} / ${p.a.tgh}`)),
-            h('div', { style: 'margin-top:8px' }, btn('SIGN HIM', () => take(p), 'pri sm')),
+            { class: 'panel grow', style: 'min-width:220px;display:flex;gap:10px;align-items:center' },
+            (() => {
+              const cv = h('canvas', { style: 'width:78px;height:104px;flex:none;background:#0d0e11' });
+              requestAnimationFrame(() => portrait(cv, spec.teams[1], spec.teams[1].roster.indexOf(p)));
+              return cv;
+            })(),
+            h(
+              'div',
+              { class: 'grow' },
+              h('h3', null, p.name),
+              h('div', { class: 'kv' }, 'POSITION', h('b', null, { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENCE', G: 'GOALIE' }[p.pos])),
+              h('div', { class: 'kv' }, 'OVERALL', h('b', null, overall(p))),
+              h('div', { class: 'kv' }, 'SPD / SHT / TGH', h('b', null, `${p.a.spd} / ${p.a.sht} / ${p.a.tgh}`)),
+              h('div', { style: 'margin-top:8px' }, btn('SIGN HIM', () => take(p), 'pri sm')),
+            ),
           ),
         ),
       ),
