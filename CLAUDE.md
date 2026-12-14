@@ -139,7 +139,10 @@ set distance, height and how tall things stand. Portraits and the old overhead l
 - Player bodies, helmets and shoes come from `public/models/player.bin`, built in Blender by
   `tools/blender/` (see its README). `scene3d.ts` `skin()` poses them on the figure's joints each frame
   (CPU skinning into `gDyn`); `useMdl = false` or a failed fetch falls back to the procedural figure.
-  High-detail bodies are used for at most 3 close players a frame (`hiN`).
+  High-detail bodies are used for at most 3 close players a frame (`hiN`); distant players use `helm_lo` and
+  `shoes_*_lo`.
+- `Match.render` blends players and ball between the last two sim ticks (`prev`, `snap()`), so drawing runs
+  up to one tick behind the sim; replays and the online guest skip this.
 - Menu portraits (`portrait()` in render.ts: crew, circuit, versus, recruit, three stars) render the same models through a
   second, alpha WebGL context and a bare `Scene3` (`bare = true` skips the arena; `studio()` frames one player), then
   `drawImage` into the 2D canvas. Without WebGL or models they fall back to the 2D sprite.
