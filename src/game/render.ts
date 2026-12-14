@@ -1768,8 +1768,16 @@ export class Renderer {
         g.arc(tx, ty, 4 * ui, 0, Math.PI * 2);
         g.stroke();
       }
-    // the goalie, drawn to scale on his line
-    {
+    // the goalie, drawn to scale on his line: the real model when 3D is up, a cut-out otherwise
+    const spr = playerSprite(this.teams[L.gkTeam], 5, this.kits[L.gkTeam], 0.15);
+    if (spr) {
+      const u = mh / 4.9;
+      const hh = u * 4.5;
+      const ww = (spr.w / spr.h) * hh;
+      const fy = y0 + mh;
+      // pin the body's centre of mass (not the box, which the stick widens) on his spot
+      g.drawImage(spr.c, spr.x, spr.y, spr.w, spr.h, gxp - ww * spr.cx, fy - hh, ww, hh);
+    } else {
       const kit = this.kits[L.gkTeam];
       const u = mh / 4.9;
       const bw = Math.min(mw * 0.55, Math.max(rh * 1.2, (mw * 2.3) / (GOAL_HALF * 2)));
@@ -2352,7 +2360,7 @@ function lum2(c: string) {
 let studio: { gl: GL3; sc: Scene3 | null; key: string } | null = null;
 let noStudio = false;
 /** Draws the Blender-built player, in kit, into a 2D canvas. False when 3D or the models aren't there. */
-function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean): boolean {
+function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean, face = 0.42, kit?: Kit, shadow = true): boolean {
   if (noStudio || !peekModels()) return false;
   try {
     if (!studio) studio = { gl: new GL3(document.createElement('canvas'), true), sc: null, key: '' };
@@ -2361,17 +2369,17 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
     return false;
   }
   const st = studio;
-  const key = JSON.stringify(team);
+  const key = JSON.stringify(team) + JSON.stringify(kit || '');
   if (!st.sc || st.key !== key) {
     st.sc?.dispose();
-    st.sc = new Scene3(st.gl, ARENAS[0], [team, team], makeKits([team, team]), new Fx(), true);
+    st.sc = new Scene3(st.gl, ARENAS[0], [team, team], kit ? [kit, kit] : makeKits([team, team]), new Fx(), true);
     st.key = key;
   }
   const W = Math.round(w * dpr);
   const H = Math.round(h * dpr);
   st.gl.resize(W, H, 1);
   const gk = idx === 5;
-  const p: RP = { id: idx, team: 0, gk, x: 0, y: 0, vx: 0, vy: 0, face: 0.42, st: 0, stT: 0, run: 0, charge: 0, stam: 1 };
+  const p: RP = { id: idx, team: 0, gk, x: 0, y: 0, vx: 0, vy: 0, face, st: 0, stT: 0, run: 0, charge: 0, stam: 1 };
   const v: any = { s: { gritT: [0, 0], poss: -1, phase: PH.PLAY, score: [0, 0] }, ball: { owner: -1, mode: BM.HELD, x: 0, y: 0, z: 0 }, t: 0.2, P: [p] };
   st.sc.studio(p, v, W, H, w < 60);
   const ctx = cv.getContext('2d')!;
@@ -2385,7 +2393,7 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
     ctx.fillStyle = gr;
     ctx.fillRect(0, 0, W, H);
   }
-  if (w >= 60) {
+  if (shadow && w >= 60) {
     const sg = ctx.createRadialGradient(W * 0.5, H * 0.93, 0, W * 0.5, H * 0.93, W * 0.3);
     sg.addColorStop(0, 'rgba(0,0,0,0.55)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -2399,6 +2407,34 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
   }
   ctx.drawImage(st.gl.canvas, 0, 0);
   return true;
+}
+
+const sprites = new Map<string, { c: HTMLCanvasElement; x: number; y: number; w: number; h: number; cx: number } | null>();
+/** A player rendered once, square to the camera, trimmed to their outline: for HUD panels. Null without 3D. */
+export function playerSprite(team: TeamDef, idx: number, kit: Kit, face: number) {
+  const key = team.name + idx + JSON.stringify(kit) + JSON.stringify(team.roster[idx].look) + face;
+  if (sprites.has(key)) return sprites.get(key)!;
+  const c = document.createElement('canvas');
+  c.width = 150;
+  c.height = 200;
+  let out: { c: HTMLCanvasElement; x: number; y: number; w: number; h: number; cx: number } | null = null;
+  if (portrait3(c, team, idx, 150, 200, 1, false, face, kit, false)) {
+    const d = c.getContext('2d')!.getImageData(0, 0, 150, 200).data;
+    let x0 = 150, y0 = 200, x1 = 0, y1 = 0, sx = 0, n = 0;
+    for (let y = 0; y < 200; y++)
+      for (let x = 0; x < 150; x++)
+        if (d[(y * 150 + x) * 4 + 3] > 24) {
+          sx += x;
+          n++;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 > x0) out = { c, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, cx: (sx / n - x0) / (x1 - x0 + 1) };
+  }
+  sprites.set(key, out);
+  return out;
 }
 
 export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true) {
