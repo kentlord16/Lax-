@@ -130,8 +130,9 @@ export function seg<T>(opts: [string, T][], cur: T, on: (v: T) => void): HTMLDiv
   return el;
 }
 
-export function picker<T>(items: T[], idx: number, render: (v: T) => [string, string, string?, string?], on: (v: T, i: number) => void): HTMLDivElement {
+export function picker<T>(items: T[], idx: number, render: (v: T) => [string, string, string?, string?], on: (v: T, i: number) => void, pic?: (v: T, cv: HTMLCanvasElement) => void): HTMLDivElement {
   let i = Math.max(0, idx);
+  const cv = pic ? h('canvas', { class: 'pic' }) : null;
   const b = h('b');
   const s = h('span');
   const val = h('div', { class: 'val' }, b, s);
@@ -147,6 +148,10 @@ export function picker<T>(items: T[], idx: number, render: (v: T) => [string, st
     val.classList.remove('swap');
     void val.offsetWidth;
     val.classList.add('swap');
+    if (cv && pic) {
+      const v = items[i];
+      requestAnimationFrame(() => pic(v, cv));
+    }
   };
   const mv = (d: number) => {
     audio.play('click');
@@ -154,6 +159,10 @@ export function picker<T>(items: T[], idx: number, render: (v: T) => [string, st
     draw();
     on(items[i], i);
   };
+  if (cv) {
+    val.classList.add('has-pic');
+    val.append(cv);
+  }
   draw();
   return h('div', { class: 'pick' }, h('button', { class: 'arrow', onclick: () => mv(-1) }, '◀'), val, h('button', { class: 'arrow', onclick: () => mv(1) }, '▶'));
 }

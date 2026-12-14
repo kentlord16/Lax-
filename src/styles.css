@@ -464,6 +464,21 @@ button {
   background: var(--k1);
   box-shadow: 4px 0 0 var(--k2);
 }
+.pick .val.has-pic {
+  position: relative;
+  padding-right: 46px;
+}
+.pick .val .pic {
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  width: 40px;
+  height: 50px;
+  pointer-events: none;
+}
+.pick .val.swap .pic {
+  animation: pickSwap 0.22s ease-out;
+}
 .pick .val.swap b,
 .pick .val.swap span {
   animation: pickSwap 0.22s ease-out;

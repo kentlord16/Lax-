@@ -173,7 +173,7 @@ export function playSetup() {
           picker(teams, a, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`, t.c1, t.c2], (_t, i) => {
             a = i;
             draw();
-          }),
+          }, teamPic),
           cardA,
         ),
         h('div', { class: 'vs' }, 'VS'),
@@ -184,7 +184,7 @@ export function playSetup() {
           picker(teams, b, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`, t.c1, t.c2], (_t, i) => {
             b = i;
             draw();
-          }),
+          }, teamPic),
           cardB,
         ),
       ),
@@ -244,6 +244,9 @@ function intro() {
 
 const STAGE_ARENA = ['lot', 'lot', 'docks', 'frost', 'docks', 'frost', 'subway', 'roof', 'barn', 'roof'];
 const STAGE_DIFF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3];
+
+/** A crew's lead player, in kit, inside a picker. */
+const teamPic = (t: TeamDef, cv: HTMLCanvasElement) => portrait(cv, t, 1, false);
 
 export function circuitScreen() {
   startDemo();
