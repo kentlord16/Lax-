@@ -2437,13 +2437,13 @@ export function playerSprite(team: TeamDef, idx: number, kit: Kit, face: number)
   return out;
 }
 
-export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true) {
+export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = cv.clientWidth || 44;
   const h = cv.clientHeight || 52;
   cv.width = Math.round(w * dpr);
   cv.height = Math.round(h * dpr);
-  if (portrait3(cv, team, idx, w, h, dpr, bg)) return;
+  if (portrait3(cv, team, idx, w, h, dpr, bg, face)) return;
   const r: any = Object.create(Renderer.prototype);
   r.ctx = cv.getContext('2d');
   r.W = w;
