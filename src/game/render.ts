@@ -5,7 +5,7 @@ import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeig
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
 import { GL3, sharedGL } from './gl3';
-import { peekModels } from './models';
+import { getModels, peekModels } from './models';
 import { ARENAS } from './arenas';
 import { Scene3 } from './scene3d';
 
@@ -2444,6 +2444,8 @@ export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, with
   cv.width = Math.round(w * dpr);
   cv.height = Math.round(h * dpr);
   if (portrait3(cv, team, idx, w, h, dpr, bg, face)) return;
+  // models still on the way: show the sprite now and swap the real thing in when they land
+  if (!peekModels() && !noStudio) getModels().then((m) => m && cv.isConnected && portrait(cv, team, idx, withBall, bg, face)).catch(() => {});
   const r: any = Object.create(Renderer.prototype);
   r.ctx = cv.getContext('2d');
   r.W = w;

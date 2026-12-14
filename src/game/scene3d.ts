@@ -1458,7 +1458,7 @@ export class Scene3 {
     const gh = this.gGhost;
     gh.reset();
     // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
-    const follow = v.mode === 0 || v.mode === 1;
+    const follow = v.mode === 0 || v.mode === 1 || v.mode === 4;
     const close = v.mode === 2 || v.mode === 3;
     const star = v.s.lastScorer;
     for (const p of v.P) {
