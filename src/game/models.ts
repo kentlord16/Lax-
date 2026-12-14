@@ -76,8 +76,17 @@ export async function loadModels(url = 'models/player.bin'): Promise<PlayerModel
 }
 
 let cache: Promise<PlayerModels | null> | null = null;
+let ready: PlayerModels | null = null;
 /** One shared download for every match. */
 export function getModels(): Promise<PlayerModels | null> {
-  if (!cache) cache = loadModels();
+  if (!cache)
+    cache = loadModels().then((m) => {
+      ready = m;
+      return m;
+    });
   return cache;
+}
+/** The models if they have already arrived (static scenery is built synchronously). */
+export function peekModels(): PlayerModels | null {
+  return ready;
 }

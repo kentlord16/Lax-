@@ -3,6 +3,7 @@
 import bpy, bmesh, math, sys, json, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stick as stickmod
+import crowd as crowdmod
 from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:]
 OUT = args[0]
@@ -390,6 +391,10 @@ for o in stickmod.build():
     for f in bm.faces: i += [base + lv.index for lv in f.verts]
     bm.free()
 out['stick'] = {'v': v, 'i': i}
+for pose in 'ABC':
+    v_, i_ = crowdmod.fan(pose, 1, 0.22)
+    out['fan' + pose] = {'v': v_, 'i': i_}
+    print('fan', pose, len(v_), len(i_) // 3)
 print('stick verts', len(v))
 for variant, gk in (('sk', False), ('gk', True)):
     bpy.ops.wm.read_factory_settings(use_empty=True)

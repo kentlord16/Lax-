@@ -2,6 +2,10 @@ import '@fontsource/anton';
 import '@fontsource/permanent-marker';
 import './styles.css';
 import { applyAudioSettings, titleScreen } from './ui/menus';
+import { getModels } from './game/models';
+
+// start the player-model download while the menus are up
+void getModels();
 
 // Safe-area insets as plain numbers for the canvas-drawn controls.
 function insets() {

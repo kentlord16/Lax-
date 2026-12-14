@@ -4,7 +4,7 @@ import { Arena, buildFloor, buildLights, LIGHT_MARGIN } from './arenas';
 import { Fx } from './fx';
 import { Batch, GL3, Geo, LIT, M4, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import type { Kit, RP, RView } from './render';
-import { getModels, PlayerModels, SkinMesh, Z } from './models';
+import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 
 const SKINS = ['#f5d0b0', '#e2b48c', '#c8935f', '#a26a3d', '#7a4a28', '#54301a'];
 const FONT = '"Anton", Impact, "Arial Black", sans-serif';
@@ -112,6 +112,7 @@ export class Scene3 {
     const top = rgba(a.sky[1]);
     this.fog = [hz[0], hz[1], hz[2]];
     this.clear = [top[0], top[1], top[2]];
+    this.mdl = peekModels();
     this.build();
     this.atlas = gl.texture(this.numbers());
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
@@ -451,6 +452,8 @@ export class Scene3 {
 
     // seats and the people in them
     const dull = ['#2b2d33', '#4a4038', '#5a5f66', '#3a4654', '#6d5a48', '#8a7a6a'].map((s) => rgba(s));
+    const hairs = ['#2a211b', '#1a1512', '#5a3a22', '#8a6a3a', '#c9a35a', '#3b3b3b'].map((s) => rgba(s));
+    const pants = ['#24262b', '#2f3a4a', '#3a3430', '#1c1d21', '#4a4a50'].map((s) => rgba(s));
     const fan = (x: number, y: number, z: number) => {
       const g = og();
       const q = R();
@@ -458,6 +461,34 @@ export class Scene3 {
       const fl = 10 + Math.floor(R() * 40);
       const sk = rgba(SKINS[Math.floor(R() * 6)]);
       const tall = 0.85 + R() * 0.3;
+      const M = this.mdl;
+      if (M) {
+        // Blender fan facing the rink; a hat now and then in a team colour
+        const pr = R();
+        const mesh = M.m[pr < 0.55 ? 'fanA' : pr < 0.8 ? 'fanC' : 'fanB'];
+        const fx = Math.abs(x) > HL ? -Math.sign(x) : 0;
+        const fy = fx ? 0 : -Math.sign(y);
+        const rx = fy;
+        const ry = -fx;
+        const hr = R();
+        const cols: RGBA[] = [col, sk, pants[Math.floor(R() * pants.length)], hr < 0.15 ? rgba(this.kits[0].c1) : hr < 0.22 ? rgba(this.kits[1].c1) : hairs[Math.floor(R() * hairs.length)]];
+        const k = 1.32 * tall;
+        if (g.full(mesh.nv, mesh.ni)) return;
+        const base = g.nv;
+        const { pos, nrm, zone } = mesh;
+        for (let i = 0; i < mesh.nv; i++) {
+          const lx = pos[i * 3] * k;
+          const ly = pos[i * 3 + 1] * k;
+          const lz = pos[i * 3 + 2] * k;
+          const nx = nrm[i * 3];
+          const ny = nrm[i * 3 + 1];
+          const nz = nrm[i * 3 + 2];
+          g.vert(G(x + fx * lx + rx * lz, y + fy * lx + ry * lz, z + ly), [fx * nx + rx * nz, ny, fy * nx + ry * nz], -1, -1, cols[zone[i]], fl);
+        }
+        for (let j = 0; j < mesh.ni; j++) g.i[g.ni + j] = base + mesh.idx[j];
+        g.ni += mesh.ni;
+        return;
+      }
       g.tube(G(x, y, z), G(x, y, z + 2.3 * tall), null, 0.62, 0.5, 0.78, 0.52, mul(col, 0.8), 6, false, fl, col);
       g.ball(G(x, y, z + 2.95 * tall), 0.48, sk, 6, 4, fl);
       const hat = R();
