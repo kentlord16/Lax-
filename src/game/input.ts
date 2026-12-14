@@ -315,6 +315,19 @@ export class Controls {
       }
       kx += dx;
       ky += dy;
+      if (d > R * 0.12) {
+        // a lit arc on the rim points where you're pushing
+        const ang = Math.atan2(dy, dx);
+        const k = Math.min(1, d / R);
+        g.save();
+        g.strokeStyle = `rgba(255,255,255,${0.35 + 0.5 * k})`;
+        g.lineWidth = 4 * ui;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.arc(sx, sy, R, ang - 0.5, ang + 0.5);
+        g.stroke();
+        g.restore();
+      }
       if (this.sprOn) {
         g.strokeStyle = 'rgba(255,225,74,0.8)';
         g.beginPath();
