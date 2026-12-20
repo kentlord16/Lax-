@@ -2350,6 +2350,12 @@ export class Renderer {
         g.strokeText('TAP ANY BUTTON ON THE WHISTLE', W / 2, yy + 30 * ui);
         g.fillStyle = '#ffe14a';
         g.fillText('TAP ANY BUTTON ON THE WHISTLE', W / 2, yy + 30 * ui);
+        // the stick picks where a won draw goes
+        g.font = `${Math.round(10 * ui)}px ${FONT}`;
+        g.lineWidth = 5;
+        g.strokeText('HOLD THE STICK BACK TO DRAW IT BACK · FORWARD TO CLAMP AND GO', W / 2, yy + 47 * ui);
+        g.fillStyle = 'rgba(255,255,255,0.85)';
+        g.fillText('HOLD THE STICK BACK TO DRAW IT BACK · FORWARD TO CLAMP AND GO', W / 2, yy + 47 * ui);
       }
     }
     const meC = v.me >= 0 ? v.P[s.ctrl[v.me]] : null;

@@ -668,7 +668,13 @@ function penalty(s: S, off: P, name: string) {
   for (const o of s.P) if (o.team === off.team && o.st === PS.BOX) inBox++;
   if (inBox >= 2 || off.gk) return false;
   s.ts[off.team].pen++;
-  ev(s, { k: 'penalty', p: off.id, t: off.team, s: name });
+  // slow whistle: if the side that was fouled still has it, play on; he goes to the box and they're a man up right away
+  const adv = ballTeam(s) === 1 - off.team;
+  ev(s, { k: 'penalty', p: off.id, t: off.team, s: name, v: adv ? 1 : 0 });
+  if (adv) {
+    toBox(s, off);
+    return true;
+  }
   whistle(s, 'PENALTY', 1 - off.team, off);
   return true;
 }
@@ -1609,7 +1615,39 @@ function faceoffTick(s: S, inp: [Input, Input]) {
     s.ball.x = win.x;
     s.ball.y = win.y;
     setOwner(s, win.id);
-    ev(s, { k: 'fo', t: w, p: win.id });
+    // where the draw goes: a human picks with the stick (back to a teammate, or clamp it and go); the CPU mixes it up
+    const dir = dirOf(w);
+    let way = 0;
+    if (s.cfg.human[w]) {
+      const ix = inp[w].mx * dir;
+      way = ix < -0.5 ? -1 : ix > 0.5 ? 1 : 0;
+    } else {
+      const r = rnd(s);
+      way = r < 0.3 ? -1 : r < 0.55 ? 1 : 0;
+    }
+    let mate: P | null = null;
+    if (way < 0) {
+      let bd = 1e9;
+      for (const m of s.P) {
+        if (m.team !== w || m.gk || m === win || !able(m) || dir * (m.x - win.x) > -4) continue;
+        const d = dist(m, win);
+        if (d < bd) {
+          bd = d;
+          mate = m;
+        }
+      }
+    }
+    if (mate) {
+      ev(s, { k: 'fo', t: w, p: win.id, s: 'back' });
+      doPass(s, win, mate.id, 0, 0);
+    } else if (way > 0) {
+      // clamp and go: through his man, who's left a beat behind
+      win.vx = dir * 19;
+      win.vy = 0;
+      win.face = dir > 0 ? 0 : Math.PI;
+      lose.stT = 0.75;
+      ev(s, { k: 'fo', t: w, p: win.id, s: 'fwd' });
+    } else ev(s, { k: 'fo', t: w, p: win.id });
   }
 }
 

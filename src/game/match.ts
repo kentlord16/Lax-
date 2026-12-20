@@ -1047,7 +1047,9 @@ export class Match {
         }
         case 'penalty': {
           const off = e.p!;
-          fx.banner(`${e.s} · ${this.nm(off)}`, `#${this.num(off)} SITS · ${this.o.teams[1 - e.t!].name.toUpperCase()} POWER PLAY`, '#16171b', '#ff4a3a', false, 2.3);
+          const on = !!e.v;
+          fx.banner(on ? `PLAY ON · ${e.s}` : `${e.s} · ${this.nm(off)}`, on ? `${this.nm(off)} TO THE BOX · ${this.o.teams[1 - e.t!].abbr} KEEP IT, A MAN UP` : `#${this.num(off)} SITS · ${this.o.teams[1 - e.t!].name.toUpperCase()} POWER PLAY`, '#16171b', '#ff4a3a', false, 2.3);
+          if (on) sfx('whistle', 0.35);
           sfx('boo', e.t === 0 ? 0.3 : 0.8);
           say(`Penalty. ${String(e.s).toLowerCase()}.`);
           break;
@@ -1083,7 +1085,7 @@ export class Match {
         case 'fo':
           sfx('check');
           sfx('scoop');
-          if (this.me >= 0 && p) fx.pop(p.x, p.y, e.t === 0 ? 'WON IT!' : 'LOST IT', e.t === 0 ? '#2bd65b' : '#ff4a3a', 1);
+          if (this.me >= 0 && p) fx.pop(p.x, p.y, e.s === 'fwd' ? (e.t === 0 ? 'CLAMP AND GO!' : 'HE WALKED THROUGH') : e.s === 'back' ? (e.t === 0 ? 'DRAWN BACK' : 'LOST IT') : e.t === 0 ? 'WON IT!' : 'LOST IT', e.t === 0 ? '#2bd65b' : '#ff4a3a', 1);
           break;
         case 'gritReady':
           if (e.t === 0 && this.me >= 0) {
