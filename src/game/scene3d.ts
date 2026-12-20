@@ -595,7 +595,21 @@ export class Scene3 {
       g.abox(G(x, y, h + 1.2), 3.2, 1.4, 1.2, rgba('#1c1e22'));
       g.abox(G(x - Math.sign(x) * 0.2, y - Math.sign(y) * 1.25, h + 1.2), 2.8, 1.1, 0.1, rgba('#fff6d8'), UNLIT);
     };
-    if (a.backdrop !== 'tunnel' && a.backdrop !== 'stands') for (const x of [-70, 0, 70]) for (const sd of [-1, 1]) pole(x, sd * (HW + 19), 46);
+    const mast = this.mdl?.m.prop_lamp;
+    const mastCols = [rgba('#4a4e55'), rgba('#2a2c31'), rgba('#1c1d21'), rgba('#8d8a84'), rgba('#e8c531'), rgba('#5c4127'), rgba('#fff6d8')];
+    if (a.backdrop !== 'tunnel' && a.backdrop !== 'stands')
+      for (const x of [-70, 0, 70])
+        for (const sd of [-1, 1]) {
+          const y = sd * (HW + 19);
+          if (!mast) {
+            pole(x, y, 46);
+            continue;
+          }
+          // Blender mast: the bank of lamps turned a touch toward centre floor
+          let g = geos[geos.length - 1];
+          if (g.full(mast.nv, mast.ni)) geos.push((g = new Geo()));
+          this.prop(g, mast, x, y, Math.atan2(-y, -x * 0.4), mastCols, 4, 6);
+        }
 
     const D = a.backdrop;
     if (D === 'skyline' || D === 'neon') {
@@ -1410,9 +1424,9 @@ export class Scene3 {
   }
 
   /** A rigid prop on the floor at (x, y), its local x pointing along `face`. */
-  private prop(g: Geo, mesh: SkinMesh | undefined, x: number, y: number, face: number, cols: RGBA[], k = 1) {
+  private prop(g: Geo, mesh: SkinMesh | undefined, x: number, y: number, face: number, cols: RGBA[], k = 1, glow = -1) {
     if (!mesh) return;
-    this.rigid(g, mesh, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], this.yaw(face), k, [x, 0, y], cols);
+    this.rigid(g, mesh, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], this.yaw(face), k, [x, 0, y], cols, glow);
   }
 
   private restRef = new Map<object, V3[]>();
@@ -1477,7 +1491,7 @@ export class Scene3 {
   }
 
   /** A rigid model placed by a frame in player-local space: o + X*x + Y*y + Z*z. */
-  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[]) {
+  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], glow = -1) {
     if (g.full(mesh.nv, mesh.ni)) return;
     const bm = this.bm;
     const ax = [Wd(X), Wd(Y), Wd(Z)];
@@ -1489,10 +1503,11 @@ export class Scene3 {
       }
     const wo = Wd(o);
     for (let i = 0; i < 3; i++) bm[9 + i] = S * wo[i] + O[i];
-    this.emit(g, mesh, cols, [0, 0]);
+    this.emit(g, mesh, cols, [0, 0], glow);
   }
 
-  private emit(g: Geo, mesh: SkinMesh, cols: RGBA[], tile: [number, number]) {
+  /** `glow`: a zone drawn unlit (lamp glass). */
+  private emit(g: Geo, mesh: SkinMesh, cols: RGBA[], tile: [number, number], glow = -1) {
     const bm = this.bm;
     const base = g.nv;
     const V = g.v;
@@ -1544,7 +1559,7 @@ export class Scene3 {
       V[o + 9] = col[1];
       V[o + 10] = col[2];
       V[o + 11] = col[3];
-      V[o + 12] = LIT;
+      V[o + 12] = zi === glow ? UNLIT : LIT;
     }
     g.nv += mesh.nv;
     const I = g.i;

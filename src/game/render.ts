@@ -1969,6 +1969,33 @@ export class Renderer {
   }
 
   /** A soft glow round a ball in flight, so a hard shot reads at a glance. */
+  /** Soft bloom round the floodlight banks (the masts stand at the open-air venues). */
+  private lampGlow() {
+    const a = this.arena;
+    if (a.backdrop === 'tunnel' || a.backdrop === 'stands') return;
+    const g = this.ctx;
+    const k = 0.42 + a.dark * 0.5;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const x of [-70, 0, 70])
+      for (const sd of [-1, 1]) {
+        const y = sd * (HW + 19);
+        const l = Math.hypot(x * 0.4, y);
+        const q = this.pt(x - (x * 0.4 * 1.6) / l, y - (y * 1.6) / l, 47.3);
+        if (!q[2]) continue;
+        const r = Math.max(14, q[2] * 7);
+        if (q[0] < -r || q[0] > this.W + r || q[1] < -r || q[1] > this.H + r) continue;
+        const gr = g.createRadialGradient(q[0], q[1], 0, q[0], q[1], r);
+        gr.addColorStop(0, `rgba(255,246,222,${k})`);
+        gr.addColorStop(0.3, `rgba(255,238,200,${k * 0.5})`);
+        gr.addColorStop(0.6, `rgba(255,230,180,${k * 0.14})`);
+        gr.addColorStop(1, 'rgba(255,230,180,0)');
+        g.fillStyle = gr;
+        g.fillRect(q[0] - r, q[1] - r, r * 2, r * 2);
+      }
+    g.restore();
+  }
+
   private ballGlow(v: RView) {
     const b = v.ball;
     if (b.mode === BM.HELD) return;
@@ -2074,6 +2101,7 @@ export class Renderer {
       aim: look ? { x0: me!.x, y0: me!.y, x1: look.gx, y1: look.ty, col: look.col } : undefined,
     });
     g.clearRect(0, 0, this.W, this.H);
+    this.lampGlow();
     this.streaks(v);
     this.passLane(v, me);
     this.trail3(v);

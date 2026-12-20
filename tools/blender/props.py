@@ -1,10 +1,10 @@
 # Rink-side props: team benches, penalty-box stools, bottle crates and the timekeeper's table.
 # Game local frame: x toward the rink, y up, z along the boards. Blender: (x, -z, y).
-# Each mesh is rigid; zones: 0 metal, 1 team colour, 2 dark rubber, 3 white plastic, 4 team trim, 5 wood.
+# Each mesh is rigid; zones: 0 metal, 1 team colour, 2 dark rubber, 3 white plastic, 4 team trim, 5 wood, 6 lamp glass (drawn unlit).
 import bpy, bmesh, math
 from mathutils import Vector
 
-METAL, TEAM, DARK, WHITE, TRIM, WOOD = range(6)
+METAL, TEAM, DARK, WHITE, TRIM, WOOD, LIGHT = range(7)
 
 def B(p): return Vector((p[0], -p[2], p[1]))
 def G(v): return (v.x, v.z, -v.y)
@@ -90,6 +90,69 @@ def table():
     objs.append(cyl((0.1, 3.4, -1.4), (0.1, 3.55, -1.4), 0.36, TRIM, 12))
     return objs
 
+def cone(a, b, r1, r2, zone, n=8):
+    """Tapered tube from a (radius r1) to b (radius r2), game coords."""
+    a = Vector(B(a)); b = Vector(B(b)); d = b - a
+    bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r1, radius2=r2, depth=d.length, end_fill_type='NOTHING')
+    o = bpy.context.active_object
+    o.location = (a + b) / 2
+    o.rotation_mode = 'QUATERNION'
+    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    bpy.ops.object.transform_apply(location=True, rotation=True)
+    bpy.ops.object.shade_smooth()
+    o['zone'] = zone
+    return o
+
+def tilt(objs, pivot, ang):
+    """Pitch objects about the game z axis through pivot (positive tips the front, +x, down)."""
+    import mathutils
+    P = Vector(B(pivot))
+    R = mathutils.Matrix.Rotation(-ang, 4, Vector(B((0, 0, 1))) - Vector(B((0, 0, 0))))
+    M = mathutils.Matrix.Translation(P) @ R @ mathutils.Matrix.Translation(-P)
+    for o in objs:
+        o.data.transform(M)
+    return objs
+
+def lamp():
+    """Floodlight mast: footing, tapered pole with a ladder up the back, a service deck and a bank of eight lamps pitched down at the floor."""
+    objs = []
+    H = 45.0
+    objs.append(box((0, 0.6, 0), (1.3, 0.6, 1.3), WHITE, 0.12, 1))            # concrete footing
+    objs.append(box((0, 1.28, 0), (0.85, 0.08, 0.85), METAL, 0.03, 1))        # base plate
+    objs.append(cone((0, 1.2, 0), (0, H, 0), 0.62, 0.34, METAL, 10))           # pole
+    objs.append(box((0.62, 5.5, 0), (0.12, 0.7, 0.45), DARK, 0.04, 1))        # junction box
+    objs.append(cyl((0.5, 6.2, 0.0), (0.42, H - 0.5, 0.0), 0.07, DARK, 5, False))  # conduit
+    # ladder up the back
+    for zz in (-0.42, 0.42):
+        objs.append(cyl((-0.82, 7.0, zz), (-0.62, H - 0.6, zz), 0.06, METAL, 5, False))
+    y = 7.6
+    while y < H - 1:
+        t = (y - 7.0) / (H - 7.6)
+        xx = -0.82 + 0.2 * t
+        objs.append(cyl((xx, y, -0.42), (xx, y, 0.42), 0.045, METAL, 4, False))
+        y += 1.25
+    # service deck with a guard rail
+    objs.append(box((-0.1, H - 0.1, 0), (1.5, 0.1, 4.6), DARK, 0.03, 1))
+    for zz in (-4.5, 4.5):
+        objs.append(cyl((-1.5, H, zz), (-1.5, H + 3.0, zz), 0.06, METAL, 5))
+    objs.append(cyl((-1.5, H + 3.0, -4.5), (-1.5, H + 3.0, 4.5), 0.06, METAL, 5))
+    objs.append(cyl((-1.5, H + 1.6, -4.5), (-1.5, H + 1.6, 4.5), 0.05, METAL, 5))
+    objs.append(box((-1.5, H + 0.25, 0), (0.04, 0.25, 4.5), TRIM))           # safety-yellow kick plate
+    # lamp frame: two rails and the uprights holding them
+    for yy in (H + 1.0, H + 3.6):
+        objs.append(cyl((0.35, yy, -4.4), (0.35, yy, 4.4), 0.09, METAL, 6))
+    for zz in (-4.4, 0.0, 4.4):
+        objs.append(cyl((0.35, H, zz), (0.35, H + 4.4, zz), 0.08, METAL, 6))
+    # eight lamp heads, two rows, pitched down toward the floor
+    for yy in (H + 1.0, H + 3.6):
+        for zz in (-3.3, -1.1, 1.1, 3.3):
+            head = [box((0.95, yy, zz), (0.5, 0.55, 0.92), TEAM, 0.12, 1),
+                    box((1.47, yy, zz), (0.04, 0.46, 0.8), LIGHT, 0.02, 1),
+                    box((1.5, yy + 0.58, zz), (0.16, 0.04, 0.96), METAL),     # visor
+                    cyl((0.35, yy, zz), (0.5, yy, zz), 0.12, METAL, 6)]
+            objs += tilt(head, (0.35, yy, zz), 0.55)
+    return objs
+
 def export(objs):
     """Evaluated (modifiers applied), triangulated, flat list in the game's vertex layout: rigid bone 0."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -121,9 +184,12 @@ def export(objs):
 
 def build_all():
     out = {}
-    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table)):
+    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         v, i = export(f())
+        if name == 'lamp':
+            # the pack format holds positions within 16 ft: ship the mast at quarter scale, drawn at 4x
+            for q in v: q[0:3] = [round(x * 0.25, 4) for x in q[0:3]]
         out['prop_' + name] = {'v': v, 'i': i}
         print('prop', name, len(v), len(i) // 3)
     return out
