@@ -104,6 +104,13 @@ def build_body(gk, subs):
 def nearest_bone(p, BB):
     return min(((segdist(p, *BB[b])[0], b) for b in BONES))[1]
 
+SHORT_STRIPE = 0.68
+PAD_STRIPE = 0.075
+
+def pad(p):
+    """Goalie pad, with the stripe down its front."""
+    return JER if abs(abs(p[2]) - 0.37) < PAD_STRIPE and p[0] > 0.12 else PAD
+
 def cut(ob, J, gk):
     BB = bones(J)
     bm = bmesh.new(); bm.from_mesh(ob.data)
@@ -117,9 +124,19 @@ def cut(ob, J, gk):
         if gk: along('shin' + n, 0.28); along('shin' + n, 0.36)
         else: along('shin' + n, 0.5); along('shin' + n, 0.97)
         along('uarm' + n, 0.74)
+        # a sleeve stripe above the cuff
+        along('uarm' + n, 0.5); along('uarm' + n, 0.6)
         if gk: along('farm' + n, 0.5)
         else: along('farm' + n, 0.42)
         along('farm' + n, 0.53)
+    # goalie pads: a team stripe down the front of each
+    if gk:
+        for sg in (-1, 1):
+            for off in (-PAD_STRIPE, PAD_STRIPE):
+                cuts.append(({'thighL', 'thighR', 'shinL', 'shinR'}, (0, 0, sg * 0.37 + off), (0, 0, 1), 9))
+    # a stripe down the outside of each leg of the shorts
+    for sg in (-1, 1):
+        cuts.append(({'pel', 'thighL', 'thighR'}, (0, 0, sg * SHORT_STRIPE * (1.18 if gk else 1)), (0, 0, 1), 9))
     for yy in (J['waist'][1] - 0.04, J['waist'][1] + 0.12):
         cuts.append(({'pel', 'spine', 'thighL', 'thighR'}, (0, yy, 0), (0, 1, 0), 9))
     for yy in (J['C'][1] + 0.1, J['C'][1] + 0.2):
@@ -143,7 +160,7 @@ def zone_body(p, bone, t, J, gk):
     y = p[1]
     if bone in ('pel', 'spine') or (bone.startswith('thigh') and t < 0.25):
         if J['waist'][1] - 0.04 < y < J['waist'][1] + 0.12: return TRIM
-        if y < J['waist'][1]: return SHORTS
+        if y < J['waist'][1]: return TRIM if abs(p[2]) > SHORT_STRIPE * (1.18 if gk else 1) else SHORTS
     rad = math.hypot(p[0] - 0.04, p[2])
     if bone in ('spine', 'head') and rad < 0.42 and y > J['C'][1] + 0.1:
         return TRIM if y < J['C'][1] + 0.2 else SKIN
@@ -154,17 +171,17 @@ def zone_body(p, bone, t, J, gk):
         return JER
     if bone == 'head': return SKIN if y > J['C'][1] + 0.1 else JER
     if bone.startswith('thigh'):
-        if t < 0.52: return SHORTS
+        if t < 0.52: return TRIM if abs(p[2]) > SHORT_STRIPE * (1.18 if gk else 1) else SHORTS
         if t < 0.6: return TRIM
-        return PAD if gk else SKIN
+        return pad(p) if gk else SKIN
     if bone.startswith('shin'):
-        if gk: return TRIM if 0.28 < t < 0.36 else (SOCK if t > 1.0 else PAD)
+        if gk: return TRIM if 0.28 < t < 0.36 else (SOCK if t > 1.0 else pad(p))
         return SOCK if t > 0.5 else SKIN
     if bone.startswith('foot'):
         return SOCK
         return SOLE if y < J['ankL'][1] - 0.36 else (TRIM if p[0] < J['ankL'][0] - 0.12 and y > J['ankL'][1] - 0.3 else SHOE)
     if bone.startswith('uarm'):
-        return TRIM if t > 0.74 else JER
+        return TRIM if t > 0.74 or 0.5 < t < 0.6 else JER
     if bone.startswith('farm'):
         if t < 0.05: return TRIM
         if gk and t < 0.5: return JER
