@@ -65,6 +65,8 @@ export function mainMenu() {
   startDemo();
   refreshBounties();
   currentLeague();
+  // day one of the streak is banked quietly, before the crew card shows the cash
+  if (!save.seenIntro) claimDaily();
   // a game that never finished takes its bet with it
   const lost = save.escrow ? dropEscrow() : 0;
   const st = save.stats;
@@ -131,8 +133,7 @@ export function mainMenu() {
   );
   mount(el);
   if (!save.seenIntro) {
-    // day one of the streak starts quietly; the card shows from tomorrow
-    claimDaily();
+    // the daily card shows from tomorrow
     return intro();
   }
   // once a day: the streak reward, then last season's result if the week has turned
