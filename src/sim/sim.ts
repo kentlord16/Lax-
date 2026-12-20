@@ -178,6 +178,10 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     ts: [tstat(), tstat()],
     winner: -1,
     slide: [-1, -1],
+    tac: [
+      { d: 0, o: 0 },
+      { d: 0, o: 0 },
+    ],
     lastScorer: -1,
   };
   setupFaceoff(s);
@@ -456,6 +460,24 @@ function pumpFake(s: S, p: P, aimY: number) {
     }
   }
   ev(s, { k: 'fake', p: p.id, t, x: p.x, y: p.y });
+}
+
+/** Score effects: a CPU crew down late throws everyone forward; one ahead late shuts the door. */
+function cpuTactics(s: S, t: number) {
+  const late = s.q > 4 || (s.q === 4 && s.clock < s.cfg.qLen * 0.45);
+  const diff = s.score[t] - s.score[1 - t];
+  let d = 0;
+  let o = 0;
+  if (late && diff < 0) {
+    d = 1;
+    o = 1;
+  } else if (late && diff > 0) d = -1;
+  else if (diff <= -3) o = 1;
+  const c = s.tac[t];
+  if (c.d !== d || c.o !== o) {
+    s.tac[t] = { d, o };
+    ev(s, { k: 'tactic', t, v: d, s: String(o) });
+  }
 }
 
 /** Goalie pressure at which he is RATTLED. */
@@ -1600,6 +1622,7 @@ export function step(s: S, inp: [Input, Input]) {
       break;
     }
     case PH.PLAY: {
+      if (s.tick % 60 === 30) for (let t = 0; t < 2; t++) if (!s.cfg.human[t]) cpuTactics(s, t);
       if ((s.tick & 7) === 0) teamThink(s, 0);
       if ((s.tick & 7) === 4) teamThink(s, 1);
       for (let t = 0; t < 2; t++) {

@@ -332,6 +332,7 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   const gx = -dir * GOAL_X; // our goal
   let m: P | null = p.mark >= 0 ? s.P[p.mark] : null;
   if (s.slide[t] === p.id && b.owner >= 0) m = s.P[b.owner];
+  const press = s.tac[t]?.d ?? 0;
   if (!m || m.st === PS.BOX) {
     go(it, p, gx + dir * 16, clamp(b.y * 0.4, -10, 10));
     return;
@@ -342,21 +343,29 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   const ul = Math.hypot(ux, uy) || 1;
   ux /= ul;
   uy /= ul;
-  const gap = onBall ? LV.gap[lvl] : clamp(3.5 + 0.1 * dist(m, b), 3.5, 9);
+  // pressing crowds the ball; packing it in gives the shooters room but clogs the slot
+  const gap = (onBall ? LV.gap[lvl] : clamp(3.5 + 0.1 * dist(m, b), 3.5, 9)) * (onBall ? (press > 0 ? 0.85 : press < 0 ? 1.1 : 1) : press > 0 ? 1.15 : 1);
   let tx = m.x + ux * Math.min(gap, ul - 2);
   let ty = m.y + uy * Math.min(gap, ul - 2);
   if (!onBall) {
-    tx += (b.x - tx) * 0.18;
-    ty += (b.y - ty) * 0.18;
+    // a press cheats toward the ball (and leaves cutters); a packed D sinks into the slot
+    const pull = press > 0 ? 0.3 : 0.18;
+    tx += (b.x - tx) * pull;
+    ty += (b.y - ty) * pull;
+    if (press < 0) {
+      tx += (gx + dir * 12 - tx) * 0.22;
+      ty *= 0.8;
+    }
   }
-  // don't chase past centre: pick them up as they come in
-  if (dir * tx > 6) tx = dir * 6;
+  // don't chase past centre: pick them up as they come in (a press goes and gets them; a packed D stays home)
+  const lim = press > 0 ? 22 : press < 0 ? -6 : 6;
+  if (dir * tx > lim) tx = dir * lim;
   const d = go(it, p, tx, ty, 2);
   it.spr = d > 9 && p.stam > 0.2;
   if (onBall && s.phase === 1) {
     const dc = dist(p, m);
     // a human's teammates leave the big plays to the human
-    const pas = s.cfg.human[t] ? 0.4 : 1;
+    const pas = (s.cfg.human[t] ? 0.4 : 1) * (press > 0 ? 1.15 : press < 0 ? 0.85 : 1);
     if (dc < 4.5 && p.cdCheck <= 0 && m.st !== PS.DODGE && rnd(s) < LV.checkRate[lvl] * DT * pas) it.check = true;
     else if (dc < 7.5 && dc > 2.2 && p.cdHit <= 0 && p.stam > 0.2) {
       const nb = boardDist(m) < 7 ? 2 : 1;
@@ -370,18 +379,19 @@ function offBallAI(s: S, p: P, it: Intent) {
   const dir = dirOf(p.team);
   const gx = dir * GOAL_X;
   const sp = SET[p.slot % 5];
+  const crash = s.tac[p.team]?.o ?? 0;
   p.cutT -= DT;
   if (p.cutT <= 0) {
-    if (!p.cutOn && rnd(s) < 0.38 && dir * b.x > 10) {
+    if (!p.cutOn && rnd(s) < (crash > 0 ? 0.6 : crash < 0 ? 0.2 : 0.38) && dir * b.x > 10) {
       p.cutOn = true;
       p.cutT = 1.3 + rnd(s) * 0.5;
-      p.tx = gx - dir * (11 + rnd(s) * 7);
+      p.tx = gx - dir * ((crash > 0 ? 8 : 11) + rnd(s) * (crash > 0 ? 5 : 7));
       p.ty = (rnd(s) < 0.5 ? -1 : 1) * (3 + rnd(s) * 5);
     } else {
       p.cutOn = false;
       p.cutT = 1.6 + rnd(s) * 3;
-      p.tx = gx - dir * (sp[0] + (rnd(s) - 0.5) * 6);
-      p.ty = sp[1] + (rnd(s) - 0.5) * 7;
+      p.tx = gx - dir * (sp[0] + (rnd(s) - 0.5) * 6 + (crash < 0 ? 6 : crash > 0 ? -3 : 0));
+      p.ty = (sp[1] + (rnd(s) - 0.5) * 7) * (crash < 0 ? 1.2 : 1);
     }
   }
   let tx = p.tx;

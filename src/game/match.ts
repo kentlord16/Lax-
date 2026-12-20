@@ -926,6 +926,17 @@ export class Match {
           sfx('check', 0.8);
           if (e.x !== undefined) fx.sparks(e.x, e.y!, 4, 4, '#ffffff', 14);
           break;
+        case 'tactic': {
+          // the CPU changing its plan: worth a heads-up
+          const t = e.t!;
+          const d = e.v || 0;
+          const o = +(e.s || 0);
+          const ab = this.o.teams[t].abbr;
+          const word = d > 0 ? `${ab} PRESSING` : d < 0 ? `${ab} PACK IT IN` : o > 0 ? `${ab} CRASHING THE NET` : `${ab} BACK TO NORMAL`;
+          const why = d > 0 ? 'Down late. They are coming after it.' : d < 0 ? 'Protecting a lead. Shooting lanes will be clogged.' : o > 0 ? 'Chasing the game. Bodies to the net.' : '';
+          if (!this.quiet && why) fx.banner(word, why, '#16171b', kits[t].c1, false, 2.4);
+          break;
+        }
         case 'rattled':
           if (p) {
             fx.pop(p.x, p.y, 'RATTLED!', '#ff9a2a', 1.05);

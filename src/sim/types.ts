@@ -215,6 +215,11 @@ export interface TStat {
   ppg: number;
 }
 
+export interface Tac {
+  d: number;
+  o: number;
+}
+
 export interface Cfg {
   qLen: number; // seconds per quarter
   street: boolean; // street rules: no penalties
@@ -262,6 +267,8 @@ export interface S {
   ts: [TStat, TStat];
   winner: number;
   slide: [number, number];
+  /** Team tactics. d: -1 pack it in, 0 normal, 1 press high. o: -1 spread out, 0 normal, 1 crash the net. */
+  tac: [Tac, Tac];
   lastScorer: number;
 }
 

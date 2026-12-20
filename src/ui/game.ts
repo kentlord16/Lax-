@@ -74,6 +74,7 @@ const TIPS = [
   'Hitting a guy who never had the ball buys you 30 seconds in the box.',
   'Street rules: no whistles for hits. Keep your head up.',
   'A ★ means a signature trait. Teach your guys one in MY CREW.',
+  'Down late? Pause and set PRESS and CRASH NET. Up late? PACK IT IN.',
   'Beat a crew on their floor and you can poach their star, trait and all.',
 ];
 
@@ -238,7 +239,7 @@ function pauseMenu(m: Match, spec: Spec) {
   const resume = () => m.setPaused(false);
   modal(
     online ? 'MENU' : 'PAUSED',
-    [pauseCard(m, spec), quickSettings(m, online), online ? h('p', null, "The clock doesn't stop for online games.") : null],
+    [pauseCard(m, spec), online ? null : tactics(m), quickSettings(m, online), online ? h('p', null, "The clock doesn't stop for online games.") : null],
     [
       ['RESUME', resume, 'pri'],
       ...(online
@@ -275,6 +276,14 @@ function pauseMenu(m: Match, spec: Spec) {
       ],
     ],
   );
+}
+
+/** Your crew's game plan: how hard to go after the ball, and how hard to go to the net. */
+function tactics(m: Match) {
+  const tc = m.s.tac[0];
+  const D = seg([['PACK IT IN', -1], ['NORMAL', 0], ['PRESS', 1]] as [string, number][], tc.d, (v) => (m.s.tac[0] = { ...m.s.tac[0], d: v }));
+  const O = seg([['SPREAD', -1], ['NORMAL', 0], ['CRASH NET', 1]] as [string, number][], tc.o, (v) => (m.s.tac[0] = { ...m.s.tac[0], o: v }));
+  return h('div', { class: 'set quick tac' }, h('label', null, 'Defence'), D, h('label', null, 'Offence'), O);
 }
 
 /** The few switches worth flipping mid-game; they apply at once and are saved. */

@@ -218,6 +218,10 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   if (laneOpen(s, p.x, p.y, gx - dir * 3, 0, p.team) < 2.2) q -= 0.08;
   q -= (g.a.gk - 70) * 0.006;
   if (g.tr === 'wall') q -= 0.05;
+  // a packed defence clogs the lanes; a pressing one is scrambling when it gets beaten
+  const dt = s.tac?.[1 - p.team]?.d ?? 0;
+  if (dt < 0) q -= 0.035;
+  else if (dt > 0) q += 0.05;
   if (p.tr === 'sniper' && Math.abs(ty) > GOAL_HALF * 0.5) q += 0.03;
   if (p.tr === 'cannon' && d > 20) q += 0.02;
   if (p.tr === 'clutch' && clutchOn(s)) q += 0.07;
