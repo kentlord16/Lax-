@@ -145,6 +145,13 @@ function begin(spec: Spec) {
   m.start();
 }
 
+// a phone call or a swipe away mid-play: stop the clock and hold the pause menu for when they're back
+document.addEventListener('visibilitychange', () => {
+  const m = cur;
+  if (!document.hidden || !m || isDemo || m.done || m.paused) return;
+  m.o.onPause?.();
+});
+
 const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
 
 /** A stat row with a tug-of-war bar in the two kit colours; the bigger number lights up. */

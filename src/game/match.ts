@@ -81,6 +81,7 @@ export class Match {
   private prev: { P: Float32Array; b: Float32Array; ok: boolean; a: number } = { P: new Float32Array(36), b: new Float32Array(3), ok: false, a: 1 };
   private t = 0;
   private freeze = 0;
+  private resumeT = 0;
   private slow = 0;
   private lead = { x: 0, y: 0 };
   private lab: Labels | null = null;
@@ -178,8 +179,14 @@ export class Match {
 
   setPaused(p: boolean) {
     // an online game can't stop for one player
+    const was = this.paused;
     this.paused = p && this.o.mode !== 'host' && this.o.mode !== 'guest';
     this.last = performance.now();
+    // coming back to live play: a beat to get the thumbs on the controls before the clock runs
+    if (was && !this.paused && this.s.phase === PH.PLAY && !this.replay && !this.fight) {
+      this.freeze = Math.max(this.freeze, 0.75);
+      this.resumeT = 0.75;
+    }
   }
 
   /** Walk away from the game. Online this hands the other side the win. */
@@ -589,6 +596,25 @@ export class Match {
       this.fight.draw(g, r.W, r.H);
       this.ctl.draw(g, { a: 'JAB', b: 'HAYMAKER', c: 'BLOCK' }, false, false, 0, this.t, r.kits[0].c1);
     } else r.draw(v);
+    if (this.resumeT > 0) {
+      this.resumeT -= dt;
+      const g = r.ctx;
+      const k = Math.max(0, this.resumeT / 0.75);
+      g.save();
+      g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const sz = Math.round(56 * r.ui * (1 + (1 - (k * 3) % 1) * 0.25));
+      g.font = `${sz}px ${FONT}`;
+      g.globalAlpha = Math.min(1, ((k * 3) % 1) * 3);
+      g.lineWidth = 8 * r.ui;
+      g.strokeStyle = '#0c0d10';
+      const txt = k > 0.67 ? 'READY' : k > 0.33 ? 'SET' : 'GO!';
+      g.strokeText(txt, r.W / 2, r.H * 0.42);
+      g.fillStyle = k > 0.33 ? '#fff' : '#ffe14a';
+      g.fillText(txt, r.W / 2, r.H * 0.42);
+      g.restore();
+    }
     if (this.ask && !this.fight) {
       const g = r.ctx;
       const q = this.ask;
