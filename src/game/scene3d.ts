@@ -1399,7 +1399,8 @@ export class Scene3 {
       this.skin(g, M, body, rest, cur, Wd, S, O, cols, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4]);
       // far players get the light helmet and shoes: the cage wires and stitching are sub-pixel up there anyway
       const far = !big && dq < 1.2;
-      this.skin(g, M, (far && M.m.helm_lo) || M.m.helm, M.rest, cur, Wd, S, O, cols);
+      const lid = p.gk && M.m.helm_gk ? (far && M.m.helm_gk_lo) || M.m.helm_gk : (far && M.m.helm_lo) || M.m.helm;
+      this.skin(g, M, lid, M.rest, cur, Wd, S, O, cols);
       const hs = def.look.hair | 0;
       if (hs && !far) {
         // flow out the back of the lid, and a beard behind the cage

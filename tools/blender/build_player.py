@@ -332,6 +332,77 @@ def export_zoned(ob, J, zf, bone):
     bm.free()
     return verts, idx
 
+def goalie_mask(lo=False):
+    """A box goalie's mask: a long shell down over the jaw, a cat-eye cage, a stripe and a throat guard."""
+    objs = []
+    hc = Vector((0.09, HIPY + 2.12 + 0.88, 0))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=14 if lo else 24, ring_count=10 if lo else 16, radius=0.5)
+    sh = bpy.context.active_object
+    bm = bmesh.new(); bm.from_mesh(sh.data)
+    for v in bm.verts:
+        v.co.x *= 1.08; v.co.y *= 0.94
+        if v.co.z < 0: v.co.z *= 1.5                       # long, down over the jaw and chin
+        if v.co.z < -0.1 and v.co.x < 0: v.co.x -= (-0.1 - v.co.z) * 0.18
+        if v.co.x > 0 and v.co.z < -0.2: v.co.x += (-0.2 - v.co.z) * 0.12   # chin juts a touch
+    # the window: eyes down to the mouth, the shell kept over the brow and round the chin
+    kill = [f for f in bm.faces if (lambda c: c.x > 0.2 and -0.5 < c.z < 0.1 and abs(c.y) < 0.33)(f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=kill, context='FACES')
+    bm.to_mesh(sh.data); bm.free()
+    so = sh.modifiers.new('so', 'SOLIDIFY'); so.thickness = 0.05; so.offset = 1
+    bpy.ops.object.shade_smooth()
+    sh.location = B(tuple(hc)); bpy.ops.object.transform_apply(location=True)
+    bpy.ops.object.convert(target='MESH')
+    sh['zone'] = HELM; objs.append(sh)
+    # centre stripe over the crown
+    bpy.ops.curve.primitive_bezier_circle_add(radius=0.54)
+    cu = bpy.context.active_object
+    cu.data.bevel_depth = 0.07; cu.data.bevel_resolution = 0 if lo else 1; cu.data.resolution_u = 3 if lo else 6
+    cu.rotation_euler = (math.pi / 2, 0, 0); cu.scale = (1.1, 1, 1)
+    cu.location = B(tuple(hc)); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.ops.object.convert(target='MESH')
+    bm = bmesh.new(); bm.from_mesh(cu.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < hc.y + 0.12 or v.co.x > hc.x + 0.44], context='VERTS')
+    bm.to_mesh(cu.data); bm.free()
+    cu['zone'] = TRIM; objs.append(cu)
+    def wire(pts, r=0.022):
+        cd = bpy.data.curves.new('w', 'CURVE'); cd.dimensions = '3D'; cd.bevel_depth = r * (1.3 if lo else 1); cd.bevel_resolution = 0 if lo else 1
+        sp = cd.splines.new('POLY'); sp.points.add(len(pts) - 1)
+        for k, p in enumerate(pts): sp.points[k].co = (*B(p), 1)
+        o = bpy.data.objects.new('w', cd); bpy.context.scene.collection.objects.link(o)
+        for q in bpy.context.selected_objects: q.select_set(False)
+        bpy.context.view_layer.objects.active = o; o.select_set(True)
+        bpy.ops.object.convert(target='MESH'); bpy.ops.object.shade_smooth()
+        o['zone'] = CAGE; objs.append(o)
+    def shell_x(dv, z, gap=0.075):
+        # the shell's front at this height and width, plus clearance: the cage hugs the mask the whole way down
+        vs = dv / 1.5 if dv < 0 else dv
+        ys_ = z / 0.94
+        xs = math.sqrt(max(0.0, 0.25 - vs * vs - ys_ * ys_)) * 1.08
+        if dv < -0.2: xs += (-0.2 - dv) * 0.12
+        return hc.x + xs + gap
+    dvs = [0.12 - k * 0.0975 for k in range(8)] if not lo else [0.12 - k * 0.195 for k in range(4)]
+    # cat-eye: bars run straight down over the window, rails across at the eyes and the mouth
+    for z in ((-0.24, -0.12, 0, 0.12, 0.24) if not lo else (-0.2, 0, 0.2)):
+        wire([(shell_x(dv, z), hc.y + dv, z) for dv in dvs])
+    for dv in (-0.08, -0.36):
+        zs = [-0.32 + k * (0.64 / 8) for k in range(9)] if not lo else [-0.3, -0.15, 0, 0.15, 0.3]
+        wire([(shell_x(dv, z, 0.08), hc.y + dv, z) for z in zs])
+    if lo:
+        return objs
+    # throat guard hanging under the chin
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    o = bpy.context.active_object; o.scale = (0.025, 0.34, 0.2)
+    o.rotation_euler = (0, 0.35, 0)
+    o.location = B((hc.x + 0.3, hc.y - 0.84, 0)); bpy.ops.object.transform_apply(location=True, scale=True, rotation=True)
+    o['zone'] = CAGE; objs.append(o)
+    # eyes and brows behind the cage
+    for sg in (-1, 1):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=1)
+        o = bpy.context.active_object; o.scale = (0.022, 0.038, 0.026)
+        o.location = B((0.452, HIPY + 2.9, sg * 0.13)); bpy.ops.object.transform_apply(location=True, scale=True); bpy.ops.object.shade_smooth()
+        o['zone'] = DARK; objs.append(o)
+    return objs
+
 def helmet(lo=False):
     # shell, visor, back flare, stripe, ear bolts and a wire cage, built around the head joint
     objs = []
@@ -442,6 +513,14 @@ for h in helmet(True):
     base = len(v); v += hv; i += [x + base for x in hi_]
 out['helm_lo'] = {'v': v, 'i': i}
 print('helm_lo verts', len(v), 'helm verts', len(out['helm']['v']))
+for name, lo in (('helm_gk', False), ('helm_gk_lo', True)):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    v, i = [], []
+    for h in goalie_mask(lo):
+        hv, hi_ = export(h, J, lambda c, b, t, f, z=h['zone']: z, rigid=BONES.index('head'))
+        base = len(v); v += hv; i += [x + base for x in hi_]
+    out[name] = {'v': v, 'i': i}
+    print(name, 'verts', len(v))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 v, i = [], []
 for o in stickmod.build():
