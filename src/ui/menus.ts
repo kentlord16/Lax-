@@ -89,7 +89,7 @@ export function mainMenu() {
       ),
       h(
         'div',
-        { class: 'col grow hide-narrow', style: 'justify-content:center;align-items:flex-end' },
+        { class: 'col grow hide-narrow homeside' },
         h(
           'div',
           { class: 'panel tape crewcard', style: 'width:min(300px,100%)' },
