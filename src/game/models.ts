@@ -25,7 +25,7 @@ export interface PlayerModels {
 }
 
 /** Colour zones the meshes are painted with; the renderer maps each to a kit colour. */
-export const Z = { SKIN: 0, JER: 1, TRIM: 2, SHORTS: 3, SOCK: 4, SHOE: 5, SOLE: 6, GLOVE: 7, HELM: 8, CAGE: 9, PAD: 10, DARK: 11, NUMF: 12, NUMB: 13 } as const;
+export const Z = { SKIN: 0, JER: 1, TRIM: 2, SHORTS: 3, SOCK: 4, SHOE: 5, SOLE: 6, GLOVE: 7, HELM: 8, CAGE: 9, PAD: 10, DARK: 11, NUMF: 12, NUMB: 13, ARM: 14 } as const;
 
 export function parseModels(buf: ArrayBuffer): PlayerModels {
   const dv = new DataView(buf);

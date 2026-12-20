@@ -9,6 +9,12 @@ import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 const SKINS = ['#f5d0b0', '#e2b48c', '#c8935f', '#a26a3d', '#7a4a28', '#54301a'];
 const HAIRS = ['#1a1512', '#2a211b', '#3b2a1e', '#5a3a22', '#8a6a3a', '#c9a35a'];
 /** A player's hair colour: fixed per player, darker on darker skin. */
+/** Forearm guards: most wear them, dark unless the gloves are white; every third number goes bare-armed. */
+function armGuard(def: { num: number; look: { gloves: number } }): string | undefined {
+  if (def.num % 3 === 0) return undefined;
+  return def.look.gloves === 1 ? '#e8e7e2' : '#22242a';
+}
+
 function hairCol(num: number, skin: number): RGBA {
   const n = skin >= 3 ? 3 : 6;
   return rgba(HAIRS[(num * 7 + skin * 3) % n]);
@@ -997,7 +1003,7 @@ export class Scene3 {
     const glove = rgba(def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2);
     if (p.st === PS.BOX && this.useMdl && this.mdl) {
       // serving time: sat on the box stool, stewing, watching the play
-      const cols = this.kitCols(p.team, SKINS[def.look.skin % 6], def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1);
+      const cols = this.kitCols(p.team, SKINS[def.look.skin % 6], def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1, armGuard(def));
       cols[7] = glove;
       const bx = v.ball.x - p.x;
       const by = v.ball.y - p.y;
@@ -1358,7 +1364,7 @@ export class Scene3 {
     arm(h > 0 ? shL : shR, b0, -h);
     if (M) {
       const sock2 = sock;
-      const cols: RGBA[] = [skin, c1, c2, shorts, sock2, shoe, sole, glove, helmet, wh(rgba('#d3d7dd')), pad, dark, c1, c1];
+      const cols: RGBA[] = [skin, c1, c2, shorts, sock2, shoe, sole, glove, helmet, wh(rgba('#d3d7dd')), pad, dark, c1, c1, wh(rgba(armGuard(def) || SKINS[def.look.skin % 6]))];
       const bend = (a: V3, m: V3, b: V3): V3 => {
         const dd = sub(b, a);
         const t = dot(sub(m, a), dd) / (dot(dd, dd) || 1);
@@ -1421,12 +1427,12 @@ export class Scene3 {
   }
 
   /** Kit colours in the skinned meshes' zone order. */
-  private kitCols(team: number, skinHex: string, helmetHex?: string): RGBA[] {
+  private kitCols(team: number, skinHex: string, helmetHex?: string, armHex?: string): RGBA[] {
     const kit = this.kits[team];
     const c1 = rgba(kit.c1);
     const c2 = rgba(kit.c2);
     const sock = c2[0] + c2[1] + c2[2] > 1.2 ? c2 : rgba('#f1f1f1');
-    return [rgba(skinHex), c1, c2, rgba(kit.shorts), sock, rgba('#1b1c20'), rgba('#c9c9c4'), c2, rgba(helmetHex || kit.c1), rgba('#d3d7dd'), rgba('#ecebe6'), rgba('#16171a'), c1, c1];
+    return [rgba(skinHex), c1, c2, rgba(kit.shorts), sock, rgba('#1b1c20'), rgba('#c9c9c4'), c2, rgba(helmetHex || kit.c1), rgba('#d3d7dd'), rgba('#ecebe6'), rgba('#16171a'), c1, c1, rgba(armHex || skinHex)];
   }
 
   /**
@@ -1657,7 +1663,7 @@ export class Scene3 {
       V[o + 3] = NX * nl;
       V[o + 4] = NY * nl;
       V[o + 5] = NZ * nl;
-      if (zi >= 12) {
+      if (zi === 12 || zi === 13) {
         // number decal: shader reads u >= 2 as "paint the atlas over the colour"
         V[o + 6] = 2 + tile[0] + mesh.uv[i * 2] * 0.25;
         V[o + 7] = tile[1] + mesh.uv[i * 2 + 1] * 0.25;

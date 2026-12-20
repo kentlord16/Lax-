@@ -14,7 +14,7 @@ def G(v): return (v.x, v.z, -v.y)
 def lerp(a, b, t): return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
 HIPY = 3.45
 # zones
-SKIN, JER, TRIM, SHORTS, SOCK, SHOE, SOLE, GLOVE, HELM, CAGE, PAD, DARK, NUMF, NUMB = range(14)
+SKIN, JER, TRIM, SHORTS, SOCK, SHOE, SOLE, GLOVE, HELM, CAGE, PAD, DARK, NUMF, NUMB, ARM = range(15)
 NUM_Y, NUM_H = HIPY + 0.15 + 0.56 * (2.12 - 0.15), 0.56
 
 def skeleton(gk):
@@ -53,8 +53,8 @@ def skeleton(gk):
         j('clav' + n, (0.02, hy + 1.98, s * 0.56 * g), (0.44 * (1.04 if gk else 1), 0.4 * (1.04 if gk else 1)), 'spine')
         j('sh' + n, sh, 0.4 * (1.12 if gk else 1), 'uarm' + n)
         j('bic' + n, lerp(sh, el, 0.4), 0.255 * g, 'uarm' + n)
-        j('el' + n, el, 0.22 * g, 'farm' + n)
-        j('fa' + n, lerp(el, hand, 0.22), 0.2 * g, 'farm' + n)
+        j('el' + n, el, (0.235 if not gk else 0.22) * g, 'farm' + n)
+        j('fa' + n, lerp(el, hand, 0.22), (0.212 if not gk else 0.2) * g, 'farm' + n)
         j('wr' + n, lerp(el, hand, 0.45), 0.16, 'farm' + n)
         j('gl' + n, lerp(el, hand, 0.52), 0.25, 'farm' + n)
         j('hand' + n, hand, 0.25, 'farm' + n)
@@ -185,7 +185,7 @@ def zone_body(p, bone, t, J, gk):
     if bone.startswith('farm'):
         if t < 0.05: return TRIM
         if gk and t < 0.5: return JER
-        if t < 0.42: return SKIN
+        if t < 0.42: return ARM   # arm guard (or bare forearm: the renderer picks per player)
         if t < 0.53: return JER
         return GLOVE
     return SKIN
