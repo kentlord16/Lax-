@@ -190,6 +190,32 @@ export class Renderer {
     return this.pv;
   }
 
+  /** 3D resolution scale on top of the device ratio, eased down when frames run long. */
+  private glk = 1;
+  private ft = 16.7;
+  private slowT = 0;
+  private fastT = 0;
+  /** Frame-time watchdog: shrink the 3D canvas on a struggling phone and grow it back when there's headroom.
+   *  The HUD canvas keeps full resolution so text stays sharp. */
+  pace(ms: number) {
+    if (!this.gl || ms > 250 || (window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
+    this.ft += (ms - this.ft) * 0.05;
+    if (this.ft > 21) {
+      this.slowT += ms;
+      this.fastT = 0;
+    } else if (this.ft < 14.5) {
+      this.fastT += ms;
+      this.slowT = 0;
+    } else this.slowT = this.fastT = 0;
+    let k = this.glk;
+    if (this.slowT > 1500 && this.dpr * k > 1.01) k = Math.max(1 / this.dpr, k * 0.8);
+    else if (this.fastT > 8000 && k < 1) k = Math.min(1, k * 1.15);
+    else return;
+    this.slowT = this.fastT = 0;
+    this.glk = k;
+    this.gl.gl.resize(this.W, this.H, this.dpr * k);
+  }
+
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = this.canvas.clientWidth || window.innerWidth;
@@ -201,7 +227,7 @@ export class Renderer {
     this.canvas.height = Math.round(h * dpr);
     this.ui = Math.max(0.75, Math.min(1.5, Math.min(h / 390, w / 760)));
     if (this.gl) {
-      this.gl.gl.resize(w, h, dpr);
+      this.gl.gl.resize(w, h, dpr * this.glk);
       this.gl.W = w;
       this.gl.H = h;
     }

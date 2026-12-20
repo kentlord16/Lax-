@@ -299,8 +299,10 @@ export class Match {
   }
 
   private frame(now: number) {
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const ms = now - this.last;
+    const dt = Math.min(0.05, ms / 1000);
     this.last = now;
+    if (!this.paused && !document.hidden) this.r.pace(ms);
     const s = this.s;
     const o = this.o;
     if (!this.paused) {
