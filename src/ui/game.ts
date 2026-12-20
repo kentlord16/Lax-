@@ -85,6 +85,7 @@ export function play(spec: Spec) {
       `  ·  ${spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff]}  ·  ${spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
       h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
     ),
+    spec.kind !== 'online' ? h('div', { class: 'tapgo' }, 'TAP TO PLAY') : null,
   );
   // each crew's top player, rendered in kit, squares up beside the VS
   for (const [i, t] of [a, b].entries()) {

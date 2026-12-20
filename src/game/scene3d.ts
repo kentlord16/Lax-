@@ -446,11 +446,17 @@ export class Scene3 {
 
     // goals
     {
-      const g = new Geo(3000, 9000);
+      const g = new Geo(6000, 14000);
       const n = new Geo(400, 1200);
       const or = rgba('#f0531f');
       const net: RGBA = [1, 1, 1, 0.8];
+      const frame = this.mdl?.m.prop_goal;
       for (const sd of [-1, 1]) {
+        if (frame) {
+          // Blender frame: one bent pipe for posts and bar, swept base, foot plates, net hooks
+          this.prop(g, frame, sd * GOAL_X, 0, sd > 0 ? Math.PI : 0, [rgba('#3a3d44'), or, rgba('#1d1e22'), rgba('#f4f4f0'), or, or]);
+          continue;
+        }
         const gx = sd * GOAL_X;
         const bx = sd * (GOAL_X + GOAL_DEPTH);
         const r = 0.16;

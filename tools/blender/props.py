@@ -153,6 +153,66 @@ def lamp():
             objs += tilt(head, (0.35, yy, zz), 0.55)
     return objs
 
+def rounded(pts, rad, n=5):
+    """Polyline with each inside corner replaced by an arc of radius rad (game coords in and out)."""
+    P = [Vector(p) for p in pts]
+    out = [P[0]]
+    for i in range(1, len(P) - 1):
+        a, b, c = P[i - 1], P[i], P[i + 1]
+        u = (a - b).normalized(); w = (c - b).normalized()
+        ang = u.angle(w)
+        t = min(rad / math.tan(ang / 2), (a - b).length * 0.45, (c - b).length * 0.45)
+        p0 = b + u * t; p1 = b + w * t
+        # quadratic bezier through the corner reads as a weld bend at this size
+        for k in range(n + 1):
+            s = k / n
+            out.append(p0 * (1 - s) ** 2 + b * 2 * (1 - s) * s + p1 * s * s)
+    out.append(P[-1])
+    return [tuple(v) for v in out]
+
+def pipe(pts, r, zone, res=8, closed=False):
+    """Round tube swept along a polyline (game coords), capped."""
+    cu = bpy.data.curves.new('pipe', 'CURVE')
+    cu.dimensions = '3D'
+    cu.bevel_depth = r
+    cu.bevel_resolution = max(1, res // 4 - 1)
+    cu.use_fill_caps = True
+    sp = cu.splines.new('POLY')
+    sp.points.add(len(pts) - 1)
+    for i, p in enumerate(pts):
+        v = B(p); sp.points[i].co = (v.x, v.y, v.z, 1)
+    sp.use_cyclic_u = closed
+    sp.use_smooth = True
+    o = bpy.data.objects.new('pipe', cu)
+    bpy.context.collection.objects.link(o)
+    o['zone'] = zone
+    return o
+
+def goal():
+    """The net frame: posts and crossbar bent from one pipe, a swept-back base and stays, foot plates and net hooks.
+    Local x points out of the mouth toward the floor; z runs across the mouth."""
+    W, H, D = 3.3, 4.9, 3.6
+    BW = W * 0.55
+    objs = []
+    objs.append(pipe(rounded([(0, 0.02, -W), (0, H, -W), (0, H, W), (0, 0.02, W)], 0.42), 0.16, TEAM, 12))
+    objs.append(pipe(rounded([(0, 0.12, -W), (-D, 0.12, -BW), (-D, 0.12, BW), (0, 0.12, W)], 0.5), 0.11, TEAM, 8))
+    for sz in (-1, 1):
+        objs.append(pipe([(0, H - 0.1, sz * (W - 0.1)), (-D, 0.16, sz * BW)], 0.07, TEAM, 8))
+        objs.append(box((0, 0.025, sz * W), (0.34, 0.025, 0.34), DARK, 0.02, 1))   # foot plate
+        objs.append(box((-0.3, 0.12, sz * (W - 0.2)), (0.22, 0.05, 0.08), TEAM, 0.02, 1))  # base gusset
+    # white net hooks along the posts, crossbar and base
+    hooks = []
+    k = 0.5
+    while k < H - 0.4:
+        for sz in (-1, 1): hooks.append((-0.17, k, sz * W))
+        k += 0.62
+    k = -W + 0.45
+    while k < W - 0.4:
+        hooks.append((-0.17, H, k)); k += 0.62
+    for (x, y, z) in hooks:
+        objs.append(box((x, y, z), (0.05, 0.08, 0.05), WHITE))
+    return objs
+
 def export(objs):
     """Evaluated (modifiers applied), triangulated, flat list in the game's vertex layout: rigid bone 0."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -184,7 +244,7 @@ def export(objs):
 
 def build_all():
     out = {}
-    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp)):
+    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         v, i = export(f())
         if name == 'lamp':

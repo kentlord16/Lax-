@@ -782,6 +782,28 @@ button {
   margin-top: 2px;
 }
 
+.versus .tapgo {
+  position: absolute;
+  right: calc(14px + var(--sar));
+  bottom: calc(46px + var(--sab));
+  z-index: 3;
+  font-family: var(--head);
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-left: 3px solid var(--y);
+  padding: 4px 10px;
+  animation:
+    fade 0.3s 0.7s backwards,
+    tapPulse 0.9s 1s ease-in-out infinite alternate;
+}
+@keyframes tapPulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
 /* ------------------------------------------------------------ overlays */
 .over {
   position: absolute;
