@@ -1520,3 +1520,17 @@ input[type='color'] {
 .back:active {
   transform: skewX(-10deg) scale(0.95);
 }
+
+/* the cash readout glows once when the count-up lands */
+.cash.flash {
+  animation: cashFlash 0.6s ease-out;
+}
+@keyframes cashFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(43, 214, 91, 0.9);
+    color: #fff;
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(43, 214, 91, 0);
+  }
+}

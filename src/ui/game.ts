@@ -325,7 +325,7 @@ function postGame(r: MatchResult, spec: Spec) {
         h('div', { class: 'sc' + (!won ? ' w' : '') }, r.score[1]),
         h('div', { class: 't hide-narrow', style: `background:${b.c1};color:${tc(b.c1)}` }, b.abbr),
       ),
-      h('div', { class: 'cash' }, `$${save.cash}`),
+      countUp(save.cash - pay.total, save.cash),
     ),
     h(
       'div',
@@ -386,6 +386,26 @@ function postGame(r: MatchResult, spec: Spec) {
 }
 
 /** Beat a crew for the first time and you get to poach one of their guys. */
+/** The cash readout ticks up from what you had to what you have, after the payout rows land. */
+function countUp(from: number, to: number) {
+  const el = h('div', { class: 'cash' }, `$${from}`);
+  if (to === from) return el;
+  const t0 = performance.now() + 700;
+  const dur = Math.min(1600, 500 + (to - from) * 3);
+  let ticks = 0;
+  const step = (now: number) => {
+    if (!el.isConnected && now > t0 + 100) return;
+    const k = Math.max(0, Math.min(1, (now - t0) / dur));
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = `$${Math.round(from + (to - from) * e)}`;
+    if (k > 0 && k < 1 && ++ticks % 4 === 0) audio.play('click', { vol: 0.25 });
+    if (k < 1) requestAnimationFrame(step);
+    else el.classList.add('flash');
+  };
+  requestAnimationFrame(step);
+  return el;
+}
+
 function starPic(t: TeamDef, p: PlayerDef) {
   const cv = h('canvas', { class: 'pic' });
   const i = t.roster.indexOf(p);
