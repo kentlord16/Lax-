@@ -283,7 +283,9 @@ function tactics(m: Match) {
   const tc = m.s.tac[0];
   const D = seg([['PACK IT IN', -1], ['NORMAL', 0], ['PRESS', 1]] as [string, number][], tc.d, (v) => (m.s.tac[0] = { ...m.s.tac[0], d: v }));
   const O = seg([['SPREAD', -1], ['NORMAL', 0], ['CRASH NET', 1]] as [string, number][], tc.o, (v) => (m.s.tac[0] = { ...m.s.tac[0], o: v }));
-  return h('div', { class: 'set quick tac' }, h('label', null, 'Defence'), D, h('label', null, 'Offence'), O);
+  const th = m.s.tac[1];
+  const read = th.d > 0 ? 'pressing' : th.d < 0 ? 'packed in' : th.o > 0 ? 'crashing the net' : th.o < 0 ? 'spread out' : '';
+  return h('div', { class: 'set quick tac' }, h('label', null, 'Defence'), D, h('label', null, 'Offence'), O, read ? h('span', { class: 'theirs' }, `${m.o.teams[1].abbr} are ${read}`) : null);
 }
 
 /** The few switches worth flipping mid-game; they apply at once and are saved. */
@@ -419,7 +421,7 @@ function postGame(r: MatchResult, spec: Spec) {
             { class: 'panel' },
             h('h3', null, 'THREE STARS'),
             stars(r, spec).map((s, i) =>
-              h('div', { class: 'star' }, starPic(spec.teams[s.t], s.p), h('b', { class: 'grow' }, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', { class: 'chip', style: `background:${spec.teams[s.t].c1};color:${tc(spec.teams[s.t].c1)}` }, spec.teams[s.t].abbr)), h('span', null, s.line)),
+              h('div', { class: 'star' }, starPic(spec.teams[s.t], s.p), h('b', { class: 'grow' }, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', { class: 'chip', style: `background:${spec.teams[s.t].c1};color:${tc(spec.teams[s.t].c1)}` }, spec.teams[s.t].abbr)), h('span', null, s.line, s.p.trait ? h('em', { class: 'strait', style: `--tc:${TRAITS[s.p.trait].color}` }, '★ ' + TRAITS[s.p.trait].name) : null)),
             ),
           ),
           h(
