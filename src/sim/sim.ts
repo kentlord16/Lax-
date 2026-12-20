@@ -163,6 +163,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     ctrl: [0, 6],
     grit: [0, 0],
     gritT: [0, 0],
+    rat: [0, 0],
     ev: [],
     seed: seed >>> 0 || 1,
     cfg,
@@ -457,6 +458,14 @@ function pumpFake(s: S, p: P, aimY: number) {
   ev(s, { k: 'fake', p: p.id, t, x: p.x, y: p.y });
 }
 
+/** Goalie pressure at which he is RATTLED. */
+export const RATTLED = 0.55;
+
+/** What a shaken goalie gives up to the shooting team (left out of the AI's shot judgement, so it doesn't start chucking from bad spots). */
+export function rattleBonus(s: S, t: number): number {
+  return (s.rat?.[1 - t] ?? 0) * 0.1;
+}
+
 function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = NaN) {
   const b = s.ball;
   if (b.owner !== p.id) return;
@@ -486,7 +495,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   // a human who picks a corner (high or low, off the goalie) earns a little for it
   // a one-timer off a DIME pass goes in more
   const dime = qs && b.assist >= 0 && b.assist !== p.id && s.P[b.assist]?.tr === 'playmaker' && s.P[b.assist].team === t;
-  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0);
+  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t);
   const perfect = isPerfect(p, charge);
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
@@ -537,7 +546,13 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   p.face = Math.atan2(dy, dx);
   s.stats[p.id].sh++;
   s.ts[t].shots++;
-  if (out !== OUT.WIDE) s.ts[t].sog++;
+  if (out !== OUT.WIDE) {
+    s.ts[t].sog++;
+    // pressure: shots on him in a hurry shake a goalie; one he gloves settles him a little
+    const r0 = s.rat[1 - t];
+    s.rat[1 - t] = Math.min(1, r0 + (out === OUT.CATCH ? 0.16 : 0.3) + (d < 16 ? 0.06 : 0));
+    if (r0 < RATTLED && s.rat[1 - t] >= RATTLED) ev(s, { k: 'rattled', t: 1 - t, p: goalieOf(s, 1 - t).id });
+  }
   const g = goalieOf(s, 1 - t);
   if (g.st === PS.FREE || g.st === PS.SAVE) {
     g.st = PS.SAVE;
@@ -1588,6 +1603,7 @@ export function step(s: S, inp: [Input, Input]) {
       if ((s.tick & 7) === 0) teamThink(s, 0);
       if ((s.tick & 7) === 4) teamThink(s, 1);
       for (let t = 0; t < 2; t++) {
+        s.rat[t] = Math.max(0, s.rat[t] - 0.03 * DT);
         if (s.gritT[t] > 0) {
           s.gritT[t] -= DT;
           if (s.gritT[t] <= 0) ev(s, { k: 'gritEnd', t });

@@ -242,6 +242,8 @@ export interface S {
   ctrl: [number, number];
   grit: [number, number];
   gritT: [number, number];
+  /** How rattled each side's goalie is (0..1): shots in quick succession pile it on, time settles it. */
+  rat: [number, number];
   ev: Ev[];
   seed: number;
   cfg: Cfg;

@@ -1,7 +1,7 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
-import { createState, fightResult, passTarget, step } from '../sim/sim';
+import { createState, fightResult, passTarget, rattleBonus, step } from '../sim/sim';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, shotProb } from '../sim/util';
@@ -612,6 +612,7 @@ export class Match {
         const n = Number.isNaN(v.aim) ? NaN : Math.max(-1, Math.min(1, v.aim));
         // the same call the sim makes when the ball leaves the stick, at a clean release
         v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * AIM_REACH, false) : shotProb(s, c, 0.9, n * GOAL_HALF * AIM_REACH, false) + (Number.isFinite(v.aimZ) ? 0.04 * Math.abs(Math.max(-1, Math.min(1, v.aimZ!))) : 0);
+        v.odds += rattleBonus(s, 0);
       }
     }
     if (this.fight) {
@@ -879,6 +880,14 @@ export class Match {
         case 'check':
           sfx('check', 0.8);
           if (e.x !== undefined) fx.sparks(e.x, e.y!, 4, 4, '#ffffff', 14);
+          break;
+        case 'rattled':
+          if (p) {
+            fx.pop(p.x, p.y, 'RATTLED!', '#ff9a2a', 1.05);
+            fx.hype = Math.min(1, fx.hype + 0.3);
+            sfx('ooh', 0.8);
+            if (e.t === 1 && this.me >= 0) say(pick(['He is rattled!', 'Keep firing!', 'The goalie is shaken!']));
+          }
           break;
         case 'strip':
           sfx('strip');

@@ -1,6 +1,6 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
 import { shortName } from '../data/teams';
-import { ppState } from '../sim/sim';
+import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
 import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, HL, HW, PH, PS, S, TeamDef } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
@@ -1519,6 +1519,20 @@ export class Renderer {
         g.fillStyle = '#ff4a3a';
         g.textAlign = t === 0 ? 'left' : 'right';
         g.fillText(`${5 - pp[t]} ON ${5 - pp[1 - t]}  ·  :${String(Math.ceil(tl)).padStart(2, '0')}`, t === 0 ? bx : bx + bw, gy + 15 * ui);
+      }
+      // goalie pressure: a small gauge under the grit meter, and a word once he's shaken
+      const rt = s.rat?.[t] ?? 0;
+      if (rt > 0.05 && s.phase === PH.PLAY) {
+        const rw = (bw - 2) * Math.min(1, rt);
+        const shaken = rt >= RATTLED;
+        g.fillStyle = shaken ? (Math.sin(v.t * 10) > 0 ? '#ff9a2a' : '#ffd23f') : 'rgba(255,154,42,0.55)';
+        g.fillRect(t === 0 ? bx + 1 : bx + bw - 1 - rw, gy + 6 * ui, rw, 2 * ui);
+        if (shaken) {
+          g.font = `${Math.round(10 * ui)}px ${FONT}`;
+          g.fillStyle = '#ff9a2a';
+          g.textAlign = t === 0 ? 'left' : 'right';
+          g.fillText('GOALIE RATTLED', t === 0 ? bx : bx + bw, gy + (pp[t] > 0 ? 27 : 15) * ui);
+        }
       }
     }
     // clock
