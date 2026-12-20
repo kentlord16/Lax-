@@ -488,7 +488,7 @@ export class Scene3 {
     const dull = ['#2b2d33', '#4a4038', '#5a5f66', '#3a4654', '#6d5a48', '#8a7a6a'].map((s) => rgba(s));
     const hairs = ['#2a211b', '#1a1512', '#5a3a22', '#8a6a3a', '#c9a35a', '#3b3b3b'].map((s) => rgba(s));
     const pants = ['#24262b', '#2f3a4a', '#3a3430', '#1c1d21', '#4a4a50'].map((s) => rgba(s));
-    const fan = (x: number, y: number, z: number) => {
+    const fan = (x: number, y: number, z: number, lo = false) => {
       const g = og();
       const q = R();
       const col = q < 0.62 ? dull[Math.floor(R() * dull.length)] : q < 0.82 ? rgba(this.kits[0].c1) : rgba(this.kits[1].c1);
@@ -499,7 +499,9 @@ export class Scene3 {
       if (M) {
         // Blender fan facing the rink; a hat now and then in a team colour
         const pr = R();
-        const mesh = M.m[pr < 0.55 ? 'fanA' : pr < 0.8 ? 'fanC' : 'fanB'];
+        const nm = pr < 0.55 ? 'fanA' : pr < 0.8 ? 'fanC' : 'fanB';
+        // back rows get the lighter cut of the same pose
+        const mesh = (lo && M.m[nm + 'lo']) || M.m[nm];
         const fx = Math.abs(x) > HL ? -Math.sign(x) : 0;
         const fy = fx ? 0 : -Math.sign(y);
         const rx = fy;
@@ -565,7 +567,7 @@ export class Scene3 {
           const z = 0.4 + r * 1.75;
           run(0, y, z, -sd * (Math.PI / 2), side * 2);
           for (const ex of [-side, side]) og().abox(G(ex, y, z / 2), 0.08, z / 2, 1.35, frame);
-          for (let x = -HL + 14; x < HL - 14; x += 2.5) if (R() < a.crowd) fan(x + (r % 2) * 1.2, y, z);
+          for (let x = -HL + 14; x < HL - 14; x += 2.5) if (R() < a.crowd) fan(x + (r % 2) * 1.2, y, z, r >= 2);
         }
         // back wall and a guard rail along the top row
         const yb = sd * (HW + 5.5 + (rows - 1) * 2.7 + 1.4);
@@ -584,7 +586,7 @@ export class Scene3 {
         run(-x, 0, z, 0, half * 2);
         for (const sx of [-1, 1]) for (const ey of [-half, half]) og().abox(G(sx * x, ey, z / 2), 1.35, z / 2, 0.08, frame);
         for (let y = -HW + 16; y < HW - 16; y += 2.5) {
-          if (R() < a.crowd) fan(x, y + (r % 2) * 1.2, z);
+          if (R() < a.crowd) fan(x, y + (r % 2) * 1.2, z, r >= 1);
         }
       }
     };

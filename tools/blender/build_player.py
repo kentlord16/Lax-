@@ -421,6 +421,10 @@ for pose in 'ABC':
     v_, i_ = crowdmod.fan(pose, 1, 0.22)
     out['fan' + pose] = {'v': v_, 'i': i_}
     print('fan', pose, len(v_), len(i_) // 3)
+    # back rows: same pose, fewer triangles
+    v_, i_ = crowdmod.fan(pose, 1, 0.1)
+    out['fan' + pose + 'lo'] = {'v': v_, 'i': i_}
+    print('fan lo', pose, len(v_), len(i_) // 3)
 print('stick verts', len(v))
 for variant, gk in (('sk', False), ('gk', True)):
     bpy.ops.wm.read_factory_settings(use_empty=True)
