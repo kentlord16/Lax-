@@ -8,12 +8,12 @@ import { Peer, net } from '../game/net';
 import { lum, portrait } from '../game/render';
 import { cfgForDifficulty, defaultCfg } from '../sim/sim';
 import type { PlayerDef, TeamDef } from '../sim/types';
-import { DIVS, ordinal, standings } from '../league';
-import { dropEscrow, persist, placeBet, save, settle } from '../store';
-import { btn, h, modal, mount, root, scr, seg, toast } from './dom';
+import { DIVS, ordinal, rankOf, standings } from '../league';
+import { dropEscrow, paybackFor, persist, placeBet, save, settle } from '../store';
+import { brag, btn, h, modal, mount, root, scr, seg, toast } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, howToBody, mainMenu, playSetup } from './menus';
-import { onlineScreen } from './online';
+import { onlineScreen, rematch } from './online';
 import { repPanel } from './rank';
 
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -82,7 +82,7 @@ function rivalKey(spec: Spec) {
 function seriesLine(spec: Spec): string {
   const r = save.rivals[rivalKey(spec).key];
   if (!r || r.w + r.l === 0) return 'FIRST MEETING';
-  return r.w > r.l ? `YOU LEAD THE SERIES ${r.w}–${r.l}` : r.w < r.l ? `THEY LEAD THE SERIES ${r.l}–${r.w}` : `SERIES TIED ${r.w}–${r.l}`;
+  return r.w > r.l ? `YOU LEAD THE SERIES ${r.w}–${r.l}` : r.w < r.l ? `THEY LEAD THE SERIES ${r.l}–${r.w} · PAYBACK +$${paybackFor(rivalKey(spec).key)}` : `SERIES TIED ${r.w}–${r.l}`;
 }
 
 export function play(spec: Spec) {
@@ -418,13 +418,24 @@ function postGame(r: MatchResult, spec: Spec) {
       { class: 'foot' },
       h('div', { class: 'earned' + (pay.total < 0 ? ' neg' : '') }, pay.total < 0 ? 'LOST ' : 'EARNED ', h('b', null, money(pay.total))),
       btn('MAIN MENU', mainMenu, 'ghost'),
-      spec.kind === 'online' || spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
+      r.forfeit ? null : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
+      spec.online ? btn('REMATCH', () => rematch(spec.online!.opp, spec.bet || 0)) : spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
       btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', next, 'pri'),
     ),
   );
   mount(el);
   audio.play(won ? 'win' : 'lose');
   if (pay.total > 0) setTimeout(() => audio.play('cash'), 900);
+}
+
+/** One line to send the group chat. */
+function bragLine(r: MatchResult, spec: Spec) {
+  const [s0, s1] = r.score;
+  const opp = spec.online ? spec.online.opp.name : spec.teams[1].name;
+  const sd = r.ot ? ' in sudden death' : '';
+  const where = spec.kind === 'league' && save.league ? ` (${DIVS[save.league.div]} league)` : spec.kind === 'online' ? ' online' : '';
+  const head = r.winner === 0 ? `Beat ${opp} ${s0}–${s1}${sd}${where} in Concrete Lax.` : `Dropped one to ${opp} ${s0}–${s1}${sd}${where} in Concrete Lax. Running it back.`;
+  return `${head} I'm ${rankOf(save.rep).label}. Think you can take me?`;
 }
 
 const money = (v: number) => (v < 0 ? `−$${-v}` : `+$${v}`);

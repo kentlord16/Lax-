@@ -144,6 +144,8 @@ export interface League {
   done?: SeasonEnd;
   /** Best finish ever: place (0 = champion) and division. */
   best?: { place: number; div: number };
+  /** Titles won, counted per division. */
+  cups?: number[];
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -184,7 +186,7 @@ export function newLeague(week: string, div: number, salt: string, prev?: League
     rounds.push(g);
     ring.splice(1, 0, ring.pop()!);
   }
-  return { week, div, ids, rounds, played: 0, day: '', n: prev?.n ?? 0, best: prev?.best };
+  return { week, div, ids, rounds, played: 0, day: '', n: prev?.n ?? 0, best: prev?.best, cups: prev?.cups };
 }
 
 /** Your game in round k. */
@@ -303,11 +305,16 @@ export function rollLeague(L: League | undefined, crewOvr: number, salt: string,
   if (L.week === week) return { L };
   const end = finishSeason(L, crewOvr, salt);
   const best = !L.best || end.div > L.best.div || (end.div === L.best.div && end.place < L.best.place) ? { place: end.place, div: end.div } : L.best;
-  const next = newLeague(week, Math.max(0, Math.min(DIVS.length - 1, L.div + end.move)), salt, { ...L, best });
+  const cups = DIVS.map((_, i) => L.cups?.[i] || 0);
+  if (end.place === 0) cups[end.div]++;
+  const next = newLeague(week, Math.max(0, Math.min(DIVS.length - 1, L.div + end.move)), salt, { ...L, best, cups });
   next.n = L.n + 1;
   next.done = end;
   return { L: next, end };
 }
+
+/** Every title you've won, any division. */
+export const titles = (L?: League) => (L?.cups || []).reduce((n, c) => n + c, 0);
 
 export const ordinal = (n: number) => {
   const s = ['TH', 'ST', 'ND', 'RD'];

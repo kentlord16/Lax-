@@ -5,8 +5,8 @@ import { audio } from '../game/audio';
 import { portrait } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
-import { betOdds } from '../league';
-import { claimDaily, currentLeague, dropEscrow, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
+import { MATCHDAY, betOdds, dayKey, titles } from '../league';
+import { claimDaily, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
 import { DIFFS, play, startDemo } from './game';
@@ -80,7 +80,7 @@ export function mainMenu() {
           'div',
           { class: 'menu' },
           btn('PLAY NOW', playSetup, 'pri', 'pick up game'),
-          btn('LEAGUE', leagueScreen, 'hot', leagueLine()),
+          leagueBtn(),
           btn('STREET CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
           btn('ONLINE', onlineScreen, '', 'friends · search · random'),
           btn('MY CREW', crewScreen, '', 'build your squad'),
@@ -102,6 +102,7 @@ export function mainMenu() {
             requestAnimationFrame(() => portrait(cv, save.crew, best, false, false, 0.5));
             return cv;
           })(),
+          titles(save.league) ? h('span', { class: 'ttl', title: 'League titles' }, `★${titles(save.league)}`, h('small', null, 'TITLES')) : null,
           h('h3', null, save.crew.name),
           repBar(save.rep, true),
           h('div', { class: 'kv' }, 'CASH', h('b', { style: 'color:var(--g)' }, `$${save.cash}`)),
@@ -122,6 +123,7 @@ export function mainMenu() {
               h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (b.prog / b.goal) * 100)}%` })),
             ),
           ),
+          nemesisRow(),
         ),
       ),
     ),
@@ -141,6 +143,37 @@ export function mainMenu() {
   if (d) dailyCard(d, () => (save.league?.done ? season() : mainMenu()));
   else season();
   if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
+}
+
+/** The league button, lit up when today's matchday bonus is still on the table. */
+function leagueBtn() {
+  const b = btn('LEAGUE', leagueScreen, 'hot', leagueLine());
+  const L = save.league;
+  if (L && L.played < L.rounds.length && L.day !== dayKey()) b.append(h('i', { class: 'pip' }, `MATCHDAY +$${MATCHDAY}`));
+  return b;
+}
+
+/** The crew that owns you: one tap sets up the payback game. */
+function nemesisRow() {
+  const n = nemesis();
+  const t = n && TEAMS.find((x) => x.id === n.key);
+  if (!n || !t) return null;
+  return h(
+    'button',
+    {
+      class: 'nemesis',
+      onclick: () => {
+        audio.play('click');
+        save.last.opp = t.id;
+        if (save.last.team === t.id) save.last.team = 'mine';
+        persist();
+        playSetup();
+      },
+    },
+    h('span', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` }),
+    h('span', { class: 'grow' }, h('small', null, 'NEMESIS'), t.name, h('b', null, ` ${n.l}–${n.w}`)),
+    h('em', null, h('small', null, 'PAYBACK'), `+$${paybackFor(n.key)}`),
+  );
 }
 
 export function arenaUnlocked(a: Arena) {

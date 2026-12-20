@@ -2,7 +2,7 @@
 import { TEAMS, teamById, teamOverall } from '../data/teams';
 import { arenaById } from '../game/arenas';
 import { portrait } from '../game/render';
-import { DIVS, DIV_DIFF, DOWN, LEAGUE_QLEN, League, UP, betOdds, daysLeft, myGame, ordinal, prizeFor, standings } from '../league';
+import { DIVS, DIV_DIFF, DOWN, LEAGUE_QLEN, League, UP, betOdds, daysLeft, myGame, ordinal, prizeFor, standings, titles } from '../league';
 import type { TeamDef } from '../sim/types';
 import { currentLeague, save, takeSeasonEnd } from '../store';
 import { btn, h, mount, scr, topBar } from './dom';
@@ -121,6 +121,7 @@ export function leagueScreen() {
             { class: 'panel prizes' },
             h('h3', null, 'PRIZE MONEY'),
             h('div', { class: 'pz' }, [0, 1, 2, 3].map((p) => h('span', null, h('small', null, ordinal(p + 1)), `$${prizeFor(L.div, p)}`))),
+            titles(L) ? h('div', { class: 'cups' }, h('small', null, 'TITLES'), DIVS.map((d, i) => (L.cups?.[i] ? `${d.replace('DIVISION ', 'DIV ')}${L.cups[i] > 1 ? ` ×${L.cups[i]}` : ''}` : '')).filter(Boolean).join(' · ')) : null,
             lastRound(L),
           ),
         ),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry } from './data/teams';
-import { BETS, DIVS, TIERS, betOdds, dailyStep, daysLeft, finishSeason, myGame, newLeague, rankOf, recordRound, repDelta, rollLeague, simScore, standings, weekKey } from './league';
+import { BETS, DIVS, TIERS, betOdds, dailyStep, daysLeft, finishSeason, myGame, newLeague, rankOf, recordRound, repDelta, rollLeague, simScore, standings, titles, weekKey } from './league';
 
 describe('ranks', () => {
   it('splits each tier into III, II, I and keeps legends counting', () => {
@@ -108,6 +108,8 @@ describe('league', () => {
     expect(next.L.done?.move).toBe(1);
     expect(next.L.n).toBe(1);
     expect(next.L.best).toEqual({ place: 0, div: 0 });
+    expect(next.L.cups).toEqual([1, 0, 0, 0, 0]);
+    expect(titles(next.L)).toBe(1);
   });
 
   it('weeks start on Monday', () => {

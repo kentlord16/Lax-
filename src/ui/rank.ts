@@ -1,9 +1,9 @@
 // Small pieces for the ladder, bets and streaks: rank badges, the REP bar, the results REP panel,
 // the side-bet picker, the daily streak card and the end-of-season card.
 import { audio } from '../game/audio';
-import { BETS, DAILY, DIVS, SeasonEnd, ordinal, rankOf } from '../league';
+import { BETS, DAILY, DIVS, SeasonEnd, ordinal, rankOf, titles } from '../league';
 import { RepChange, save } from '../store';
-import { h, modal, seg } from './dom';
+import { brag, h, modal, seg } from './dom';
 
 /** Tier-coloured tag: ROOKIE III, CITY I, LEGEND. */
 export function rankBadge(rep: number, cls = '') {
@@ -106,9 +106,18 @@ export function seasonCard(e: SeasonEnd, then?: () => void) {
           h('p', null, `You finished ${ordinal(e.place + 1)} of 8 in ${DIVS[e.div]}, ${e.w}–${e.l}.`),
           h('p', { class: e.move > 0 ? 'ok' : e.move < 0 ? 'err' : 'note' }, e.move > 0 ? `Up to ${DIVS[e.div + 1]} this week.` : e.move < 0 ? `Down to ${DIVS[e.div - 1]} this week. Win it back.` : `Another week in ${DIVS[e.div]}.`),
           e.prize ? h('p', null, 'Prize money: ', h('b', { style: 'color:var(--g)' }, `+$${e.prize}`)) : null,
+          e.place === 0 ? h('p', { class: 'ok' }, `Title #${titles(save.league)} goes in the trophy case.`) : null,
         ),
       ),
     ],
-    [['NEW SEASON', () => then?.(), 'pri']],
+    [
+      ...(e.place === 0 || e.move > 0
+        ? [['SHARE', () => {
+            brag(e.place === 0 ? `Won ${DIVS[e.div]} in Concrete Lax, ${e.w}–${e.l}. Come take the belt.` : `Promoted out of ${DIVS[e.div]} in Concrete Lax. ${DIVS[e.div + 1]} next.`);
+            then?.();
+          }, 'ghost'] as [string, () => void, string]]
+        : []),
+      ['NEW SEASON', () => then?.(), 'pri'],
+    ],
   );
 }

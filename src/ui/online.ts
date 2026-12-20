@@ -18,6 +18,8 @@ let results: Peer[] = [];
 let myTeam = 0;
 let wired = false;
 let pendingInvite = '';
+/** Who you just played, so their next challenge reads as a rematch. */
+let lastOpp = '';
 let inLobby = false;
 let retryT = 0;
 
@@ -47,23 +49,28 @@ function wire() {
       modal('CHALLENGE!', [h('p', null, `${from.name}#${from.tag} wants to run it for $${stake} a side. You've only got $${save.cash}.`)], [['CAN\'T COVER IT', no, 'ghost']]);
       return;
     }
-    modal('CHALLENGE!', [h('p', null, `${from.name}#${from.tag} `, from.rep !== undefined ? rankBadge(from.rep) : null, ` wants to run it.`), stake ? h('p', { class: 'ok' }, `$${stake} a side. Winner takes $${stake * 2}.`) : null, h2hLine(from)], [
+    modal(from.id === lastOpp ? 'REMATCH?' : 'CHALLENGE!', [h('p', null, `${from.name}#${from.tag} `, from.rep !== undefined ? rankBadge(from.rep) : null, from.id === lastOpp ? ' wants to run it back.' : ' wants to run it.'), stake ? h('p', { class: 'ok' }, `$${stake} a side. Winner takes $${stake * 2}.`) : null, h2hLine(from)], [
       [stake ? `ACCEPT · $${stake}` : 'ACCEPT', () => net.send({ t: 'answer', from: from.id, ok: true }), 'pri'],
       ['NOT NOW', no, 'ghost'],
     ]);
   });
   net.on('inviteReply', (m) => {
     pendingInvite = '';
+    waitClose?.();
     toast(m.why === 'offline' ? 'THEY ARE OFFLINE' : m.why === 'busy' ? 'THEY ARE IN A GAME' : 'THEY PASSED');
     if (inLobby) draw();
   });
-  net.on('inviteGone', () => toast('CHALLENGE CANCELLED'));
+  net.on('inviteGone', () => {
+    waitClose?.();
+    toast('CHALLENGE CANCELLED');
+  });
   net.on('match', (m: MatchInfo) => startOnlineMatch(m));
 }
 
 function startOnlineMatch(info: MatchInfo) {
   searching = false;
   pendingInvite = '';
+  lastOpp = info.opp.id;
   inLobby = false;
   root.querySelectorAll('.over').forEach((o) => o.remove());
   const link = net.openLink();
@@ -108,6 +115,35 @@ function startOnlineMatch(info: MatchInfo) {
     }
   }, 8000);
 }
+
+/** Straight back at it: same opponent, same stakes if you can still cover them. */
+export function rematch(opp: Peer, stake: number) {
+  onlineScreen();
+  if (net.state !== 'on') {
+    toast('NOT CONNECTED');
+    return;
+  }
+  const st = stake <= save.cash ? stake : 0;
+  net.send({ t: 'invite', to: opp.id, stake: st });
+  pendingInvite = opp.id;
+  draw();
+  const off = () => {
+    clearTimeout(t);
+    if (pendingInvite !== opp.id) return;
+    net.send({ t: 'cancelInvite' });
+    pendingInvite = '';
+    if (inLobby) draw();
+  };
+  waitClose = modal('REMATCH', [h('div', { class: 'spinner' }), h('p', null, `Waiting on ${opp.name}${st ? ` · $${st} a side` : ''}…`), h2hLine(opp)], [['CANCEL', off, 'ghost']], () => (waitClose = null));
+  // nobody answers forever
+  const t = window.setTimeout(() => {
+    if (pendingInvite !== opp.id) return;
+    waitClose?.();
+    off();
+    toast('NO ANSWER');
+  }, 30000);
+}
+let waitClose: (() => void) | null = null;
 
 /** Your record against this player, from your own book. */
 function h2h(p: Peer) {
@@ -289,7 +325,7 @@ function draw() {
       ),
     );
   }
-  mount(scr('', topBar(['ONLINE', net.state === 'on' ? h('small', null, `${net.onlineCount} online`) : null], leave), h('div', { class: 'body', style: 'display:flex;flex-direction:column' }, body)));
+  mount(scr('', topBar(['ONLINE', net.state === 'on' ? h('small', null, `${net.onlineCount} online`) : null], leave), h('div', { class: 'body', style: 'display:flex;flex-direction:column' }, body)), true);
 }
 
 function connect() {

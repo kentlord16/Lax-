@@ -46,9 +46,10 @@ export function btn(label: string, fn: () => void, cls = '', sub = ''): HTMLButt
   );
 }
 
-export function mount(el: HTMLElement | null) {
-  if (el) root.replaceChildren(el);
-  else root.replaceChildren();
+/** Swap the screen. Toasts ride through; `keep` also keeps open modals (a lobby redrawing under an invite). */
+export function mount(el: HTMLElement | null, keep = false) {
+  const stay = [...root.children].filter((c) => c.classList.contains('toast') || (keep && c.classList.contains('over')));
+  root.replaceChildren(...(el ? [el] : []), ...stay);
 }
 
 export function scr(cls: string, ...kids: Kid[]): HTMLDivElement {
@@ -71,6 +72,18 @@ export function toast(text: string) {
   const t = h('div', { class: 'toast' }, text);
   root.appendChild(t);
   setTimeout(() => t.remove(), 2700);
+}
+
+/** The share sheet where there is one, the clipboard where there isn't. */
+export function brag(text: string) {
+  const url = location.origin + location.pathname;
+  if (navigator.share) {
+    navigator.share({ text, url }).catch(() => {});
+    return;
+  }
+  const done = () => toast('COPIED · SEND IT TO YOUR CREW');
+  if (navigator.clipboard) navigator.clipboard.writeText(`${text} ${url}`).then(done, () => toast('COULD NOT COPY'));
+  else toast('SHARING NOT AVAILABLE HERE');
 }
 
 export function modal(title: string, body: Kid[], actions: [string, () => void, string?][], onClose?: () => void): () => void {

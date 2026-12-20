@@ -246,6 +246,22 @@ function rivalry(x: SettleX, won: boolean) {
   else rv.l++;
 }
 
+/** Beat a crew that has your number: the deeper the hole, the bigger the bonus. */
+export function paybackFor(key: string): number {
+  const rv = save.rivals[key];
+  return rv && rv.l > rv.w ? 25 + 10 * Math.min(5, rv.l - rv.w) : 0;
+}
+
+/** The street crew with the best record against you, if one is ahead. */
+export function nemesis() {
+  let out: { key: string; n: string; w: number; l: number } | null = null;
+  for (const [key, rv] of Object.entries(save.rivals)) {
+    if (key.startsWith('p:') || rv.l <= rv.w || rv.l < 2) continue;
+    if (!out || rv.l - rv.w > out.l - out.w || (rv.l - rv.w === out.l - out.w && rv.l > out.l)) out = { key, ...rv };
+  }
+  return out;
+}
+
 /** Ladder points for the game, plus the first-time bonus when a new tier is reached. */
 function climb(lines: [string, number][], r: MatchResult, kind: Kind, diff: number, streakBefore: number, x: SettleX): RepChange {
   const won = r.winner === 0;
@@ -353,6 +369,10 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
       doneNow.push(b);
       lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
     }
+  }
+  if (won && x.opp) {
+    const pb = paybackFor(x.opp.key);
+    if (pb) lines.push(['PAYBACK', pb]);
   }
   betLines(lines, won, kind, x);
   rivalry(x, won);
