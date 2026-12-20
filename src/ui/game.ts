@@ -8,16 +8,19 @@ import { Peer, net } from '../game/net';
 import { lum, portrait } from '../game/render';
 import { cfgForDifficulty, defaultCfg } from '../sim/sim';
 import type { PlayerDef, TeamDef } from '../sim/types';
-import { persist, save, settle } from '../store';
-import { btn, h, modal, mount, root, scr, seg } from './dom';
+import { DIVS, ordinal, standings } from '../league';
+import { dropEscrow, persist, placeBet, save, settle } from '../store';
+import { btn, h, modal, mount, root, scr, seg, toast } from './dom';
+import { leagueScreen } from './league';
 import { circuitScreen, howToBody, mainMenu, playSetup } from './menus';
 import { onlineScreen } from './online';
+import { repPanel } from './rank';
 
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
 export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
 
 export interface Spec {
-  kind: 'quick' | 'circuit' | 'online';
+  kind: 'quick' | 'circuit' | 'online' | 'league';
   teams: [TeamDef, TeamDef];
   arena: Arena;
   diff: number;
@@ -26,6 +29,9 @@ export interface Spec {
   stage?: number;
   /** Set by RESTART in the pause menu: the quit goes straight back into a fresh game. */
   restart?: boolean;
+  /** Side bet (online: each side's stake) and what a win pays on top of it. */
+  bet?: number;
+  odds?: number;
   online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer };
 }
 
@@ -68,9 +74,21 @@ const TIPS = [
   'Street rules: no whistles for hits. Keep your head up.',
 ];
 
+/** Who the head-to-head book files this game under. */
+function rivalKey(spec: Spec) {
+  return spec.online ? { key: 'p:' + spec.online.opp.id, name: spec.online.opp.name } : { key: spec.teams[1].id, name: spec.teams[1].name };
+}
+
+function seriesLine(spec: Spec): string {
+  const r = save.rivals[rivalKey(spec).key];
+  if (!r || r.w + r.l === 0) return 'FIRST MEETING';
+  return r.w > r.l ? `YOU LEAD THE SERIES ${r.w}–${r.l}` : r.w < r.l ? `THEY LEAD THE SERIES ${r.l}–${r.w}` : `SERIES TIED ${r.w}–${r.l}`;
+}
+
 export function play(spec: Spec) {
   stopMatch();
   audio.music('');
+  if (spec.bet && spec.bet > save.cash) spec.bet = 0;
   const [a, b] = spec.teams;
   const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
   const el = scr(
@@ -84,6 +102,13 @@ export function play(spec: Spec) {
       h('b', null, spec.arena.name),
       `  ·  ${spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff]}  ·  ${spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
       h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
+    ),
+    h(
+      'div',
+      { class: 'stakes' },
+      h('span', null, seriesLine(spec)),
+      spec.kind === 'league' && save.league ? h('span', null, `${DIVS[save.league.div]} · ROUND ${save.league.played + 1}`) : null,
+      spec.bet ? h('span', { class: 'bet' }, spec.kind === 'online' ? `$${spec.bet} EACH · WINNER TAKES $${spec.bet * 2}` : `$${spec.bet} ON IT · A WIN PAYS +$${Math.round(spec.bet * (spec.odds ?? 1))}`) : null,
     ),
     spec.kind !== 'online' ? h('div', { class: 'tapgo' }, 'TAP TO PLAY') : null,
   );
@@ -112,6 +137,7 @@ export function play(spec: Spec) {
 function begin(spec: Spec) {
   mount(null);
   const st = save.settings;
+  if (spec.bet) spec.bet = placeBet(spec.bet);
   let cfg;
   if (spec.kind === 'online') {
     cfg = defaultCfg();
@@ -211,8 +237,15 @@ function pauseMenu(m: Match, spec: Spec) {
             [
               'RESTART',
               () => {
-                spec.restart = true;
-                m.quit();
+                const go = () => {
+                  spec.restart = true;
+                  m.quit();
+                };
+                if (!spec.bet) return go();
+                modal('RESTART?', [h('p', null, `Your $${spec.bet} side bet is lost if you start over.`)], [
+                  ['KEEP PLAYING', resume, 'pri'],
+                  ['RESTART', go, 'red'],
+                ]);
               },
             ],
           ] as [string, () => void][])),
@@ -224,7 +257,7 @@ function pauseMenu(m: Match, spec: Spec) {
       [
         online ? 'FORFEIT' : 'QUIT GAME',
         () =>
-          modal(online ? 'FORFEIT?' : 'QUIT?', [h('p', null, online ? 'Walking out counts as a loss.' : 'This game will not count.')], [
+          modal(online ? 'FORFEIT?' : 'QUIT?', [h('p', null, online ? 'Walking out counts as a loss.' : spec.bet ? `This game will not count, and your $${spec.bet} side bet is lost.` : 'This game will not count.')], [
             ['KEEP PLAYING', resume, 'pri'],
             [online ? 'FORFEIT' : 'QUIT', () => m.quit(), 'red'],
           ]),
@@ -280,6 +313,11 @@ function postGame(r: MatchResult, spec: Spec) {
     net.send({ t: 'result', won: r.winner === 0 });
     net.leaveGame();
   }
+  if (r.quit) {
+    const lost = dropEscrow();
+    if (lost) toast(`$${lost} BET LOST`);
+    spec.bet = 0;
+  }
   if (r.quit && spec.restart) {
     spec.restart = false;
     begin(spec);
@@ -293,7 +331,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const won = r.winner === 0;
   const stage = spec.stage ?? 0;
   const first = spec.kind === 'circuit' && won && save.circuit === stage;
-  const pay = settle(r, spec.kind, spec.diff, first, stage);
+  const pay = settle(r, spec.kind, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.qLen });
   if (first) {
     save.circuit = stage + 1;
     persist();
@@ -309,6 +347,7 @@ function postGame(r: MatchResult, spec: Spec) {
       if (first) recruit(spec);
       else circuitScreen();
     } else if (spec.kind === 'online') onlineScreen();
+    else if (spec.kind === 'league') leagueScreen();
     else playSetup();
   };
   const el = scr(
@@ -354,6 +393,8 @@ function postGame(r: MatchResult, spec: Spec) {
         h(
           'div',
           { class: 'col grow' },
+          pay.rep ? repPanel(pay.rep) : null,
+          spec.kind === 'league' ? leagueNote() : null,
           h(
             'div',
             { class: 'panel' },
@@ -366,8 +407,8 @@ function postGame(r: MatchResult, spec: Spec) {
             'div',
             { class: 'panel' },
             h('h3', null, 'PAYOUT'),
-            pay.lines.map(([l, v], i) => h('div', { class: 'pay', style: `animation-delay:${0.2 + i * 0.18}s` }, h('span', null, l), h('b', null, `+$${v}`))),
-            h('div', { class: 'pay tot', style: `animation-delay:${0.2 + pay.lines.length * 0.18}s` }, h('span', null, 'TOTAL'), h('b', null, `+$${pay.total}`)),
+            pay.lines.map(([l, v], i) => h('div', { class: 'pay' + (v < 0 ? ' neg' : ''), style: `animation-delay:${0.2 + i * 0.18}s` }, h('span', null, l), h('b', null, money(v)))),
+            h('div', { class: 'pay tot', style: `animation-delay:${0.2 + pay.lines.length * 0.18}s` }, h('span', null, 'TOTAL'), h('b', null, money(pay.total))),
           ),
         ),
       ),
@@ -375,9 +416,9 @@ function postGame(r: MatchResult, spec: Spec) {
     h(
       'div',
       { class: 'foot' },
-      h('div', { class: 'earned' }, 'EARNED ', h('b', null, `+$${pay.total}`)),
+      h('div', { class: 'earned' + (pay.total < 0 ? ' neg' : '') }, pay.total < 0 ? 'LOST ' : 'EARNED ', h('b', null, money(pay.total))),
       btn('MAIN MENU', mainMenu, 'ghost'),
-      spec.kind === 'online' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
+      spec.kind === 'online' || spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
       btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', next, 'pri'),
     ),
   );
@@ -386,13 +427,25 @@ function postGame(r: MatchResult, spec: Spec) {
   if (pay.total > 0) setTimeout(() => audio.play('cash'), 900);
 }
 
-/** Beat a crew for the first time and you get to poach one of their guys. */
-/** The cash readout ticks up from what you had to what you have, after the payout rows land. */
+const money = (v: number) => (v < 0 ? `−$${-v}` : `+$${v}`);
+
+/** League games: where that leaves you in the table. */
+function leagueNote() {
+  const L = save.league;
+  if (!L) return null;
+  const rows = standings(L);
+  const pos = rows.findIndex((r) => r.i === 0);
+  const me = rows[pos];
+  const left = L.rounds.length - L.played;
+  return h('div', { class: 'panel lgnote' }, h('h3', null, DIVS[L.div]), h('p', null, h('b', null, ordinal(pos + 1)), ` with ${me.pts} pts · ${left ? `${left} game${left > 1 ? 's' : ''} left this week` : 'all seven played'}`));
+}
+
+/** The cash readout ticks from what you had to what you have, after the payout rows land. */
 function countUp(from: number, to: number) {
   const el = h('div', { class: 'cash' }, `$${from}`);
   if (to === from) return el;
   const t0 = performance.now() + 700;
-  const dur = Math.min(1600, 500 + (to - from) * 3);
+  const dur = Math.min(1600, 500 + Math.abs(to - from) * 3);
   let ticks = 0;
   const step = (now: number) => {
     if (!el.isConnected && now > t0 + 100) return;
@@ -414,6 +467,7 @@ function starPic(t: TeamDef, p: PlayerDef) {
   return cv;
 }
 
+/** Beat a crew for the first time and you get to poach one of their guys. */
 function recruit(spec: Spec) {
   const pool = spec.teams[1].roster.slice(0, 5).sort((x, y) => overall(y) - overall(x)).slice(0, 3);
   const take = (p: PlayerDef) => {

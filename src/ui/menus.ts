@@ -5,11 +5,14 @@ import { audio } from '../game/audio';
 import { portrait } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
-import { persist, refreshBounties, resetSave, save } from '../store';
+import { betOdds } from '../league';
+import { claimDaily, currentLeague, dropEscrow, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
 import { DIFFS, play, startDemo } from './game';
+import { leagueLine, leagueScreen } from './league';
 import { onlineScreen } from './online';
+import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 
 export function applyAudioSettings() {
   const s = save.settings;
@@ -60,6 +63,9 @@ export function allTeams(): TeamDef[] {
 export function mainMenu() {
   startDemo();
   refreshBounties();
+  currentLeague();
+  // a game that never finished takes its bet with it
+  const lost = save.escrow ? dropEscrow() : 0;
   const st = save.stats;
   const el = scr(
     'home',
@@ -74,6 +80,7 @@ export function mainMenu() {
           'div',
           { class: 'menu' },
           btn('PLAY NOW', playSetup, 'pri', 'pick up game'),
+          btn('LEAGUE', leagueScreen, 'hot', leagueLine()),
           btn('STREET CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
           btn('ONLINE', onlineScreen, '', 'friends · search · random'),
           btn('MY CREW', crewScreen, '', 'build your squad'),
@@ -96,6 +103,7 @@ export function mainMenu() {
             return cv;
           })(),
           h('h3', null, save.crew.name),
+          repBar(save.rep, true),
           h('div', { class: 'kv' }, 'CASH', h('b', { style: 'color:var(--g)' }, `$${save.cash}`)),
           h('div', { class: 'kv' }, 'RECORD', h('b', null, `${st.wins} – ${st.losses}`)),
           h('div', { class: 'kv' }, 'STREAK', h('b', null, st.streak ? `${st.streak} W` : '—')),
@@ -119,7 +127,20 @@ export function mainMenu() {
     ),
   );
   mount(el);
-  intro();
+  if (!save.seenIntro) {
+    // day one of the streak starts quietly; the card shows from tomorrow
+    claimDaily();
+    return intro();
+  }
+  // once a day: the streak reward, then last season's result if the week has turned
+  const season = () => {
+    const e = takeSeasonEnd();
+    if (e) seasonCard(e, mainMenu);
+  };
+  const d = claimDaily();
+  if (d) dailyCard(d, () => (save.league?.done ? season() : mainMenu()));
+  else season();
+  if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
 }
 
 export function arenaUnlocked(a: Arena) {
@@ -150,9 +171,13 @@ export function playSetup() {
   let arena = open.find((x) => x.id === L.arena) || open[0];
   const cardA = h('div');
   const cardB = h('div');
+  let bet = 0;
+  const odds = () => betOdds(L.diff, teamOverall(teams[a]), teamOverall(teams[b]));
+  const bp = betPicker(odds, 0, (v) => (bet = v));
   const draw = () => {
     cardA.replaceChildren(teamCard(teams[a]));
     cardB.replaceChildren(teamCard(teams[b]));
+    bp.refresh();
   };
   draw();
   const start = () => {
@@ -164,7 +189,7 @@ export function playSetup() {
     L.opp = teams[b].id;
     L.arena = arena.id;
     persist();
-    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, diff: L.diff, qLen: L.qlen, street: L.street });
+    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, diff: L.diff, qLen: L.qlen, street: L.street, bet, odds: odds() });
   };
   const el = scr(
     '',
@@ -211,17 +236,20 @@ export function playSetup() {
           'div',
           { class: 'col grow', style: 'min-width:220px' },
           h('div', { class: 'lbl' }, 'DIFFICULTY'),
-          seg(DIFFS.map((d, i) => [d, i] as [string, number]), L.diff, (v) => (L.diff = v)),
+          seg(DIFFS.map((d, i) => [d, i] as [string, number]), L.diff, (v) => {
+            L.diff = v;
+            bp.refresh();
+          }),
           h(
             'div',
             { class: 'row' },
             h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'QUARTER MINUTES'), seg([['1', 60], ['2', 120], ['3', 180], ['4', 240]] as [string, number][], L.qlen, (v) => (L.qlen = v))),
-            h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'RULES'), seg([['LEAGUE', false], ['STREET', true]] as [string, boolean][], L.street, (v) => (L.street = v))),
+            h('div', { class: 'col grow', title: 'League: penalties and back-court are called. Street: no whistles for hits.' }, h('div', { class: 'lbl' }, 'RULES'), seg([['LEAGUE', false], ['STREET', true]] as [string, boolean][], L.street, (v) => (L.street = v))),
           ),
         ),
       ),
     ),
-    h('div', { class: 'foot' }, h('span', { class: 'note', style: 'margin-right:auto' }, 'League: penalties and back-court are called. Street: no whistles for hits.'), btn('DROP THE BALL', start, 'pri big')),
+    h('div', { class: 'foot' }, bp.el, btn('DROP THE BALL', start, 'pri big')),
   );
   mount(el);
 }
@@ -251,7 +279,7 @@ function intro() {
 
 // ---------------------------------------------------------------- circuit
 
-const STAGE_ARENA = ['lot', 'lot', 'docks', 'frost', 'docks', 'frost', 'subway', 'roof', 'barn', 'roof'];
+export const STAGE_ARENA = ['lot', 'lot', 'docks', 'frost', 'docks', 'frost', 'subway', 'roof', 'barn', 'roof'];
 const STAGE_DIFF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3];
 
 /** A crew's lead player, in kit, inside a picker. */

@@ -1,6 +1,7 @@
 // Everything that persists between sessions lives in one localStorage blob.
-import { genAttrs, mulberry, starterCrew } from './data/teams';
+import { genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
+import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
 
 export interface Settings {
@@ -41,6 +42,16 @@ export interface Save {
   online: { id: string; secret: string };
   last: { team: string; opp: string; arena: string; diff: number; qlen: number; street: boolean };
   seenIntro: boolean;
+  /** Ladder points, every game counts. */
+  rep: number;
+  /** Highest REP reached: tier bonuses pay once. */
+  repPeak: number;
+  league?: League;
+  daily: { day: string; streak: number; best: number };
+  /** Head-to-head records: computer crews by team id, online players as 'p:' + their id. */
+  rivals: Record<string, { n: string; w: number; l: number }>;
+  /** A side bet riding on the game in progress; gone if the game never finishes. */
+  escrow: number;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -68,6 +79,11 @@ function fresh(): Save {
     online: { id: rid(12), secret: rid(24) },
     last: { team: 'mine', opp: 'rats', arena: 'lot', diff: 0, qlen: 120, street: false },
     seenIntro: false,
+    rep: 0,
+    repPeak: 0,
+    daily: { day: '', streak: 0, best: 0 },
+    rivals: {},
+    escrow: 0,
   };
 }
 
@@ -79,7 +95,7 @@ function load(): Save {
     if (raw) {
       const s = JSON.parse(raw) as Save;
       const f = fresh();
-      return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last } };
+      return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals } };
     }
   } catch {
     /* corrupt save: start over */
@@ -181,17 +197,104 @@ export function refreshBounties() {
   persist();
 }
 
+export interface RepChange {
+  from: number;
+  to: number;
+  /** Tier reached for the first time, if any. */
+  tierUp?: Tier;
+}
+
 export interface Payout {
   lines: [string, number][];
   total: number;
   bounties: Bounty[];
+  rep?: RepChange;
 }
 
-/** Bank a finished game: cash, stats, bounties. */
-export function settle(r: MatchResult, kind: 'quick' | 'circuit' | 'online', diff: number, firstClear = false, stage = 0): Payout {
+export interface SettleX {
+  /** Cash riding on it (already held in escrow) and what a win pays on top. Online: winner takes both stakes. */
+  bet?: number;
+  odds?: number;
+  /** Who it was against, for the head-to-head book. */
+  opp?: { key: string; name: string };
+  qLen?: number;
+}
+
+/** Hold a stake for the game about to start. */
+export function placeBet(amt: number): number {
+  const a = Math.max(0, Math.min(Math.floor(amt), save.cash));
+  save.cash -= a;
+  save.escrow = a;
+  persist();
+  return a;
+}
+
+/** A game left unfinished (quit, restart, closed app) loses what was riding on it. */
+export function dropEscrow(): number {
+  const a = save.escrow;
+  save.escrow = 0;
+  persist();
+  return a;
+}
+
+function rivalry(x: SettleX, won: boolean) {
+  if (!x.opp) return;
+  const k = x.opp.key;
+  const rv = save.rivals[k] || (save.rivals[k] = { n: x.opp.name, w: 0, l: 0 });
+  rv.n = x.opp.name;
+  if (won) rv.w++;
+  else rv.l++;
+}
+
+/** Ladder points for the game, plus the first-time bonus when a new tier is reached. */
+function climb(lines: [string, number][], r: MatchResult, kind: Kind, diff: number, streakBefore: number, x: SettleX): RepChange {
+  const won = r.winner === 0;
+  const from = save.rep;
+  const d = repDelta(from, { won, kind, diff, margin: Math.abs(r.score[0] - r.score[1]), streak: streakBefore, qLen: x.qLen ?? 120, forfeit: !!r.forfeit });
+  save.rep = Math.max(0, from + d);
+  const was = rankOf(save.repPeak).t;
+  const now = rankOf(save.rep).t;
+  let tierUp: Tier | undefined;
+  if (now > was) {
+    tierUp = TIERS[now];
+    for (let t = was + 1; t <= now; t++) lines.push([`REACHED ${TIERS[t].name}`, TIERS[t].bonus]);
+  }
+  save.repPeak = Math.max(save.repPeak, save.rep);
+  return { from, to: save.rep, tierUp };
+}
+
+function betLines(lines: [string, number][], won: boolean, kind: Kind, x: SettleX) {
+  const stake = save.escrow;
+  save.escrow = 0;
+  if (!stake) return;
+  // the stake comes back off the books first; the line then says what it did
+  save.cash += stake;
+  if (kind === 'online') lines.push(won ? ['TOOK THE POT', stake] : ['LOST THE POT', -stake]);
+  else if (won) lines.push([`SIDE BET WON ×${x.odds ?? 1}`, Math.round(stake * (x.odds ?? 1))]);
+  else lines.push(['SIDE BET LOST', -stake]);
+}
+
+/** A league game: write the score into this week's table and settle the rest of the round. */
+function leagueLines(lines: [string, number][], r: MatchResult) {
+  const L = save.league;
+  if (!L) return;
+  recordRound(L, r.score[0], r.score[1], !!r.ot, teamOverall(save.crew), save.online.id);
+  const day = dayKey();
+  if (L.day !== day) {
+    L.day = day;
+    lines.push(['MATCHDAY BONUS', MATCHDAY]);
+  }
+}
+
+/** Bank a finished game: cash, stats, bounties, ladder, league, bets and rivalries. */
+export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = false, stage = 0, x: SettleX = {}): Payout {
   const won = r.winner === 0;
   const lines: [string, number][] = [];
-  if (r.quit) return { lines: [], total: 0, bounties: [] };
+  if (r.quit) {
+    dropEscrow();
+    return { lines: [], total: 0, bounties: [] };
+  }
+  const streakBefore = save.stats.streak;
   if (r.forfeit) {
     // no farming payouts or bounties off a walk-out
     const st0 = save.stats;
@@ -202,14 +305,20 @@ export function settle(r: MatchResult, kind: 'quick' | 'circuit' | 'online', dif
       st0.streak = 0;
     }
     if (kind === 'online') won ? st0.onW++ : st0.onL++;
-    const amt = won ? 60 : 0;
+    lines.push([won ? 'OPPONENT WALKED OUT' : 'FORFEIT', won ? 60 : 0]);
+    betLines(lines, won, kind, x);
+    rivalry(x, won);
+    const rep = climb(lines, r, kind, diff, streakBefore, x);
+    const amt = lines.reduce((n, l) => n + l[1], 0);
     save.cash += amt;
     persist();
-    return { lines: [[won ? 'OPPONENT WALKED OUT' : 'FORFEIT', amt]], total: amt, bounties: [] };
+    return { lines, total: amt, bounties: [], rep };
   }
   if (kind === 'online') lines.push([won ? 'ONLINE WIN' : 'ONLINE GAME', won ? 140 : 40]);
+  else if (kind === 'league') lines.push([won ? 'LEAGUE WIN' : r.ot ? 'SUDDEN DEATH POINT' : 'LEAGUE GAME', won ? 70 + diff * 40 : 25]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
-  if (r.score[0] > 0) lines.push([`${r.score[0]} GOALS`, r.score[0] * 5]);
+  if (kind === 'league') leagueLines(lines, r);
+  if (r.score[0] > 0) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
   if (r.ts[0].hits >= 10) lines.push(['HEAVY HITTER', 20]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
@@ -245,8 +354,44 @@ export function settle(r: MatchResult, kind: 'quick' | 'circuit' | 'online', dif
       lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
     }
   }
+  betLines(lines, won, kind, x);
+  rivalry(x, won);
+  const rep = climb(lines, r, kind, diff, streakBefore, x);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
   persist();
-  return { lines, total, bounties: doneNow };
+  return { lines, total, bounties: doneNow, rep };
+}
+
+// ---------------------------------------------------------------- league, daily
+
+/** This week's league, rolled over (and last season paid out) if a new week has started. */
+export function currentLeague(): League {
+  const { L, end } = rollLeague(save.league, teamOverall(save.crew), save.online.id);
+  if (end) save.cash += end.prize;
+  if (L !== save.league) {
+    save.league = L;
+    persist();
+  }
+  return L;
+}
+
+/** Last season's summary, once: the caller shows it. */
+export function takeSeasonEnd(): SeasonEnd | undefined {
+  const L = save.league;
+  if (!L?.done) return undefined;
+  const e = L.done;
+  delete L.done;
+  persist();
+  return e;
+}
+
+/** First visit of the day: bank the streak reward. Null if already counted today. */
+export function claimDaily(): { streak: number; reward: number } | null {
+  const d = dailyStep(save.daily.day, save.daily.streak);
+  if (!d) return null;
+  save.daily = { day: dayKey(), streak: d.streak, best: Math.max(save.daily.best, d.streak) };
+  save.cash += d.reward;
+  persist();
+  return d;
 }
