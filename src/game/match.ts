@@ -606,7 +606,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo, mode };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo, mode, brk: this.brk >= 0 };
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;

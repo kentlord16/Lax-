@@ -67,6 +67,7 @@ export interface RView {
   aimZ?: number; // aim low..high -1..1, NaN = none
   odds?: number; // chance this look goes in if the release is clean
   mode?: number; // 3D camera: 0 attacking, 1 defending
+  brk?: boolean; // someone is in alone: the camera leans in
 }
 
 function hexRgb(h: string): [number, number, number] {
@@ -2136,7 +2137,7 @@ export class Renderer {
     const me = v.me >= 0 && !v.replay ? v.P[s.ctrl[v.me]] : null;
     const charging = !!me && me.charge > 0 && v.ball.owner === me.id && v.ball.mode === BM.HELD;
     const look = charging ? this.shotLook(v, me!) : null;
-    this.gl!.push = look && !v.replay ? Math.min(1, me!.charge) : 0;
+    this.gl!.push = v.replay ? 0 : look ? Math.min(1, me!.charge) : v.brk ? 0.55 : 0;
     this.gl!.draw(v, v.dt, {
       ctrl: me && me.st !== PS.BOX ? me.id : -1,
       passTo: v.replay ? -1 : v.passTo,

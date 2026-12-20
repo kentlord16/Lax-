@@ -6,7 +6,7 @@ import { portrait } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { claimDaily, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
+import { TRAIT_MAX, claimDaily, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
 import { DIFFS, play, startDemo } from './game';
@@ -86,7 +86,7 @@ export function mainMenu() {
           leagueBtn(),
           btn('STREET CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
           onlineBtn(),
-          btn('MY CREW', crewScreen, '', 'build your squad'),
+          crewBtn(),
           h('div', { class: 'row', style: 'gap:8px' }, btn('HOW TO PLAY', howTo, 'sm'), btn('SETTINGS', settingsScreen, 'sm')),
         ),
       ),
@@ -158,6 +158,15 @@ function leagueBtn() {
   const b = btn('LEAGUE', leagueScreen, 'hot', leagueLine());
   const L = save.league;
   if (L && L.played < L.rounds.length && L.day !== dayKey()) b.append(h('i', { class: 'pip' }, `MATCHDAY +$${MATCHDAY}`));
+  return b;
+}
+
+/** My Crew, flagged once a signature trait is affordable and there's room for one. */
+function crewBtn() {
+  const n = save.crew.roster.filter((p) => p.trait).length;
+  const ready = save.stats.games >= 1 && n < TRAIT_MAX && save.cash >= 300 + n * 200;
+  const b = btn('MY CREW', crewScreen, '', ready ? 'teach a signature trait' : 'build your squad');
+  if (ready) b.append(h('i', { class: 'pip' }, 'TRAIT READY'));
   return b;
 }
 
