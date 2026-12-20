@@ -83,6 +83,10 @@ export class Match {
   private freeze = 0;
   private resumeT = 0;
   private slow = 0;
+  /** Time scale while `slow` runs: deep for goals, lighter for a big hit you were part of. */
+  private slowK = 0.32;
+  /** Last shot's speed per team, for the goal banner. */
+  private mph = [0, 0];
   private lead = { x: 0, y: 0 };
   private lab: Labels | null = null;
   private frames: Frame[] = [];
@@ -404,7 +408,7 @@ export class Match {
         }
         if (s.phase === PH.FINAL && this.endAt < 0) this.endAt = this.t + 2.6;
       } else {
-        const scale = this.slow > 0 ? 0.32 : 1;
+        const scale = this.slow > 0 ? this.slowK : 1;
         if (this.slow > 0) this.slow -= dt;
         this.acc += dt * scale;
         let n = 0;
@@ -756,6 +760,10 @@ export class Match {
           sfx('shot', 0.6 + Math.min(1, e.v || 0) * 0.5);
           if (p) {
             fx.shootT[p.id] = 0.28;
+            const bb = s.ball;
+            const mph = Math.round(Math.hypot(bb.vx, bb.vy, bb.vz) * 0.82);
+            this.mph[p.team] = mph;
+            if (p.team === 0 && this.me >= 0 && mph >= 95) fx.pop(p.x, p.y, `${mph} MPH`, '#ffffff', 0.62, 4.6);
             if (p.team === 0 && this.me >= 0) buzz(Math.round(16 + Math.min(1, e.v || 0) * 22));
             if (p.team === 0 && this.me >= 0) this.shotAim = this.t - this.aimKeep.t < 0.4 ? Math.abs(this.aimKeep.y) : NaN;
             if (p.team === 0 && this.me >= 0) fx.zoomKick = Math.max(fx.zoomKick, 0.35 + Math.min(1, e.v || 0) * 0.35);
@@ -791,9 +799,12 @@ export class Match {
           const bz = s.ball.z;
           const spot = by > GOAL_HALF * 0.55 ? (bz > GOAL_H * 0.55 ? 'TOP CORNER' : bz < 1.4 ? 'LOW CORNER' : 'OFF THE POST') : bz < 1.3 ? 'FIVE HOLE' : bz > GOAL_H * 0.7 ? 'UNDER THE BAR' : '';
           const who = `#${this.num(e.p!)} ${this.nm(e.p!)}`;
-          const sub = who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '');
+          const mph = this.mph[t];
+          const sub = who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '');
+          this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           this.slow = 0.5;
+          this.slowK = 0.32;
           this.goalIdx = this.frames.length;
           if (this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 : 1.5);
           say(g === 3 ? 'Hat trick!' : pick(GOAL_SAY), true);
@@ -861,6 +872,11 @@ export class Match {
             fx.kick(boards ? 1.1 : 0.85);
             fx.zoomKick = Math.max(fx.zoomKick, 0.6);
             this.freeze = 0.085;
+            const mineHit = this.me >= 0 && (e.p === s.ctrl[0] || e.p2 === s.ctrl[0]);
+            if ((mineHit || boards) && this.slow <= 0) {
+              this.slow = boards ? 0.34 : 0.26;
+              this.slowK = 0.42;
+            }
             fx.pop(e.x!, e.y!, boards ? 'INTO THE BOARDS!' : pick(HIT_WORDS), '#ffe14a', 1.25);
             fx.hype = Math.min(1, fx.hype + 0.5);
             fx.dust(e.x!, e.y!, 8, this.o.arena.dust);
