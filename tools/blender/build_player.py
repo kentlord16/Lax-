@@ -106,6 +106,20 @@ def nearest_bone(p, BB):
     return min(((segdist(p, *BB[b])[0], b) for b in BONES))[1]
 
 SHORT_STRIPE = 0.68
+SLV0, SLV1 = 0.12, 0.47   # shoulder number: from just under the shoulder to above the sleeve stripe
+
+def sleeve(p, bone, J):
+    """Where a point sits on the shoulder-number patch of its upper arm: (outwardness, u, v)."""
+    n = bone[-1]
+    sh, el = J['sh' + n], J['el' + n]
+    a = tuple(el[i] - sh[i] for i in range(3)); L = math.sqrt(sum(c * c for c in a)); a = tuple(c / L for c in a)
+    o = (0, a[2], -a[1]) if a[2] > 0 else (0, -a[2], a[1])     # up-and-out from the arm, in the frontal plane
+    d = tuple(p[i] - sh[i] for i in range(3)); tt = sum(d[i] * a[i] for i in range(3)) / L
+    r = tuple(d[i] - a[i] * tt * L for i in range(3)); rl = math.sqrt(sum(c * c for c in r)) or 1
+    out = sum(r[i] * o[i] for i in range(3)) / rl
+    u = 0.5 + (r[0] / 0.56) * (1 if n == 'R' else -1)
+    v = (tt - SLV0) / (SLV1 - SLV0)
+    return out, max(0.0, min(1.0, u)), max(0.0, min(1.0, v)), tt
 PAD_STRIPE = 0.075
 
 def pad(p):
@@ -125,8 +139,9 @@ def cut(ob, J, gk):
         if gk: along('shin' + n, 0.28); along('shin' + n, 0.36)
         else: along('shin' + n, 0.5); along('shin' + n, 0.97)
         along('uarm' + n, 0.74)
-        # a sleeve stripe above the cuff
+        # a sleeve stripe above the cuff, and the shoulder-number patch above that
         along('uarm' + n, 0.5); along('uarm' + n, 0.6)
+        along('uarm' + n, SLV0); along('uarm' + n, SLV1)
         if gk: along('farm' + n, 0.5)
         else: along('farm' + n, 0.42)
         along('farm' + n, 0.53)
@@ -182,6 +197,7 @@ def zone_body(p, bone, t, J, gk):
         return SOCK
         return SOLE if y < J['ankL'][1] - 0.36 else (TRIM if p[0] < J['ankL'][0] - 0.12 and y > J['ankL'][1] - 0.3 else SHOE)
     if bone.startswith('uarm'):
+        if SLV0 < t < SLV1 and sleeve(p, bone, J)[0] > 0.45: return NUMF
         return TRIM if t > 0.74 or 0.5 < t < 0.6 else JER
     if bone.startswith('farm'):
         if t < 0.05: return TRIM
@@ -222,7 +238,9 @@ def export(ob, J, zonef, rigid=None):
                 p = G(lv.co); n = G(lv.normal)
                 b0, b1, w, _ = winfo[lv.index]
                 u = vv = 0.0
-                if z in (NUMF, NUMB):
+                if z in (NUMF, NUMB) and ds[0][2].startswith('uarm'):
+                    _, u, vv, _ = sleeve(p, ds[0][2], J)
+                elif z in (NUMF, NUMB):
                     zn = max(-1, min(1, p[2] / NUM_H)); yn = max(-1, min(1, (p[1] - NUM_Y) / NUM_H))
                     u = (1 - zn) / 2 if z == NUMF else (1 + zn) / 2
                     vv = (1 - yn) / 2
