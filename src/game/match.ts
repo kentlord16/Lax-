@@ -3,6 +3,7 @@
 import { shortName } from '../data/teams';
 import { createState, fightResult, passTarget, step } from '../sim/sim';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, shotProb } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
@@ -87,6 +88,10 @@ export class Match {
   private slowK = 0.32;
   /** Last shot's speed per team, for the goal banner. */
   private mph = [0, 0];
+  /** When each player's trait was last called out, so it doesn't spam. */
+  private trT = new Map<number, number>();
+  /** Shot charge last frame, to tick when the release window opens. */
+  private prevCh = 0;
   private lead = { x: 0, y: 0 };
   private lab: Labels | null = null;
   private frames: Frame[] = [];
@@ -442,6 +447,17 @@ export class Match {
         }
       }
       if (this.endAt > 0 && this.t >= this.endAt && !this.result) this.finish({});
+      {
+        // a tick in the hand the moment the release window opens
+        const c = this.me >= 0 && s.phase === PH.PLAY && !this.replay ? s.P[s.ctrl[0]] : null;
+        const ch = c && s.ball.owner === c.id ? c.charge : 0;
+        const lo = c ? perfectWin(c)[0] : 0.8;
+        if (ch >= lo && this.prevCh > 0 && this.prevCh < lo && !this.quiet) {
+          o.audio.play('tick', { vol: 0.8 });
+          if (o.vibrate !== false) o.audio.buzz(9);
+        }
+        this.prevCh = ch;
+      }
       this.fx.update(dt);
       this.ambient(dt);
     }
@@ -714,6 +730,16 @@ export class Match {
 
   // ---------------------------------------------------------------- events
 
+  /** Call out a player's trait over his head when it just made the difference. */
+  private traitPop(pid: number) {
+    const p = this.s.P[pid];
+    if (!p?.tr || this.quiet) return;
+    if (this.t - (this.trT.get(pid) ?? -99) < 5) return;
+    this.trT.set(pid, this.t);
+    const T = TRAITS[p.tr];
+    this.fx.pop(p.x, p.y, '★ ' + T.name, T.color, 0.6, 10.6);
+  }
+
   private nm(pid: number) {
     return shortName(this.o.teams[pid < 6 ? 0 : 1].roster[pid % 6].name).toUpperCase();
   }
@@ -767,11 +793,13 @@ export class Match {
             if (p.team === 0 && this.me >= 0) buzz(Math.round(16 + Math.min(1, e.v || 0) * 22));
             if (p.team === 0 && this.me >= 0) this.shotAim = this.t - this.aimKeep.t < 0.4 ? Math.abs(this.aimKeep.y) : NaN;
             if (p.team === 0 && this.me >= 0) fx.zoomKick = Math.max(fx.zoomKick, 0.35 + Math.min(1, e.v || 0) * 0.35);
+            if (e.s?.includes(' tr')) this.traitPop(p.id);
+            if (e.s?.includes('dime') && e.p2 !== undefined) this.traitPop(e.p2);
             if (e.s?.includes('qs')) fx.pop(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
             else if (e.s?.includes('perfect')) {
               fx.pop(p.x, p.y, 'LASER!', '#2bd65b', 1);
               sfx('rip');
-            } else if (p.team === 0 && this.me >= 0 && (e.v || 0) > 1.02) fx.pop(p.x, p.y, 'HELD TOO LONG', '#ff7a5a', 0.75);
+            } else if (p.team === 0 && this.me >= 0 && (e.v || 0) > perfectWin(p)[1] + 0.02) fx.pop(p.x, p.y, 'HELD TOO LONG', '#ff7a5a', 0.75);
           }
           break;
         case 'goal': {
@@ -817,6 +845,7 @@ export class Match {
           sfx('save');
           sfx('ooh', 0.7);
           if (p) fx.pop(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
+          if (p?.tr === 'wall') this.traitPop(p.id);
           fx.hype = Math.min(1, fx.hype + 0.35);
           fx.kick(0.3);
           if (Math.random() < 0.4) say(pick(SAVE_SAY));
@@ -854,6 +883,7 @@ export class Match {
         case 'strip':
           sfx('strip');
           fx.pop(e.x!, e.y!, 'STRIPPED!', mine || (p && p.team === 0) ? '#2bd65b' : '#ff4a3a', 1);
+          if (p?.tr === 'pest') this.traitPop(p.id);
           fx.kick(0.3);
           fx.hype = Math.min(1, fx.hype + 0.2);
           break;
@@ -878,6 +908,7 @@ export class Match {
               this.slowK = 0.42;
             }
             fx.pop(e.x!, e.y!, boards ? 'INTO THE BOARDS!' : pick(HIT_WORDS), '#ffe14a', 1.25);
+            if (p?.tr === 'enforcer') this.traitPop(p.id);
             fx.hype = Math.min(1, fx.hype + 0.5);
             fx.dust(e.x!, e.y!, 8, this.o.arena.dust);
             sfx('ooh', 0.9);

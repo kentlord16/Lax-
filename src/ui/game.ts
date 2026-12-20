@@ -7,6 +7,7 @@ import { Match, MatchResult, NetLink } from '../game/match';
 import { Peer, net } from '../game/net';
 import { lum, portrait } from '../game/render';
 import { cfgForDifficulty, defaultCfg } from '../sim/sim';
+import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { DIVS, ordinal, rankOf, standings } from '../league';
 import { dropEscrow, paybackFor, persist, placeBet, save, settle } from '../store';
@@ -72,7 +73,16 @@ const TIPS = [
   'Stay out of the crease. Nobody scores from the blue.',
   'Hitting a guy who never had the ball buys you 30 seconds in the box.',
   'Street rules: no whistles for hits. Keep your head up.',
+  'A ★ means a signature trait. Teach your guys one in MY CREW.',
+  'Beat a crew on their floor and you can poach their star, trait and all.',
 ];
+
+/** Each crew's signature players, for the VS card. */
+function traitLine(t: TeamDef) {
+  const ps = t.roster.filter((p) => p.trait);
+  if (!ps.length) return null;
+  return h('div', { class: 'trs' }, ps.map((p) => h('span', { style: `--tc:${TRAITS[p.trait!].color}` }, h('b', null, '★ ' + TRAITS[p.trait!].name), ' ' + shortName(p.name).toUpperCase())));
+}
 
 /** Who the head-to-head book files this game under. */
 function rivalKey(spec: Spec) {
@@ -93,8 +103,8 @@ export function play(spec: Spec) {
   const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
   const el = scr(
     'versus',
-    h('div', { class: 'side a', style: `background:${a.c1};color:${tc(a.c1)};--c2:${a.c2}` }, h('div', { class: 'mark' }, a.abbr), h('div', { class: 'hood' }, a.hood), h('h2', null, a.name), h('div', { class: 'o' }, `${teamOverall(a)} OVR`)),
-    h('div', { class: 'side b', style: `background:${b.c1};color:${tc(b.c1)};--c2:${b.c2}` }, h('div', { class: 'mark' }, b.abbr), h('div', { class: 'hood' }, b.hood), h('h2', null, b.name), h('div', { class: 'o' }, `${teamOverall(b)} OVR`)),
+    h('div', { class: 'side a', style: `background:${a.c1};color:${tc(a.c1)};--c2:${a.c2}` }, h('div', { class: 'mark' }, a.abbr), h('div', { class: 'hood' }, a.hood), h('h2', null, a.name), h('div', { class: 'o' }, `${teamOverall(a)} OVR`), traitLine(a)),
+    h('div', { class: 'side b', style: `background:${b.c1};color:${tc(b.c1)};--c2:${b.c2}` }, h('div', { class: 'mark' }, b.abbr), h('div', { class: 'hood' }, b.hood), h('h2', null, b.name), h('div', { class: 'o' }, `${teamOverall(b)} OVR`), traitLine(b)),
     h('div', { class: 'mid' }, 'VS'),
     h(
       'div',
@@ -515,6 +525,7 @@ function recruit(spec: Spec) {
               h('div', { class: 'kv' }, 'POSITION', h('b', null, { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENCE', G: 'GOALIE' }[p.pos])),
               h('div', { class: 'kv' }, 'OVERALL', h('b', null, overall(p))),
               h('div', { class: 'kv' }, 'SPD / SHT / TGH', h('b', null, `${p.a.spd} / ${p.a.sht} / ${p.a.tgh}`)),
+              p.trait ? h('div', { class: 'trait', style: `--tc:${TRAITS[p.trait].color}` }, h('b', null, '★ ' + TRAITS[p.trait].name), h('span', null, TRAITS[p.trait].desc)) : null,
               h('div', { style: 'margin-top:8px' }, btn('SIGN HIM', () => take(p), 'pri sm')),
             ),
           ),

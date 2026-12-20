@@ -1,6 +1,7 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
 import { shortName } from '../data/teams';
 import { ppState } from '../sim/sim';
+import { perfectWin } from '../sim/traits';
 import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, HL, HW, PH, PS, S, TeamDef } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
@@ -1213,12 +1214,13 @@ export class Renderer {
       const full = 1.3;
       g.fillStyle = 'rgba(0,0,0,0.75)';
       g.fillRect(bx - 2, by - 2, w + 4, h + 4);
+      const [lo, hi] = perfectWin(v.s.P[p.id] ?? {});
       g.fillStyle = '#2bd65b';
-      g.fillRect(bx + (w * 0.8) / full, by, (w * 0.2) / full, h);
+      g.fillRect(bx + (w * lo) / full, by, (w * (hi - lo)) / full, h);
       g.fillStyle = 'rgba(255,60,40,0.55)';
-      g.fillRect(bx + w / full, by, w - w / full, h);
+      g.fillRect(bx + (w * hi) / full, by, w - (w * hi) / full, h);
       const c = Math.min(p.charge, full);
-      g.fillStyle = c >= 0.8 && c <= 1 ? '#eaffea' : c > 1 ? '#ff5a3a' : '#ffffff';
+      g.fillStyle = c >= lo && c <= hi ? '#eaffea' : c > hi ? '#ff5a3a' : '#ffffff';
       g.fillRect(bx, by + 2, (w * c) / full, h - 4);
       g.fillStyle = '#111';
       g.fillRect(bx + (w * c) / full - 1.5, by - 3, 3, h + 6);
@@ -1880,8 +1882,9 @@ export class Renderer {
     const bh = 12 * ui;
     const bx = W / 2 - bw / 2;
     const by = H - 24 * ui;
-    const good = c >= 0.8 && c <= 1;
-    const late = c > 1;
+    const [lo, hi] = perfectWin(v.s.P[p.id] ?? {});
+    const good = c >= lo && c <= hi;
+    const late = c > hi;
     g.fillStyle = 'rgba(12,13,16,0.9)';
     g.beginPath();
     g.roundRect(bx - 9 * ui, by - 22 * ui, bw + 18 * ui, bh + 30 * ui, 7 * ui);
@@ -1901,8 +1904,8 @@ export class Renderer {
     g.fillText(`POWER ${Math.round(Math.min(1, c) * 100)}%`, bx + bw, by - 10 * ui);
     g.fillStyle = '#2a2c31';
     g.fillRect(bx, by, bw, bh);
-    const gx0 = bx + (bw * 0.8) / full;
-    const gw = (bw * 0.2) / full;
+    const gx0 = bx + (bw * lo) / full;
+    const gw = (bw * (hi - lo)) / full;
     g.fillStyle = good && Math.sin(v.t * 30) > 0 ? '#8dffb0' : '#2bd65b';
     g.fillRect(gx0, by, gw, bh);
     g.fillStyle = 'rgba(255,60,40,0.65)';

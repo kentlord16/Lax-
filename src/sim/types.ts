@@ -55,6 +55,8 @@ export interface Look {
   hair: number;
 }
 
+import type { Trait } from './traits';
+
 export interface PlayerDef {
   id: string;
   name: string;
@@ -64,6 +66,8 @@ export interface PlayerDef {
   a: Attrs;
   look: Look;
   custom?: boolean;
+  /** Signature trait, if he has one. */
+  trait?: Trait;
 }
 
 export interface TeamDef {
@@ -132,6 +136,7 @@ export interface P {
   run: number;
   a: Attrs;
   hand: number;
+  tr: Trait | '';
   // goalie
   saveY: number;
   saveK: number;

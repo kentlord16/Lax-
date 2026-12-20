@@ -2,8 +2,9 @@
 import { overall, teamOverall } from '../data/teams';
 import { audio } from '../game/audio';
 import { SKIN, portrait } from '../game/render';
+import { TRAITS, type Trait, traitsFor } from '../sim/traits';
 import type { PlayerDef } from '../sim/types';
-import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, newCustomPlayer, persist, save, upgrade, upgradeCost } from '../store';
+import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, TRAIT_MAX, learnTrait, newCustomPlayer, persist, save, traitCost, traitRoom, upgrade, upgradeCost } from '../store';
 import { btn, h, modal, mount, scr, seg, toast, topBar } from './dom';
 import { startDemo } from './game';
 import { mainMenu } from './menus';
@@ -41,7 +42,7 @@ export function crewScreen() {
             },
           },
           cv,
-          h('div', { class: 'nm' }, h('b', null, `#${p.num} ${p.name}`), h('span', null, SLOT_ROLE[i])),
+          h('div', { class: 'nm' }, h('b', null, `#${p.num} ${p.name}`), h('span', null, SLOT_ROLE[i], p.trait ? h('i', { class: 'trtag', style: `--tc:${TRAITS[p.trait].color}` }, '★ ' + TRAITS[p.trait].name) : null)),
           h('div', { class: 'ov' }, overall(p)),
         );
         requestAnimationFrame(() => portrait(cv, crew, i));
@@ -150,6 +151,7 @@ export function crewScreen() {
           ),
         ),
         h('div', { style: 'margin-top:8px' }, attrs),
+        traitRow(p),
         h(
           'div',
           { class: 'row', style: 'margin-top:8px;flex-wrap:wrap;align-items:center' },
@@ -187,6 +189,53 @@ export function crewScreen() {
         ),
         h('div', { class: 'foot', style: 'justify-content:flex-start;margin-top:10px' }, btn(`SWAP FROM BENCH (${save.bench.length})`, bench, 'sm'), btn(save.bench.length || save.stats.games ? `CREATE A PLAYER · $${CREATE_COST}` : 'CREATE A PLAYER · FREE', create, 'sm')),
       ),
+    );
+  };
+
+  /** The player's signature trait, and the way to learn one. */
+  const traitRow = (p: PlayerDef) => {
+    const T = p.trait ? TRAITS[p.trait] : null;
+    const off = p.trait && T!.gk !== (sel === 5);
+    return h(
+      'div',
+      { class: 'trait' + (T ? '' : ' none'), style: T ? `--tc:${T.color}` : '' },
+      h('div', { class: 'grow' }, h('b', null, T ? '★ ' + T.name : 'NO SIGNATURE TRAIT'), h('span', null, off ? 'Does nothing in this spot.' : T ? T.desc : `Teach him one. A crew can carry ${TRAIT_MAX}.`)),
+      btn(p.trait ? 'RETRAIN' : 'LEARN', () => pickTrait(p), 'sm' + (p.trait ? ' ghost' : '')),
+    );
+  };
+
+  const pickTrait = (p: PlayerDef) => {
+    if (!traitRoom(crew, p)) {
+      toast(`YOUR CREW ALREADY HAS ${TRAIT_MAX} TRAITS`);
+      return;
+    }
+    const cost = traitCost(crew, p);
+    let close = () => {};
+    const opts = traitsFor(sel === 5 ? 'G' : p.pos).map((k: Trait) =>
+      h(
+        'button',
+        {
+          class: 'trait pick' + (p.trait === k ? ' on' : ''),
+          style: `--tc:${TRAITS[k].color}`,
+          disabled: p.trait === k || save.cash < cost,
+          onclick: () => {
+            if (learnTrait(crew, p, k)) {
+              audio.play('cash');
+              close();
+              toast(`${p.name.toUpperCase()} LEARNED ${TRAITS[k].name}`);
+              drawList();
+              drawEdit();
+            }
+          },
+        },
+        h('b', null, '★ ' + TRAITS[k].name),
+        h('span', null, TRAITS[k].desc),
+      ),
+    );
+    close = modal(
+      p.trait ? 'RETRAIN' : 'SIGNATURE TRAIT',
+      [h('p', null, `${p.name} learns one. $${cost}${save.cash < cost ? ` · you have $${save.cash}` : ''}.${p.trait ? ' The old one is gone.' : ''}`), h('div', { class: 'tropts' }, opts)],
+      [['NEVER MIND', () => {}, 'ghost']],
     );
   };
 

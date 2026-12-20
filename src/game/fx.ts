@@ -160,6 +160,8 @@ export class Fx {
   }
 
   pop(x: number, y: number, text: string, color = '#fff', size = 1, z = 7) {
+    // stack on a fresh one in the same spot instead of printing over it
+    for (const q of this.pops) if (q.life > q.max - 0.6 && Math.abs(q.x - x) < 7 && Math.abs(q.y - y) < 7 && Math.abs(q.z - z) < 2.3) z = q.z + 2.4;
     this.pops.push({ x, y, z, text, color, life: 0.95, max: 0.95, size, rot: (this.r() - 0.5) * 0.3 });
     if (this.pops.length > 8) this.pops.shift();
   }

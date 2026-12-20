@@ -1,4 +1,5 @@
 // Client side of the online lobby (see server/server.mjs).
+import { TRAITS, isTrait } from '../sim/traits';
 import type { TeamDef } from '../sim/types';
 import type { NetLink } from './match';
 
@@ -170,6 +171,9 @@ export function sanitizeTeam(t: any): TeamDef | null {
     const col = (v: any, d: string) => (typeof v === 'string' && HEX.test(v) ? v : d);
     const num = (v: any, a: number, b: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
     const POS = ['T', 'F', 'F', 'F', 'D', 'G'];
+    // at most three traits, each one a player in that spot could actually learn
+    let tn = 0;
+    const trait = (v: any, i: number) => (isTrait(v) && TRAITS[v].gk === (i === 5) && tn++ < 3 ? { trait: v } : {});
     return {
       id: 'opp',
       name: str(t.name, 22, 'Rivals'),
@@ -184,6 +188,7 @@ export function sanitizeTeam(t: any): TeamDef | null {
         num: Math.round(num(p?.num, 0, 99, i + 1)),
         pos: (i === 5 ? 'G' : ['F', 'T', 'D'].includes(p?.pos) ? p.pos : POS[i]) as any,
         hand: p?.hand === -1 ? -1 : 1,
+        ...trait(p?.trait, i),
         a: {
           spd: num(p?.a?.spd, 40, 99, 70),
           sht: num(p?.a?.sht, 40, 99, 70),

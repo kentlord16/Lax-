@@ -1,6 +1,7 @@
 // The match simulation. Pure state + step(): no DOM, no audio. The presentation
 // layer reads `s.ev` after each step to drive sound, effects and commentary.
 import { aiIntent, teamThink } from './ai';
+import { clutchOn, isPerfect } from './traits';
 import {
   BM,
   Ball,
@@ -102,6 +103,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
         run: 0,
         a: { ...d.a },
         hand: d.hand,
+        tr: d.trait ?? '',
         saveY: 0,
         saveK: 0,
         tx: 0,
@@ -391,7 +393,8 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   if (b.owner !== p.id) return;
   const tgt: P | null = toId >= 0 ? s.P[toId] : passTarget(s, p, mx, my);
   if (!tgt) return;
-  const speed = 58 + p.a.stk * 0.22;
+  const dime = p.tr === 'playmaker';
+  const speed = 58 + p.a.stk * 0.22 + (dime ? 8 : 0);
   let d = dist(tgt, p);
   let T = d / speed;
   let ax = tgt.x + tgt.vx * T * 0.9;
@@ -399,7 +402,7 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   d = Math.hypot(ax - p.x, ay - p.y) || 1;
   T = d / speed;
   const press = nearestOpp(s, p, p.team).d < 3.5 ? 1 : 0;
-  const err = (rnd(s) - 0.5) * ((100 - p.a.stk) * 0.0016 + press * 0.05);
+  const err = (rnd(s) - 0.5) * ((100 - p.a.stk) * 0.0016 + press * 0.05) * (dime ? 0.45 : 1);
   const an = Math.atan2(ay - p.y, ax - p.x) + err;
   b.owner = -1;
   b.mode = BM.PASS;
@@ -465,7 +468,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   p.aiCharge = 0;
   p.qs = false;
   const grit = s.gritT[t] > 0;
-  const speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (grit ? 14 : 0);
+  const speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (grit ? 14 : 0) + (p.tr === 'cannon' ? 10 : 0);
   if (front < 1) {
     // from behind the goal line it's just a dump in front
     const an = Math.atan2(-p.y, gx - dir * 8 - p.x);
@@ -481,8 +484,10 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   const ty = (Number.isNaN(aimY) ? bestAim(s, p) * 0.7 : clamp(aimY, -1, 1)) * GOAL_HALF * AIM_REACH;
   const d = Math.hypot(gx - p.x, p.y);
   // a human who picks a corner (high or low, off the goalie) earns a little for it
-  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0);
-  const perfect = charge >= 0.8 && charge <= 1.0;
+  // a one-timer off a DIME pass goes in more
+  const dime = qs && b.assist >= 0 && b.assist !== p.id && s.P[b.assist]?.tr === 'playmaker' && s.P[b.assist].team === t;
+  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0);
+  const perfect = isPerfect(p, charge);
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
   if (perfect) wide -= 0.05;
@@ -549,7 +554,9 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
     }
   }
   if (perfect) addGrit(s, t, 0.02);
-  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') });
+  // which trait (if any) helped, so the presentation can call it out
+  const tf = p.tr === 'sniper' && perfect ? ' tr' : p.tr === 'cannon' && charge >= 0.6 ? ' tr' : p.tr === 'clutch' && clutchOn(s) ? ' tr' : '';
+  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + tf + (dime ? ' dime' : ''), ...(dime ? { p2: b.assist } : {}) });
 }
 
 function startDodge(s: S, p: P, mx: number, my: number) {
@@ -639,6 +646,8 @@ function resolveHit(s: S, h: P, v: P) {
   let force = (h.a.tgh - v.a.tgh) * 0.9 + rel * 1.6 + rnd(s) * 30 + (gh ? 40 : 0) - (gv ? 30 : 0);
   if (v.charge > 0) force += 10;
   if (v.st === PS.STAGGER) force += 15;
+  if (h.tr === 'enforcer') force += 14;
+  if (v.tr === 'enforcer') force -= 12;
   force += s.cfg.checkBias[h.team] * 60;
   const big = force > 54;
   const nb = boardDist(v) < 5.5;
@@ -706,6 +715,7 @@ function resolveCheck(s: S, c: P) {
       if (v.charge <= 0) pr += fc > 0.3 ? 0.05 : fc < -0.3 ? -0.08 : 0;
       if (s.gritT[c.team] > 0) pr += 0.2;
       if (s.gritT[v.team] > 0) pr -= 0.12;
+      if (c.tr === 'pest') pr += 0.07;
       pr += s.cfg.checkBias[c.team];
       if (s.cfg.human[c.team] && s.ctrl[c.team] === c.id) pr += 0.05;
       pr = clamp(pr, 0.04, 0.8);
@@ -964,7 +974,7 @@ function ballTick(s: S) {
       if (o.team === t || o.gk || !able(o) || (b.miss >> o.id) & 1) continue;
       if (b.life > 0.04 && b.z < 6.5 && dist(o, b) < 2.0) {
         b.miss |= 1 << o.id;
-        const pb = 0.15 + (o.a.def - 70) * 0.003 - (b.hot ? 0.1 : 0);
+        const pb = 0.15 + (o.a.def - 70) * 0.003 - (b.hot ? 0.1 : 0) - (b.from >= 0 && s.P[b.from].tr === 'cannon' ? 0.08 : 0);
         if (rnd(s) < pb) {
           ev(s, { k: 'block', p: o.id, x: b.x, y: b.y });
           b.lastTouch = o.id;
@@ -1229,7 +1239,7 @@ function movePlayer(s: S, p: P, live: boolean) {
   }
   const spr = it.spr && p.stam > 0.03 && !p.gk && mag > 0.3;
   if (grit) max *= 1.12;
-  if (spr) max *= 1.3;
+  if (spr) max *= p.tr === 'burner' ? 1.33 : 1.3;
   if (has) max *= 0.95;
   if (p.charge > 0) max *= 0.7;
   if (p.st === PS.STAGGER) max *= 0.4;
@@ -1250,7 +1260,7 @@ function movePlayer(s: S, p: P, live: boolean) {
   }
   p.vx += dvx;
   p.vy += dvy;
-  if (spr && !grit) p.stam = Math.max(0, p.stam - 0.2 * DT);
+  if (spr && !grit) p.stam = Math.max(0, p.stam - (p.tr === 'burner' ? 0.16 : 0.2) * DT);
   else p.stam = Math.min(1, p.stam + (mag < 0.2 ? 0.24 : 0.11) * DT);
   // facing
   let want = p.face;
@@ -1438,7 +1448,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
           p.st = PS.CHECK;
           p.stT = 0.3;
           p.resolved = false;
-          p.cdCheck = 0.7;
+          p.cdCheck = p.tr === 'pest' ? 0.54 : 0.7;
           // snap toward a carrier in reach so the swing lands
           if (b.owner >= 0 && s.P[b.owner].team !== p.team && dist(p, b) < 6) p.face = Math.atan2(b.y - p.y, b.x - p.x);
         } else if (it.hit && p.cdHit <= 0 && !p.gk) startHit(s, p);

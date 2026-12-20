@@ -1,3 +1,4 @@
+import { clutchOn, isPerfect } from './traits';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, P, PR, PS, S, dirOf } from './types';
 
 export function rnd(s: S): number {
@@ -184,7 +185,7 @@ export function laneOpen(s: S, ax: number, ay: number, bx: number, by: number, t
  * Chance a shot released right now goes in, before accuracy (wide) is rolled.
  * Used for the real roll and by the AI to judge looks.
  */
-export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'] }, charge: number, ty: number, qs: boolean): number {
+export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a']; tr?: P['tr'] }, charge: number, ty: number, qs: boolean): number {
   const dir = dirOf(p.team);
   const gx = dir * GOAL_X;
   const front = dir * (gx - p.x);
@@ -197,7 +198,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   q += (p.a.sht - 70) * 0.006;
   q += (p.a.pow - 70) * 0.002;
   q += Math.min(charge, 1) * 0.14 - 0.06;
-  if (charge >= 0.8 && charge <= 1.0) q += 0.08;
+  if (isPerfect(p, charge)) q += 0.08;
   if (charge > 1.0) q -= (charge - 1) * 0.6;
   q -= clamp((d - 12) / 30, 0, 1) * 0.12;
   if (d < 10) q += 0.04;
@@ -216,6 +217,10 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   // bodies in the shooting lane
   if (laneOpen(s, p.x, p.y, gx - dir * 3, 0, p.team) < 2.2) q -= 0.08;
   q -= (g.a.gk - 70) * 0.006;
+  if (g.tr === 'wall') q -= 0.05;
+  if (p.tr === 'sniper' && Math.abs(ty) > GOAL_HALF * 0.5) q += 0.03;
+  if (p.tr === 'cannon' && d > 20) q += 0.02;
+  if (p.tr === 'clutch' && clutchOn(s)) q += 0.07;
   if (s.gritT[p.team] > 0) q += 0.22;
   if (s.gritT[1 - p.team] > 0) q -= 0.05;
   q += s.cfg.shotBias[p.team];

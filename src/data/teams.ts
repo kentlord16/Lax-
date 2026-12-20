@@ -1,4 +1,5 @@
 // Fictional crews and the player generator. Everything here is made up.
+import { bestTrait, type Trait } from '../sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from '../sim/types';
 
 const FIRST = [
@@ -146,7 +147,21 @@ function buildTeam(sd: Seed, i: number): TeamDef {
       if (k !== 'gk') p.a[k] = cl(p.a[k] + 6);
     });
   }
+  giveTraits(roster, sd);
   return { id: sd.id, name: sd.name, abbr: sd.abbr, hood: sd.hood, c1: sd.c1, c2: sd.c2, c3: sd.c3, roster, blurb: sd.blurb };
+}
+
+const STYLE_TRAIT: Record<Style, Trait | null> = { sniper: 'sniper', bruiser: 'enforcer', speed: 'burner', balanced: null };
+
+/** The star carries the crew's signature; better crews have a second skater with one, the best a goalie too. No dice, so rosters never shift. */
+function giveTraits(roster: PlayerDef[], sd: Seed) {
+  const star = sd.star ? roster[sd.star[1]] : null;
+  if (star) star.trait = STYLE_TRAIT[sd.style] ?? bestTrait(star);
+  if (sd.base >= 71) {
+    const next = roster.filter((p) => p !== star && p.pos !== 'G').sort((a, b) => overall(b) - overall(a))[0];
+    if (next) next.trait = bestTrait(next, star?.trait ? [star.trait] : []);
+  }
+  if (sd.base >= 80) roster[5].trait = 'wall';
 }
 
 export const TEAMS: TeamDef[] = SEEDS.map(buildTeam);

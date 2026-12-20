@@ -2130,3 +2130,98 @@ input[type='color'] {
     display: none;
   }
 }
+
+/* ---- signature traits */
+.versus .trs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+  font-size: clamp(10px, 3vh, 13px);
+}
+.versus .side.b .trs {
+  align-items: flex-end;
+}
+.versus .trs span {
+  background: rgba(10, 11, 14, 0.78);
+  color: #fff;
+  padding: 2px 8px 2px 6px;
+  border-left: 3px solid var(--tc);
+  white-space: nowrap;
+  width: max-content;
+  animation: rise 0.4s 0.5s both;
+}
+.versus .trs b {
+  color: var(--tc);
+  font-family: var(--head);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+.pl .nm .trtag {
+  font-style: normal;
+  color: var(--tc);
+  margin-left: 6px;
+  font-family: var(--head);
+  letter-spacing: 0.02em;
+}
+.trait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 6px 8px 6px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid var(--line);
+  border-left: 4px solid var(--tc, var(--line));
+  text-align: left;
+  color: var(--txt);
+}
+.trait b {
+  display: block;
+  font-family: var(--head);
+  font-weight: 400;
+  font-size: 15px;
+  color: var(--tc, var(--dim));
+  letter-spacing: 0.02em;
+}
+.trait span {
+  display: block;
+  font-size: 11px;
+  color: var(--dim);
+  line-height: 1.3;
+}
+.trait.none b {
+  color: var(--dim);
+}
+.tropts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.trait.pick {
+  margin: 0;
+  cursor: pointer;
+  font: inherit;
+  display: block;
+}
+.trait.pick:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+.trait.pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.trait.pick.on {
+  opacity: 1;
+  border-color: var(--tc);
+}
+.modal:has(.tropts) {
+  min-width: min(640px, 94vw);
+}
+@media (min-width: 560px) {
+  .tropts {
+    grid-template-columns: 1fr 1fr;
+  }
+}

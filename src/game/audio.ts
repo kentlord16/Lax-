@@ -304,6 +304,10 @@ export class AudioSys {
         this.tone('square', 523, 523, 0.08, 0.14 * v, 0.09);
         this.tone('square', 784, 784, 0.16, 0.14 * v, 0.18);
         break;
+      case 'tick':
+        this.tone('triangle', 1760, 1760, 0.035, 0.16 * v);
+        this.tone('sine', 2637, 2637, 0.05, 0.08 * v, 0.02);
+        break;
       case 'cash':
         this.tone('triangle', 1318, 1318, 0.09, 0.2 * v);
         this.tone('triangle', 1760, 1760, 0.22, 0.2 * v, 0.08);

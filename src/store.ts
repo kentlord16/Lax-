@@ -2,6 +2,7 @@
 import { genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
+import type { Trait } from './sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
 
 export interface Settings {
@@ -134,6 +135,29 @@ export function upgrade(p: PlayerDef, k: keyof Attrs): boolean {
   if (p.a[k] >= 99 || save.cash < c) return false;
   save.cash -= c;
   p.a[k]++;
+  persist();
+  return true;
+}
+
+/** Most traits one crew can carry (a poached star can push you over; you just can't learn more). */
+export const TRAIT_MAX = 3;
+
+/** What it costs to teach (or retrain) this player a trait. */
+export function traitCost(crew: TeamDef, p: PlayerDef): number {
+  const others = crew.roster.filter((q) => q !== p && q.trait).length;
+  return 300 + others * 200;
+}
+
+/** Room on the crew for this player to learn one. */
+export function traitRoom(crew: TeamDef, p: PlayerDef): boolean {
+  return !!p.trait || crew.roster.filter((q) => q.trait).length < TRAIT_MAX;
+}
+
+export function learnTrait(crew: TeamDef, p: PlayerDef, t: Trait): boolean {
+  const c = traitCost(crew, p);
+  if (save.cash < c || !traitRoom(crew, p) || p.trait === t) return false;
+  save.cash -= c;
+  p.trait = t;
   persist();
   return true;
 }
