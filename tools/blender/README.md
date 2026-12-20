@@ -31,6 +31,11 @@ What's in the file:
   base, foot plates and white net hooks. The net itself stays procedural so it can balloon on a goal.
 - `prop_bleach` (`props.py`): a 20 ft run of one bleacher row (ribbed planks, painted nosing, seat on brackets,
   riser sheet). `scene3d.ts` stacks runs into stands, stretching each a little along the row to fill the side.
+- `prop_sclock` (`props.py`): a shot clock for the end glass: bevelled housing on two brackets, bezel, face and a
+  horn. The digits are not in the mesh: `scene3d.ts` draws them each frame as seven-segment bars from the live
+  shot clock, unlit, with the dark segments faintly showing, flashing in the last five seconds.
+- `prop_glight` (`props.py`): the goal light between the clocks: base, neck, a lens and dome in a wire cage. The lens
+  (zone 6) is recoloured every frame, dark red until a goal, then spinning bright red.
 - `hair_short`, `hair_long`, `hair_beard` (`hair.py`): flow out the back of the helmet (tapered locks fanned
   round the head) and a beard behind the cage, rigid on the head bone, drawn from `look.hair` (1 flow, 2 long, 3 beard).
 - `stick`: head with sidewalls, scoop, throat and a strung pocket (`stick.py`), placed rigidly on the stick frame.

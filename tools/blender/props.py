@@ -251,6 +251,51 @@ def bleach():
         objs.append(box((-0.97, 1.27, z), (0.36, 0.04, 0.05), DARK))          # seat cleat
     return objs
 
+def sclock():
+    """Shot clock: a bevelled housing on two brackets, a bezel round a recessed black face (the digits are drawn live), a horn on top.
+    Faces +x. Origin at the foot of the brackets, which sit on the glass rail."""
+    objs = []
+    W, Hh, D = 1.55, 0.95, 0.4                      # half width (z), half height, half depth
+    cy = 0.85 + Hh                                   # housing centre height
+    for z in (-0.9, 0.9):
+        objs.append(box((-0.05, 0.42, z), (0.12, 0.42, 0.08), DARK))          # bracket legs
+        objs.append(box((-0.05, 0.03, z), (0.32, 0.03, 0.2), METAL))          # foot clamp on the rail
+    objs.append(box((-0.05, 0.86, 0), (0.18, 0.05, 1.05), METAL))             # cross bar under the housing
+    objs.append(box((0, cy, 0), (D, Hh, W), DARK, 0.1, 2))                    # housing
+    objs.append(box((D - 0.02, cy, 0), (0.05, Hh - 0.1, W - 0.1), TRIM, 0.03, 1))   # bezel
+    objs.append(box((D + 0.02, cy, 0), (0.03, Hh - 0.2, W - 0.2), DARK))     # recessed face
+    objs.append(box((0, cy + Hh + 0.05, 0), (D - 0.05, 0.05, W - 0.15), METAL))    # top cap
+    objs.append(cyl((0.0, cy + Hh + 0.08, 0.95), (0.0, cy + Hh + 0.35, 0.95), 0.12, METAL, 10))   # horn stem
+    objs.append(cone((0.0, cy + Hh + 0.35, 0.95), (0.35, cy + Hh + 0.42, 0.95), 0.1, 0.24, METAL, 12))  # horn bell
+    return objs
+
+def glight():
+    """Goal light: a base on the rail, a short neck, a red dome in a wire cage. Origin at the base."""
+    objs = []
+    objs.append(box((0, 0.08, 0), (0.42, 0.08, 0.42), DARK, 0.04, 1))        # base plate
+    objs.append(cyl((0, 0.16, 0), (0, 0.4, 0), 0.24, METAL, 12))             # neck
+    objs.append(cyl((0, 0.4, 0), (0, 0.52, 0), 0.4, DARK, 16))               # collar
+    objs.append(cyl((0, 0.52, 0), (0, 1.05, 0), 0.34, LIGHT, 16))            # lens
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=6, radius=0.34)
+    o = bpy.context.active_object
+    o.location = B((0, 1.05, 0))
+    bpy.ops.object.transform_apply(location=True)
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < B((0, 1.04, 0)).z], context='VERTS')
+    bm.to_mesh(o.data); bm.free()
+    bpy.ops.object.shade_smooth()
+    o['zone'] = LIGHT
+    objs.append(o)
+    # cage: four ribs over the dome and a ring at the waist
+    for k in range(4):
+        a = k * math.pi / 2 + math.pi / 4
+        c, sn = math.cos(a), math.sin(a)
+        pts = [(c * 0.4, 0.52, sn * 0.4), (c * 0.4, 1.05, sn * 0.4), (c * 0.28, 1.3, sn * 0.28), (0, 1.42, 0)]
+        objs.append(pipe(pts, 0.025, METAL, 4))
+    ring = [(math.cos(a) * 0.4, 0.8, math.sin(a) * 0.4) for a in [i * math.pi / 8 for i in range(16)]]
+    objs.append(pipe(ring, 0.025, METAL, 4, closed=True))
+    return objs
+
 def export(objs):
     """Evaluated (modifiers applied), triangulated, flat list in the game's vertex layout: rigid bone 0."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -282,7 +327,7 @@ def export(objs):
 
 def build_all():
     out = {}
-    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach)):
+    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach), ('sclock', sclock), ('glight', glight)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         v, i = export(f())
         if name == 'lamp':

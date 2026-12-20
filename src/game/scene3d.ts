@@ -55,6 +55,13 @@ export interface Extra {
   mode: number; // 0 attack, 1 defend, 2 replay
 }
 
+/** Shot clocks: on the end glass rail, this far either side of the middle, faces this far proud of the wall. */
+const CLOCK_Z = 9.25;
+const CLOCK_Y = [-8.5, 8.5];
+const CLOCK_FACE = 0.5;
+/** Seven-segment masks, bit 0 = a (top) through bit 6 = g (middle). */
+const SEG = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
+
 const lum3 = (c: RGBA) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
 
 function rnd(seed: number) {
@@ -80,6 +87,10 @@ export class Scene3 {
   private dyn: Batch;
   private ghostB: Batch;
   private rings: Batch;
+  /** Solid live bits up on the glass (shot-clock digits, goal lights): drawn after the static props so they sit on them. */
+  private topB: Batch;
+  private gTop = new Geo(6000, 14000);
+  private clockCols: RGBA[] = [rgba('#5a5f66'), rgba('#f0531f'), rgba('#121316'), rgba('#f4f4f0'), rgba('#2a2c31'), rgba('#f0531f')];
   private gDyn = new Geo(64000, 400000);
   private gGhost = new Geo(16000, 48000);
   private ghA: number[] = [];
@@ -142,12 +153,13 @@ export class Scene3 {
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
     this.ghostB = gl.batch(this.gGhost, this.atlas, true);
     this.rings = gl.batch(this.gRing, null, true);
+    this.topB = gl.batch(this.gTop, null, true);
     getModels().then((m) => (this.mdl = m));
   }
 
   dispose() {
     const gl = this.gl;
-    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings]) if (b) gl.free(b);
+    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB]) if (b) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
   }
@@ -446,7 +458,7 @@ export class Scene3 {
 
     // goals
     {
-      const g = new Geo(6000, 14000);
+      const g = new Geo(10000, 20000);
       const n = new Geo(400, 1200);
       const or = rgba('#f0531f');
       const net: RGBA = [1, 1, 1, 0.8];
@@ -1487,9 +1499,44 @@ export class Scene3 {
   }
 
   /** A rigid prop on the floor at (x, y), its local x pointing along `face`. */
-  private prop(g: Geo, mesh: SkinMesh | undefined, x: number, y: number, face: number, cols: RGBA[], k = 1, glow = -1) {
+  private prop(g: Geo, mesh: SkinMesh | undefined, x: number, y: number, face: number, cols: RGBA[], k = 1, glow = -1, z = 0) {
     if (!mesh) return;
-    this.rigid(g, mesh, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], this.yaw(face), k, [x, 0, y], cols, glow);
+    this.rigid(g, mesh, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], this.yaw(face), k, [x, z, y], cols, glow);
+  }
+
+  /** Live shot-clock digits: red seven-segment bars on the housing's face, unlit segments faintly there. */
+  private clockDigits(r: Geo, sd: number, y0: number, sc: number, live: boolean) {
+    const n = Math.max(0, Math.min(99, Math.ceil(sc - 0.001)));
+    const x = sd * (HL - CLOCK_FACE);
+    const h0 = CLOCK_Z + 1.8;
+    const late = live && n <= 5 && n > 0;
+    const on: RGBA = late && Math.sin(performance.now() / 90) > 0 ? [1, 0.55, 0.2, 1] : [1, 0.14, 0.06, 1];
+    const off: RGBA = [0.17, 0.035, 0.03, 1];
+    const w = 0.34;
+    const hh = 0.6;
+    const t = 0.065;
+    for (let k = 0; k < 2; k++) {
+      // tens on the left as you look at it from the floor; no leading zero
+      const dgt = k === 0 ? Math.floor(n / 10) : n % 10;
+      const mask = k === 0 && dgt === 0 ? 0 : SEG[dgt];
+      const yc = y0 + sd * (k === 0 ? -0.45 : 0.45);
+      const L = yc - sd * (w - t);
+      const Rr = yc + sd * (w - t);
+      // a b c d e f g
+      const segs: [number, number, number, number][] = [
+        [h0 + hh - t, yc, t, w - t * 1.5],
+        [h0 + hh / 2, Rr, hh / 2 - t * 1.5, t],
+        [h0 - hh / 2, Rr, hh / 2 - t * 1.5, t],
+        [h0 - hh + t, yc, t, w - t * 1.5],
+        [h0 - hh / 2, L, hh / 2 - t * 1.5, t],
+        [h0 + hh / 2, L, hh / 2 - t * 1.5, t],
+        [h0, yc, t, w - t * 1.5],
+      ];
+      for (let i = 0; i < 7; i++) {
+        const [hz, yy, hy, hw] = segs[i];
+        r.abox(G(x, yy, hz), 0.03, hy, hw, mask & (1 << i) ? on : off, UNLIT);
+      }
+    }
   }
 
   private restRef = new Map<object, V3[]>();
@@ -1793,13 +1840,26 @@ export class Scene3 {
       }
     }
     // goal lights on top of the end glass: spin red after a goal
+    const top = this.gTop;
+    top.reset();
     for (const sd of [-1, 1]) {
       const rip = this.fx.net[sd < 0 ? 0 : 1];
       const lx = sd * (HL + 0.5);
       const on = rip > 0.02;
       // right under the lens (deep defence camera) the lamp is just a red smear: skip it
-      if (sd * this.eye[0] > HL - 14 && !on) continue;
-      r.abox(G(lx, 0, 10.1), 0.7, 0.8, 0.7, on && Math.sin(v.t * 30) > -0.3 ? [1, 0.2, 0.1, 1] : [0.35, 0.06, 0.04, 1], UNLIT);
+      const deep = sd * this.eye[0] > HL - 14;
+      // shot clocks either side of it; from the deep camera they'd only be the backs of two boxes by the net
+      const clock = this.mdl?.m.prop_sclock;
+      if (clock && !deep)
+        for (const y of CLOCK_Y) {
+          this.prop(top, clock, sd * HL, y, sd > 0 ? Math.PI : 0, this.clockCols, 1, -1, CLOCK_Z);
+          this.clockDigits(top, sd, y, v.s.sc, v.s.phase === PH.PLAY);
+        }
+      if (deep && !on) continue;
+      const lamp: RGBA = on && Math.sin(v.t * 30) > -0.3 ? [1, 0.2, 0.1, 1] : [0.35, 0.06, 0.04, 1];
+      const gm = this.mdl?.m.prop_glight;
+      if (gm) this.prop(top, gm, sd * HL, 0, 0, [rgba('#5a5f66'), lamp, rgba('#18191c'), lamp, lamp, lamp, lamp], 1, 6, CLOCK_Z);
+      else r.abox(G(lx, 0, 10.1), 0.7, 0.8, 0.7, lamp, UNLIT);
       if (on) {
         const a = v.t * 9;
         const tip = G(lx - sd * 30, Math.sin(a) * 26, 10.1 + Math.cos(a) * 8);
@@ -1807,6 +1867,7 @@ export class Scene3 {
       }
     }
     gl.upload(this.rings, r);
+    gl.upload(this.topB, top);
     this.time += dt;
     this.buildNet(this.gNet, this.time);
     gl.upload(this.netB, this.gNet);
@@ -1822,6 +1883,7 @@ export class Scene3 {
     gl.shadow(this.dyn, sa);
     gl.shadow(this.ghostB, sa * 0.7);
     gl.draw(this.casters);
+    gl.draw(this.topB);
     gl.rim(1);
     gl.draw(this.dyn);
     if (this.ghostB.n) gl.ghost(this.ghostB);
