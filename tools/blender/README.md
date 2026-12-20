@@ -28,6 +28,8 @@ What's in the file:
   Zone 6 (lamp glass) is drawn unlit.
 - `prop_goal` (`props.py`): the net frame, posts and crossbar bent from one pipe with welded corners, a swept-back
   base, foot plates and white net hooks. The net itself stays procedural so it can balloon on a goal.
+- `prop_bleach` (`props.py`): a 20 ft run of one bleacher row (ribbed planks, painted nosing, seat on brackets,
+  riser sheet). `scene3d.ts` stacks runs into stands, stretching each a little along the row to fill the side.
 - `hair_short`, `hair_long`, `hair_beard` (`hair.py`): flow out the back of the helmet (tapered locks fanned
   round the head) and a beard behind the cage, rigid on the head bone, drawn from `look.hair` (1 flow, 2 long, 3 beard).
 - `stick`: head with sidewalls, scoop, throat and a strung pocket (`stick.py`), placed rigidly on the stick frame.

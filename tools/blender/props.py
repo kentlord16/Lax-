@@ -213,6 +213,44 @@ def goal():
         objs.append(box((x, y, z), (0.05, 0.08, 0.05), WHITE))
     return objs
 
+def plank(x0, x1, top, thick, zh, zone, grooves=2):
+    """Extruded aluminium plank along z (game coords): ribbed top, closed ends."""
+    w = x1 - x0
+    prof = [(x0, top - thick), (x0, top)]
+    for k in range(1, grooves + 1):
+        c = x0 + w * k / (grooves + 1)
+        prof += [(c - 0.04, top), (c - 0.03, top - 0.035), (c + 0.03, top - 0.035), (c + 0.04, top)]
+    prof += [(x1, top), (x1, top - thick)]
+    me = bpy.data.meshes.new('plank')
+    bm = bmesh.new()
+    A = [bm.verts.new(B((x, y, -zh))) for (x, y) in prof]
+    Bv = [bm.verts.new(B((x, y, zh))) for (x, y) in prof]
+    n = len(prof)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((A[i], A[j], Bv[j], Bv[i]))
+    bm.faces.new(list(reversed(A)))
+    bm.faces.new(Bv)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('plank', me)
+    bpy.context.collection.objects.link(o)
+    o['zone'] = zone
+    return o
+
+def bleach():
+    """One 20 ft run of a bleacher row: two ribbed foot planks with a painted nosing, a seat plank on brackets
+    and the riser sheet down to the row below. Origin: middle of the row at deck height, x toward the rink."""
+    L = 10.0
+    objs = [plank(-0.6, 0.33, 0.0, 0.14, L, METAL), plank(0.37, 1.3, 0.0, 0.14, L, METAL),
+            box((1.32, -0.07, 0), (0.035, 0.075, L), TRIM),                    # painted nosing
+            box((1.355, -0.95, 0), (0.02, 0.8, L), DARK),                      # riser sheet
+            plank(-1.33, -0.6, 1.45, 0.14, L, METAL, 1)]
+    for z in (-L + 0.6, 0.0, L - 0.6):
+        objs.append(box((-0.97, 0.66, z), (0.05, 0.66, 0.05), DARK))          # seat bracket
+        objs.append(box((-0.97, 1.27, z), (0.36, 0.04, 0.05), DARK))          # seat cleat
+    return objs
+
 def export(objs):
     """Evaluated (modifiers applied), triangulated, flat list in the game's vertex layout: rigid bone 0."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -244,7 +282,7 @@ def export(objs):
 
 def build_all():
     out = {}
-    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal)):
+    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         v, i = export(f())
         if name == 'lamp':

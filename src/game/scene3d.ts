@@ -537,7 +537,62 @@ export class Scene3 {
         for (const sd of [-1, 1]) g.tube(G(x + sd * 0.7, y, z + 2.1 * tall), G(x + sd * 1.0, y, z + 3.7 * tall), null, 0.16, 0.16, 0.14, 0.14, col, 4, false, fl);
       }
     };
+    const bl = this.mdl?.m.prop_bleach;
+    /** Blender bleachers: 20 ft runs of ribbed planks, stretched a touch so a whole number spans `len`. */
+    const bleachers = (rows: number, wood: boolean) => {
+      const alu = rgba(wood ? '#7a5c3c' : '#8c929a');
+      const frame = rgba(wood ? '#3d2a18' : '#2a2d33');
+      const cols = [alu, alu, frame, alu, rgba(a.kick), alu];
+      const run = (cx: number, cy: number, z: number, face: number, len: number) => {
+        const n = Math.max(1, Math.round(len / 20));
+        const zs = len / n / 20;
+        const ax = Math.cos(face);
+        const ay = Math.sin(face);
+        for (let i = 0; i < n; i++) {
+          const u = -len / 2 + (i + 0.5) * (len / n);
+          // local z runs along the row: (−sin, cos) of the facing
+          const x = cx - ay * u;
+          const y = cy + ax * u;
+          let g = geos[geos.length - 1];
+          if (g.full(bl!.nv, bl!.ni)) geos.push((g = new Geo()));
+          this.rigid(g, bl!, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, zs], this.yaw(face), 1, [x, z, y], cols);
+        }
+      };
+      const side = HL - 12;
+      for (const sd of [-1, 1]) {
+        for (let r = 0; r < rows; r++) {
+          const y = sd * (HW + 5.5 + r * 2.7);
+          const z = 0.4 + r * 1.75;
+          run(0, y, z, -sd * (Math.PI / 2), side * 2);
+          for (const ex of [-side, side]) og().abox(G(ex, y, z / 2), 0.08, z / 2, 1.35, frame);
+          for (let x = -HL + 14; x < HL - 14; x += 2.5) if (R() < a.crowd) fan(x + (r % 2) * 1.2, y, z);
+        }
+        // back wall and a guard rail along the top row
+        const yb = sd * (HW + 5.5 + (rows - 1) * 2.7 + 1.4);
+        const zt = 0.4 + (rows - 1) * 1.75;
+        og().abox(G(0, yb, zt / 2 + 0.8), side, zt / 2 + 0.8, 0.08, frame);
+        const g = og();
+        g.tube(G(-side, yb, zt + 3.1), G(side, yb, zt + 3.1), null, 0.09, 0.09, 0.09, 0.09, alu, 6, false);
+        for (let x = -side; x <= side + 0.1; x += side / 6) g.tube(G(x, yb, zt), G(x, yb, zt + 3.1), null, 0.08, 0.08, 0.08, 0.08, alu, 5, false);
+      }
+      // behind the far nets
+      const half = HW - 14;
+      for (let r = 0; r < Math.max(2, rows - 1); r++) {
+        const x = HL + 6 + r * 2.7;
+        const z = 0.4 + r * 1.75;
+        run(x, 0, z, Math.PI, half * 2);
+        run(-x, 0, z, 0, half * 2);
+        for (const sx of [-1, 1]) for (const ey of [-half, half]) og().abox(G(sx * x, ey, z / 2), 1.35, z / 2, 0.08, frame);
+        for (let y = -HW + 16; y < HW - 16; y += 2.5) {
+          if (R() < a.crowd) fan(x, y + (r % 2) * 1.2, z);
+        }
+      }
+    };
     const stand = (rows: number, wood: boolean) => {
+      if (bl) {
+        bleachers(rows, wood);
+        return;
+      }
       const stepC = rgba(wood ? '#5a4128' : '#3a3d42');
       for (const sd of [-1, 1]) {
         for (let r = 0; r < rows; r++) {
