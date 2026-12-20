@@ -23,6 +23,8 @@ What's in the file:
 - `prop_bench`, `prop_stool`, `prop_crate`, `prop_table` (`props.py`): rinkside furniture, rigid, painted
   with prop zones (metal, team colour, rubber, white, team trim, wood). Benches get seated subs posed
   from the same body meshes (`scene3d.ts` `seated()`), which is also how a player serves time in the box.
+- `hair_short`, `hair_long`, `hair_beard` (`hair.py`): flow out the back of the helmet (tapered locks fanned
+  round the head) and a beard behind the cage, rigid on the head bone, drawn from `look.hair` (1 flow, 2 long, 3 beard).
 - `stick`: head with sidewalls, scoop, throat and a strung pocket (`stick.py`), placed rigidly on the stick frame.
 
 Bones are posed from the same joints the procedural figure computes (`scene3d.ts` `figure()` / `skin()`),

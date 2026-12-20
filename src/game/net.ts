@@ -191,7 +191,7 @@ export function sanitizeTeam(t: any): TeamDef | null {
           build: num(p?.look?.build, 0.9, 1.2, 1),
           helmet: Math.round(num(p?.look?.helmet, 0, 3, 0)),
           gloves: Math.round(num(p?.look?.gloves, 0, 2, 0)),
-          hair: 0,
+          hair: Math.round(num(p?.look?.hair, 0, 3, 0)),
         },
       })),
     };

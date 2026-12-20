@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stick as stickmod
 import crowd as crowdmod
 import props as propsmod
+import hair as hairmod
 from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:]
 OUT = args[0]
@@ -440,6 +441,16 @@ for variant, gk in (('sk', False), ('gk', True)):
     print('shoes lo', variant, len(v))
 print('helm verts', len(v))
 out.update(propsmod.build_all())
+HC = (0.09, HIPY + 2.12 + 0.88, 0)
+Jh = skeleton(False)[0]
+for name, make in (('hair_short', lambda: hairmod.flow(HC, 0.42)), ('hair_long', lambda: hairmod.flow(HC, 0.85)), ('hair_beard', lambda: hairmod.beard(HIPY))):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    v, i = [], []
+    for h in make():
+        hv, hi_ = export(h, Jh, lambda c, b, t, f, z=h['zone']: z, rigid=BONES.index('head'))
+        base = len(v); v += hv; i += [x + base for x in hi_]
+    out[name] = {'v': v, 'i': i}
+    print(name, len(v), len(i) // 3)
 _, J = skeleton(False)[0], None
 J = skeleton(False)[0]
 out['bones'] = {k: [list(a), list(b)] for k, (a, b) in bones(J).items()}

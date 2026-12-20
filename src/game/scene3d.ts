@@ -7,6 +7,12 @@ import type { Kit, RP, RView } from './render';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 
 const SKINS = ['#f5d0b0', '#e2b48c', '#c8935f', '#a26a3d', '#7a4a28', '#54301a'];
+const HAIRS = ['#1a1512', '#2a211b', '#3b2a1e', '#5a3a22', '#8a6a3a', '#c9a35a'];
+/** A player's hair colour: fixed per player, darker on darker skin. */
+function hairCol(num: number, skin: number): RGBA {
+  const n = skin >= 3 ? 3 : 6;
+  return rgba(HAIRS[(num * 7 + skin * 3) % n]);
+}
 const FONT = '"Anton", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
@@ -574,7 +580,8 @@ export class Scene3 {
         for (let i = 0; i < 4; i++) {
           const sx = bx - 7.8 + i * 5.2 + (R() - 0.5) * 1.4;
           const look = (R() - 0.5) * 1.1;
-          this.seated(gB(), M, this.kitCols(t, SKINS[Math.floor(R() * 6)]), sx, by, -Math.PI / 2, 1.2 * (0.95 + R() * 0.12), R() * 0.9, R() < 0.5 ? 1 : -1, look, [0, 0], true);
+          const sk = Math.floor(R() * 6);
+          this.seated(gB(), M, this.kitCols(t, SKINS[sk]), sx, by, -Math.PI / 2, 1.2 * (0.95 + R() * 0.12), R() * 0.9, R() < 0.5 ? 1 : -1, look, [0, 0], true, Math.floor(R() * 4), hairCol(Math.floor(R() * 99), sk));
         }
         this.prop(gB(), M.m.prop_stool, sd * 11, -HW - 3.5, Math.PI / 2, pc);
       }
@@ -906,7 +913,7 @@ export class Scene3 {
       const bx = v.ball.x - p.x;
       const by = v.ball.y - p.y;
       const look = Math.max(-0.9, Math.min(0.9, Math.atan2(-bx * Math.sin(p.face) + by * Math.cos(p.face), bx * Math.cos(p.face) + by * Math.sin(p.face)) * 0.6));
-      this.seated(g, this.mdl, cols, p.x, p.y, p.face, S, 0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4], false);
+      this.seated(g, this.mdl, cols, p.x, p.y, p.face, S, 0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4], false, def.look.hair | 0, hairCol(def.num, def.look.skin));
       return;
     }
 
@@ -1290,6 +1297,13 @@ export class Scene3 {
       // far players get the light helmet and shoes: the cage wires and stitching are sub-pixel up there anyway
       const far = !big && dq < 1.2;
       this.skin(g, M, (far && M.m.helm_lo) || M.m.helm, M.rest, cur, Wd, S, O, cols);
+      const hs = def.look.hair | 0;
+      if (hs && !far) {
+        // flow out the back of the lid, and a beard behind the cage
+        const hcol = [hairCol(def.num, def.look.skin)];
+        this.skin(g, M, M.m[hs === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, hcol);
+        if (hs === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, hcol);
+      }
       const sh = p.gk ? 'shoes_gk' : 'shoes_sk';
       this.skin(g, M, (dq < 1.4 && M.m[sh + '_lo']) || M.m[sh], rest, cur, Wd, S, O, cols);
     }
@@ -1330,7 +1344,7 @@ export class Scene3 {
    * A player sat down: on the bench or serving time in the box. Elbows on the knees, stick stood up
    * between the feet. `lean` tips him forward (0 sitting back, 1 hunched).
    */
-  private seated(g: Geo, M: PlayerModels, cols: RGBA[], x: number, y: number, face: number, S: number, lean: number, h: number, look: number, tile: [number, number], lo: boolean) {
+  private seated(g: Geo, M: PlayerModels, cols: RGBA[], x: number, y: number, face: number, S: number, lean: number, h: number, look: number, tile: [number, number], lo: boolean, hair = 0, hcol: RGBA = rgba(HAIRS[0])) {
     const Wd = this.yaw(face);
     const O: V3 = [x, 0, y];
     const bend = (a: V3, m: V3, b: V3): V3 => {
@@ -1376,6 +1390,10 @@ export class Scene3 {
     this.skin(g, M, M.m[lo ? 'sk_lo' : 'sk_lo'], M.rest, cur, Wd, S, O, cols, tile);
     this.skin(g, M, (lo && M.m.helm_lo) || M.m.helm, M.rest, cur, Wd, S, O, cols);
     this.skin(g, M, M.m.shoes_sk_lo || M.m.shoes_sk, M.rest, cur, Wd, S, O, cols);
+    if (hair) {
+      this.skin(g, M, M.m[hair === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, [hcol]);
+      if (hair === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, [hcol]);
+    }
     const W = (l: V3): V3 => {
       const q = Wd(l);
       return [x + q[0] * S, q[1] * S, y + q[2] * S];
@@ -1400,7 +1418,7 @@ export class Scene3 {
   private restRef = new Map<object, V3[]>();
   /** Pose a Blender mesh on the figure's joints: each bone maps its rest frame onto the live one. */
   private skin(g: Geo, M: PlayerModels, mesh: SkinMesh, rest: Record<string, [V3, V3]>, cur: [V3, V3, V3][], Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], tile: [number, number] = [0, 0]) {
-    if (g.full(mesh.nv, mesh.ni)) return;
+    if (!mesh || g.full(mesh.nv, mesh.ni)) return;
     const order = M.order;
     let rr = this.restRef.get(rest);
     if (!rr) {

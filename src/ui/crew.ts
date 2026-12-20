@@ -158,6 +158,17 @@ export function crewScreen() {
           h('div', { class: 'col' }, h('div', { class: 'lbl' }, 'GLOVES'), sw(GLOVES, p.look.gloves, (i) => (p.look.gloves = i))),
           h(
             'div',
+            { class: 'col' },
+            h('div', { class: 'lbl' }, 'HAIR'),
+            seg([['SHORT', 0], ['FLOW', 1], ['LONG', 2], ['BEARD', 3]] as [string, number][], p.look.hair | 0, (i) => {
+              audio.play('click');
+              p.look.hair = i;
+              refresh();
+              drawEdit();
+            }),
+          ),
+          h(
+            'div',
             { class: 'col grow', style: 'min-width:110px' },
             h('div', { class: 'lbl' }, 'BUILD'),
             h('input', {
