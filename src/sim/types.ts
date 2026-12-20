@@ -137,6 +137,9 @@ export interface P {
   a: Attrs;
   hand: number;
   tr: Trait | '';
+  /** Goals this quarter; two and he has the HOT HAND until a big hit or the horn. */
+  qg: number;
+  hot: boolean;
   // goalie
   saveY: number;
   saveK: number;

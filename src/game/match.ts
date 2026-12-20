@@ -869,7 +869,9 @@ export class Match {
           const spot = by > GOAL_HALF * 0.55 ? (bz > GOAL_H * 0.55 ? 'TOP CORNER' : bz < 1.4 ? 'LOW CORNER' : 'OFF THE POST') : bz < 1.3 ? 'FIVE HOLE' : bz > GOAL_H * 0.7 ? 'UNDER THE BAR' : '';
           const who = `#${this.num(e.p!)} ${this.nm(e.p!)}`;
           const mph = this.mph[t];
-          const sub = who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '');
+          const heat = s.P[e.p!]?.hot && s.P[e.p!].qg === 2;
+          if (heat && head === 'GOAL!') head = 'HOT HAND!';
+          const sub = who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           this.slow = 0.5;
@@ -937,6 +939,15 @@ export class Match {
           if (!this.quiet && why) fx.banner(word, why, '#16171b', kits[t].c1, false, 2.4);
           break;
         }
+        case 'hot':
+          if (p) {
+            // the goal banner carries it; the voice and the embers on him do the rest
+            say(p.team === 0 ? 'He is feeling it!' : 'Somebody slow him down!', true);
+          }
+          break;
+        case 'cooled':
+          if (p) fx.pop(p.x, p.y, 'COOLED OFF', '#3cf0ff', 0.85, 9.5);
+          break;
         case 'rattled':
           if (p) {
             fx.pop(p.x, p.y, 'RATTLED!', '#ff9a2a', 1.05);

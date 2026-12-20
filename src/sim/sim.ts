@@ -104,6 +104,8 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
         a: { ...d.a },
         hand: d.hand,
         tr: d.trait ?? '',
+        qg: 0,
+        hot: false,
         saveY: 0,
         saveK: 0,
         tx: 0,
@@ -691,6 +693,11 @@ function resolveHit(s: S, h: P, v: P) {
   const hx = Math.cos(h.face);
   const hy = Math.sin(h.face);
   const behind = Math.cos(v.face) * hx + Math.sin(v.face) * hy > 0.55;
+  if (big && v.hot) {
+    // a big enough hit takes the heat out of him
+    v.hot = false;
+    ev(s, { k: 'cooled', p: v.id, p2: h.id, t: v.team });
+  }
   if (big) {
     v.st = PS.DOWN;
     v.stT = 0.95 + rnd(s) * 0.55 + (nb ? 0.3 : 0);
@@ -866,6 +873,11 @@ function goal(s: S, t: number, pid: number) {
   const b = s.ball;
   s.score[t]++;
   s.stats[pid].g++;
+  const sc = s.P[pid];
+  if (sc && !sc.gk && ++sc.qg >= 2 && !sc.hot) {
+    sc.hot = true;
+    ev(s, { k: 'hot', p: pid, t });
+  }
   let as = -1;
   if (b.assist >= 0 && b.assist !== pid && s.P[b.assist].team === t) {
     as = b.assist;
@@ -1607,6 +1619,8 @@ function endQuarter(s: S) {
   for (const p of s.P) {
     p.charge = 0;
     p.aiCharge = 0;
+    p.qg = 0;
+    p.hot = false;
   }
   ev(s, { k: 'horn', v: s.q });
 }

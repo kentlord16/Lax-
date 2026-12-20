@@ -185,7 +185,7 @@ export function laneOpen(s: S, ax: number, ay: number, bx: number, by: number, t
  * Chance a shot released right now goes in, before accuracy (wide) is rolled.
  * Used for the real roll and by the AI to judge looks.
  */
-export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a']; tr?: P['tr'] }, charge: number, ty: number, qs: boolean): number {
+export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a']; tr?: P['tr']; hot?: boolean }, charge: number, ty: number, qs: boolean): number {
   const dir = dirOf(p.team);
   const gx = dir * GOAL_X;
   const front = dir * (gx - p.x);
@@ -225,6 +225,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   if (p.tr === 'sniper' && Math.abs(ty) > GOAL_HALF * 0.5) q += 0.03;
   if (p.tr === 'cannon' && d > 20) q += 0.02;
   if (p.tr === 'clutch' && clutchOn(s)) q += 0.07;
+  if (p.hot) q += 0.05;
   if (s.gritT[p.team] > 0) q += 0.22;
   if (s.gritT[1 - p.team] > 0) q -= 0.05;
   q += s.cfg.shotBias[p.team];

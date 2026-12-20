@@ -1409,7 +1409,7 @@ export class Scene3 {
         g.v[o + 10] *= f;
       }
     }
-    const hot = (s.stats?.[p.id]?.g ?? 0) >= 3;
+    const hot = !!s.P?.[p.id]?.hot;
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }
 
