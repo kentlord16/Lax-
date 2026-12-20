@@ -92,9 +92,14 @@ export function genPlayer(r: () => number, pos: PlayerDef['pos'], base: number, 
   let num = 1 + Math.floor(r() * 98);
   while (used.has(num)) num = 1 + Math.floor(r() * 98);
   used.add(num);
+  const first = FIRST[Math.floor(r() * FIRST.length)];
+  // no two of a crew share a last name (it's what goes on the screen); stepping on keeps the dice rolls the same
+  let li = Math.floor(r() * LAST.length);
+  for (let k = 0; k < LAST.length && used.has(1000 + li); k++) li = (li + 1) % LAST.length;
+  used.add(1000 + li);
   return {
     id,
-    name: FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)],
+    name: first + ' ' + LAST[li],
     num,
     pos,
     hand: r() < 0.5 ? 1 : -1,
