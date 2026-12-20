@@ -7,6 +7,11 @@ import { takeLinkParam } from './store';
 
 takeLinkParam();
 
+// installed to the home screen, it plays with no signal (offline: everything but online games)
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+
 // start the player-model download while the menus are up
 void getModels();
 
