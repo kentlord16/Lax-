@@ -548,6 +548,39 @@ export class Scene3 {
     };
     stand(a.backdrop === 'stands' ? 8 : a.crowd > 0.5 ? 5 : 3, a.backdrop === 'stands');
 
+    // rinkside: both benches with the subs sat on them, the penalty boxes and the timekeeper's table between
+    if (this.mdl) {
+      const M = this.mdl;
+      const gB = () => {
+        let g = geos[geos.length - 1];
+        if (g.full(4000, 12000)) {
+          g = new Geo();
+          geos.push(g);
+        }
+        return g;
+      };
+      const metal = rgba('#3a3d44');
+      const rub = rgba('#1d1e22');
+      const wht = rgba('#e8e8e2');
+      const wood = rgba('#8a6a46');
+      for (const t of [0, 1]) {
+        const kit = this.kits[t];
+        const pc = [metal, rgba(kit.c1), rub, wht, rgba(kit.c2), wood];
+        const sd = t === 0 ? -1 : 1;
+        const bx = sd * 24;
+        const by = HW + 2.9;
+        this.prop(gB(), M.m.prop_bench, bx, by, -Math.PI / 2, pc);
+        this.prop(gB(), M.m.prop_crate, bx + sd * 12.4, HW + 2.1, -Math.PI / 2, pc);
+        for (let i = 0; i < 4; i++) {
+          const sx = bx - 7.8 + i * 5.2 + (R() - 0.5) * 1.4;
+          const look = (R() - 0.5) * 1.1;
+          this.seated(gB(), M, this.kitCols(t, SKINS[Math.floor(R() * 6)]), sx, by, -Math.PI / 2, 1.2 * (0.95 + R() * 0.12), R() * 0.9, R() < 0.5 ? 1 : -1, look, [0, 0], true);
+        }
+        this.prop(gB(), M.m.prop_stool, sd * 11, -HW - 3.5, Math.PI / 2, pc);
+      }
+      this.prop(gB(), M.m.prop_table, 0, -HW - 3.2, Math.PI / 2, [metal, rgba('#2b2d33'), rub, wht, rgba('#c0392b'), wood]);
+    }
+
     // floodlights
     const pole = (x: number, y: number, h: number) => {
       const g = og();
@@ -866,6 +899,16 @@ export class Scene3 {
     const helmet0 = rgba(def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1);
     const helmet = wh(helmet0);
     const glove = rgba(def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2);
+    if (p.st === PS.BOX && this.useMdl && this.mdl) {
+      // serving time: sat on the box stool, stewing, watching the play
+      const cols = this.kitCols(p.team, SKINS[def.look.skin % 6], def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1);
+      cols[7] = glove;
+      const bx = v.ball.x - p.x;
+      const by = v.ball.y - p.y;
+      const look = Math.max(-0.9, Math.min(0.9, Math.atan2(-bx * Math.sin(p.face) + by * Math.cos(p.face), bx * Math.cos(p.face) + by * Math.sin(p.face)) * 0.6));
+      this.seated(g, this.mdl, cols, p.x, p.y, p.face, S, 0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4], false);
+      return;
+    }
 
     // ---- pose targets (local feet: x forward, y up, z to the player's right)
     const defend = s.poss >= 0 && s.poss !== p.team && !p.gk;
@@ -1265,6 +1308,93 @@ export class Scene3 {
     }
     const hot = (s.stats?.[p.id]?.g ?? 0) >= 3;
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
+  }
+
+  /** Rotation about the vertical for a player or prop facing `face` (sim radians). */
+  private yaw(face: number) {
+    const cf = Math.cos(face);
+    const sf = Math.sin(face);
+    return (l: V3): V3 => [l[0] * cf - l[2] * sf, l[1], l[0] * sf + l[2] * cf];
+  }
+
+  /** Kit colours in the skinned meshes' zone order. */
+  private kitCols(team: number, skinHex: string, helmetHex?: string): RGBA[] {
+    const kit = this.kits[team];
+    const c1 = rgba(kit.c1);
+    const c2 = rgba(kit.c2);
+    const sock = c2[0] + c2[1] + c2[2] > 1.2 ? c2 : rgba('#f1f1f1');
+    return [rgba(skinHex), c1, c2, rgba(kit.shorts), sock, rgba('#1b1c20'), rgba('#c9c9c4'), c2, rgba(helmetHex || kit.c1), rgba('#d3d7dd'), rgba('#ecebe6'), rgba('#16171a'), c1, c1];
+  }
+
+  /**
+   * A player sat down: on the bench or serving time in the box. Elbows on the knees, stick stood up
+   * between the feet. `lean` tips him forward (0 sitting back, 1 hunched).
+   */
+  private seated(g: Geo, M: PlayerModels, cols: RGBA[], x: number, y: number, face: number, S: number, lean: number, h: number, look: number, tile: [number, number], lo: boolean) {
+    const Wd = this.yaw(face);
+    const O: V3 = [x, 0, y];
+    const bend = (a: V3, m: V3, b: V3): V3 => {
+      const dd = sub(b, a);
+      const t = dot(sub(m, a), dd) / (dot(dd, dd) || 1);
+      return sub(m, add(a, sc(dd, t)));
+    };
+    const hipY = 1.78;
+    const Z0: V3 = [0, 0, 1];
+    const C: V3 = [0.12 + lean * 0.55, hipY + 1.95 - lean * 0.2, 0];
+    const waist: V3 = [0.01, hipY + 0.15, 0];
+    const neck: V3 = [C[0] + 0.06 + lean * 0.06, C[1] + 0.1, 0];
+    const head: V3 = [neck[0] + 0.12 + lean * 0.1, neck[1] + 0.68, Math.sin(look) * 0.08];
+    const cur: [V3, V3, V3][] = [
+      [[0, hipY, 0], [0.01, hipY + 0.15, 0], Z0],
+      [waist, C, [0, 0, 1]],
+      [neck, head, [-Math.sin(look), 0, Math.cos(look)]],
+    ];
+    const L: V3[][] = [];
+    for (const sd of [-1, 1]) {
+      const hip: V3 = [0, hipY - 0.05, sd * 0.36];
+      const knee: V3 = [1.7, hipY + 0.05, sd * 0.46];
+      const ank: V3 = [1.85 - lean * 0.15, -0.1 + 0.11, sd * 0.44];
+      L.push([hip, knee, ank]);
+    }
+    for (const k of [0, 1]) cur.push([L[k][0], L[k][1], bend(L[k][0], L[k][1], L[k][2])]);
+    for (const k of [0, 1]) cur.push([L[k][1], L[k][2], bend(L[k][0], L[k][1], L[k][2])]);
+    for (const k of [0, 1]) cur.push([L[k][2], add(L[k][2], [0.5, -0.32, 0]), Z0]);
+    // stick stood on its butt end between the feet, both gloves on the shaft
+    const butt: V3 = [2.0, -0.05, 0.05 * h];
+    const hb: V3 = [1.55 - lean * 0.1, 5.4, -0.1 * h];
+    const dn = norm(sub(hb, butt));
+    const A: V3[][] = [];
+    for (const sd of [-1, 1]) {
+      const sh: V3 = [C[0] - 0.05, C[1] - 0.18, sd * 0.83];
+      const hand = add(butt, sc(dn, 2.55 + (sd * h > 0 ? 0.55 : 0)));
+      hand[2] += sd * 0.16;
+      const el: V3 = [0.95 + lean * 0.25, hipY + 0.55 + lean * 0.1, sd * 0.88];
+      A.push([sh, el, hand]);
+    }
+    for (const k of [0, 1]) cur.push([A[k][0], A[k][1], bend(A[k][0], A[k][1], A[k][2])]);
+    for (const k of [0, 1]) cur.push([A[k][1], A[k][2], bend(A[k][0], A[k][1], A[k][2])]);
+    this.skin(g, M, M.m[lo ? 'sk_lo' : 'sk_lo'], M.rest, cur, Wd, S, O, cols, tile);
+    this.skin(g, M, (lo && M.m.helm_lo) || M.m.helm, M.rest, cur, Wd, S, O, cols);
+    this.skin(g, M, M.m.shoes_sk_lo || M.m.shoes_sk, M.rest, cur, Wd, S, O, cols);
+    const W = (l: V3): V3 => {
+      const q = Wd(l);
+      return [x + q[0] * S, q[1] * S, y + q[2] * S];
+    };
+    g.tube(W(butt), W(hb), null, 0.075 * S, 0.075 * S, 0.075 * S, 0.075 * S, rgba('#d9dde2'), 6, false, LIT);
+    let X = norm(cross(dn, [0, 0, 1]));
+    let Z = norm(cross(X, dn));
+    if (Z[0] < 0) {
+      Z = sc(Z, -1);
+      X = sc(X, -1);
+    }
+    const hc = cols[2][0] + cols[2][1] + cols[2][2] < 0.75 ? rgba('#e9e9e9') : cols[2];
+    this.rigid(g, M.m.stick, hb, X, dn, Z, Wd, S, O, [...Array(14).fill(hc), hc, rgba('#ecebe4')]);
+  }
+
+  /** A rigid prop on the floor at (x, y), its local x pointing along `face`. */
+  private prop(g: Geo, mesh: SkinMesh | undefined, x: number, y: number, face: number, cols: RGBA[], k = 1) {
+    if (!mesh) return;
+    this.rigid(g, mesh, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], this.yaw(face), k, [x, 0, y], cols);
   }
 
   private restRef = new Map<object, V3[]>();
