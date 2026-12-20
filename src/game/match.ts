@@ -92,6 +92,9 @@ export class Match {
   private trT = new Map<number, number>();
   /** Shot charge last frame, to tick when the release window opens. */
   private prevCh = 0;
+  /** Carrier who is in alone right now (-1 if nobody), and when the last one was called. */
+  private brk = -1;
+  private brkT = -99;
   private lead = { x: 0, y: 0 };
   private lab: Labels | null = null;
   private frames: Frame[] = [];
@@ -458,6 +461,7 @@ export class Match {
         }
         this.prevCh = ch;
       }
+      this.breakaway();
       this.fx.update(dt);
       this.ambient(dt);
     }
@@ -731,6 +735,42 @@ export class Match {
 
   // ---------------------------------------------------------------- events
 
+  /** Nobody between the carrier and the net, and he's going: call it, once. */
+  private breakaway() {
+    const s = this.s;
+    const b = s.ball;
+    let who = -1;
+    if (s.phase === PH.PLAY && b.mode === BM.HELD && b.owner >= 0 && !this.replay) {
+      const c = s.P[b.owner];
+      const dir = dirOf(c.team);
+      const front = dir * (dir * GOAL_X - c.x);
+      if (!c.gk && front > 14 && front < 75 && dir * c.vx > 14) {
+        who = c.id;
+        for (const o of s.P) {
+          if (o.team === c.team || o.gk || o.st === PS.BOX || o.st === PS.DOWN) continue;
+          const ahead = dir * (o.x - c.x);
+          // anyone level or ahead, near the line from him to the net, is still in it
+          const ly = c.y * (1 - Math.max(0, Math.min(1, ahead / front)));
+          if (ahead > -2.5 && Math.abs(o.y - ly) < 13) {
+            who = -1;
+            break;
+          }
+        }
+      }
+    }
+    if (who >= 0 && this.brk < 0 && this.t - this.brkT > 5 && !this.quiet) {
+      this.brkT = this.t;
+      const c = s.P[who];
+      const ours = c.team === 0;
+      this.fx.pop(c.x, c.y, 'BREAKAWAY!', ours ? '#3cf0ff' : '#ff4a3a', 1.05, 8);
+      this.fx.hype = Math.min(1, this.fx.hype + 0.4);
+      this.o.audio.play('ooh', { vol: 0.7 });
+      if (Math.random() < 0.6) this.o.audio.say(ours || this.me < 0 ? pick(['He is in alone!', 'Breakaway!', 'Nobody near him!']) : pick(['Somebody catch him!', 'He is behind everybody!']));
+      if (ours && this.me >= 0 && this.o.vibrate !== false) this.o.audio.buzz(20);
+    }
+    this.brk = who;
+  }
+
   /** Call out a player's trait over his head when it just made the difference. */
   private traitPop(pid: number) {
     const p = this.s.P[pid];
@@ -860,6 +900,11 @@ export class Match {
           sfx('ooh', 0.6);
           break;
         case 'wide':
+          // a near thing from your own man gets a groan; the rest just go
+          if (e.t === 0 && this.me >= 0) {
+            fx.pop(s.ball.x, s.ball.y, Math.abs(s.ball.y) < GOAL_HALF + 0.6 ? 'OVER THE TOP' : 'WIDE', '#c9ccd3', 0.7);
+            sfx('ooh', 0.35);
+          }
           break;
         case 'block':
           sfx('check');
