@@ -7,7 +7,7 @@ import type { TeamDef } from '../sim/types';
 import { persist, save } from '../store';
 import { btn, h, modal, mount, picker, root, scr, seg, toast, topBar } from './dom';
 import { play, startDemo } from './game';
-import { allTeams, mainMenu, settingsScreen } from './menus';
+import { allTeams, circuitScreen, mainMenu, settingsScreen } from './menus';
 
 let tab: 'quick' | 'friends' | 'find' = 'quick';
 let searching = false;
@@ -16,6 +16,7 @@ let myTeam = 0;
 let wired = false;
 let pendingInvite = '';
 let inLobby = false;
+let retryT = 0;
 
 function serverUrl() {
   return save.settings.server || defaultServer();
@@ -145,8 +146,14 @@ function draw() {
       net.state === 'connecting' ? h('div', { class: 'spinner' }) : null,
       h('p', { class: net.state === 'connecting' ? 'note' : 'err' }, net.state === 'connecting' ? 'Connecting…' : "Can't reach the server."),
       net.state === 'off' ? h('p', { class: 'note' }, 'A free host naps when nobody is on. Give it half a minute and try again.') : null,
-      net.state === 'off' ? btn('TRY AGAIN', connect, 'pri') : null,
+      net.state === 'off' ? h('div', { class: 'row', style: 'gap:10px;justify-content:center;margin-top:6px' }, btn('TRY AGAIN', connect, 'pri'), btn('PLAY THE CIRCUIT', () => { inLobby = false; circuitScreen(); }, 'ghost')) : null,
+      net.state === 'off' ? h('p', { class: 'note', style: 'margin-top:10px' }, 'Trying again on its own every few seconds while you wait here.') : null,
     );
+    // keep knocking while they sit on this screen: a sleeping host wakes in under a minute
+    if (net.state === 'off') {
+      clearTimeout(retryT);
+      retryT = window.setTimeout(() => inLobby && net.state === 'off' && connect(), 6000);
+    }
   } else if (!save.name) {
     const inp = h('input', { type: 'text', maxLength: 16, placeholder: 'YOUR NAME' });
     body = h(
