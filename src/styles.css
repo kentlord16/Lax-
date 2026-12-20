@@ -374,6 +374,18 @@ button {
   background: rgba(255, 225, 74, 0.55);
   transform: rotate(-4deg);
 }
+.panel.crewcard {
+  padding-right: 88px;
+}
+.crewcard .ace {
+  position: absolute;
+  right: -6px;
+  bottom: -2px;
+  width: 100px;
+  height: 128px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+}
 .kv {
   display: flex;
   justify-content: space-between;

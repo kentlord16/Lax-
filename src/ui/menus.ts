@@ -1,5 +1,5 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
-import { TEAMS, teamOverall } from '../data/teams';
+import { TEAMS, overall, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
 import { portrait } from '../game/render';
@@ -85,12 +85,21 @@ export function mainMenu() {
         { class: 'col grow hide-narrow', style: 'justify-content:center;align-items:flex-end' },
         h(
           'div',
-          { class: 'panel tape', style: 'width:min(300px,100%)' },
+          { class: 'panel tape crewcard', style: 'width:min(300px,100%)' },
+          (() => {
+            // your best player, in your kit, leaning on the card
+            const cv = h('canvas', { class: 'ace' });
+            const r = save.crew.roster;
+            let best = 0;
+            for (let k = 1; k < 5; k++) if (overall(r[k]) > overall(r[best])) best = k;
+            requestAnimationFrame(() => portrait(cv, save.crew, best, false, false, 0.5));
+            return cv;
+          })(),
           h('h3', null, save.crew.name),
           h('div', { class: 'kv' }, 'CASH', h('b', { style: 'color:var(--g)' }, `$${save.cash}`)),
           h('div', { class: 'kv' }, 'RECORD', h('b', null, `${st.wins} – ${st.losses}`)),
           h('div', { class: 'kv' }, 'STREAK', h('b', null, st.streak ? `${st.streak} W` : '—')),
-          h('div', { class: 'kv' }, 'CREW OVERALL', h('b', null, teamOverall(save.crew))),
+          h('div', { class: 'kv' }, 'OVERALL', h('b', null, teamOverall(save.crew))),
         ),
         h(
           'div',
