@@ -4,6 +4,7 @@ import './styles.css';
 import { applyAudioSettings, titleScreen } from './ui/menus';
 import { getModels } from './game/models';
 import { takeLinkParam } from './store';
+import './ui/install';
 
 takeLinkParam();
 

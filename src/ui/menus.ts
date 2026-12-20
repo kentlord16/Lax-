@@ -11,6 +11,7 @@ import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
 import { DIFFS, play, startDemo } from './game';
 import { leagueLine, leagueScreen } from './league';
+import { canInstall, install, installNudge } from './install';
 import { onlineScreen } from './online';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 
@@ -141,7 +142,13 @@ export function mainMenu() {
   };
   const d = claimDaily();
   if (d) dailyCard(d, () => (save.league?.done ? season() : mainMenu()));
-  else season();
+  else if (save.league?.done) season();
+  else if (st.games >= 3 && !save.askedInstall && canInstall()) {
+    // once, after a few games: put it on the home screen
+    save.askedInstall = true;
+    persist();
+    installNudge();
+  }
   if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
 }
 
@@ -514,6 +521,7 @@ export function settingsScreen() {
             'div',
             { class: 'foot', style: 'justify-content:flex-start;margin-top:10px' },
             btn('FULL SCREEN', goFull, 'sm'),
+            canInstall() ? btn('GET THE APP', install, 'sm') : null,
             btn(
               'ERASE SAVE',
               () =>

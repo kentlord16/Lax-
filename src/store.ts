@@ -54,6 +54,8 @@ export interface Save {
   escrow: number;
   /** Online id from a friend's shared link, added on the next trip online. */
   invitedBy?: string;
+  /** Asked once whether to put the game on the home screen. */
+  askedInstall?: boolean;
 }
 
 const KEY = 'concrete-lax-save-v1';
