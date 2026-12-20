@@ -82,7 +82,7 @@ export function mainMenu() {
           btn('PLAY NOW', playSetup, 'pri', 'pick up game'),
           leagueBtn(),
           btn('STREET CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
-          btn('ONLINE', onlineScreen, '', 'friends · search · random'),
+          onlineBtn(),
           btn('MY CREW', crewScreen, '', 'build your squad'),
           h('div', { class: 'row', style: 'gap:8px' }, btn('HOW TO PLAY', howTo, 'sm'), btn('SETTINGS', settingsScreen, 'sm')),
         ),
@@ -150,6 +150,13 @@ function leagueBtn() {
   const b = btn('LEAGUE', leagueScreen, 'hot', leagueLine());
   const L = save.league;
   if (L && L.played < L.rounds.length && L.day !== dayKey()) b.append(h('i', { class: 'pip' }, `MATCHDAY +$${MATCHDAY}`));
+  return b;
+}
+
+/** Online, flagged when a friend's link is waiting to be picked up. */
+function onlineBtn() {
+  const b = btn('ONLINE', onlineScreen, save.invitedBy ? 'hot' : '', save.invitedBy ? 'a friend sent you their link' : 'friends · ladder · stakes');
+  if (save.invitedBy) b.append(h('i', { class: 'pip' }, 'FRIEND WAITING'));
   return b;
 }
 

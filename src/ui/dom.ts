@@ -1,5 +1,6 @@
 // Tiny DOM helpers for the menus (no framework).
 import { audio } from '../game/audio';
+import { shareUrl } from '../store';
 
 export const root = document.getElementById('ui') as HTMLDivElement;
 
@@ -76,7 +77,7 @@ export function toast(text: string) {
 
 /** The share sheet where there is one, the clipboard where there isn't. */
 export function brag(text: string) {
-  const url = location.origin + location.pathname;
+  const url = shareUrl();
   if (navigator.share) {
     navigator.share({ text, url }).catch(() => {});
     return;

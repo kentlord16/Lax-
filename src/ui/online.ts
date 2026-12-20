@@ -6,7 +6,7 @@ import { MatchInfo, Peer, defaultServer, net, sanitizeTeam } from '../game/net';
 import { BETS } from '../league';
 import type { TeamDef } from '../sim/types';
 import { persist, save } from '../store';
-import { btn, h, modal, mount, picker, root, scr, seg, toast, topBar } from './dom';
+import { brag, btn, h, modal, mount, picker, root, scr, seg, toast, topBar } from './dom';
 import { play, startDemo } from './game';
 import { allTeams, circuitScreen, mainMenu, settingsScreen } from './menus';
 import { rankBadge } from './rank';
@@ -18,6 +18,8 @@ let results: Peer[] = [];
 let myTeam = 0;
 let wired = false;
 let pendingInvite = '';
+/** A friend from a shared link, until the server confirms them. */
+let linkWait = '';
 /** Who you just played, so their next challenge reads as a rematch. */
 let lastOpp = '';
 let inLobby = false;
@@ -40,6 +42,28 @@ function wire() {
     if (inLobby) draw();
   });
   net.on('error', (m) => toast(String(m.msg || 'SERVER ERROR').toUpperCase()));
+  // opened a friend's link: they go on your list (and you on theirs)
+  net.on('welcome', () => {
+    const f = save.invitedBy;
+    if (!f) return;
+    save.invitedBy = undefined;
+    persist();
+    net.send({ t: 'friend', id: f, add: true, link: true });
+    linkWait = f;
+  });
+  net.on('friends', (m) => {
+    if (!linkWait) return;
+    const p = (m.list || []).find((x: Peer) => x.id === linkWait);
+    linkWait = '';
+    if (!p) return;
+    toast(`${p.name.toUpperCase()} IS ON YOUR FRIENDS LIST`);
+    tab = 'friends';
+    if (inLobby) draw();
+  });
+  net.on('linked', (m) => {
+    audio.play('ready');
+    toast(`${String(m.who?.name || 'A FRIEND').toUpperCase()} JOINED FROM YOUR LINK`);
+  });
   net.on('invite', (m) => {
     const from: Peer = m.from;
     const stake = Math.max(0, Math.floor(+m.stake || 0));
@@ -268,7 +292,7 @@ function draw() {
         'div',
         { style: 'text-align:center;padding:10px' },
         searching ? h('div', { class: 'spinner' }) : null,
-        h('p', { class: 'note' }, searching ? 'Looking for somebody to run with…' : `${net.onlineCount} on the floor right now. Two-minute quarters, league rules.`),
+        h('p', { class: 'note' }, searching ? 'Looking for somebody to run with…' : `${net.onlineCount} on the floor right now. Two-minute quarters, league rules. Every game moves your ladder rating.`),
         btn(
           searching ? 'CANCEL' : 'FIND A GAME',
           () => {
@@ -280,7 +304,13 @@ function draw() {
         ),
       );
     } else if (tab === 'friends') {
-      pane = h('div', null, friends.length ? friends.sort((a, b) => +b.online - +a.online).map((f) => peerRow(f, true)) : h('p', { class: 'note' }, 'No friends yet. Use FIND PLAYERS to look someone up by name, then add them.'), btn('REFRESH', () => net.send({ t: 'friends' }), 'sm ghost'));
+      const invite = () => brag(`Run it with me in Concrete Lax: I'm ${net.me?.name}#${net.me?.tag}. Open this and we're friends.`);
+      pane = h(
+        'div',
+        null,
+        friends.length ? friends.sort((a, b) => +b.online - +a.online).map((f) => peerRow(f, true)) : h('p', { class: 'note' }, 'No friends yet. Send your link: whoever opens it lands on your list, and you on theirs. Or use FIND to look someone up.'),
+        h('div', { class: 'row', style: 'gap:8px' }, btn('SEND YOUR LINK', invite, 'sm pri'), btn('REFRESH', () => net.send({ t: 'friends' }), 'sm ghost')),
+      );
     } else if (tab === 'top') {
       if (!board) net.send({ t: 'top' });
       pane = h(

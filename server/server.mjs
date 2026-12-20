@@ -195,6 +195,16 @@ function handle(c, m) {
       const i = fr.indexOf(f);
       if (m.add && i < 0 && fr.length < 100) fr.push(f);
       if (!m.add && i >= 0) fr.splice(i, 1);
+      // opened their shared link: both ways, and they hear about it
+      if (m.add && m.link) {
+        const back = users[f].friends;
+        if (!back.includes(id) && back.length < 100) back.push(id);
+        const o = online.get(f);
+        if (o) {
+          send(o.ws, { t: 'friends', list: friendsOf(f) });
+          send(o.ws, { t: 'linked', who: pub(id) });
+        }
+      }
       dirty = true;
       send(ws, { t: 'friends', list: friendsOf(id) });
       break;

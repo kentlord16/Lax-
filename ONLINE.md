@@ -40,6 +40,10 @@ Local development needs neither: the game looks for `ws://localhost:8787` when o
 - Challenges can carry a cash stake (up to $1000 of in-game cash, never real money). Both phones hold
   the stake when the game starts and the winner's phone pays out both. A server from before stakes
   existed simply drops the field and the game is played for nothing.
+- Friend links: SHARE (results, title cards) and SEND YOUR LINK (Friends tab) add `?f=<your id>` to the
+  game address once you have an online name. Whoever opens it gets you added on their next trip online,
+  and a server with this feature adds them to your list too and tells you they joined. An older server
+  makes it one-way. After an online game, REMATCH re-challenges the same player at the same stake.
 - Identity is a random id + secret saved on the device. Clearing browser data makes a new account.
   There are no passwords or emails.
 - Cheating: the host's phone is trusted. That is fine among friends and not fine for ranked play.

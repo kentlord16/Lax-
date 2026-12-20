@@ -52,6 +52,8 @@ export interface Save {
   rivals: Record<string, { n: string; w: number; l: number }>;
   /** A side bet riding on the game in progress; gone if the game never finishes. */
   escrow: number;
+  /** Online id from a friend's shared link, added on the next trip online. */
+  invitedBy?: string;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -244,6 +246,25 @@ function rivalry(x: SettleX, won: boolean) {
   rv.n = x.opp.name;
   if (won) rv.w++;
   else rv.l++;
+}
+
+/** A shared link (?f=<their online id>) makes them a friend next time you go online. */
+export function takeLinkParam() {
+  const q = new URLSearchParams(location.search);
+  const f = q.get('f');
+  if (!f) return;
+  q.delete('f');
+  const rest = q.toString();
+  history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  if (/^[A-Za-z0-9_-]{8,40}$/.test(f) && f !== save.online.id) {
+    save.invitedBy = f;
+    persist();
+  }
+}
+
+/** The link to send people: opening it puts you on their friends list. Only once you exist online. */
+export function shareUrl() {
+  return location.origin + location.pathname + (save.name ? `?f=${save.online.id}` : '');
 }
 
 /** Beat a crew that has your number: the deeper the hole, the bigger the bonus. */
