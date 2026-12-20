@@ -959,6 +959,11 @@ export class Match {
         case 'strip':
           sfx('strip');
           fx.pop(e.x!, e.y!, 'STRIPPED!', mine || (p && p.team === 0) ? '#2bd65b' : '#ff4a3a', 1);
+          // a beat of hit-stop when you're in it, either end of the stick
+          if (this.me >= 0 && (e.p === s.ctrl[0] || e.p2 === s.ctrl[0])) {
+            this.freeze = Math.max(this.freeze, 0.05);
+            fx.zoomKick = Math.max(fx.zoomKick, 0.3);
+          }
           if (p?.tr === 'pest') this.traitPop(p.id);
           fx.kick(0.3);
           fx.hype = Math.min(1, fx.hype + 0.2);

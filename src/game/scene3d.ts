@@ -1089,6 +1089,14 @@ export class Scene3 {
       B = [0.45, 3.6, -0.4 * h];
       d = [1, 0.25, 0.45 * h];
     }
+    if (!moving && !has && !p.gk && !foC && !celeb && p.st === PS.FREE && shoot <= 0 && p.stam < 0.3 && (s.phase === PH.PLAY || s.phase === PH.WHISTLE)) {
+      // gassed: hands on the knees, sucking wind, stick hanging
+      const br = Math.sin(v.t * 5.5 + p.id) * 0.05;
+      B = [0.75, 2.85 + br, -0.25 * h];
+      d = [0.55, -0.75, 0.35 * h];
+      crouch = 0.5;
+      lean = 0.78 + br;
+    }
     if (moving && !has && !p.gk && !foC && p.st === PS.FREE && shoot <= 0) {
       // carry rhythm: hands and stick ride the stride instead of hanging still
       const amp = Math.min(1, sp / 18);
