@@ -200,6 +200,8 @@ export class Match {
 
   private forfeit(who: 'me' | 'them') {
     if (this.done || this.result) return;
+    // the horn already went: whoever leaves first is just heading for the results screen
+    if (who === 'them' && this.s.phase === PH.FINAL) return this.finish({});
     this.finish({ forfeit: who });
   }
 

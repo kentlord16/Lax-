@@ -1,5 +1,6 @@
 // Concrete Lax online server: accounts-by-device, name search, friends,
-// invites, random matchmaking, and a relay for the two players in a game.
+// invites (with cash stakes), random matchmaking, a rating ladder, and a relay
+// for the two players in a game.
 // The game itself is simulated on the host player's device; this server only
 // introduces players and forwards their messages.
 //
@@ -16,8 +17,11 @@ const DATA_DIR = process.env.DATA_DIR || join(dirname(fileURLToPath(import.meta.
 const DB_FILE = join(DATA_DIR, 'users.json');
 const ARENAS = ['lot', 'docks', 'frost', 'subway', 'roof', 'barn'];
 const MAX_MSG = 64 * 1024;
+const RT0 = 1000;
+const MAX_STAKE = 1000;
 
-/** @type {Record<string, {secret: string, name: string, friends: string[], w: number, l: number}>} */
+/** rt: ladder rating (Elo, from games both players agree on); g: rated games; rep: the REP the client reports, for its badge.
+ * @type {Record<string, {secret: string, name: string, friends: string[], w: number, l: number, rt?: number, g?: number, rep?: number}>} */
 let users = {};
 try {
   if (existsSync(DB_FILE)) users = JSON.parse(readFileSync(DB_FILE, 'utf8'));
@@ -56,7 +60,7 @@ function tagOf(id) {
 function pub(id) {
   const u = users[id];
   const c = online.get(id);
-  return { id, name: u?.name || '???', tag: tagOf(id), online: !!c, inGame: !!c?.opp, w: u?.w || 0, l: u?.l || 0 };
+  return { id, name: u?.name || '???', tag: tagOf(id), online: !!c, inGame: !!c?.opp, w: u?.w || 0, l: u?.l || 0, rt: Math.round(u?.rt ?? RT0), g: u?.g || 0, rep: u?.rep || 0 };
 }
 
 function send(ws, m) {
@@ -67,7 +71,10 @@ function friendsOf(id) {
   return (users[id]?.friends || []).filter((f) => users[f]).map(pub);
 }
 
-function pair(a, b) {
+const stakeOf = (v) => Math.max(0, Math.min(MAX_STAKE, Math.floor(+v || 0)));
+const repOf = (v) => Math.max(0, Math.min(99999, Math.floor(+v || 0)));
+
+function pair(a, b, stake = 0) {
   const ca = online.get(a);
   const cb = online.get(b);
   if (!ca || !cb || ca.opp || cb.opp) return false;
@@ -75,16 +82,44 @@ function pair(a, b) {
   ca.opp = b;
   cb.opp = a;
   ca.invite = cb.invite = null;
+  // one record per game: both sides report into it, even after one of them has left
+  ca.game = cb.game = { a, b, claims: {}, counted: false };
   const seed = (Math.random() * 1e9) | 0;
   const arena = ARENAS[Math.floor(Math.random() * ARENAS.length)];
-  send(ca.ws, { t: 'match', role: 'host', opp: pub(b), seed, arena });
-  send(cb.ws, { t: 'match', role: 'guest', opp: pub(a), seed, arena });
+  send(ca.ws, { t: 'match', role: 'host', opp: pub(b), seed, arena, stake });
+  send(cb.ws, { t: 'match', role: 'guest', opp: pub(a), seed, arena, stake });
   return true;
+}
+
+/** Elo on a result both players agreed on. New players move faster. */
+function rate(w, l) {
+  const A = users[w];
+  const B = users[l];
+  if (!A || !B) return;
+  const ra = A.rt ?? RT0;
+  const rb = B.rt ?? RT0;
+  const ea = 1 / (1 + Math.pow(10, (rb - ra) / 400));
+  const k = (u) => ((u.g || 0) < 10 ? 48 : 32);
+  A.rt = ra + k(A) * (1 - ea);
+  B.rt = rb - k(B) * (1 - ea);
+  A.g = (A.g || 0) + 1;
+  B.g = (B.g || 0) + 1;
+}
+
+/** The ladder: top 50 by rating among players with a rated game, and where you stand. */
+function ladder(id) {
+  const all = Object.keys(users)
+    .filter((u) => users[u].g)
+    .sort((x, y) => (users[y].rt ?? RT0) - (users[x].rt ?? RT0));
+  const at = all.indexOf(id);
+  return { t: 'top', list: all.slice(0, 50).map(pub), rank: at < 0 ? 0 : at + 1, of: all.length };
 }
 
 function leaveGame(id, why) {
   const c = online.get(id);
   if (!c || !c.opp) return;
+  // walking out before reporting a result: the one left behind can claim it alone
+  if (c.game && !c.game.claims[id] && !c.game.left) c.game.left = id;
   const o = online.get(c.opp);
   c.opp = null;
   if (o && o.opp === id) {
@@ -102,10 +137,11 @@ function handle(c, m) {
     const u = users[id];
     if (u && u.secret !== secret) return send(ws, { t: 'error', msg: 'bad credentials' });
     if (!u) {
-      users[id] = { secret, name: cleanName(m.name) || 'Rookie', friends: [], w: 0, l: 0 };
+      users[id] = { secret, name: cleanName(m.name) || 'Rookie', friends: [], w: 0, l: 0, rt: RT0, g: 0, rep: repOf(m.rep) };
       dirty = true;
-    } else if (m.name && cleanName(m.name) && cleanName(m.name) !== u.name) {
-      u.name = cleanName(m.name);
+    } else {
+      if (m.name && cleanName(m.name) && cleanName(m.name) !== u.name) u.name = cleanName(m.name);
+      if (m.rep !== undefined) u.rep = repOf(m.rep);
       dirty = true;
     }
     const old = online.get(id);
@@ -166,6 +202,13 @@ function handle(c, m) {
     case 'friends':
       send(ws, { t: 'friends', list: friendsOf(id) });
       break;
+    case 'rep':
+      users[id].rep = repOf(m.rep);
+      dirty = true;
+      break;
+    case 'top':
+      send(ws, ladder(id));
+      break;
     case 'queue': {
       queue = queue.filter((q) => q !== id);
       if (m.on && !c.opp) {
@@ -182,7 +225,8 @@ function handle(c, m) {
         break;
       }
       c.invite = to.id;
-      send(to.ws, { t: 'invite', from: pub(id) });
+      c.stake = stakeOf(m.stake);
+      send(to.ws, { t: 'invite', from: pub(id), stake: c.stake });
       break;
     }
     case 'cancelInvite': {
@@ -197,7 +241,7 @@ function handle(c, m) {
       const from = online.get(String(m.from || ''));
       if (!from || from.invite !== id) break;
       if (m.ok) {
-        if (!pair(from.id, id)) send(ws, { t: 'inviteGone', from: from.id });
+        if (!pair(from.id, id, from.stake || 0)) send(ws, { t: 'inviteGone', from: from.id });
       } else {
         from.invite = null;
         send(from.ws, { t: 'inviteReply', from: id, ok: false, why: 'declined' });
@@ -212,23 +256,33 @@ function handle(c, m) {
     }
     case 'result': {
       // both clients report; only count when they agree on who won
-      if (!c.opp) break;
-      c.claim = m.won ? id : c.opp;
-      const o = online.get(c.opp);
-      if (o && o.claim && o.claim === c.claim && !c.counted) {
-        const w = c.claim;
-        const l = w === id ? c.opp : id;
-        if (users[w]) users[w].w = (users[w].w || 0) + 1;
-        if (users[l]) users[l].l = (users[l].l || 0) + 1;
-        dirty = true;
-        c.counted = o.counted = true;
+      const g = c.game;
+      if (!g || g.counted || (g.a !== id && g.b !== id)) break;
+      const other = g.a === id ? g.b : g.a;
+      g.claims[id] = m.won ? id : other;
+      // they walked out (or dropped) before reporting: a win claimed against a leaver stands
+      const theirs = g.claims[other] || (g.left === other && g.claims[id] === id ? id : undefined);
+      if (!theirs) break;
+      if (theirs !== g.claims[id]) {
+        g.counted = true; // they disagree: count nothing
+        break;
+      }
+      const w = theirs;
+      const l = w === id ? other : id;
+      if (users[w]) users[w].w = (users[w].w || 0) + 1;
+      if (users[l]) users[l].l = (users[l].l || 0) + 1;
+      rate(w, l);
+      dirty = true;
+      g.counted = true;
+      // both sides see their new rating straight away
+      for (const u of [w, l]) {
+        const cc = online.get(u);
+        if (cc) send(cc.ws, { t: 'me', me: pub(u) });
       }
       break;
     }
     case 'leave':
       leaveGame(id, 'left');
-      c.claim = null;
-      c.counted = false;
       break;
   }
 }
@@ -240,7 +294,7 @@ const http = createServer((req, res) => {
 const wss = new WebSocketServer({ server: http, maxPayload: MAX_MSG });
 
 wss.on('connection', (ws) => {
-  const c = { ws, id: null, opp: null, invite: null, claim: null, counted: false, alive: true };
+  const c = { ws, id: null, opp: null, invite: null, stake: 0, game: null, alive: true };
   ws.on('pong', () => (c.alive = true));
   ws.on('message', (data) => {
     let m;

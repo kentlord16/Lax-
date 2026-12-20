@@ -10,6 +10,11 @@ export interface Peer {
   inGame: boolean;
   w: number;
   l: number;
+  /** Ladder rating and rated games (servers before the ladder leave these out). */
+  rt?: number;
+  g?: number;
+  /** Their REP, for the rank badge. */
+  rep?: number;
 }
 
 export interface MatchInfo {
@@ -17,6 +22,8 @@ export interface MatchInfo {
   opp: Peer;
   seed: number;
   arena: string;
+  /** Cash each side put up on a challenge; the winner takes both. */
+  stake?: number;
 }
 
 type Handler = (m: any) => void;
@@ -40,16 +47,16 @@ export class Net {
   link: NetLink | null = null;
   private pingT = 0;
   private wantOpen = false;
-  private creds = { id: '', secret: '', name: '' };
+  private creds = { id: '', secret: '', name: '', rep: 0 };
   private url = '';
 
   on(t: string, f: Handler) {
     this.handlers.set(t, f);
   }
 
-  connect(url: string, id: string, secret: string, name: string) {
+  connect(url: string, id: string, secret: string, name: string, rep = 0) {
     this.url = url;
-    this.creds = { id, secret, name };
+    this.creds = { id, secret, name, rep };
     this.wantOpen = true;
     this.open();
   }

@@ -3,13 +3,16 @@ import { teamOverall } from '../data/teams';
 import { arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
 import { MatchInfo, Peer, defaultServer, net, sanitizeTeam } from '../game/net';
+import { BETS } from '../league';
 import type { TeamDef } from '../sim/types';
 import { persist, save } from '../store';
 import { btn, h, modal, mount, picker, root, scr, seg, toast, topBar } from './dom';
 import { play, startDemo } from './game';
 import { allTeams, circuitScreen, mainMenu, settingsScreen } from './menus';
+import { rankBadge } from './rank';
 
-let tab: 'quick' | 'friends' | 'find' = 'quick';
+let tab: 'quick' | 'friends' | 'find' | 'top' = 'quick';
+let board: { list: Peer[]; rank: number; of: number } | null = null;
 let searching = false;
 let results: Peer[] = [];
 let myTeam = 0;
@@ -30,13 +33,23 @@ function wire() {
     results = m.list || [];
     if (inLobby) draw();
   });
+  net.on('top', (m) => {
+    board = { list: m.list || [], rank: m.rank || 0, of: m.of || 0 };
+    if (inLobby) draw();
+  });
   net.on('error', (m) => toast(String(m.msg || 'SERVER ERROR').toUpperCase()));
   net.on('invite', (m) => {
     const from: Peer = m.from;
+    const stake = Math.max(0, Math.floor(+m.stake || 0));
+    const no = () => net.send({ t: 'answer', from: from.id, ok: false });
     audio.play('ready');
-    modal('CHALLENGE!', [h('p', null, `${from.name}#${from.tag} wants to run it. You in?`)], [
-      ['ACCEPT', () => net.send({ t: 'answer', from: from.id, ok: true }), 'pri'],
-      ['NOT NOW', () => net.send({ t: 'answer', from: from.id, ok: false }), 'ghost'],
+    if (stake > save.cash) {
+      modal('CHALLENGE!', [h('p', null, `${from.name}#${from.tag} wants to run it for $${stake} a side. You've only got $${save.cash}.`)], [['CAN\'T COVER IT', no, 'ghost']]);
+      return;
+    }
+    modal('CHALLENGE!', [h('p', null, `${from.name}#${from.tag} `, from.rep !== undefined ? rankBadge(from.rep) : null, ` wants to run it.`), stake ? h('p', { class: 'ok' }, `$${stake} a side. Winner takes $${stake * 2}.`) : null, h2hLine(from)], [
+      [stake ? `ACCEPT · $${stake}` : 'ACCEPT', () => net.send({ t: 'answer', from: from.id, ok: true }), 'pri'],
+      ['NOT NOW', no, 'ghost'],
     ]);
   });
   net.on('inviteReply', (m) => {
@@ -62,7 +75,8 @@ function startOnlineMatch(info: MatchInfo) {
   const go = () => {
     if (started || !theirs) return;
     started = true;
-    play({ kind: 'online', teams: [mine, theirs], arena: arenaById(info.arena), diff: 2, qLen: 120, street: false, online: { role: info.role, link, seed: info.seed, opp: info.opp } });
+    const stake = Math.max(0, Math.floor(info.stake || 0));
+    play({ kind: 'online', teams: [mine, theirs], arena: arenaById(info.arena), diff: 2, qLen: 120, street: false, bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp } });
   };
   link.onMsg = (m) => {
     if (m?.t === 'team') {
@@ -95,30 +109,59 @@ function startOnlineMatch(info: MatchInfo) {
   }, 8000);
 }
 
-function peerRow(p: Peer, isFriend: boolean) {
+/** Your record against this player, from your own book. */
+function h2h(p: Peer) {
+  const r = save.rivals['p:' + p.id];
+  return r && r.w + r.l ? r : null;
+}
+
+function h2hLine(p: Peer) {
+  const r = h2h(p);
+  return r ? h('p', { class: 'note' }, r.w > r.l ? `You lead your series ${r.w}–${r.l}.` : r.w < r.l ? `They lead your series ${r.l}–${r.w}. Payback?` : `Your series is tied ${r.w}–${r.l}.`) : h('p', { class: 'note' }, 'First time you two have met.');
+}
+
+/** Pick the stakes, then send the challenge. */
+function challenge(p: Peer) {
+  let stake = 0;
+  const opts = BETS.filter((b) => b <= save.cash).map((b) => [b ? `$${b}` : 'FOR FUN', b] as [string, number]);
+  modal('CHALLENGE ' + p.name.toUpperCase(), [h('p', null, 'Put cash on it? You both put the same in; the winner takes it all.'), seg(opts, 0, (v) => (stake = v)), h2hLine(p)], [
+    [
+      'SEND IT',
+      () => {
+        net.send({ t: 'invite', to: p.id, stake });
+        pendingInvite = p.id;
+        draw();
+      },
+      'pri',
+    ],
+    ['CANCEL', () => {}, 'ghost'],
+  ]);
+}
+
+function peerRow(p: Peer, isFriend: boolean, place = 0) {
   const status = p.inGame ? 'busy' : p.online ? 'on' : '';
+  const r = h2h(p);
+  const me = p.id === net.me?.id;
   return h(
     'div',
-    { class: 'peer' },
+    { class: 'peer' + (me ? ' me' : '') },
+    place ? h('span', { class: 'place' }, place) : null,
     h('span', { class: 'dot ' + status }),
-    h('div', { class: 'nm' }, p.name, h('small', null, `#${p.tag} · ${p.w}–${p.l}`)),
-    p.online && !p.inGame
+    h('div', { class: 'nm' }, p.name, p.rep !== undefined ? rankBadge(p.rep) : null, h('small', null, `${p.rt !== undefined && p.g ? `${p.rt} RTG · ` : ''}${p.w}–${p.l}${r ? ` · YOU ${r.w}–${r.l}` : ''} · #${p.tag}`)),
+    p.online && !p.inGame && !me
       ? btn(
           pendingInvite === p.id ? 'WAITING…' : 'CHALLENGE',
           () => {
             if (pendingInvite === p.id) {
               net.send({ t: 'cancelInvite' });
               pendingInvite = '';
-            } else {
-              net.send({ t: 'invite', to: p.id });
-              pendingInvite = p.id;
-            }
-            draw();
+              draw();
+            } else challenge(p);
           },
           'sm pri',
         )
       : null,
-    btn(isFriend ? 'REMOVE' : 'ADD FRIEND', () => net.send({ t: 'friend', id: p.id, add: !isFriend }), 'sm ghost'),
+    me ? null : btn(isFriend ? 'REMOVE' : 'ADD FRIEND', () => net.send({ t: 'friend', id: p.id, add: !isFriend }), 'sm ghost'),
   );
 }
 
@@ -202,6 +245,18 @@ function draw() {
       );
     } else if (tab === 'friends') {
       pane = h('div', null, friends.length ? friends.sort((a, b) => +b.online - +a.online).map((f) => peerRow(f, true)) : h('p', { class: 'note' }, 'No friends yet. Use FIND PLAYERS to look someone up by name, then add them.'), btn('REFRESH', () => net.send({ t: 'friends' }), 'sm ghost'));
+    } else if (tab === 'top') {
+      if (!board) net.send({ t: 'top' });
+      pane = h(
+        'div',
+        null,
+        board
+          ? board.list.length
+            ? [h('p', { class: 'note', style: 'margin:0 0 6px' }, board.rank ? `You're #${board.rank} of ${board.of} on the ladder.` : 'Win or lose one online game to get on the ladder.'), ...board.list.map((p, i) => peerRow(p, fids.has(p.id), i + 1))]
+            : h('p', { class: 'note' }, 'Nobody on the ladder yet. Play an online game and you are on it.')
+          : h('div', { class: 'spinner' }),
+        btn('REFRESH', () => net.send({ t: 'top' }), 'sm ghost'),
+      );
     } else {
       const inp = h('input', { type: 'text', placeholder: 'NAME  (or NAME#1234)', maxLength: 22 });
       const doSearch = () => net.send({ t: 'search', q: inp.value.trim() });
@@ -214,7 +269,7 @@ function draw() {
       h(
         'div',
         { class: 'col', style: 'width:min(280px,40vw);flex:none' },
-        h('div', { class: 'panel' }, h('h3', null, 'YOU'), h('div', { class: 'kv' }, 'NAME', h('b', null, `${net.me?.name}#${net.me?.tag}`)), h('div', { class: 'kv' }, 'ONLINE RECORD', h('b', null, `${net.me?.w ?? 0} – ${net.me?.l ?? 0}`)), h('div', { style: 'margin-top:6px' }, btn('CHANGE NAME', () => {
+        h('div', { class: 'panel' }, h('h3', null, 'YOU'), h('div', { class: 'kv' }, 'NAME', h('b', null, `${net.me?.name}#${net.me?.tag}`)), h('div', { class: 'kv' }, 'RANK', rankBadge(save.rep)), h('div', { class: 'kv' }, 'ONLINE RECORD', h('b', null, `${net.me?.w ?? 0} – ${net.me?.l ?? 0}`)), net.me?.rt !== undefined ? h('div', { class: 'kv' }, 'LADDER RATING', h('b', null, net.me.g ? `${net.me.rt}${board?.rank ? `  (#${board.rank})` : ''}` : 'UNRATED')) : null, h('div', { style: 'margin-top:6px' }, btn('CHANGE NAME', () => {
           save.name = '';
           draw();
         }, 'sm ghost'))),
@@ -225,8 +280,9 @@ function draw() {
       h(
         'div',
         { class: 'col grow' },
-        seg([['QUICK MATCH', 'quick'], [`FRIENDS (${friends.filter((f) => f.online).length})`, 'friends'], ['FIND PLAYERS', 'find']] as [string, typeof tab][], tab, (v) => {
+        seg([['QUICK MATCH', 'quick'], [`FRIENDS (${friends.filter((f) => f.online).length})`, 'friends'], ['FIND', 'find'], ['LADDER', 'top']] as [string, typeof tab][], tab, (v) => {
           tab = v;
+          if (v === 'top') net.send({ t: 'top' });
           draw();
         }),
         h('div', { class: 'panel' }, pane),
@@ -239,7 +295,7 @@ function draw() {
 function connect() {
   const url = serverUrl();
   if (!url) return;
-  net.connect(url, save.online.id, save.online.secret, save.name);
+  net.connect(url, save.online.id, save.online.secret, save.name, save.rep);
   draw();
 }
 
@@ -250,7 +306,11 @@ export function onlineScreen() {
   searching = false;
   if (net.state === 'off' && serverUrl()) connect();
   else {
-    if (net.state === 'on') net.send({ t: 'friends' });
+    if (net.state === 'on') {
+      net.send({ t: 'friends' });
+      net.send({ t: 'rep', rep: save.rep });
+      board = null;
+    }
     draw();
   }
 }

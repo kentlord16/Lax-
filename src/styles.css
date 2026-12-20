@@ -1965,3 +1965,23 @@ input[type='color'] {
   gap: 3px;
 }
 .rkcard small { white-space: nowrap; }
+.peer .nm .rk {
+  font-size: 10px;
+  padding: 2px 6px 1px;
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+.peer .place {
+  font-family: var(--head);
+  font-size: 15px;
+  color: var(--y);
+  width: 24px;
+  text-align: right;
+  flex: none;
+}
+.peer.me {
+  background: rgba(255, 225, 74, 0.08);
+}
+.kv .rk {
+  font-size: 11px;
+}

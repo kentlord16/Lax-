@@ -33,6 +33,13 @@ Local development needs neither: the game looks for `ws://localhost:8787` when o
 - Names, friends and win/loss records are saved to `server/data/users.json`. On free hosts that disk
   is wiped on redeploy. Mount a persistent disk and set `DATA_DIR` to keep them, or move to a real
   database later.
+- Records and the ladder: a game counts when both phones report the same winner. Walking out (or
+  dropping) before the final horn counts as a loss once the other side reports the win. The ladder is
+  an Elo rating (start 1000, K 48 for the first ten games, then 32) over those games; the LADDER tab
+  shows the top 50. The rank badge next to a name is the REP that player's phone reports.
+- Challenges can carry a cash stake (up to $1000 of in-game cash, never real money). Both phones hold
+  the stake when the game starts and the winner's phone pays out both. A server from before stakes
+  existed simply drops the field and the game is played for nothing.
 - Identity is a random id + secret saved on the device. Clearing browser data makes a new account.
   There are no passwords or emails.
 - Cheating: the host's phone is trusted. That is fine among friends and not fine for ranked play.
