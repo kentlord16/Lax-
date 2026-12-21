@@ -71,6 +71,8 @@ const SEG = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
 const lum3 = (c: RGBA) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
 const GOLD = '#ffd23f';
+/** How much each kind of floor mirrors what stands on it. */
+const GLOSS: Record<Arena['surface'], number> = { asphalt: 0.07, turf: 0, concrete: 0.22, tile: 0.26, ice: 0.24 };
 
 function rnd(seed: number) {
   let a = seed | 0;
@@ -85,6 +87,8 @@ function rnd(seed: number) {
 export class Scene3 {
   private statics: Batch[] = [];
   private floorB!: Batch;
+  /** Off when the frame-time watchdog has had to shrink the canvas a lot. */
+  refl = true;
   private boardB!: Batch;
   private casters!: Batch;
   private glassB!: Batch;
@@ -1948,7 +1952,9 @@ export class Scene3 {
 
     gl.begin(this.vp, { L: this.L, amb: this.amb, sun: this.sun, fog: this.fog, fogR: [320, 1100], t: v.t, hype: this.fx.hype, clear: this.clear, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
-    gl.draw(this.floorB);
+    const gloss = this.refl ? GLOSS[this.arena.surface] + (this.arena.weather === 'rain' ? 0.1 : 0) : 0;
+    if (gloss > 0) gl.glossFloor(this.floorB, [this.casters, this.dyn], gloss);
+    else gl.draw(this.floorB);
     gl.draw(this.aoB, true);
     gl.draw(this.boardB, false, true);
     gl.draw(this.rings, true);

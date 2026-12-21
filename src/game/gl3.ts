@@ -241,6 +241,7 @@ const FS = `
 precision mediump float;
 uniform sampler2D uTex; uniform float uUseTex; uniform vec3 uL; uniform vec3 uAmb; uniform vec3 uSun;
 uniform vec3 uFog; uniform vec2 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim;
+uniform float uRef; uniform float uA;
 varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW;
 void main(){
   if (uShF > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uShA); return; }
@@ -269,7 +270,14 @@ void main(){
     }
   }
   if (vF < 1.5 || vF >= 10.0) col = mix(col, uFog, clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0));
-  gl_FragColor = vec4(col, c.a);
+  if (uRef > 0.5) {
+    // mirrored under the floor: strongest at the feet, gone by the shoulders
+    float f = clamp(1.0 + vW.y / 6.5, 0.0, 1.0);
+    if (f < 0.02) discard;
+    gl_FragColor = vec4(col * 0.92, f);
+    return;
+  }
+  gl_FragColor = vec4(col, c.a * uA);
 }`;
 
 export interface Batch {
@@ -307,7 +315,7 @@ export class GL3 {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
     this.prog = p;
     gl.useProgram(p);
-    for (const n of ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uShF', 'uEye', 'uRim', 'uL', 'uAmb', 'uSun', 'uFog', 'uFogR', 'uShA']) this.loc[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uShF', 'uEye', 'uRim', 'uL', 'uAmb', 'uSun', 'uFog', 'uFogR', 'uShA', 'uRef', 'uA']) this.loc[n] = gl.getUniformLocation(p, n);
     this.att = ['aP', 'aN', 'aU', 'aC', 'aF'].map((n) => gl.getAttribLocation(p, n));
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     this.white = gl.createTexture()!;
@@ -393,12 +401,63 @@ export class GL3 {
     gl.uniform3fv(u.uEye, o.eye);
     gl.uniform1f(u.uRim, 0);
     gl.uniform1f(u.uShF, 0);
+    gl.uniform1f(u.uRef, 0);
+    gl.uniform1f(u.uA, 1);
     gl.uniform1i(u.uTex, 0);
     // flatten along the light onto the floor
     const h = 0.04;
     const L = o.L;
     const m = new Float32Array([1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, (L[0] / L[1]) * h, h, (L[2] / L[1]) * h, 1]);
+    this.shM = m;
     gl.uniformMatrix4fv(u.uSh, false, m);
+  }
+
+  private shM: M4 = new Float32Array(16);
+
+  /**
+   * A polished floor: the floor, then whatever is in `objs` mirrored under it, then the floor again
+   * over that at (1 - k), so a k-strength reflection shows through. Clipped to where the floor shows.
+   */
+  glossFloor(floor: Batch, objs: Batch[], k: number) {
+    const gl = this.gl;
+    const u = this.loc;
+    // 1: the floor as usual, marking where it shows
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.ALWAYS, 2, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    this.bind(floor);
+    gl.drawElements(gl.TRIANGLES, floor.n, gl.UNSIGNED_SHORT, 0);
+    // 2: push the depth there to the back, so things under the floor can draw
+    gl.stencilFunc(gl.EQUAL, 2, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    gl.colorMask(false, false, false, false);
+    gl.depthFunc(gl.ALWAYS);
+    gl.depthRange(1, 1);
+    gl.drawElements(gl.TRIANGLES, floor.n, gl.UNSIGNED_SHORT, 0);
+    gl.depthRange(0, 1);
+    gl.depthFunc(gl.LEQUAL);
+    gl.colorMask(true, true, true, true);
+    // 3: the mirror images
+    gl.uniformMatrix4fv(u.uSh, false, new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+    gl.uniform1f(u.uShadow, 1);
+    gl.uniform1f(u.uRef, 1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    for (const b of objs) {
+      if (!b.n) continue;
+      this.bind(b);
+      gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.uniform1f(u.uRef, 0);
+    gl.uniform1f(u.uShadow, 0);
+    gl.uniformMatrix4fv(u.uSh, false, this.shM);
+    gl.disable(gl.STENCIL_TEST);
+    // 4: the floor over them, mostly solid, putting its depth back
+    this.bind(floor);
+    gl.uniform1f(u.uA, 1 - k);
+    gl.drawElements(gl.TRIANGLES, floor.n, gl.UNSIGNED_SHORT, 0);
+    gl.uniform1f(u.uA, 1);
+    gl.disable(gl.BLEND);
   }
 
   /** Rim light and a little shine, for the players. */

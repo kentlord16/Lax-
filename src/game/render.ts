@@ -218,6 +218,7 @@ export class Renderer {
     else return;
     this.slowT = this.fastT = 0;
     this.glk = k;
+    this.gl.refl = k > 0.7;
     this.gl.gl.resize(this.W, this.H, this.dpr * k);
   }
 
