@@ -1,6 +1,7 @@
 // Everything that persists between sessions lives in one localStorage blob.
 import { genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
+import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
 import type { Trait } from './sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
@@ -59,6 +60,8 @@ export interface Save {
   askedInstall?: boolean;
   /** Friend challenges already beaten (each pays once). */
   chBeat?: string[];
+  /** Trophy case: id -> when it was won. */
+  trophies?: Record<string, number>;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -239,6 +242,7 @@ export interface Payout {
   total: number;
   bounties: Bounty[];
   rep?: RepChange;
+  trophies?: Trophy[];
 }
 
 export interface SettleX {
@@ -248,6 +252,46 @@ export interface SettleX {
   /** Who it was against, for the head-to-head book. */
   opp?: { key: string; name: string };
   qLen?: number;
+  three?: boolean;
+  /** Beat a friend's challenge link in this game. */
+  chWon?: boolean;
+  /** This win cleared the last stage of the circuit. */
+  circuitDone?: boolean;
+}
+
+/** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
+function trophyLines(lines: [string, number][], r: MatchResult, kind: Kind, diff: number, x: SettleX): Trophy[] {
+  const st = save.stats;
+  const got = newTrophies(
+    {
+      won: r.winner === 0,
+      score: r.score,
+      ot: r.ot,
+      hits: r.ts[0].hits,
+      topScorer: Math.max(0, ...r.stats.slice(0, 6).map((p) => p.g)),
+      fw: r.fw || 0,
+      diff,
+      online: kind === 'online',
+      three: !!x.three,
+      chWon: !!x.chWon,
+      circuitDone: !!x.circuitDone,
+      f: r.x || noFeats(),
+      career: { games: st.games, goals: st.goals, best: st.best, onW: st.onW },
+    },
+    save.trophies || {},
+  );
+  if (!got.length) return got;
+  save.trophies = { ...save.trophies };
+  for (const t of got) {
+    save.trophies[t.id] = Date.now();
+    lines.push(['TROPHY: ' + t.name, t.cash]);
+  }
+  return got;
+}
+
+/** How many of the trophies are in the case. */
+export function trophyCount() {
+  return TROPHIES.filter((t) => save.trophies?.[t.id]).length;
 }
 
 /** Hold a stake for the game about to start. */
@@ -500,13 +544,14 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     const pb = paybackFor(x.opp.key);
     if (pb) lines.push(['PAYBACK', pb]);
   }
+  const trophies = trophyLines(lines, r, kind, diff, x);
   betLines(lines, won, kind, x);
   rivalry(x, won);
   const rep = climb(lines, r, kind, diff, streakBefore, x);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
   persist();
-  return { lines, total, bounties: doneNow, rep };
+  return { lines, total, bounties: doneNow, rep, trophies };
 }
 
 // ---------------------------------------------------------------- league, daily

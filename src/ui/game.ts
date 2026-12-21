@@ -416,15 +416,15 @@ function postGame(r: MatchResult, spec: Spec) {
   const won = r.winner === 0;
   const stage = spec.stage ?? 0;
   const first = spec.kind === 'circuit' && won && save.circuit === stage;
-  const pay = settle(r, spec.kind, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.qLen });
-  if (first) {
-    save.circuit = stage + 1;
-    persist();
-  }
   // a friend's challenge: did you beat their margin? pays once per link
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
+  const pay = settle(r, spec.kind, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.qLen, three: spec.three, chWon, circuitDone: first && stage + 1 >= TEAMS.length });
+  if (first) {
+    save.circuit = stage + 1;
+    persist();
+  }
   let chPay = 0;
   if (ch && chWon && !save.chBeat?.includes(ch.id)) {
     chPay = chPrize(ch);
@@ -497,6 +497,14 @@ function postGame(r: MatchResult, spec: Spec) {
                 h('h3', null, `${ch.n}'S CHALLENGE`),
                 h('div', { class: 'chbar' }, h('span', null, 'YOU'), h('b', null, fmtM(mine)), h('span', null, ch.n), h('b', null, fmtM(ch.m))),
                 h('p', null, chWon ? (chPay ? `BEATEN · +$${chPay}` : 'BEATEN AGAIN') : mine === ch.m ? 'LEVEL ON MARGIN · NEEDED ONE MORE GOAL' : 'NOT THIS TIME · RUN IT BACK'),
+              )
+            : null,
+          pay.trophies?.length
+            ? h(
+                'div',
+                { class: 'panel tnew' },
+                h('h3', null, pay.trophies.length > 1 ? 'NEW TROPHIES' : 'NEW TROPHY'),
+                pay.trophies.map((t) => h('div', { class: 'troph got' }, h('div', { class: 'cup' }, '★'), h('div', { class: 'grow' }, h('b', null, t.name), h('span', null, t.text)), h('em', null, `+$${t.cash}`))),
               )
             : null,
           pay.rep ? repPanel(pay.rep) : null,

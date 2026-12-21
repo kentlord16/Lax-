@@ -2,6 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
 import { clearChance, createState, fightResult, passTarget, rattleBonus, step } from '../sim/sim';
+import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, blockLane, shotProb } from '../sim/util';
@@ -27,6 +28,8 @@ export interface MatchResult {
   stats: PStat[];
   ot: boolean;
   fw?: number; // scraps won
+  /** Feats along the way, for the trophy case. */
+  x?: Feats;
   forfeit?: 'me' | 'them';
   quit?: boolean;
 }
@@ -132,6 +135,7 @@ export class Match {
   private lastScv = 0;
   private fightCd = 75;
   private fw = 0;
+  private feats = noFeats();
   private resize = () => {
     this.r.resize();
     this.ctl.layout(this.r.W, this.r.H, this.r.ui);
@@ -224,7 +228,7 @@ export class Match {
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, fw: this.fw, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, fw: this.fw, x: this.feats, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -859,6 +863,13 @@ export class Match {
           fx.zoomKick = 1;
           const g = s.stats[e.p!]?.g ?? 0;
           this.psOn = -1;
+          const ft = this.feats;
+          if (t === 0) {
+            if (e.s?.startsWith('ps')) ft.psg++;
+            if (e.s?.includes('btb')) ft.btbg++;
+            if (e.s?.includes('gold')) ft.goldg++;
+          }
+          ft.down = Math.max(ft.down, s.score[1] - s.score[0]);
           let head = 'GOAL!';
           if (s.q > 4) head = 'WINNER!';
           else if (g === 3) head = 'HAT TRICK!';
@@ -918,6 +929,7 @@ export class Match {
           if (e.v) {
             // sold out and ate it: the bench loves that more than a goal
             const ours = !!p && p.team === 0;
+            if (ours) this.feats.lay++;
             fx.pop(e.x!, e.y!, pick(['SOLD OUT!', 'ATE IT!', 'LAID OUT!']), ours ? '#3cf0ff' : '#ff4a3a', 1.15, 8);
             fx.hype = Math.min(1, fx.hype + 0.45);
             fx.kick(0.45);
@@ -1147,6 +1159,7 @@ export class Match {
         case 'grit': {
           sfx('grit');
           const t = e.t!;
+          if (t === 0) this.feats.grit++;
           fx.banner('GOING OFF!', `${this.o.teams[t].name.toUpperCase()} ARE UNLEASHED`, '#ff5a1f', '#ffe14a', true, 1.8);
           fx.flash = 0.5;
           fx.flashColor = '#ff7a1a';

@@ -1,0 +1,70 @@
+// Trophy case: one-off feats and career marks, each paying once. Pure: the store decides what's owned and
+// pays; the screens read the list and progress.
+
+/** What a finished game says about the feats in it (counted for your side). */
+export interface Feats {
+  psg: number; // penalty-shot goals
+  btbg: number; // behind-the-back goals
+  goldg: number; // gold-ball goals (3 ON 3)
+  lay: number; // shots blocked laid out
+  grit: number; // times your crew went off
+  down: number; // biggest deficit you were in
+}
+
+export const noFeats = (): Feats => ({ psg: 0, btbg: 0, goldg: 0, lay: 0, grit: 0, down: 0 });
+
+export interface TrophyCtx {
+  won: boolean;
+  score: [number, number];
+  ot: boolean;
+  hits: number;
+  topScorer: number; // most goals by one of your players
+  fw: number; // fights won
+  diff: number;
+  online: boolean;
+  three: boolean;
+  chWon: boolean;
+  circuitDone: boolean; // every crew on the circuit now beaten
+  f: Feats;
+  career: { games: number; goals: number; best: number; onW: number };
+}
+
+export interface Trophy {
+  id: string;
+  name: string;
+  text: string;
+  cash: number;
+  test: (c: TrophyCtx) => boolean;
+  /** Career marks show how far along you are. */
+  prog?: (c: TrophyCtx['career']) => [number, number];
+}
+
+export const TROPHIES: Trophy[] = [
+  { id: 'first', name: 'FIRST W', text: 'Win a game', cash: 50, test: (c) => c.won },
+  { id: 'hat', name: 'HAT TRICK', text: 'One player scores three in a game', cash: 75, test: (c) => c.topScorer >= 3 },
+  { id: 'five', name: 'FIVE-PACK', text: 'One player scores five in a game', cash: 150, test: (c) => c.topScorer >= 5 },
+  { id: 'blowout', name: 'BLOWOUT', text: 'Win by eight or more', cash: 100, test: (c) => c.won && c.score[0] - c.score[1] >= 8 },
+  { id: 'wall', name: 'THE WALL', text: 'Win and give up two or fewer', cash: 120, test: (c) => c.won && c.score[1] <= 2 },
+  { id: 'comeback', name: 'COMEBACK', text: 'Win after being down three', cash: 150, test: (c) => c.won && c.f.down >= 3 },
+  { id: 'sd', name: 'SUDDEN DEATH', text: 'Win in sudden death', cash: 60, test: (c) => c.won && c.ot },
+  { id: 'hitman', name: 'HIT MAN', text: 'Fifteen hits in one game', cash: 80, test: (c) => c.hits >= 15 },
+  { id: 'scrap', name: 'SCRAPPER', text: 'Win a scrap', cash: 50, test: (c) => c.fw >= 1 },
+  { id: 'pshot', name: 'ICE IN THE VEINS', text: 'Score on a penalty shot', cash: 100, test: (c) => c.f.psg >= 1 },
+  { id: 'btb', name: 'SHOWTIME', text: 'Score behind the back', cash: 100, test: (c) => c.f.btbg >= 1 },
+  { id: 'gold', name: 'GOLD RUSH', text: 'Score three gold balls in one 3 ON 3 game', cash: 120, test: (c) => c.three && c.f.goldg >= 3 },
+  { id: 'block', name: 'SELL OUT', text: 'Block two shots laid out in one game', cash: 80, test: (c) => c.f.lay >= 2 },
+  { id: 'grit', name: 'GRITTY', text: 'Go off on GRIT three times in one game', cash: 80, test: (c) => c.f.grit >= 3 },
+  { id: 'legend', name: 'GIANT KILLER', text: 'Beat a crew on LEGEND', cash: 200, test: (c) => c.won && c.diff >= 3 && !c.online },
+  { id: 'chal', name: 'ANSWERED', text: "Beat a friend's challenge", cash: 80, test: (c) => c.chWon },
+  { id: 'online', name: 'GLOBAL', text: 'Win a game online', cash: 100, test: (c) => c.won && c.online },
+  { id: 'streak5', name: 'ON A HEATER', text: 'Win five in a row', cash: 150, test: (c) => c.career.best >= 5, prog: (k) => [Math.min(k.best, 5), 5] },
+  { id: 'goals100', name: 'CENTURY', text: 'Score 100 goals', cash: 200, test: (c) => c.career.goals >= 100, prog: (k) => [Math.min(k.goals, 100), 100] },
+  { id: 'games50', name: 'LIFER', text: 'Play 50 games', cash: 200, test: (c) => c.career.games >= 50, prog: (k) => [Math.min(k.games, 50), 50] },
+  { id: 'online10', name: 'ROAD WARRIOR', text: 'Win ten games online', cash: 300, test: (c) => c.career.onW >= 10, prog: (k) => [Math.min(k.onW, 10), 10] },
+  { id: 'circuit', name: 'KING OF THE STREETS', text: 'Beat every crew on the circuit', cash: 500, test: (c) => c.circuitDone },
+];
+
+/** Trophies this game earns that aren't in the case yet. */
+export function newTrophies(c: TrophyCtx, owned: Record<string, number>): Trophy[] {
+  return TROPHIES.filter((t) => !owned[t.id] && t.test(c));
+}

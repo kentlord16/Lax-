@@ -6,13 +6,14 @@ import { portrait } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, claimDaily, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, claimDaily, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
 import { DIFFS, challengeModal, play, startDemo } from './game';
 import { leagueLine, leagueScreen } from './league';
 import { canInstall, install, installNudge } from './install';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
+import { TROPHIES } from '../trophies';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 
 export function applyAudioSettings() {
@@ -100,7 +101,7 @@ export function mainMenu() {
           btn('STREET CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
           onlineBtn(),
           crewBtn(),
-          h('div', { class: 'row', style: 'gap:8px' }, btn('HOW TO PLAY', howTo, 'sm'), btn('SETTINGS', settingsScreen, 'sm')),
+          h('div', { class: 'row', style: 'gap:8px' }, btn('HOW TO PLAY', howTo, 'sm'), btn(`TROPHIES ${trophyCount()}/${TROPHIES.length}`, trophyScreen, 'sm'), btn('SETTINGS', settingsScreen, 'sm')),
         ),
       ),
       h(
@@ -474,6 +475,39 @@ export function howToBody(): HTMLDivElement {
 
 function howTo() {
   mount(scr('', topBar('HOW TO PLAY', mainMenu), h('div', { class: 'body' }, howToBody())));
+}
+
+/** The trophy case: what you've won, what's left and what each pays. */
+function trophyScreen() {
+  const st = save.stats;
+  const career = { games: st.games, goals: st.goals, best: st.best, onW: st.onW };
+  const have = save.trophies || {};
+  const list = TROPHIES.slice().sort((a, b) => (have[b.id] ? 1 : 0) - (have[a.id] ? 1 : 0));
+  mount(
+    scr(
+      '',
+      topBar('TROPHIES', mainMenu, h('div', { class: 'tcount' }, `${trophyCount()} / ${TROPHIES.length}`)),
+      h(
+        'div',
+        { class: 'body' },
+        h(
+          'div',
+          { class: 'tgrid' },
+          list.map((t) => {
+            const got = !!have[t.id];
+            const pr = !got && t.prog ? t.prog(career) : null;
+            return h(
+              'div',
+              { class: 'troph' + (got ? ' got' : '') },
+              h('div', { class: 'cup' }, got ? '★' : '☆'),
+              h('div', { class: 'grow' }, h('b', null, t.name), h('span', null, t.text), pr ? h('div', { class: 'bar' }, h('i', { style: `width:${(pr[0] / pr[1]) * 100}%` })) : null),
+              h('em', null, got ? 'WON' : `$${t.cash}`),
+            );
+          }),
+        ),
+      ),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- settings
