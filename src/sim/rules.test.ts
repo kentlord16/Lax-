@@ -126,6 +126,32 @@ describe('box lacrosse rules', () => {
     }
   });
 
+  it('cup rules: level at the horn goes to a shootout that decides it without touching the score', () => {
+    for (const seed of [5, 17]) {
+      const cfg = defaultCfg();
+      cfg.human = [false, false];
+      cfg.soTie = true;
+      const s = createState(cfg, [TEAMS[2], TEAMS[3]], seed);
+      s.q = 4;
+      s.clock = 1;
+      s.score = [4, 4];
+      const seen: string[] = [];
+      for (let i = 0; i < 60 * 60 * 8 && s.phase !== PH.FINAL; i++) {
+        step(s, idle);
+        for (const e of s.ev) seen.push(e.k);
+        // keep it level at the horn: nothing goes in during the last second
+        if (!s.so && s.phase === PH.GOAL) throw new Error('scored in the last second');
+      }
+      expect(seen).toContain('soStart');
+      expect(seen).not.toContain('overtime');
+      expect(s.phase).toBe(PH.FINAL);
+      expect(s.score).toEqual([4, 4]);
+      const [a, b] = s.so!.r.map((r) => r.reduce((x, y) => x + y, 0));
+      expect(a).not.toBe(b);
+      expect(s.winner).toBe(a > b ? 0 : 1);
+    }
+  });
+
   it('runs a penalty shot: one on one, clocks stopped, then a draw at centre', () => {
     const s = fresh();
     toPlay(s);

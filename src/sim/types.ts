@@ -240,6 +240,8 @@ export interface Cfg {
   three?: boolean;
   /** SHOOTOUT: no game, just penalty shots in turn, five each and then sudden death. */
   shootout?: boolean;
+  /** Cup rules: a game level at the end of regulation goes to a shootout instead of overtime. */
+  soTie?: boolean;
 }
 
 export interface S {

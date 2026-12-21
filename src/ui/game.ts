@@ -1,5 +1,7 @@
 // Match lifecycle around the menus: attract-mode demo, versus splash, the
 // game itself, pause menu and the post-game screen.
+import { cupScreen } from './cup';
+import { CUP_LEVELS, ROUND_NAMES } from '../cup';
 import { Moment, judge, needText } from '../clutch';
 import { clutchResult, clutchScreen } from './clutch';
 import { passPanel } from './pass';
@@ -27,7 +29,7 @@ export const canvas = document.getElementById('game') as HTMLCanvasElement;
 export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
 
 export interface Spec {
-  kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch';
+  kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch' | 'cup';
   teams: [TeamDef, TeamDef];
   arena: Arena;
   diff: number;
@@ -89,7 +91,7 @@ export function challengeModal(c: Challenge) {
 
 /** A link that hands this exact game to a friend, with the margin to beat. */
 function challengeFor(r: MatchResult, spec: Spec): string | null {
-  if (spec.online || spec.shootout || !TEAMS.some((t) => t.id === spec.teams[1].id)) return null;
+  if (spec.online || spec.shootout || spec.kind === 'cup' || !TEAMS.some((t) => t.id === spec.teams[1].id)) return null;
   return challengeLink({
     id: newChallengeId(),
     n: (save.name || save.crew.name).slice(0, 16),
@@ -195,7 +197,9 @@ export function play(spec: Spec) {
       'div',
       { class: 'where' },
       h('b', null, spec.arena.name),
-      `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
+      spec.kind === 'cup' && save.cup
+        ? `  ·  ${CUP_LEVELS[save.cup.lvl].name} ${ROUND_NAMES[save.cup.round]}  ·  LEVEL AT THE HORN GOES TO A SHOOTOUT`
+        : `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
       h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
     ),
     h(
@@ -243,6 +247,7 @@ export function begin(spec: Spec) {
   } else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
   if (spec.three) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
+  if (spec.kind === 'cup') cfg.soTie = true;
   const jd = spec.moment ? judge(spec.moment) : null;
   const m = new Match({
     canvas,
@@ -471,7 +476,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
-  const pay = settle(r, spec.kind as Exclude<Spec['kind'], 'clutch'>, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, chWon, circuitDone: first && stage + 1 >= TEAMS.length });
+  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', chWon, circuitDone: first && stage + 1 >= TEAMS.length });
   if (first) {
     save.circuit = stage + 1;
     persist();
@@ -510,13 +515,14 @@ function postGame(r: MatchResult, spec: Spec) {
   const brk = (f: () => void) => () => between('results', f);
   const chLink = r.forfeit ? null : challengeFor(r, spec);
   const ts = r.ts;
-  const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
+  const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
     if (spec.kind === 'circuit') {
       if (first) recruit(spec);
       else circuitScreen();
     } else if (spec.kind === 'online' || spec.warm) onlineScreen();
     else if (spec.kind === 'league') leagueScreen();
+    else if (spec.kind === 'cup') cupScreen();
     else playSetup();
   };
   const el = scr(
@@ -610,7 +616,7 @@ function postGame(r: MatchResult, spec: Spec) {
         between('results', mainMenu);
       }, 'ghost'),
       r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
-      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', brk(() => play(spec))),
+      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', brk(() => play(spec))),
       btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
     ),
   );

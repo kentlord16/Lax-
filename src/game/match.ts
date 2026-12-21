@@ -2,7 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
-import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, stageMoment, step } from '../sim/sim';
+import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
@@ -36,6 +36,8 @@ export interface MatchResult {
   quit?: boolean;
   /** A Clutch Moment's outcome. */
   clutch?: Verdict;
+  /** Level at the horn under cup rules: the shootout tally that settled it. */
+  so?: [number, number];
 }
 
 export interface MatchOpts {
@@ -273,7 +275,7 @@ export class Match {
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, fw: this.fw, x: this.feats, clutch: this.verdict ?? undefined, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, clutch: this.verdict ?? undefined, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -942,7 +944,7 @@ export class Match {
           this.psOn = -1;
           const ft = this.feats;
           if (t === 0) {
-            if (e.s?.startsWith('ps') && !s.cfg.shootout) ft.psg++;
+            if (e.s?.startsWith('ps') && !s.so) ft.psg++;
             if (e.s?.includes('btb')) ft.btbg++;
             if (e.s?.includes('gold')) ft.goldg++;
           }
@@ -953,7 +955,7 @@ export class Match {
           else if (e.v) head = 'UNSTOPPABLE!';
           else if (e.s?.includes('btb')) head = 'BEHIND THE BACK!';
           else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
-          else if (e.s?.startsWith('ps')) head = s.cfg.shootout ? 'SCORES!' : 'PENALTY SHOT GOAL!';
+          else if (e.s?.startsWith('ps')) head = s.so ? 'SCORES!' : 'PENALTY SHOT GOAL!';
           if (e.s?.includes('gold') && head === 'GOAL!') head = 'GOLD GOAL!';
           // where it went in, so picking a spot pays off on screen
           const by = Math.abs(s.ball.y);
@@ -1187,7 +1189,7 @@ export class Match {
           // shootout: who's up, and what's riding on it
           const so = s.so;
           const n = e.v ?? 1;
-          const g = s.score;
+          const g = soTally(s);
           let sub = `ROUND ${n}  ·  #${this.num(e.p!)} ${this.nm(e.p!)}`;
           if (so && n > 5) sub = `SUDDEN DEATH  ·  #${this.num(e.p!)} ${this.nm(e.p!)}`;
           else if (so && n === 5 && e.t === 1 && g[0] !== g[1]) sub += g[1] > g[0] ? '  ·  SAVE IT AND WE WIN' : '  ·  SCORE AND THEY LIVE';
@@ -1226,13 +1228,19 @@ export class Match {
           if (!this.r.gl || this.me < 0) fx.banner(txt, `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}`, '#16171b', '#ffe14a', false, 2.4);
           break;
         }
+        case 'soStart':
+          fx.banner('SHOOTOUT', 'LEVEL AT THE HORN  ·  FIVE EACH, THEN SUDDEN DEATH', '#b3261e', '#ffe14a', true, 2.6);
+          sfx('whistle');
+          say('Level at the horn. It goes to a shootout!', true);
+          break;
         case 'overtime':
           fx.banner('SUDDEN DEATH', 'NEXT GOAL WINS', '#b3261e', '#ffe14a', true, 2.4);
           say('Sudden death. Next goal wins.', true);
           break;
         case 'final': {
           const w = e.t!;
-          fx.banner(this.me < 0 ? 'FINAL' : w === 0 ? 'YOU WIN!' : 'YOU LOSE', `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}`, kits[w].c1, kits[w].c2, true, 3);
+          const so = s.so && !s.cfg.shootout ? soTally(s) : null;
+          fx.banner(this.me < 0 ? 'FINAL' : w === 0 ? 'YOU WIN!' : 'YOU LOSE', `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), kits[w].c1, kits[w].c2, true, 3);
           sfx(w === 0 ? 'win' : 'lose');
           if (w === 0) sfx('cheer');
           break;

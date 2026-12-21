@@ -1,4 +1,6 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
+import { cupLine, cupScreen } from './cup';
+import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
 import { passScreen, passStrip } from './pass';
 import { bannerSlot } from '../ads';
@@ -106,6 +108,7 @@ export function mainMenu() {
             leagueBtn(),
             btn('CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
             clutchBtn(),
+            btn('CUP', cupScreen, save.cup && myTie(save.cup) ? 'hot' : '', cupLine()),
             onlineBtn(),
             crewBtn(),
           ),

@@ -2,7 +2,8 @@
 import { CELLYS, cellyById } from './data/cellys';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
-import { genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
+import { CUP_LEVELS, Cup, ME, ROUND_NAMES, myTie, newCup, recordMine } from './cup';
+import { TEAMS, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
@@ -79,6 +80,9 @@ export interface Save {
   head?: string;
   /** Clutch Moments: best stars per moment. */
   clutch?: Record<string, number>;
+  /** The Street Cup in progress (or just finished), and cups won at each level. */
+  cup?: Cup;
+  cups?: number[];
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -303,6 +307,8 @@ export interface SettleX {
   circuitDone?: boolean;
   /** Pass XP for a short run (a Clutch Moment) instead of the game formula. */
   flatXp?: number;
+  /** A Street Cup tie: bank it in the bracket. */
+  cup?: boolean;
 }
 
 /** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
@@ -551,6 +557,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
   if (kind === 'league') leagueLines(lines, r);
+  if (x.cup) cupLines(lines, r);
   if (r.score[0] > 0 && !x.so) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
   if (r.ts[0].hits >= 10) lines.push(['HEAVY HITTER', 20]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
@@ -657,6 +664,35 @@ function passXp(x: { won: boolean; qLen: number; goals: number; online: boolean;
   P.xp += lines.reduce((n, l) => n + l[1], 0);
   const got = crossed(from, P.xp).map(({ tier, r }) => ({ tier, r, cash: grant(r) }));
   return { m: P.m, from, to: P.xp, lines, got };
+}
+
+// ---------------------------------------------------------------- street cup
+
+const crewOvr = (id: string) => (id === ME ? teamOverall(save.crew) : teamOverall(TEAMS.find((t) => t.id === id) ?? save.crew));
+
+export function cupEnter(lvl: number) {
+  save.cup = newCup(lvl, (Math.random() * 1e9) | 0);
+  persist();
+}
+
+export function cupDrop() {
+  delete save.cup;
+  persist();
+}
+
+/** Your cup game into the bracket; a round won pays, the final pays most. */
+function cupLines(lines: [string, number][], r: MatchResult) {
+  const c = save.cup;
+  if (!c || !myTie(c)) return;
+  const round = c.round;
+  const won = r.winner === 0;
+  recordMine(c, r.score[0], r.score[1], won, r.so, crewOvr);
+  const L = CUP_LEVELS[c.lvl];
+  if (won) lines.push([round === 2 ? `${L.name}: CHAMPIONS` : `CUP ${ROUND_NAMES[round]} WON`, L.prize[round]]);
+  if (c.champ === ME) {
+    const t = (save.cups ||= [0, 0, 0, 0]);
+    t[c.lvl] = (t[c.lvl] || 0) + 1;
+  }
 }
 
 // ---------------------------------------------------------------- clutch moments

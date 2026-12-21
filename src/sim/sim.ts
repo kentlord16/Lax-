@@ -1006,12 +1006,22 @@ function whistle(s: S, why: string, toTeam: number, pen: P | null = null) {
   ev(s, { k: 'whistle', s: why, t: toTeam });
 }
 
+/** Goals each side has scored in a shootout. */
+export function soTally(s: S): [number, number] {
+  const r = s.so?.r ?? [[], []];
+  return [r[0].reduce((a, b) => a + b, 0), r[1].reduce((a, b) => a + b, 0)];
+}
+
 function goal(s: S, t: number, pid: number) {
   const b = s.ball;
   const gold = s.gold;
   s.gold = false;
-  s.score[t] += gold ? 2 : 1;
-  s.stats[pid].g++;
+  // a tie-break shootout goal goes in the shootout tally, not the game score
+  const tieBreak = !!s.so && !s.cfg.shootout;
+  if (!tieBreak) {
+    s.score[t] += gold ? 2 : 1;
+    s.stats[pid].g++;
+  }
   const sc = s.P[pid];
   if (sc && !sc.gk && ++sc.qg >= 2 && !sc.hot) {
     sc.hot = true;
@@ -1916,7 +1926,6 @@ function endQuarter(s: S) {
   ev(s, { k: 'horn', v: s.q });
 }
 
-/** Advance the match by one 60 Hz tick. */
 /** A Clutch Moment's starting picture: clock, score, who's in the box and who has the ball. */
 export interface Stage {
   q: number;
@@ -2013,6 +2022,7 @@ export function stageMoment(s: S, m: Stage) {
   s.why = '';
 }
 
+/** Advance the match by one 60 Hz tick. */
 export function step(s: S, inp: [Input, Input]) {
   s.ev.length = 0;
   // a shootout's first shooter is set up before anyone is listening: announce him on the first tick
@@ -2120,7 +2130,12 @@ export function step(s: S, inp: [Input, Input]) {
       }
       if (s.pt <= 0) {
         if (s.q >= 4 && s.score[0] !== s.score[1]) finish(s);
-        else {
+        else if (s.q >= 4 && s.cfg.soTie) {
+          // cup rules: level at the horn goes straight to penalty shots
+          s.so = { r: [[], []], t: 0 };
+          ev(s, { k: 'soStart' });
+          nextShooter(s);
+        } else {
           s.q++;
           s.clock = s.cfg.qLen;
           setupFaceoff(s);
@@ -2161,7 +2176,8 @@ function shootoutNext(s: S, scored: number) {
   so.r[so.t].push(scored);
   const n = [so.r[0].length, so.r[1].length];
   const left = (t: number) => Math.max(0, 5 - n[t]);
-  const g = s.score;
+  // the shootout's own tally (in a SHOOTOUT game that's the score too)
+  const g = [so.r[0].reduce((a, b) => a + b, 0), so.r[1].reduce((a, b) => a + b, 0)];
   // in the first five a side can be out of reach; after that it goes a round at a time, both sides shooting
   const reach = n[0] <= 5 && n[1] <= 5 && (g[0] > g[1] + left(1) || g[1] > g[0] + left(0));
   if (reach || (n[0] >= 5 && n[0] === n[1] && g[0] !== g[1])) {
@@ -2175,7 +2191,8 @@ function shootoutNext(s: S, scored: number) {
 
 function finish(s: S) {
   s.phase = PH.FINAL;
-  s.winner = s.score[0] > s.score[1] ? 0 : 1;
+  const so = s.so && !s.cfg.shootout ? soTally(s) : null;
+  s.winner = so ? (so[0] > so[1] ? 0 : 1) : s.score[0] > s.score[1] ? 0 : 1;
   ev(s, { k: 'final', t: s.winner });
 }
 
