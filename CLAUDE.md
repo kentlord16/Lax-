@@ -133,6 +133,10 @@ the first thing worth doing is playing ten games on a real device and adjusting.
   store functions `passXp`, `passFlat`, `openDrop`. Cosmetics (`src/data/gear.ts`) feed `Renderer.trail`
   and `Scene3.head`.
 - **Ads**: see `ADS.md`. Never put an interstitial before a live online rematch or during play.
+- **Tap to pass**: `Controls.takeTap()` (a floor tap off the buttons, or a quick still touch on the stick side);
+  `Match.toSim` picks the teammate nearest it on screen (`Renderer.pt`) and sets `Input.to` for a few frames.
+  `humanIntent` passes to `inp.to` when it names a teammate. `to` rides in `packInput` (mirrored for the guest).
+- **First launch**: the welcome card's button starts `firstGame()` (menus.ts): Rookie, 90 s quarters, the easiest crew.
 
 ## Camera
 
