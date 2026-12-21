@@ -55,7 +55,9 @@ Right thumb has three buttons that change with the situation:
 | Lower-left | **PASS** to the teammate the stick points at | **SWITCH** to the man nearest the ball |
 | Top | **DODGE**: slips checks, leaves lungers standing | **HIT**: body check |
 
-Hold SHOOT while a pass is in the air to quick-stick it. The flame button appears when GRIT is full.
+Hold SHOOT while a pass is in the air to quick-stick it. Tap a teammate on the floor to pass straight to him.
+The flame button appears when GRIT is full; leave it and a second, red bar fills toward a RAMPAGE.
+DODGE with your back to the boards for a wall spin.
 
 ## The rules it follows
 
