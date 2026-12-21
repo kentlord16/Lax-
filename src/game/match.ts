@@ -1164,7 +1164,7 @@ export class Match {
         case 'pshot': {
           this.psOn = e.p!;
           const mine = e.t === 0 && this.me >= 0;
-          if (p) fx.pop(p.x, p.y, mine ? 'ONE ON ONE · NO PASSING' : 'ONE ON ONE', mine ? '#3cf0ff' : '#ff4a3a', 0.85, 8);
+          if (p) fx.pop(p.x, p.y, mine ? 'ONE ON ONE · NO PASSING' : this.me >= 0 ? 'IN GOAL: PUSH THE STICK TO CHEAT A SIDE' : 'ONE ON ONE', mine ? '#3cf0ff' : '#ff4a3a', 0.85, 8);
           sfx('whistle', 0.4);
           if (mine) this.o.audio.buzz(25);
           say(mine ? pick(['All yours. Beat him.', 'Him and the goalie. Nobody else.']) : pick(['Their shooter, our goalie. Here we go.', 'Stand tall in there.']), true);

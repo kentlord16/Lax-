@@ -578,7 +578,10 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   // a human who picks a corner (high or low, off the goalie) earns a little for it
   // a one-timer off a DIME pass goes in more
   const dime = qs && b.assist >= 0 && b.assist !== p.id && s.P[b.assist]?.tr === 'playmaker' && s.P[b.assist].team === t;
-  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0);
+  // a penalty shot at a human goalie: he can cheat to a side with the stick; guess right and he's there
+  const lean = s.ps?.live && s.cfg.human[1 - t] ? s.prev[1 - t].my : 0;
+  const guess = Math.abs(lean) > 0.45 && Math.abs(ty) > 0.6 ? (Math.sign(lean) === Math.sign(ty) ? -0.08 : 0.1) : 0;
+  const pg = guess + shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0);
   const perfect = isPerfect(p, charge);
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
@@ -1118,6 +1121,12 @@ function psTick(s: S, inp: [Input, Input]) {
       p.vy *= 0.8;
     }
     if (s.phase !== PH.PLAY) return;
+  }
+  // a human goalie leans with the stick, to cheat toward the side he thinks it's going
+  const gt = 1 - sh.team;
+  if (g && s.cfg.human[gt] && g.st === PS.FREE && !ps.shot) {
+    const want = clamp(inp[gt].my, -1, 1) * GOAL_HALF * 0.55;
+    g.y += (want - g.y) * Math.min(1, 7 * DT);
   }
   ballTick(s);
   if (s.phase !== PH.PLAY || !s.ps) return;
