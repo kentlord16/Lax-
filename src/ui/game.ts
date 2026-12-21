@@ -10,7 +10,7 @@ import { cfgForDifficulty, defaultCfg } from '../sim/sim';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { DIVS, ordinal, rankOf, standings } from '../league';
-import { dropEscrow, paybackFor, persist, placeBet, save, settle } from '../store';
+import { Challenge, chPrize, challengeLink, dropEscrow, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
 import { brag, btn, h, modal, mount, root, scr, seg, toast } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, howToBody, mainMenu, playSetup } from './menus';
@@ -37,6 +37,60 @@ export interface Spec {
   bet?: number;
   odds?: number;
   online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer; p2p?: boolean };
+  /** Playing a friend's "beat my score" link. */
+  challenge?: Challenge;
+}
+
+const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
+
+/** Someone sent a "beat my score" link: show what they did and offer the same game. */
+export function challengeModal(c: Challenge) {
+  const opp = TEAMS.find((t) => t.id === c.o);
+  const arena = ARENAS.find((a) => a.id === c.a);
+  if (!opp || !arena) {
+    toast("THAT CHALLENGE DIDN'T COME THROUGH");
+    return;
+  }
+  const beaten = save.chBeat?.includes(c.id);
+  const res = c.m > 0 ? `beat ${opp.name} ${c.g}–${c.ga}` : c.m < 0 ? `lost to ${opp.name} ${c.g}–${c.ga}` : `drew ${opp.name} ${c.g}–${c.ga}`;
+  const rules = c.r === 2 ? '3 ON 3' : c.r === 1 ? 'STREET RULES' : 'LEAGUE RULES';
+  const close = modal(
+    `${c.n} CHALLENGES YOU`,
+    [
+      h('p', { class: 'chline' }, `${c.n} ${res}.`),
+      h('p', { class: 'chwhere' }, `${arena.name} · ${DIFFS[c.d]} · ${Math.round(c.q / 60)} MIN QUARTERS · ${rules}`),
+      h('div', { class: 'chbar' }, h('span', null, 'BEAT'), h('b', null, fmtM(c.m)), h('span', null, beaten ? 'ALREADY BEATEN' : `WIN BY MORE · +$${chPrize(c)}`)),
+      h('p', { class: 'chwhere' }, 'Your crew, their game. Win by more than they did.'),
+    ],
+    [
+      ['NOT NOW', () => close(), 'ghost'],
+      [
+        'PLAY IT',
+        () => {
+          close();
+          play({ kind: 'quick', teams: [save.crew, opp], arena, diff: c.d, qLen: c.q, street: c.r > 0, three: c.r === 2, challenge: c });
+        },
+        'pri',
+      ],
+    ],
+  );
+}
+
+/** A link that hands this exact game to a friend, with the margin to beat. */
+function challengeFor(r: MatchResult, spec: Spec): string | null {
+  if (spec.online || !TEAMS.some((t) => t.id === spec.teams[1].id)) return null;
+  return challengeLink({
+    id: newChallengeId(),
+    n: (save.name || save.crew.name).slice(0, 16),
+    o: spec.teams[1].id,
+    a: spec.arena.id,
+    d: spec.diff,
+    q: spec.qLen,
+    r: spec.three ? 2 : spec.street ? 1 : 0,
+    m: r.score[0] - r.score[1],
+    g: r.score[0],
+    ga: r.score[1],
+  });
 }
 
 let cur: Match | null = null;
@@ -367,10 +421,22 @@ function postGame(r: MatchResult, spec: Spec) {
     save.circuit = stage + 1;
     persist();
   }
+  // a friend's challenge: did you beat their margin? pays once per link
+  const ch = spec.challenge;
+  const mine = r.score[0] - r.score[1];
+  const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
+  let chPay = 0;
+  if (ch && chWon && !save.chBeat?.includes(ch.id)) {
+    chPay = chPrize(ch);
+    save.cash += chPay;
+    save.chBeat = [...(save.chBeat || []).slice(-60), ch.id];
+    persist();
+  }
   startDemo();
   audio.music('menu');
   const [a, b] = spec.teams;
   const row = tugRow(a, b);
+  const chLink = r.forfeit ? null : challengeFor(r, spec);
   const ts = r.ts;
   const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
@@ -396,7 +462,7 @@ function postGame(r: MatchResult, spec: Spec) {
         h('div', { class: 'sc' + (!won ? ' w' : '') }, r.score[1]),
         h('div', { class: 't hide-narrow', style: `background:${b.c1};color:${tc(b.c1)}` }, b.abbr),
       ),
-      countUp(save.cash - pay.total, save.cash),
+      countUp(save.cash - pay.total - chPay, save.cash),
     ),
     h(
       'div',
@@ -424,6 +490,15 @@ function postGame(r: MatchResult, spec: Spec) {
         h(
           'div',
           { class: 'col grow' },
+          ch
+            ? h(
+                'div',
+                { class: 'panel chres' + (chWon ? ' ok' : '') },
+                h('h3', null, `${ch.n}'S CHALLENGE`),
+                h('div', { class: 'chbar' }, h('span', null, 'YOU'), h('b', null, fmtM(mine)), h('span', null, ch.n), h('b', null, fmtM(ch.m))),
+                h('p', null, chWon ? (chPay ? `BEATEN · +$${chPay}` : 'BEATEN AGAIN') : mine === ch.m ? 'LEVEL ON MARGIN · NEEDED ONE MORE GOAL' : 'NOT THIS TIME · RUN IT BACK'),
+              )
+            : null,
           pay.rep ? repPanel(pay.rep) : null,
           spec.kind === 'league' ? leagueNote() : null,
           h(
@@ -447,12 +522,12 @@ function postGame(r: MatchResult, spec: Spec) {
     h(
       'div',
       { class: 'foot' },
-      h('div', { class: 'earned' + (pay.total < 0 ? ' neg' : '') }, pay.total < 0 ? 'LOST ' : 'EARNED ', h('b', null, money(pay.total))),
+      h('div', { class: 'earned' + (pay.total + chPay < 0 ? ' neg' : '') }, pay.total + chPay < 0 ? 'LOST ' : 'EARNED ', h('b', null, money(pay.total + chPay))),
       btn('MAIN MENU', () => {
         if (spec.online?.p2p) hangUp();
         mainMenu();
       }, 'ghost'),
-      r.forfeit ? null : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
+      r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
       spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
       btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', next, 'pri'),
     ),

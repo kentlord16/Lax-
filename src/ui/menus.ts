@@ -6,10 +6,10 @@ import { portrait } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { TRAIT_MAX, claimDaily, joinCode, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, claimDaily, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
-import { DIFFS, play, startDemo } from './game';
+import { DIFFS, challengeModal, play, startDemo } from './game';
 import { leagueLine, leagueScreen } from './league';
 import { canInstall, install, installNudge } from './install';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
@@ -40,7 +40,7 @@ export function titleScreen() {
   const el = scr(
     'title',
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, joinCode ? `TAP TO JOIN ROOM ${joinCode}` : 'TAP TO START'),
+    h('div', { class: 'tap' }, joinCode ? `TAP TO JOIN ROOM ${joinCode}` : challenge ? `TAP TO TAKE ${challenge.n}'S CHALLENGE` : 'TAP TO START'),
   );
   el.addEventListener(
     'pointerdown',
@@ -51,12 +51,23 @@ export function titleScreen() {
       audio.play('bighit', { vol: 0.6 });
       if (window.matchMedia('(pointer: coarse)').matches) goFull();
       const j = takeJoinCode();
+      // a friend's "beat my score" link: the menu puts it in front of them once it's up
+      pendingCh = takeChallenge();
       if (j) joinFromLink(j);
       else mainMenu();
     },
     { once: true },
   );
   mount(el);
+}
+
+let pendingCh: Challenge | null = null;
+
+/** Show a challenge that came in on the link, once. */
+function showChallenge() {
+  const c = pendingCh;
+  pendingCh = null;
+  if (c) challengeModal(c);
 }
 
 export function allTeams(): TeamDef[] {
@@ -136,7 +147,12 @@ export function mainMenu() {
   mount(el);
   if (!save.seenIntro) {
     // the daily card shows from tomorrow
-    return intro();
+    return intro(showChallenge);
+  }
+  if (pendingCh) {
+    // came in on a friend's challenge: that first, the daily card can wait for the next trip here
+    if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
+    return showChallenge();
   }
   // once a day: the streak reward, then last season's result if the week has turned
   const season = () => {
@@ -322,7 +338,7 @@ export function playSetup() {
 }
 
 /** One-time controls card the first time someone reaches the menu. */
-function intro() {
+function intro(then?: () => void) {
   if (save.seenIntro) return;
   save.seenIntro = true;
   persist();
@@ -340,7 +356,7 @@ function intro() {
         h('li', null, h('b', null, '30 SECONDS'), ' — get a shot on goal before the shot clock runs out.'),
       ),
     ],
-    [['LET\'S GO', () => {}, 'pri']],
+    [['LET\'S GO', () => then?.(), 'pri']],
   );
 }
 

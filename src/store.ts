@@ -57,6 +57,8 @@ export interface Save {
   invitedBy?: string;
   /** Asked once whether to put the game on the home screen. */
   askedInstall?: boolean;
+  /** Friend challenges already beaten (each pays once). */
+  chBeat?: string[];
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -282,15 +284,78 @@ export function takeJoinCode() {
   return c;
 }
 
+/**
+ * "Beat my score": the same crew to face, floor, level, length and rules. You bring your own crew and try to
+ * win by more than they did.
+ */
+export interface Challenge {
+  id: string;
+  n: string; // who sent it
+  o: string; // opponent crew id
+  a: string; // arena id
+  d: number;
+  q: number;
+  r: number; // 0 league rules, 1 street, 2 three on three
+  m: number; // their margin
+  g: number;
+  ga: number;
+}
+
+export let challenge: Challenge | null = null;
+
+export function takeChallenge() {
+  const c = challenge;
+  challenge = null;
+  return c;
+}
+
+/** What beating a friend's challenge pays, the first time. */
+export const chPrize = (c: Challenge) => 50 + 25 * c.d;
+
+export function challengeLink(c: Challenge) {
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify(c)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return location.origin + location.pathname + `?ch=${b}` + (save.name ? `&f=${save.online.id}` : '');
+}
+
+export function newChallengeId() {
+  return rid(8);
+}
+
+function parseChallenge(raw: string): Challenge | null {
+  try {
+    const j = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/')))));
+    const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : lo);
+    const str = (v: unknown, re: RegExp) => (typeof v === 'string' && re.test(v) ? v : '');
+    const c: Challenge = {
+      id: str(j.id, /^[a-z0-9]{4,16}$/),
+      n: (typeof j.n === 'string' ? j.n : '').replace(/[^A-Za-z0-9 .'_-]/g, '').trim().slice(0, 16).toUpperCase() || 'A FRIEND',
+      o: str(j.o, /^[a-z0-9_-]{1,24}$/),
+      a: str(j.a, /^[a-z0-9_-]{1,24}$/),
+      d: num(j.d, 0, 3),
+      q: num(j.q, 60, 300),
+      r: num(j.r, 0, 2),
+      m: num(j.m, -40, 40),
+      g: num(j.g, 0, 60),
+      ga: num(j.ga, 0, 60),
+    };
+    return c.id && c.o && c.a ? c : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A shared link (?f=<their online id>) makes them a friend next time you go online. */
 export function takeLinkParam() {
   const q = new URLSearchParams(location.search);
   const j = q.get('join');
   if (j && /^[A-Za-z0-9]{4}$/.test(j)) joinCode = j.toUpperCase();
   q.delete('join');
+  const ch = q.get('ch');
+  if (ch) challenge = parseChallenge(ch);
+  q.delete('ch');
   const f = q.get('f');
   if (!f) {
-    if (j) history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
+    if (j || ch) history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
     return;
   }
   q.delete('f');

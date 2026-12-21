@@ -2310,3 +2310,54 @@ input.codein {
     grid-template-columns: 1fr;
   }
 }
+
+/* "beat my score" challenges */
+.chline {
+  font-family: var(--head);
+  font-size: 20px !important;
+  letter-spacing: 0.02em;
+  margin: 2px 0 2px;
+  text-transform: uppercase;
+}
+.chwhere {
+  color: var(--dim);
+  margin: 2px 0 8px;
+}
+.chbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #000;
+  border-left: 5px solid var(--y);
+  padding: 6px 12px;
+  margin: 6px 0;
+  font-family: var(--head);
+  letter-spacing: 0.04em;
+}
+.chbar span {
+  color: var(--dim);
+  font-size: 14px;
+}
+.chbar b {
+  font-weight: 400;
+  font-size: 30px;
+  color: var(--y);
+  line-height: 1;
+}
+.chbar span:last-child {
+  margin-left: auto;
+  color: var(--g);
+}
+.chres p {
+  margin: 4px 0 0;
+  font-family: var(--head);
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+.chres.ok p {
+  color: var(--g);
+}
+.chres .chbar span:last-child {
+  margin-left: 0;
+  color: var(--dim);
+}
