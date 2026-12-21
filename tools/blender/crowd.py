@@ -14,8 +14,8 @@ def fan(pose, subs, decim):
     J, R, E = {}, {}, []
     def j(n, p, r): J[n] = p; R[n] = r if isinstance(r, tuple) else (r, r)
     j('hip', (0, 1.25, 0), (0.34, 0.25)); j('waist', (0.01, 1.45, 0), (0.33, 0.24)); j('chest', (0.03, 2.0, 0), (0.4, 0.27))
-    j('neck', (0.03, 2.36, 0), 0.13); j('head', (0.06, 2.72, 0), 0.33); j('crown', (0.04, 3.0, 0), 0.17)
-    E += [('hip', 'waist'), ('waist', 'chest'), ('chest', 'neck'), ('neck', 'head'), ('head', 'crown')]
+    j('neck', (0.03, 2.4, 0), 0.13)
+    E += [('hip', 'waist'), ('waist', 'chest'), ('chest', 'neck')]
     P = POSES[pose]
     for s, n in ((-1, 'L'), (1, 'R')):
         j('kn' + n, (0.03, 0.64, s * 0.17), 0.15); j('an' + n, (0.0, 0.1, s * 0.18), 0.12); j('to' + n, (0.22, 0.04, s * 0.18), 0.1)
@@ -38,6 +38,11 @@ def fan(pose, subs, decim):
         d = ob.modifiers.new('dec', 'DECIMATE'); d.ratio = decim
     bpy.ops.object.convert(target='MESH')
     bm = bmesh.new(); bm.from_mesh(ob.data)
+    # a proper round head (decimated skin heads went boxy), a touch taller than wide, chin forward
+    lo = decim < 0.15
+    from mathutils import Matrix
+    hm = Matrix.Translation(B((0.07, 2.72, 0))) @ Matrix.Diagonal((0.29, 0.27, 0.33, 1))
+    bmesh.ops.create_uvsphere(bm, u_segments=7 if lo else 10, v_segments=5 if lo else 7, radius=1.0, matrix=hm)
     # crisp cuts: waist line, wrists, neck, hair line
     for co, no in (((0, 1.36, 0), (0, 1, 0)), ((0, 2.44, 0), (0, 1, 0)), ((0, 2.78, 0), (0, 1, 0))):
         bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=B(co), plane_no=Vector((no[0], -no[2], no[1])))
@@ -47,8 +52,10 @@ def fan(pose, subs, decim):
     for f in bm.faces:
         c = G(f.calc_center_median())
         y = c[1]
-        if y > 2.44:
-            z = HAIR if (y > 2.78 or c[0] < -0.08) else SKIN
+        if y > 2.44 and abs(c[2]) < 0.36:
+            z = HAIR if (y > 2.8 or (c[0] < -0.1 and y > 2.66)) else SKIN
+        elif y > 2.32 and abs(c[2]) < 0.24:
+            z = SKIN
         elif y > 2.32 and abs(c[2]) < 0.2:
             z = SKIN
         elif y < 1.36:
