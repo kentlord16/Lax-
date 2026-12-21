@@ -264,6 +264,7 @@ def export(ob, J, zonef, rigid=None):
 def shoe(J, n, lo=False):
     # lofted sneaker: superellipse plan, sole band, upper arc, side stripe; rigid on the foot bone
     ank = J['ank' + n]
+    zc = ank[2]                 # under its own leg (it used to sit on the centre line, both shoes in one place)
     gy = ank[1] - 0.41          # floor under a planted foot
     sole_t = 0.075
     x0, x1 = ank[0] - 0.24, ank[0] + 0.58
@@ -291,10 +292,10 @@ def shoe(J, n, lo=False):
             # superellipse arc of the upper
             cz = math.copysign(abs(c) ** 0.7, c)
             sy = abs(s_) ** 0.38
-            pts.append((x, gy + sole_t + (top - gy - sole_t) * sy, half * cz))
+            pts.append((x, gy + sole_t + (top - gy - sole_t) * sy, zc + half * cz))
         # sole: straight walls down to the floor and a flat bottom
-        sole_pts = [(x, gy, -half * 1.04), (x, gy, half * 1.04), (x, gy + sole_t, half * 1.04)]
-        ring = [sole_pts[1], sole_pts[2]] + pts[:] + [(x, gy + sole_t, -half * 1.04), sole_pts[0]]
+        sole_pts = [(x, gy, zc - half * 1.04), (x, gy, zc + half * 1.04), (x, gy + sole_t, zc + half * 1.04)]
+        ring = [sole_pts[1], sole_pts[2]] + pts[:] + [(x, gy + sole_t, zc - half * 1.04), sole_pts[0]]
         rings.append(ring)
     RN = len(rings[0])
     for r in rings: verts += [B(p) for p in r]
@@ -315,7 +316,7 @@ def shoe(J, n, lo=False):
     # caps at heel and toe
     for si, rev in ((0, True), (NS, False)):
         cx = sum(p[0] for p in rings[si]) / RN; cy = sum(p[1] for p in rings[si]) / RN
-        ci = len(verts); verts.append(B((cx, cy, 0)))
+        ci = len(verts); verts.append(B((cx, cy, zc)))
         for k in range(RN):
             a = si * RN + k; b2 = si * RN + (k + 1) % RN
             faces.append((ci, b2, a) if rev else (ci, a, b2)); zf.append(SHOE)
