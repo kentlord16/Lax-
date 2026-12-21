@@ -806,7 +806,12 @@ export class Match {
       const mine = e.t === 0 || (p && p.team === 0 && e.t === undefined);
       switch (e.k) {
         case 'pass':
-          sfx('pass');
+          if (e.v) {
+            // floated over a man in the lane: softer release, a little air under it
+            sfx('pass', 0.6);
+            sfx('whiff', 0.7);
+            if (p && p.team === 0 && this.me >= 0) fx.pop(p.x, p.y, 'OVER THE TOP', '#9fe8ff', 0.6);
+          } else sfx('pass');
           break;
         case 'fake':
           sfx('whiff', 0.8);

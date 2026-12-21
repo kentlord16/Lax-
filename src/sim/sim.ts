@@ -434,6 +434,17 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   let ay = tgt.y + tgt.vy * T * 0.9;
   d = Math.hypot(ax - p.x, ay - p.y) || 1;
   T = d / speed;
+  // a man sitting in the middle of a long lane gets it floated over his stick: slower, but out of reach up top
+  const lob = d > 22 && laneBlocked(s, p, ax, ay, d);
+  let sp = speed;
+  if (lob) {
+    T = Math.max(d / (speed * 0.66), 0.9);
+    ax = tgt.x + tgt.vx * T * 0.9;
+    ay = tgt.y + tgt.vy * T * 0.9;
+    d = Math.hypot(ax - p.x, ay - p.y) || 1;
+    T = Math.max(d / (speed * 0.66), 0.9);
+    sp = d / T;
+  }
   const press = nearestOpp(s, p, p.team).d < 3.5 ? 1 : 0;
   const err = (rnd(s) - 0.5) * ((100 - p.a.stk) * 0.0016 + press * 0.05) * (dime ? 0.45 : 1);
   const an = Math.atan2(ay - p.y, ax - p.x) + err;
@@ -442,8 +453,8 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   b.x = p.x + Math.cos(an) * 1.6;
   b.y = p.y + Math.sin(an) * 1.6;
   b.z = 5;
-  b.vx = Math.cos(an) * speed;
-  b.vy = Math.sin(an) * speed;
+  b.vx = Math.cos(an) * sp;
+  b.vy = Math.sin(an) * sp;
   b.vz = 16 * T - 0.5 / Math.max(T, 0.05);
   b.tgt = tgt.id;
   b.from = p.id;
@@ -458,7 +469,20 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   p.face = an;
   tgt.qsT = 0;
   if (s.cfg.human[p.team] && !tgt.gk) s.ctrl[p.team] = tgt.id;
-  ev(s, { k: 'pass', p: p.id, p2: tgt.id });
+  ev(s, { k: 'pass', p: p.id, p2: tgt.id, v: lob ? 1 : 0 });
+}
+
+/** True when a defender stands in the middle third of the lane from p to (ax, ay), where a lob clears him. */
+function laneBlocked(s: S, p: P, ax: number, ay: number, d: number) {
+  const ux = (ax - p.x) / d;
+  const uy = (ay - p.y) / d;
+  for (const o of s.P) {
+    if (o.team === p.team || o.gk || !able(o)) continue;
+    const t = (o.x - p.x) * ux + (o.y - p.y) * uy;
+    if (t < d * 0.32 || t > d * 0.68) continue;
+    if (Math.abs((o.y - p.y) * ux - (o.x - p.x) * uy) < 3.4) return true;
+  }
+  return false;
 }
 
 /** A quick tap of shoot sells a shot: the goalie bites toward the aim side and a close defender may lunge. */

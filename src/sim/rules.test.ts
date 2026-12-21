@@ -62,6 +62,43 @@ describe('box lacrosse rules', () => {
     expect([PS.STAGGER, PS.FREE]).toContain(d.st);
   });
 
+  it('floats a long pass over a man standing in the middle of the lane', () => {
+    const s = fresh();
+    toPlay(s);
+    s.cfg.human = [true, false];
+    for (const o of s.P) {
+      if (o.gk) continue;
+      o.x = o.team ? 40 : -40;
+      o.y = o.id % 2 ? 28 : -28;
+      o.vx = o.vy = 0;
+      o.st = PS.FREE;
+    }
+    const a = s.P[1];
+    const r = s.P[3];
+    const d = s.P[8];
+    a.x = -12;
+    a.y = 0;
+    r.x = 22;
+    r.y = 0;
+    d.x = 5;
+    d.y = 0.6;
+    s.ball.owner = 1;
+    s.ball.mode = BM.HELD;
+    s.poss = 0;
+    s.ctrl[0] = 1;
+    step(s, [{ ...noInput(), a: true, mx: 1 }, noInput()] as any);
+    expect(s.ball.mode).toBe(BM.PASS);
+    expect(s.ball.tgt).toBe(3);
+    expect(s.ev.find((e) => e.k === 'pass')?.v).toBe(1);
+    let top = 0;
+    for (let i = 0; i < 40 && s.ball.mode === BM.PASS; i++) {
+      step(s, idle);
+      if (Math.abs(s.ball.x - 5) < 2) top = Math.max(top, s.ball.z);
+    }
+    // over his stick where he stands
+    expect(top).toBeGreaterThan(7.5);
+  });
+
   it('runs a penalty shot: one on one, clocks stopped, then a draw at centre', () => {
     const s = fresh();
     toPlay(s);
