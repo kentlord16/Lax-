@@ -135,7 +135,7 @@ export function mirrorEvents(evs: Ev[]): Ev[] {
 }
 
 export function packInput(i: Input, mirror: boolean): number[] {
-  return [r2(mirror ? -i.mx : i.mx), r2(i.my), (i.spr ? 1 : 0) | (i.a ? 2 : 0) | (i.b ? 4 : 0) | (i.c ? 8 : 0) | (i.g ? 16 : 0), Number.isFinite(i.ay) ? r2(i.ay!) : 9, Number.isFinite(i.az) ? r2(i.az!) : 9];
+  return [r2(mirror ? -i.mx : i.mx), r2(i.my), (i.spr ? 1 : 0) | (i.a ? 2 : 0) | (i.b ? 4 : 0) | (i.c ? 8 : 0) | (i.g ? 16 : 0), Number.isFinite(i.ay) ? r2(i.ay!) : 9, Number.isFinite(i.az) ? r2(i.az!) : 9, i.to !== undefined && i.to >= 0 ? (mirror ? mid(i.to) : i.to) : -1];
 }
 
 export function unpackInput(a: number[], into: Input) {
@@ -151,4 +151,6 @@ export function unpackInput(a: number[], into: Input) {
   const az = +a[4];
   into.ay = ay >= -1 && ay <= 1 ? ay : NaN;
   into.az = az >= -1 && az <= 1 ? az : NaN;
+  const to = a.length > 5 ? a[5] | 0 : -1;
+  into.to = to >= 0 && to < 12 ? to : undefined;
 }

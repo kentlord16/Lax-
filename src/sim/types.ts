@@ -92,6 +92,7 @@ export interface Input {
   g: boolean; // unleash grit
   ay?: number; // shot aim across the goal mouth -1..1 (NaN / missing = use the stick)
   az?: number; // shot aim low..high -1..1 (NaN / missing = wherever it goes)
+  to?: number; // pass straight to this teammate (a tap on him); missing = whoever the stick points at
 }
 
 export const noInput = (): Input => ({ mx: 0, my: 0, spr: false, a: false, b: false, c: false, g: false });

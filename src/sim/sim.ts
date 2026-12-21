@@ -1538,7 +1538,9 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
   const dodgeNow = p.st === PS.FREE && p.cdDodge <= 0 && s.bufC[tm] > 0;
   if (dodgeNow) s.bufC[tm] = 0;
   if (mine) {
-    const pt = passTarget(s, p, inp.mx, inp.my, s.ptg[tm]);
+    // a tap on a teammate names him; otherwise the stick picks
+    const named = inp.to !== undefined && inp.to >= 0 ? s.P[inp.to] : undefined;
+    const pt = named && named.team === p.team && named.id !== p.id && named.st !== PS.BOX ? named : passTarget(s, p, inp.mx, inp.my, s.ptg[tm]);
     s.ptg[tm] = pt ? pt.id : -1;
     it.passTo = s.ptg[tm];
     // a pass pressed mid-dodge (or while staggered) fires the moment you're free again

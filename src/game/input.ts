@@ -33,7 +33,7 @@ export class Controls {
   onPause: () => void = () => {};
   onTap: () => void = () => {};
   private keys = new Set<string>();
-  private stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0, on: false };
+  private stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0, on: false, at: 0, far: 0 };
   private btns: Btn[] = [];
   private ptr = new Map<number, Btn['id'] | 'stick'>();
   private W = 0;
@@ -128,9 +128,9 @@ export class Controls {
     } else {
       const stickSide = this.lefty ? x > this.W * 0.5 : x < this.W * 0.5;
       if (stickSide && e.pointerType !== 'mouse') {
-        this.stick = { id: e.pointerId, ox: x, oy: y, x, y, on: true };
+        this.stick = { id: e.pointerId, ox: x, oy: y, x, y, on: true, at: performance.now(), far: 0 };
         this.ptr.set(e.pointerId, 'stick');
-      }
+      } else this.tapAt = { x, y, at: performance.now() };
     }
     try {
       this.el.setPointerCapture(e.pointerId);
@@ -151,6 +151,7 @@ export class Controls {
     if (k === 'stick') {
       this.stick.x = x;
       this.stick.y = y;
+      this.stick.far = Math.max(this.stick.far, Math.hypot(x - this.stick.ox, y - this.stick.oy));
       // let the base trail the thumb so it never runs out of travel
       const R = 50 * this.ui;
       const dx = x - this.stick.ox;
@@ -180,8 +181,11 @@ export class Controls {
   private pu(e: PointerEvent) {
     const k = this.ptr.get(e.pointerId);
     this.ptr.delete(e.pointerId);
-    if (k === 'stick') this.stick.on = false;
-    else if (k) {
+    if (k === 'stick') {
+      this.stick.on = false;
+      // a quick, still touch on the stick side is a tap, not a push
+      if (performance.now() - this.stick.at < 230 && this.stick.far < 12 * this.ui) this.tapAt = { x: this.stick.ox, y: this.stick.oy, at: performance.now() };
+    } else if (k) {
       const b = this.btns.find((q) => q.id === k);
       if (b) b.down = false;
       if (k === 'b') this.drag.on = false;
@@ -195,6 +199,16 @@ export class Controls {
     const x = Math.max(-1, Math.min(1, (this.drag.x - this.drag.ox) / R));
     const y = Math.max(-1, Math.min(1, (this.drag.oy - this.drag.y) / R));
     return Math.hypot(x, y) < 0.05 ? { x: 0, y: 0 } : { x, y };
+  }
+
+  /** A tap on the floor away from the buttons (tap a teammate to pass to him). */
+  private tapAt: { x: number; y: number; at: number } | null = null;
+
+  /** The last floor tap if it's fresh, once. */
+  takeTap(): { x: number; y: number } | null {
+    const t = this.tapAt;
+    this.tapAt = null;
+    return t && performance.now() - t.at < 250 ? t : null;
   }
 
   private btn(id: Btn['id']) {

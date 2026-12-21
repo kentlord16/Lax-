@@ -159,6 +159,8 @@ export class Match {
   private fightCd = 75;
   private fw = 0;
   private feats = noFeats();
+  /** A tap-to-pass in flight: who it's for, and frames left. */
+  private tapPass: { id: number; n: number; from: number } | null = null;
   /** Who's lifting the cup (a won cup final), or -1. */
   private hoist = -1;
   private verdict: Verdict | null = null;
@@ -361,6 +363,37 @@ export class Match {
     }
     i.ay = ay;
     i.az = az;
+    // tap a teammate to hit him: the stick points at him for a frame, then PASS
+    const tp = this.ctl.takeTap();
+    if (tp && c && s.ball.owner === c.id && s.phase === PH.PLAY && this.me >= 0 && !this.replay) {
+      let best = -1;
+      let bd = 64 * this.r.ui;
+      for (const q of s.P) {
+        if (q.team !== 0 || q.id === c.id || q.gk || q.st === PS.BOX) continue;
+        const pr = this.r.pt(q.x, q.y, 3);
+        const d = Math.hypot(pr[0] - tp.x, pr[1] - tp.y);
+        if (d < bd) {
+          bd = d;
+          best = q.id;
+        }
+      }
+      if (best >= 0) this.tapPass = { id: best, n: 3, from: c.id };
+    }
+    if (this.tapPass) {
+      const q = s.P[this.tapPass.id];
+      // only while the man who tapped still has it: once it's gone, it's gone
+      if (q && c && c.id === this.tapPass.from && s.ball.owner === c.id) {
+        const dx = q.x - c.x;
+        const dy = q.y - c.y;
+        const m = Math.hypot(dx, dy) || 1;
+        i.mx = dx / m;
+        i.my = dy / m;
+        i.to = q.id;
+        i.a = this.tapPass.n <= 2;
+        this.tapPass.n--;
+        if (this.tapPass.n <= 0) this.tapPass = null;
+      } else this.tapPass = null;
+    }
     return i;
   }
 
