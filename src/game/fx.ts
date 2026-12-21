@@ -59,6 +59,8 @@ export class Fx {
   rattle = 0; // glass / fence shake
   net: [number, number] = [0, 0]; // net ripple per end (index 0 = -x goal)
   shootT: number[] = new Array(12).fill(0);
+  /** The last shot was thrown behind the back (picks the wind-up). */
+  btb: boolean[] = new Array(12).fill(false);
   hitT: number[] = new Array(12).fill(0);
   zoomKick = 0;
 

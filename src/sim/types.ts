@@ -183,6 +183,8 @@ export interface Ball {
   noPick: number; // player who can't re-scoop for a moment
   noPickT: number;
   hot: boolean; // shot thrown with grit on
+  /** Thrown behind the back: carrying away from the net, he let it go without turning. */
+  btb?: boolean;
 }
 
 export interface Ev {

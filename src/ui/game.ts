@@ -77,6 +77,8 @@ const TIPS = [
   'A ★ means a signature trait. Teach your guys one in MY CREW.',
   'Down late? Pause and set PRESS and CRASH NET. Up late? PACK IT IN.',
   'Beat a crew on their floor and you can poach their star, trait and all.',
+  'Running away from the net? A quick flick of SHOOT goes behind the back. The goalie reads it late.',
+  'Hack a man in alone from behind and he gets a penalty shot. Keep your stick to yourself.',
 ];
 
 /** Each crew's signature players, for the VS card. */

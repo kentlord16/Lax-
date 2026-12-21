@@ -283,6 +283,7 @@ function setOwner(s: S, pid: number) {
   b.mode = BM.HELD;
   b.vx = b.vy = b.vz = 0;
   b.hot = false;
+  b.btb = false;
   if (s.poss !== t) {
     const had = s.poss;
     s.poss = t;
@@ -503,7 +504,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   p.aiCharge = 0;
   p.qs = false;
   const grit = s.gritT[t] > 0;
-  const speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (grit ? 14 : 0) + (p.tr === 'cannon' ? 10 : 0);
+  let speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (grit ? 14 : 0) + (p.tr === 'cannon' ? 10 : 0);
   if (front < 1) {
     // from behind the goal line it's just a dump in front
     const an = Math.atan2(-p.y, gx - dir * 8 - p.x);
@@ -518,15 +519,20 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   }
   const ty = (Number.isNaN(aimY) ? bestAim(s, p) * 0.7 : clamp(aimY, -1, 1)) * GOAL_HALF * AIM_REACH;
   const d = Math.hypot(gx - p.x, p.y);
+  // behind the back: a quick flick while carrying away from the net, without turning round.
+  // Less on it and harder to place, but the goalie reads it late.
+  const btb = !qs && charge < BTB_MAX && awayFromNet(p) && front > 4 && d < 42;
+  if (btb) speed *= 0.88;
   // a human who picks a corner (high or low, off the goalie) earns a little for it
   // a one-timer off a DIME pass goes in more
   const dime = qs && b.assist >= 0 && b.assist !== p.id && s.P[b.assist]?.tr === 'playmaker' && s.P[b.assist].team === t;
-  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t);
+  const pg = shotProb(s, p, charge, ty, qs) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0);
   const perfect = isPerfect(p, charge);
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
   if (perfect) wide -= 0.05;
   if (grit) wide -= 0.06;
+  if (btb) wide += 0.08;
   wide = clamp(wide, 0.03, 0.55);
   let out: number;
   let tyy = ty;
@@ -545,8 +551,10 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
     } else out = r < 0.55 ? OUT.CATCH : OUT.REBOUND;
   }
   const z0 = 5.2;
-  const ox = p.x + Math.cos(p.face) * 1.2;
-  const oy = p.y + Math.sin(p.face) * 1.2;
+  // the release point is out front, or for a behind-the-back over the far shoulder
+  const rel = btb ? Math.atan2(tyy - p.y, gx - p.x) : p.face;
+  const ox = p.x + Math.cos(rel) * 1.2;
+  const oy = p.y + Math.sin(rel) * 1.2;
   const dx = gx - ox;
   const dy = tyy - oy;
   const dl = Math.hypot(dx, dy) || 1;
@@ -569,7 +577,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   b.tz = tz;
   b.lastTouch = p.id;
   b.hot = grit;
-  p.face = Math.atan2(dy, dx);
+  b.btb = btb;
+  if (!btb) p.face = Math.atan2(dy, dx);
   s.stats[p.id].sh++;
   s.ts[t].shots++;
   if (out !== OUT.WIDE) {
@@ -597,7 +606,20 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   if (perfect) addGrit(s, t, 0.02);
   // which trait (if any) helped, so the presentation can call it out
   const tf = p.tr === 'sniper' && perfect ? ' tr' : p.tr === 'cannon' && charge >= 0.6 ? ' tr' : p.tr === 'clutch' && clutchOn(s) ? ' tr' : '';
-  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + tf + (dime ? ' dime' : ''), ...(dime ? { p2: b.assist } : {}) });
+  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + tf + (dime ? ' dime' : '') + (btb ? ' btb' : ''), ...(dime ? { p2: b.assist } : {}) });
+}
+
+/** A quick release (under this much charge) while running away from the net goes behind the back. */
+const BTB_MAX = 0.6;
+
+/** Carrying away from the goal he attacks: moving, and mostly heading the wrong way. */
+function awayFromNet(p: P) {
+  const sp = Math.hypot(p.vx, p.vy);
+  if (sp < 9) return false;
+  const dir = dirOf(p.team);
+  const gx = dir * GOAL_X - p.x;
+  const gy = -p.y;
+  return (p.vx * gx + p.vy * gy) / (sp * (Math.hypot(gx, gy) || 1)) < -0.42;
 }
 
 function startDodge(s: S, p: P, mx: number, my: number) {
@@ -953,7 +975,7 @@ function goal(s: S, t: number, pid: number) {
   addGrit(s, 1 - t, 0.07);
   const psg = !!s.ps?.live;
   s.ps = null;
-  ev(s, { k: 'goal', t, p: pid, p2: as, s: psg ? 'ps' : pp ? 'pp' : '', v: b.hot ? 1 : 0 });
+  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : ''), v: b.hot ? 1 : 0 });
 }
 
 /** Penalty shot: everyone else to the boards behind the play, the shooter at centre with it, their goalie at home. */
@@ -1436,7 +1458,8 @@ function movePlayer(s: S, p: P, live: boolean) {
   // facing
   let want = p.face;
   const dir = dirOf(p.team);
-  if (has && p.charge > 0) want = Math.atan2(-p.y, dir * GOAL_X - p.x);
+  // winding up turns you to the net, unless it's a quick flick on the run away from it (behind the back)
+  if (has && p.charge > 0 && !(p.charge < BTB_MAX && mag > 0.15 && awayFromNet(p))) want = Math.atan2(-p.y, dir * GOAL_X - p.x);
   else if (mag > 0.15 && !p.gk) want = Math.atan2(my, mx);
   else if (!has) want = Math.atan2(b.y - p.y, b.x - p.x);
   else if (p.gk) want = dir > 0 ? 0 : Math.PI;

@@ -1065,6 +1065,13 @@ export class Scene3 {
         crouch = 0.75;
         tw = 0.3 * h;
       }
+    } else if (shoot > 0 && this.fx.btb[p.id]) {
+      // behind the back: hands whip round behind the hip, the head of the stick snaps back past the far shoulder
+      const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
+      d = mix([0.55, 0.75, 0.45 * h], [-1, 0.05, -0.45 * h], k);
+      B = mix([0.3, 4.6, 0.6 * h], [-0.55, 4.3, 0.25 * h], k);
+      tw = -0.6 * h * (1 - 2 * k);
+      lean = 0.15;
     } else if (shoot > 0) {
       const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
       d = mix([-0.75, 0.6, 0.55 * h], [1, -0.2, -0.35 * h], k);

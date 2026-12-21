@@ -817,6 +817,12 @@ export class Match {
           sfx('shot', 0.6 + Math.min(1, e.v || 0) * 0.5);
           if (p) {
             fx.shootT[p.id] = 0.28;
+            fx.btb[p.id] = !!e.s?.includes('btb');
+            if (fx.btb[p.id]) {
+              fx.pop(p.x, p.y, 'BEHIND THE BACK!', '#ffe14a', 0.95, 7.6);
+              sfx('ooh', 0.8);
+              this.fx.hype = Math.min(1, this.fx.hype + 0.25);
+            }
             const bb = s.ball;
             const mph = Math.round(Math.hypot(bb.vx, bb.vy, bb.vz) * 0.82);
             this.mph[p.team] = mph;
@@ -853,8 +859,9 @@ export class Match {
           if (s.q > 4) head = 'WINNER!';
           else if (g === 3) head = 'HAT TRICK!';
           else if (e.v) head = 'UNSTOPPABLE!';
-          else if (e.s === 'pp') head = 'POWER PLAY GOAL!';
-          else if (e.s === 'ps') head = 'PENALTY SHOT GOAL!';
+          else if (e.s?.includes('btb')) head = 'BEHIND THE BACK!';
+          else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
+          else if (e.s?.startsWith('ps')) head = 'PENALTY SHOT GOAL!';
           // where it went in, so picking a spot pays off on screen
           const by = Math.abs(s.ball.y);
           const bz = s.ball.z;
