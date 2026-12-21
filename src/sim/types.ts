@@ -238,6 +238,8 @@ export interface Cfg {
   autoSwitch: boolean;
   /** 3 ON 3: two runners a side sit out the whole game, and some draws put a gold ball (worth two) in play. */
   three?: boolean;
+  /** SHOOTOUT: no game, just penalty shots in turn, five each and then sudden death. */
+  shootout?: boolean;
 }
 
 export interface S {
@@ -258,6 +260,8 @@ export interface S {
   gritT: [number, number];
   /** How rattled each side's goalie is (0..1): shots in quick succession pile it on, time settles it. */
   rat: [number, number];
+  /** Shootout tally: each side's attempts in order (1 scored, 0 not), and whose turn it is. */
+  so?: { r: [number[], number[]]; t: number };
   ev: Ev[];
   seed: number;
   cfg: Cfg;

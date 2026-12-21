@@ -907,7 +907,7 @@ export class Match {
           this.psOn = -1;
           const ft = this.feats;
           if (t === 0) {
-            if (e.s?.startsWith('ps')) ft.psg++;
+            if (e.s?.startsWith('ps') && !s.cfg.shootout) ft.psg++;
             if (e.s?.includes('btb')) ft.btbg++;
             if (e.s?.includes('gold')) ft.goldg++;
           }
@@ -918,7 +918,7 @@ export class Match {
           else if (e.v) head = 'UNSTOPPABLE!';
           else if (e.s?.includes('btb')) head = 'BEHIND THE BACK!';
           else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
-          else if (e.s?.startsWith('ps')) head = 'PENALTY SHOT GOAL!';
+          else if (e.s?.startsWith('ps')) head = s.cfg.shootout ? 'SCORES!' : 'PENALTY SHOT GOAL!';
           if (e.s?.includes('gold') && head === 'GOAL!') head = 'GOLD GOAL!';
           // where it went in, so picking a spot pays off on screen
           const by = Math.abs(s.ball.y);
@@ -1148,6 +1148,19 @@ export class Match {
           sfx('ooh', 0.6);
           if (Math.random() < 0.6) say(pick(['Gold ball! Next one counts two.', 'Here comes the gold ball.', 'Gold ball in play. Two points on this one.']), true);
           break;
+        case 'soNext': {
+          // shootout: who's up, and what's riding on it
+          const so = s.so;
+          const n = e.v ?? 1;
+          const g = s.score;
+          let sub = `ROUND ${n}  ·  #${this.num(e.p!)} ${this.nm(e.p!)}`;
+          if (so && n > 5) sub = `SUDDEN DEATH  ·  #${this.num(e.p!)} ${this.nm(e.p!)}`;
+          else if (so && n === 5 && e.t === 1 && g[0] !== g[1]) sub += g[1] > g[0] ? '  ·  SAVE IT AND WE WIN' : '  ·  SCORE AND THEY LIVE';
+          fx.banner(e.t === 0 ? 'YOUR SHOOTER' : 'THEIR SHOOTER', sub, '#16171b', kits[e.t!].c1, false, 1.5);
+          sfx('whistle', 0.5);
+          if (n === 1 && e.t === 0) say('Shootout! Five each.', true);
+          break;
+        }
         case 'pshot': {
           this.psOn = e.p!;
           const mine = e.t === 0 && this.me >= 0;

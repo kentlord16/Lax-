@@ -205,8 +205,13 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
       }
     }
   }
-  setupFaceoff(s);
-  s.fo.wait += 1.2; // a beat longer for the opening draw
+  if (cfg.shootout) {
+    s.so = { r: [[], []], t: 0 };
+    nextShooter(s);
+  } else {
+    setupFaceoff(s);
+    s.fo.wait += 1.2; // a beat longer for the opening draw
+  }
   return s;
 }
 
@@ -1048,6 +1053,24 @@ function goal(s: S, t: number, pid: number) {
 
 /** Penalty shot: everyone else to the boards behind the play, the shooter at centre with it, their goalie at home. */
 function setupPenaltyShot(s: S) {
+  psPlace(s);
+  const ps = s.ps!;
+  const sh = s.P[ps.p];
+  const t = sh.team;
+  setOwner(s, sh.id);
+  s.poss = t;
+  s.crossed = true;
+  s.sc = SHOT_CLOCK;
+  ps.live = true;
+  ps.t = 0;
+  ps.shot = false;
+  if (s.cfg.human[t]) s.ctrl[t] = sh.id;
+  s.phase = PH.PLAY;
+  ev(s, { k: 'pshot', p: sh.id, t });
+}
+
+/** Everyone where a penalty shot wants them: the shooter at centre, the goalies home, the rest along the walls. */
+function psPlace(s: S) {
   const ps = s.ps!;
   const sh = s.P[ps.p];
   const t = sh.team;
@@ -1080,16 +1103,6 @@ function setupPenaltyShot(s: S) {
       p.face = Math.atan2(-p.y * 0.4, dir * 20);
     }
   }
-  setOwner(s, sh.id);
-  s.poss = t;
-  s.crossed = true;
-  s.sc = SHOT_CLOCK;
-  ps.live = true;
-  ps.t = 0;
-  ps.shot = false;
-  if (s.cfg.human[t]) s.ctrl[t] = sh.id;
-  s.phase = PH.PLAY;
-  ev(s, { k: 'pshot', p: sh.id, t });
 }
 
 /** One on one: only the shooter and the goalie move; the clocks stand still. */
@@ -1956,7 +1969,8 @@ export function step(s: S, inp: [Input, Input]) {
       }
       ballTick(s);
       if (s.pt <= 0) {
-        if (s.q > 4 || (s.q === 4 && s.clock <= 0 && s.score[0] !== s.score[1])) finish(s);
+        if (s.so) shootoutNext(s, 1);
+        else if (s.q > 4 || (s.q === 4 && s.clock <= 0 && s.score[0] !== s.score[1])) finish(s);
         else if (s.clock <= 0) endQuarter(s);
         else setupFaceoff(s);
       }
@@ -1983,8 +1997,10 @@ export function step(s: S, inp: [Input, Input]) {
       ballTick(s);
       if (s.pt <= 0) {
         if (s.ps) {
-          if (s.ps.shot) setupFaceoff(s);
-          else setupPenaltyShot(s);
+          if (s.ps.shot) {
+            if (s.so) shootoutNext(s, 0);
+            else setupFaceoff(s);
+          } else setupPenaltyShot(s);
         } else s.phase = PH.PLAY;
       }
       break;
@@ -2009,6 +2025,45 @@ export function step(s: S, inp: [Input, Input]) {
   }
   Object.assign(s.prev[0], inp[0]);
   Object.assign(s.prev[1], inp[1]);
+}
+
+/** Shootout: the next shooter walks out. Each side goes down its runners, best shot first. */
+function nextShooter(s: S) {
+  const so = s.so!;
+  const t = so.t;
+  const order = s.P.filter((p) => p.team === t && !p.gk && p.st !== PS.BOX).sort((a, b) => b.a.sht + b.a.pow * 0.3 - (a.a.sht + a.a.pow * 0.3));
+  const sh = order[so.r[t].length % Math.max(1, order.length)];
+  s.ps = { p: sh.id, t: 0, shot: false, live: false };
+  psPlace(s);
+  const b = s.ball;
+  b.owner = -1;
+  b.mode = BM.DEAD;
+  b.x = sh.x + dirOf(t) * 1.5;
+  b.y = 0;
+  b.z = 0.2;
+  b.vx = b.vy = b.vz = 0;
+  s.phase = PH.WHISTLE;
+  s.pt = 1.4;
+  s.why = `SHOOTOUT · ROUND ${so.r[t].length + 1}`;
+  ev(s, { k: 'soNext', p: sh.id, t, v: so.r[t].length + 1 });
+}
+
+/** Bank the attempt just taken and either call it or send out the next shooter. */
+function shootoutNext(s: S, scored: number) {
+  const so = s.so!;
+  so.r[so.t].push(scored);
+  const n = [so.r[0].length, so.r[1].length];
+  const left = (t: number) => Math.max(0, 5 - n[t]);
+  const g = s.score;
+  // in the first five a side can be out of reach; after that it goes a round at a time, both sides shooting
+  const reach = n[0] <= 5 && n[1] <= 5 && (g[0] > g[1] + left(1) || g[1] > g[0] + left(0));
+  if (reach || (n[0] >= 5 && n[0] === n[1] && g[0] !== g[1])) {
+    s.ps = null;
+    finish(s);
+    return;
+  }
+  so.t = 1 - so.t;
+  nextShooter(s);
 }
 
 function finish(s: S) {

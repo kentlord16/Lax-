@@ -1517,6 +1517,31 @@ export class Renderer {
       g.restore();
       // grit meter
       const gy = y0 + h + 3 * ui;
+      if (s.so) {
+        // shootout tally: one mark per attempt, five to start, more in sudden death
+        const r = s.so.r[t];
+        const n = Math.max(5, r.length + (s.so.t === t && s.phase !== PH.FINAL ? 1 : 0), s.so.r[1 - t].length);
+        const sp2 = Math.min(13 * ui, (bw - 6 * ui) / n);
+        const rad = Math.min(4.6 * ui, sp2 * 0.38);
+        for (let i = 0; i < n; i++) {
+          const cx2 = t === 0 ? bx + bw - 6 * ui - i * sp2 : bx + 6 * ui + i * sp2;
+          const cy2 = gy + 6 * ui;
+          g.beginPath();
+          g.arc(cx2, cy2, rad, 0, Math.PI * 2);
+          if (i < r.length) {
+            g.fillStyle = r[i] ? '#2bd65b' : '#ff4a3a';
+            g.fill();
+          } else {
+            const up = i === r.length && s.so.t === t && s.phase !== PH.FINAL;
+            g.fillStyle = 'rgba(12,13,16,0.6)';
+            g.fill();
+            g.lineWidth = 1.5 * ui;
+            g.strokeStyle = up ? (Math.sin(v.t * 8) > 0 ? '#ffe14a' : '#fff') : 'rgba(255,255,255,0.45)';
+            g.stroke();
+          }
+        }
+        continue;
+      }
       const on = s.gritT[t] > 0;
       const val = on ? s.gritT[t] / 10 : s.grit[t];
       g.fillStyle = 'rgba(12,13,16,0.55)';
@@ -1558,6 +1583,14 @@ export class Renderer {
     g.fillStyle = '#f1f1f1';
     g.font = `${Math.round(10 * ui)}px ${FONT}`;
     g.textAlign = 'center';
+    if (s.so) {
+      const rd = Math.max(s.so.r[0].length, s.so.r[1].length) + (s.so.t === 0 && s.phase !== PH.FINAL ? 1 : 0);
+      g.fillText(rd > 5 ? 'SUDDEN' : `ROUND ${Math.max(1, rd)}`, W / 2, y0 + 7 * ui);
+      g.font = `${Math.round(15 * ui)}px ${FONT}`;
+      g.fillStyle = '#ffe14a';
+      g.fillText('SHOOTOUT', W / 2, y0 + 21 * ui);
+      return;
+    }
     g.fillText(s.q > 4 ? 'OT' : `Q${s.q}`, W / 2, y0 + 7 * ui);
     const cl = Math.max(0, Math.ceil(s.clock - 0.001));
     g.font = `${Math.round(17 * ui)}px ${FONT}`;

@@ -43,7 +43,7 @@ export interface Save {
   settings: Settings;
   bounties: { day: string; list: Bounty[] };
   online: { id: string; secret: string };
-  last: { team: string; opp: string; arena: string; diff: number; qlen: number; street: boolean; three?: boolean };
+  last: { team: string; opp: string; arena: string; diff: number; qlen: number; street: boolean; three?: boolean; so?: boolean };
   seenIntro: boolean;
   /** Ladder points, every game counts. */
   rep: number;
@@ -272,6 +272,8 @@ export interface SettleX {
   opp?: { key: string; name: string };
   qLen?: number;
   three?: boolean;
+  /** A shootout: a couple of minutes of penalty shots, so it pays like one. */
+  so?: boolean;
   /** Beat a friend's challenge link in this game. */
   chWon?: boolean;
   /** This win cleared the last stage of the circuit. */
@@ -521,13 +523,14 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   }
   if (kind === 'online') lines.push([won ? 'ONLINE WIN' : 'ONLINE GAME', won ? 140 : 40]);
   else if (kind === 'league') lines.push([won ? 'LEAGUE WIN' : r.ot ? 'SUDDEN DEATH POINT' : 'LEAGUE GAME', won ? 70 + diff * 40 : 25]);
+  else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
   if (kind === 'league') leagueLines(lines, r);
-  if (r.score[0] > 0) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
+  if (r.score[0] > 0 && !x.so) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
   if (r.ts[0].hits >= 10) lines.push(['HEAVY HITTER', 20]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
-  if (won && r.score[1] <= 3) lines.push(['LOCKDOWN', 30]);
+  if (won && r.score[1] <= 3 && !x.so) lines.push(['LOCKDOWN', 30]);
   if (kind === 'circuit' && won && firstClear) lines.push(['CIRCUIT STAGE CLEARED', 150 + stage * 50]);
   const st = save.stats;
   st.games++;
@@ -563,7 +566,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     const pb = paybackFor(x.opp.key);
     if (pb) lines.push(['PAYBACK', pb]);
   }
-  const trophies = trophyLines(lines, r, kind, diff, x);
+  const trophies = x.so ? [] : trophyLines(lines, r, kind, diff, x);
   betLines(lines, won, kind, x);
   rivalry(x, won);
   const rep = climb(lines, r, kind, diff, streakBefore, x);

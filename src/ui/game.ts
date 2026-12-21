@@ -30,6 +30,8 @@ export interface Spec {
   street: boolean;
   /** 3 ON 3: three runners a side and gold balls (street rules). */
   three?: boolean;
+  /** SHOOTOUT: no game, penalty shots in turn. */
+  shootout?: boolean;
   stage?: number;
   /** Set by RESTART in the pause menu: the quit goes straight back into a fresh game. */
   restart?: boolean;
@@ -80,7 +82,7 @@ export function challengeModal(c: Challenge) {
 
 /** A link that hands this exact game to a friend, with the margin to beat. */
 function challengeFor(r: MatchResult, spec: Spec): string | null {
-  if (spec.online || !TEAMS.some((t) => t.id === spec.teams[1].id)) return null;
+  if (spec.online || spec.shootout || !TEAMS.some((t) => t.id === spec.teams[1].id)) return null;
   return challengeLink({
     id: newChallengeId(),
     n: (save.name || save.crew.name).slice(0, 16),
@@ -186,7 +188,7 @@ export function play(spec: Spec) {
       'div',
       { class: 'where' },
       h('b', null, spec.arena.name),
-      `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
+      `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
       h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
     ),
     h(
@@ -233,6 +235,7 @@ function begin(spec: Spec) {
   } else {
     cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
     if (spec.three) cfg.three = true;
+    if (spec.shootout) cfg.shootout = true;
   }
   const m = new Match({
     canvas,
@@ -450,7 +453,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
-  const pay = settle(r, spec.kind, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.qLen, three: spec.three, chWon, circuitDone: first && stage + 1 >= TEAMS.length });
+  const pay = settle(r, spec.kind, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, chWon, circuitDone: first && stage + 1 >= TEAMS.length });
   if (first) {
     save.circuit = stage + 1;
     persist();

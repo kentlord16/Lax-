@@ -99,6 +99,33 @@ describe('box lacrosse rules', () => {
     expect(top).toBeGreaterThan(7.5);
   });
 
+  it('plays a shootout: shots in turn, five each then sudden death, and the winner scored more', () => {
+    for (const seed of [3, 11, 29, 40]) {
+      const cfg = defaultCfg();
+      cfg.human = [false, false];
+      cfg.shootout = true;
+      const s = createState(cfg, [TEAMS[1], TEAMS[5]], seed);
+      const clock = s.clock;
+      let shots = 0;
+      for (let i = 0; i < 60 * 60 * 6 && s.phase !== PH.FINAL; i++) {
+        step(s, idle);
+        for (const e of s.ev) if (e.k === 'pshot') shots++;
+      }
+      expect(s.phase).toBe(PH.FINAL);
+      const [a, b] = s.so!.r;
+      expect(a.length + b.length).toBe(shots);
+      // the side that went first is never more than one attempt ahead
+      expect(a.length - b.length).toBeGreaterThanOrEqual(0);
+      expect(a.length - b.length).toBeLessThanOrEqual(1);
+      expect(s.score[0]).toBe(a.reduce((x, y) => x + y, 0));
+      expect(s.score[1]).toBe(b.reduce((x, y) => x + y, 0));
+      expect(s.score[0]).not.toBe(s.score[1]);
+      expect(s.winner).toBe(s.score[0] > s.score[1] ? 0 : 1);
+      if (a.length > 5) expect(a.length).toBe(b.length);
+      expect(s.clock).toBe(clock);
+    }
+  });
+
   it('runs a penalty shot: one on one, clocks stopped, then a draw at centre', () => {
     const s = fresh();
     toPlay(s);
