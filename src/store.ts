@@ -1,6 +1,7 @@
 // Everything that persists between sessions lives in one localStorage blob.
 import { CELLYS, cellyById } from './data/cellys';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
+import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
@@ -76,6 +77,8 @@ export interface Save {
   trail?: string;
   heads?: string[];
   head?: string;
+  /** Clutch Moments: best stars per moment. */
+  clutch?: Record<string, number>;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -654,6 +657,29 @@ function passXp(x: { won: boolean; qLen: number; goals: number; online: boolean;
   P.xp += lines.reduce((n, l) => n + l[1], 0);
   const got = crossed(from, P.xp).map(({ tier, r }) => ({ tier, r, cash: grant(r) }));
   return { m: P.m, from, to: P.xp, lines, got };
+}
+
+// ---------------------------------------------------------------- clutch moments
+
+/** Bank an attempt at a Clutch Moment: stars over your best pay $40 each; a chapter's last star pays $500. */
+export function settleClutch(m: Moment, v: Verdict) {
+  const best = (save.clutch ||= {});
+  const prev = best[m.id] || 0;
+  const now = v.stars.filter(Boolean).length;
+  const pay = clutchPay(prev, now);
+  const ch = CHAPTERS.find((c) => c.moments.includes(m))!;
+  const chStars = () => ch.moments.reduce((n, x) => n + (best[x.id] || 0), 0);
+  const before = chStars();
+  if (now > prev) best[m.id] = now;
+  const lines: [string, number][] = [];
+  if (pay.gain) lines.push([`NEW STAR${pay.gain > 1 ? 'S' : ''} ×${pay.gain}`, pay.cash]);
+  if (before < ch.moments.length * 3 && chStars() === ch.moments.length * 3) lines.push([`${ch.name}: EVERY STAR`, 500]);
+  const pass = passXp({ won: v.won, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: pay.xp });
+  for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
+  const total = lines.reduce((n, l) => n + l[1], 0);
+  save.cash += total;
+  persist();
+  return { prev, now, lines, total, pass };
 }
 
 /** The once-a-day 2X XP boost (three games), paid for with an ad. */

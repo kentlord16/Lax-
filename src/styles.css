@@ -2952,3 +2952,230 @@ input.codein {
 .lk.no {
   opacity: 0.38;
 }
+
+/* ---------------------------------------------------------------- home grid */
+.menu .mgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(4px, 1.2vh, 8px) 10px;
+  width: clamp(250px, 38vw, 330px);
+}
+.menu .mgrid .btn {
+  min-width: 0;
+  font-size: clamp(14px, 4vh, 19px);
+  padding: 6px 10px 5px 12px;
+  position: relative;
+}
+.menu .mgrid .btn > span {
+  display: block;
+  white-space: nowrap;
+}
+.menu .mgrid .btn small {
+  display: block;
+  margin: 1px 0 0;
+  font-size: 9.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.menu .mgrid .btn .pip {
+  font-size: 9px;
+  top: -7px;
+  right: -4px;
+}
+.menu .mgrid > :last-child:nth-child(odd) {
+  grid-column: span 2;
+}
+
+/* ---------------------------------------------------------------- clutch moments */
+.clutch .season {
+  margin-left: auto;
+  font-family: var(--head);
+  color: var(--y);
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+.chap {
+  margin-bottom: 10px;
+}
+.chap h3 {
+  font-family: var(--head);
+  font-weight: 400;
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: var(--y);
+  margin: 0 0 5px;
+}
+.chap h3 em {
+  font-style: normal;
+  color: var(--dim);
+  margin-left: 12px;
+  font-size: 12px;
+}
+.chap.shut h3 {
+  color: var(--dim);
+}
+.mgrid6 {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.mcard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 6px 8px 7px;
+  background: #1b1d22;
+  border: 2px solid #2b2e35;
+  color: var(--txt);
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  min-height: 78px;
+  font-family: var(--head);
+}
+.mcard small {
+  color: var(--dim);
+  font-size: 10px;
+}
+.mcard b {
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 1.05;
+  letter-spacing: 0.3px;
+}
+.mcard .opp {
+  font-size: 9.5px;
+  padding: 1px 4px;
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.mcard .cstars {
+  margin-top: auto;
+}
+.mcard.lock {
+  opacity: 0.4;
+}
+.mcard.gold {
+  border-color: #8a6a14;
+  background: linear-gradient(160deg, #2a2311, #1b1d22 60%);
+}
+.mcard:active {
+  transform: translate(1px, 1px);
+}
+.cstars i {
+  font-style: normal;
+  color: #3a3d44;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+.cstars i.on {
+  color: #ffd23f;
+  text-shadow: 0 0 6px rgba(255, 210, 63, 0.5);
+}
+.mbrief {
+  font-size: 14px;
+  margin: 0 0 4px;
+}
+.msit {
+  font-family: var(--head);
+  color: var(--dim);
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  margin: 0 0 8px;
+}
+.mgoals > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+}
+.mgoals > div:first-child {
+  border-top: 0;
+}
+.mgoals .cstars {
+  width: 54px;
+  flex: none;
+}
+.cres .chead {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: calc(8px + var(--sat)) calc(16px + var(--sar)) 4px calc(16px + var(--sal));
+}
+.cres .chead h1 {
+  font-family: var(--head);
+  font-weight: 400;
+  font-size: 34px;
+  margin: 0;
+  color: var(--r);
+  letter-spacing: 1px;
+}
+.cres .chead h1.ok {
+  color: var(--y);
+}
+.cres .cname {
+  font-family: var(--head);
+  font-size: 18px;
+}
+.cres .cname small {
+  color: var(--dim);
+  font-size: 13px;
+  margin-left: 10px;
+}
+.cbig {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.bigstars {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.bigstars i {
+  font-style: normal;
+  font-size: 54px;
+  line-height: 1;
+  color: #2c2f36;
+}
+.bigstars i.on {
+  color: #ffd23f;
+  text-shadow: 0 0 18px rgba(255, 210, 63, 0.6);
+  animation: starIn 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+.bigstars i:nth-child(2) {
+  font-size: 64px;
+  margin-top: -6px;
+}
+@keyframes starIn {
+  from {
+    transform: scale(2.4) rotate(-30deg);
+    opacity: 0;
+  }
+}
+.cgoal {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+  padding: 3px 0;
+  color: var(--dim);
+}
+.cgoal b {
+  width: 14px;
+  color: var(--r);
+}
+.cgoal.ok {
+  color: var(--txt);
+}
+.cgoal.ok b {
+  color: var(--g);
+}

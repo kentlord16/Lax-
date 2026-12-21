@@ -2,7 +2,8 @@
 // guest), and turning sim events into sound, effects and banners.
 import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
-import { clearChance, createState, fightResult, passTarget, rattleBonus, step } from '../sim/sim';
+import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, stageMoment, step } from '../sim/sim';
+import type { Verdict } from '../clutch';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
@@ -33,6 +34,8 @@ export interface MatchResult {
   x?: Feats;
   forfeit?: 'me' | 'them';
   quit?: boolean;
+  /** A Clutch Moment's outcome. */
+  clutch?: Verdict;
 }
 
 export interface MatchOpts {
@@ -59,6 +62,10 @@ export interface MatchOpts {
   trail?: string;
   head?: string;
   onEnd?: (r: MatchResult) => void;
+  /** Clutch Moments: the situation to start from, a judge that calls it, and the objective line for the HUD. */
+  stage?: Stage;
+  judge?: (s: S, evs: Ev[]) => Verdict | null;
+  goal?: string;
   onPause?: () => void;
 }
 
@@ -148,6 +155,7 @@ export class Match {
   private fightCd = 75;
   private fw = 0;
   private feats = noFeats();
+  private verdict: Verdict | null = null;
   private resize = () => {
     this.r.resize();
     this.ctl.layout(this.r.W, this.r.H, this.r.ui);
@@ -158,6 +166,7 @@ export class Match {
     this.me = o.mode === 'demo' ? -1 : 0;
     this.quiet = o.mode === 'demo';
     this.s = createState(o.cfg, o.teams, o.seed ?? (Math.random() * 1e9) | 0);
+    if (o.stage) stageMoment(this.s, o.stage);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
     this.r.persp = true;
@@ -240,12 +249,31 @@ export class Match {
     this.finish({ forfeit: who });
   }
 
+  /** A Clutch Moment has been decided: say so, let the moment breathe, then the results. */
+  private callIt(v: Verdict | null) {
+    if (!v) return;
+    this.verdict = v;
+    this.endAt = this.t + (v.won ? 3.2 : 2.3);
+    const fx = this.r.fx;
+    const n = v.stars.filter(Boolean).length;
+    if (v.won) {
+      fx.banner('CLUTCH!', '★'.repeat(n) + '☆'.repeat(3 - n) + '  ·  ' + v.why, '#ffd23f', '#111111', true, 3);
+      if (!this.quiet) {
+        this.o.audio.play('cheer');
+        this.o.audio.say(n === 3 ? 'Three stars! Ice cold!' : 'Clutch!', true);
+      }
+    } else {
+      fx.banner(v.why, 'SO CLOSE  ·  RUN IT BACK', '#b3261e', '#ffe14a', true, 2.3);
+      if (!this.quiet) this.o.audio.play('lose');
+    }
+  }
+
   private finish(extra: Partial<MatchResult>) {
     if (this.result) return;
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, fw: this.fw, x: this.feats, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, fw: this.fw, x: this.feats, clutch: this.verdict ?? undefined, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -468,6 +496,7 @@ export class Match {
             this.events(s.ev);
             if (o.mode === 'host') for (const e of s.ev) this.pend.push({ ...e });
           }
+          if (o.judge && !this.verdict) this.callIt(o.judge(s, s.ev));
           if ((s.tick & 1) === 0) {
             this.record();
             if (o.mode === 'host') {
@@ -656,7 +685,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode, brk: this.brk >= 0 };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode, brk: this.brk >= 0, goal: this.verdict ? undefined : this.o.goal };
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;

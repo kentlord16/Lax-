@@ -1,4 +1,5 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
+import { clutchLine, clutchScreen } from './clutch';
 import { passScreen, passStrip } from './pass';
 import { bannerSlot } from '../ads';
 import { TEAMS, overall, teamOverall } from '../data/teams';
@@ -99,10 +100,15 @@ export function mainMenu() {
           'div',
           { class: 'menu' },
           btn('PLAY NOW', playSetup, 'pri', 'pick up game'),
-          leagueBtn(),
-          btn('STREET CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
-          onlineBtn(),
-          crewBtn(),
+          h(
+            'div',
+            { class: 'mgrid' },
+            leagueBtn(),
+            btn('CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
+            clutchBtn(),
+            onlineBtn(),
+            crewBtn(),
+          ),
           h('div', { class: 'row', style: 'gap:8px' }, btn('HOW TO PLAY', howTo, 'sm'), btn(`TROPHIES ${trophyCount()}/${TROPHIES.length}`, trophyScreen, 'sm'), btn('SETTINGS', settingsScreen, 'sm')),
         ),
       ),
@@ -181,6 +187,13 @@ function leagueBtn() {
   const b = btn('LEAGUE', leagueScreen, 'hot', leagueLine());
   const L = save.league;
   if (L && L.played < L.rounds.length && L.day !== dayKey()) b.append(h('i', { class: 'pip' }, `MATCHDAY +$${MATCHDAY}`));
+  return b;
+}
+
+/** Clutch Moments, flagged until the first one is played. */
+function clutchBtn() {
+  const b = btn('CLUTCH', clutchScreen, '', clutchLine());
+  if (!save.clutch && save.stats.games >= 1) b.append(h('i', { class: 'pip' }, 'NEW'));
   return b;
 }
 

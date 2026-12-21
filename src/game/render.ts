@@ -64,6 +64,8 @@ export interface RView {
   replay: boolean;
   /** Set while the play of the game runs: who scored and how. */
   potg?: string;
+  /** Clutch Moment objective. */
+  goal?: string;
   demo: boolean;
   hint: string;
   dt: number;
@@ -1622,6 +1624,19 @@ export class Renderer {
       g.font = `${Math.round(11 * ui)}px ${FONT}`;
       g.fillStyle = Math.sin(v.t * 5) > -0.3 ? '#ffd23f' : '#b8901a';
       g.fillText('GOLD BALL · COUNTS 2', W / 2, y0 + h + 30 * ui);
+    }
+    if (v.goal && !v.replay) {
+      // a Clutch Moment's objective, under the clocks
+      g.font = `${Math.round(10.5 * ui)}px ${FONT}`;
+      const txt = '★ ' + v.goal.toUpperCase();
+      const tw = g.measureText(txt).width + 16 * ui;
+      const gy = y0 + h + (s.gold || (!s.crossed && s.poss >= 0 && s.eight < 5) ? 44 : 30) * ui;
+      g.fillStyle = 'rgba(12,13,16,0.82)';
+      g.fillRect(W / 2 - tw / 2, gy - 8 * ui, tw, 16 * ui);
+      g.fillStyle = '#ffd23f';
+      g.fillRect(W / 2 - tw / 2, gy - 8 * ui, 3 * ui, 16 * ui);
+      g.fillStyle = '#f1f1f1';
+      g.fillText(txt, W / 2 + 2 * ui, gy + 0.5 * ui);
     }
   }
 

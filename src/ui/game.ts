@@ -1,5 +1,7 @@
 // Match lifecycle around the menus: attract-mode demo, versus splash, the
 // game itself, pause menu and the post-game screen.
+import { Moment, judge, needText } from '../clutch';
+import { clutchResult, clutchScreen } from './clutch';
 import { passPanel } from './pass';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
@@ -25,7 +27,7 @@ export const canvas = document.getElementById('game') as HTMLCanvasElement;
 export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
 
 export interface Spec {
-  kind: 'quick' | 'circuit' | 'online' | 'league';
+  kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch';
   teams: [TeamDef, TeamDef];
   arena: Arena;
   diff: number;
@@ -46,6 +48,8 @@ export interface Spec {
   challenge?: Challenge;
   /** A game against the computer while quick match keeps looking for a real opponent. */
   warm?: boolean;
+  /** A Clutch Moment instead of a game. */
+  moment?: Moment;
 }
 
 const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
@@ -225,7 +229,7 @@ export function play(spec: Spec) {
   setTimeout(go, spec.kind === 'online' ? 2800 : 3200);
 }
 
-function begin(spec: Spec) {
+export function begin(spec: Spec) {
   mount(null);
   const st = save.settings;
   if (spec.bet) spec.bet = placeBet(spec.bet);
@@ -239,6 +243,7 @@ function begin(spec: Spec) {
   } else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
   if (spec.three) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
+  const jd = spec.moment ? judge(spec.moment) : null;
   const m = new Match({
     canvas,
     teams: spec.teams,
@@ -248,8 +253,11 @@ function begin(spec: Spec) {
     net: spec.online?.link,
     seed: spec.online?.seed,
     audio,
-    hints: st.hints && save.stats.games < 3,
-    replays: st.replays,
+    hints: st.hints && save.stats.games < 3 && !spec.moment,
+    replays: st.replays && !spec.moment,
+    stage: spec.moment?.stage,
+    judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
+    goal: spec.moment ? needText(spec.moment) : undefined,
     zoom: st.zoom,
     lefty: st.lefty,
     autoSprint: st.autoSprint,
@@ -447,8 +455,14 @@ function postGame(r: MatchResult, spec: Spec) {
   if (r.quit) {
     startDemo();
     if (spec.warm) onlineScreen();
+    else if (spec.moment) clutchScreen();
     else mainMenu();
     return;
+  }
+  if (spec.moment) {
+    startDemo();
+    audio.music('menu');
+    return clutchResult(r, spec);
   }
   const won = r.winner === 0;
   const stage = spec.stage ?? 0;
@@ -457,7 +471,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
-  const pay = settle(r, spec.kind, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, chWon, circuitDone: first && stage + 1 >= TEAMS.length });
+  const pay = settle(r, spec.kind as Exclude<Spec['kind'], 'clutch'>, spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, chWon, circuitDone: first && stage + 1 >= TEAMS.length });
   if (first) {
     save.circuit = stage + 1;
     persist();

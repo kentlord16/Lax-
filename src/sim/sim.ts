@@ -1917,6 +1917,102 @@ function endQuarter(s: S) {
 }
 
 /** Advance the match by one 60 Hz tick. */
+/** A Clutch Moment's starting picture: clock, score, who's in the box and who has the ball. */
+export interface Stage {
+  q: number;
+  clock: number;
+  score: [number, number];
+  /** Runners each side has in the box, and for how long. */
+  box?: [number, number];
+  boxT?: number;
+  /** Who has it: 0 or 1 set up in their attacking end, -1 a face-off at centre, 2 a penalty shot for team 0. */
+  ball: number;
+  /** Shot clock left. */
+  sc?: number;
+  gold?: boolean;
+}
+
+const OFF_SET = [[44, 0], [30, -21], [30, 21], [13, -25], [13, 25]];
+const DEF_SET = [[33, 0], [23, -13], [23, 13], [11, -14], [11, 14]];
+
+/** Put the game into a Clutch Moment's situation (straight after createState). */
+export function stageMoment(s: S, m: Stage) {
+  s.q = m.q;
+  s.clock = m.clock;
+  s.score = [m.score[0], m.score[1]];
+  if (m.gold) s.gold = true;
+  for (let t = 0; t < 2; t++) {
+    const n = m.box?.[t] ?? 0;
+    let k = 0;
+    // the last men on the sheet sit
+    for (let i = 4; i >= 0 && k < n; i--) {
+      const p = s.P[t * 6 + i];
+      if (p.st === PS.BOX) continue;
+      toBox(s, p);
+      p.box = m.boxT ?? PEN_MINOR;
+      k++;
+    }
+    if (s.cfg.human[t] && s.P[s.ctrl[t]].st === PS.BOX) switchCtrl(s, t);
+  }
+  if (m.ball === -1) {
+    setupFaceoff(s);
+    return;
+  }
+  if (m.ball === 2) {
+    let best: P | null = null;
+    for (const p of s.P) if (p.team === 0 && !p.gk && p.st !== PS.BOX && (!best || p.a.sht + p.a.pow * 0.3 > best.a.sht + best.a.pow * 0.3)) best = p;
+    s.ps = { p: best!.id, t: 0, shot: false, live: false };
+    psPlace(s);
+    const b = s.ball;
+    b.owner = -1;
+    b.mode = BM.DEAD;
+    b.x = best!.x + dirOf(0) * 2;
+    b.y = best!.y;
+    b.z = 0.2;
+    s.phase = PH.WHISTLE;
+    s.pt = 1.6;
+    s.why = 'PENALTY SHOT';
+    return;
+  }
+  const at = m.ball;
+  const d = dirOf(at);
+  for (let t = 0; t < 2; t++) {
+    let k = 0;
+    for (let i = 0; i < 6; i++) {
+      const p = s.P[t * 6 + i];
+      if (p.st === PS.BOX) continue;
+      p.st = PS.FREE;
+      p.stT = 0;
+      p.vx = p.vy = 0;
+      p.charge = 0;
+      p.aiCharge = 0;
+      p.stam = Math.max(p.stam, 0.8);
+      if (p.gk) {
+        p.x = -dirOf(t) * (GOAL_X - 3);
+        p.y = 0;
+        p.face = t === 0 ? 0 : Math.PI;
+        continue;
+      }
+      const spot = (t === at ? OFF_SET : DEF_SET)[k++];
+      p.x = d * (GOAL_X - spot[0]);
+      p.y = spot[1];
+      p.face = t === at ? (d > 0 ? 0 : Math.PI) : d > 0 ? Math.PI : 0;
+    }
+  }
+  const c = firstRunner(s, at)!;
+  c.x = d * (GOAL_X - OFF_SET[0][0]);
+  c.y = OFF_SET[0][1];
+  setOwner(s, c.id);
+  s.poss = at;
+  s.crossed = true;
+  s.sc = m.sc ?? SHOT_CLOCK;
+  s.eight = EIGHT;
+  if (s.cfg.human[at]) s.ctrl[at] = c.id;
+  s.phase = PH.WHISTLE;
+  s.pt = 1.6;
+  s.why = '';
+}
+
 export function step(s: S, inp: [Input, Input]) {
   s.ev.length = 0;
   // a shootout's first shooter is set up before anyone is listening: announce him on the first tick
