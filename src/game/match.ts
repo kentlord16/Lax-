@@ -1,5 +1,6 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
+import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
 import { clearChance, createState, fightResult, passTarget, rattleBonus, step } from '../sim/sim';
 import { Feats, noFeats } from '../trophies';
@@ -54,6 +55,9 @@ export interface MatchOpts {
   broadcast?: boolean;
   /** Your crew's goal celebration (see data/cellys). */
   celly?: string;
+  /** Your shot trail and stick heads (see data/gear). */
+  trail?: string;
+  head?: string;
   onEnd?: (r: MatchResult) => void;
   onPause?: () => void;
 }
@@ -162,7 +166,9 @@ export class Match {
     if (this.r.gl) {
       this.r.gl.demo = o.mode === 'demo';
       this.r.gl.celly = o.mode === 'demo' ? 'mix' : o.celly || 'mix';
+      this.r.gl.head = o.mode === 'demo' ? HEADS[0] : headById(o.head);
     }
+    this.r.trail = o.mode === 'demo' ? TRAILS[0] : trailById(o.trail);
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;
@@ -269,7 +275,7 @@ export class Match {
     const b = s.ball;
     this.frames.push({
       P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay })),
-      ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot },
+      ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot, fromTeam: b.fromTeam },
     });
     if (this.frames.length > 200) {
       this.frames.shift();

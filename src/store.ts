@@ -1,5 +1,6 @@
 // Everything that persists between sessions lives in one localStorage blob.
-import { CELLYS } from './data/cellys';
+import { CELLYS, cellyById } from './data/cellys';
+import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
@@ -68,6 +69,13 @@ export interface Save {
   trophies?: Record<string, number>;
   /** A win streak a loss just broke (n games), saveable until another game is played (g = games then). */
   broke?: { n: number; g: number };
+  /** This month's Street Pass: XP, games left on a 2X boost, the day the boost was last taken, last day played. */
+  pass?: { m: string; xp: number; boost?: number; boostDay?: string; day?: string };
+  /** Shot trails and stick heads owned, and the ones in use. */
+  trails?: string[];
+  trail?: string;
+  heads?: string[];
+  head?: string;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -264,6 +272,16 @@ export interface Payout {
   bounties: Bounty[];
   rep?: RepChange;
   trophies?: Trophy[];
+  pass?: PassGain;
+}
+
+export interface PassGain {
+  m: string;
+  from: number;
+  to: number;
+  lines: [string, number][];
+  /** Tiers unlocked this game; `cash` is what it paid (a cash tier, or a cosmetic already owned). */
+  got: { tier: number; r: Reward; cash: number }[];
 }
 
 export interface SettleX {
@@ -280,6 +298,8 @@ export interface SettleX {
   chWon?: boolean;
   /** This win cleared the last stage of the circuit. */
   circuitDone?: boolean;
+  /** Pass XP for a short run (a Clutch Moment) instead of the game formula. */
+  flatXp?: number;
 }
 
 /** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
@@ -570,13 +590,15 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     if (pb) lines.push(['PAYBACK', pb]);
   }
   const trophies = x.so ? [] : trophyLines(lines, r, kind, diff, x);
+  const pass = passXp({ won, qLen: x.qLen ?? 120, goals: r.score[0], online: kind === 'online', bounties: doneNow.length, trophies: trophies.length, flat: x.flatXp });
+  for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   betLines(lines, won, kind, x);
   rivalry(x, won);
   const rep = climb(lines, r, kind, diff, streakBefore, x);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
   persist();
-  return { lines, total, bounties: doneNow, rep, trophies };
+  return { lines, total, bounties: doneNow, rep, trophies, pass };
 }
 
 // ---------------------------------------------------------------- league, daily
@@ -600,6 +622,56 @@ export function takeSeasonEnd(): SeasonEnd | undefined {
   delete L.done;
   persist();
   return e;
+}
+
+// ---------------------------------------------------------------- street pass
+
+/** This month's pass (a new month starts it over). */
+export function passState() {
+  const m = monthKey();
+  if (!save.pass || save.pass.m !== m) save.pass = { m, xp: 0 };
+  return save.pass;
+}
+
+/** Unlock a tier: cosmetics go in the locker; cash (or a cosmetic already owned, as cash) is returned. */
+function grant(r: Reward): number {
+  if (r.k === 'cash') return r.v;
+  const own = r.k === 'trail' ? (save.trails ||= []) : r.k === 'head' ? (save.heads ||= []) : (save.cellys ||= []);
+  if (own.includes(r.id)) return r.k === 'celly' ? cellyById(r.id).cost || DUP_CASH : DUP_CASH;
+  own.push(r.id);
+  return 0;
+}
+
+function passXp(x: { won: boolean; qLen: number; goals: number; online: boolean; bounties: number; trophies: number; flat?: number }): PassGain {
+  const P = passState();
+  const day = today();
+  const first = P.day !== day;
+  P.day = day;
+  const boost = (P.boost || 0) > 0;
+  if (boost) P.boost = (P.boost || 1) - 1;
+  const lines = xpFor({ ...x, first, boost });
+  const from = P.xp;
+  P.xp += lines.reduce((n, l) => n + l[1], 0);
+  const got = crossed(from, P.xp).map(({ tier, r }) => ({ tier, r, cash: grant(r) }));
+  return { m: P.m, from, to: P.xp, lines, got };
+}
+
+/** The once-a-day 2X XP boost (three games), paid for with an ad. */
+export const boostReady = () => passState().boostDay !== today();
+export function takeBoost(): boolean {
+  const P = passState();
+  if (P.boostDay === today()) return false;
+  P.boostDay = today();
+  P.boost = 3;
+  persist();
+  return true;
+}
+
+/** Wear a trail or stick head you own. */
+export function wear(k: 'trail' | 'head', id: string) {
+  if (k === 'trail') save.trail = id;
+  else save.head = id;
+  persist();
 }
 
 /** A reward the player watched an ad for. */

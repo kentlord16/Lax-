@@ -1,4 +1,5 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
+import { TRAILS, Trail } from '../data/gear';
 import { shortName } from '../data/teams';
 import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
@@ -44,6 +45,7 @@ export interface RB {
   owner: number;
   mode: number;
   hot: boolean;
+  fromTeam?: number;
 }
 
 export interface Kit {
@@ -125,6 +127,8 @@ export class Renderer {
   cam = { x: 0, y: 0, z: 7 };
   zoomMul = 1;
   userZoom = 1;
+  /** The shot trail your side wears. */
+  trail: Trail = TRAILS[0];
   floorTex: HTMLCanvasElement;
   lights: HTMLCanvasElement | null;
   grain: HTMLCanvasElement;
@@ -1999,6 +2003,8 @@ export class Renderer {
     if (v.replay || tr.length < 2 || !(b.mode === BM.SHOT || b.mode === BM.PASS || b.hot)) return;
     const g = this.ctx;
     const shot = b.mode === BM.SHOT;
+    // your shots burn in the trail you wear; theirs in the street default
+    const tl = b.fromTeam === 0 ? this.trail : TRAILS[0];
     g.lineCap = 'round';
     let q = this.pt(tr[0].x, tr[0].y, tr[0].z);
     let lx = q[0];
@@ -2011,11 +2017,12 @@ export class Renderer {
         g.moveTo(lx, ly);
         g.lineTo(q[0], q[1]);
         if (shot && !tr[i].hot) {
-          // a shot is a comet: warm glow with a white-hot core
-          g.strokeStyle = `rgba(255,214,90,${a * 0.35})`;
-          g.lineWidth = Math.max(2, q[2] * 1.2 * a);
+          // a shot is a comet: a coloured glow round a white-hot core
+          const smoke = tl.id === 'smoke';
+          g.strokeStyle = tl.spin ? `hsla(${(v.t * 240 + i * 22) % 360},100%,60%,${a * 0.5})` : `rgba(${tl.glow},${a * (smoke ? 0.6 : 0.4)})`;
+          g.lineWidth = Math.max(2, q[2] * (smoke ? 1.7 : 1.2) * a);
           g.stroke();
-          g.strokeStyle = `rgba(255,255,255,${a * 0.85})`;
+          g.strokeStyle = `rgba(${tl.core},${a * 0.85})`;
           g.lineWidth = Math.max(1, q[2] * 0.4 * a);
           g.stroke();
         } else {

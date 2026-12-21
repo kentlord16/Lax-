@@ -1,4 +1,5 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
+import { passScreen, passStrip } from './pass';
 import { bannerSlot } from '../ads';
 import { TEAMS, overall, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
@@ -128,6 +129,7 @@ export function mainMenu() {
           h('div', { class: 'kv' }, 'STREAK', h('b', null, st.streak ? `${st.streak} W` : '—')),
           h('div', { class: 'kv' }, 'OVERALL', h('b', null, teamOverall(save.crew))),
         ),
+        passStrip(() => passScreen(mainMenu)),
         h(
           'div',
           { class: 'panel', style: 'width:min(300px,100%)' },

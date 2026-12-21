@@ -1,4 +1,5 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
+import { HEADS, Head } from '../data/gear';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PH, PS, TeamDef } from '../sim/types';
 import { Arena, buildFloor, buildLights, LIGHT_MARGIN } from './arenas';
 import { Fx } from './fx';
@@ -134,6 +135,8 @@ export class Scene3 {
   private celAt: number[] = [];
   /** The goal celebration your scorer does (team 0 in this view). */
   celly = 'mix';
+  /** The stick heads your side carries. */
+  head: Head = HEADS[0];
   private downDir: number[] = [];
   private wasReplay = false;
   private L: V3;
@@ -1431,12 +1434,13 @@ export class Scene3 {
     ball(butt, 0.1, dark);
     // head of the stick: two rails, a scoop across the top, mesh between
     const flat = norm(cross(dn, [dn[1], -dn[0], 0.3]));
-    const hc = lum3(c2) < 0.25 ? rgba('#e9e9e9') : c2;
+    const gear = p.team === 0 && !p.gk && this.head.hc ? this.head : null;
+    const hc = gear ? rgba(gear.hc) : lum3(c2) < 0.25 ? rgba('#e9e9e9') : c2;
     const tl = add(tip, sc(flat, -hwd));
     const trr = add(tip, sc(flat, hwd));
     const ml = add(add(hb, sc(dn, hl * 0.55)), sc(flat, -hwd * 0.85));
     const mr = add(add(hb, sc(dn, hl * 0.55)), sc(flat, hwd * 0.85));
-    const mesh = rgba('#d6d6cf');
+    const mesh = rgba(gear ? gear.mesh : '#d6d6cf');
     if (M) {
       // modelled head: open face turned toward the player's front
       let Zf = norm(cross(flat, dn));
@@ -1446,7 +1450,7 @@ export class Scene3 {
         Xf = sc(Xf, -1);
       }
       const k = p.gk ? 1.3 : 1;
-      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], [...Array(14).fill(hc), hc, wh(rgba(!p.gk && def.num % 4 === 1 ? '#34363c' : '#ecebe4'))]);
+      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], [...Array(14).fill(hc), hc, wh(gear ? mesh : rgba(!p.gk && def.num % 4 === 1 ? '#34363c' : '#ecebe4'))]);
     } else {
       for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
       g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);

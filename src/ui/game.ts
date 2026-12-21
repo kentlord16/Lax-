@@ -1,5 +1,6 @@
 // Match lifecycle around the menus: attract-mode demo, versus splash, the
 // game itself, pause menu and the post-game screen.
+import { passPanel } from './pass';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
@@ -257,6 +258,8 @@ function begin(spec: Spec) {
     fights: st.fights,
     broadcast: st.broadcast,
     celly: save.celly,
+    trail: save.trail,
+    head: save.head,
     onPause: () => pauseMenu(m, spec),
     onEnd: (r) => postGame(r, spec),
   });
@@ -476,7 +479,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const cashEl = countUp(save.cash - got, save.cash);
   const earnedB = h('b', null, money(got));
   // the game's own pay doubles; trophies, bets and bounties don't
-  const dbl = Math.min(200, pay.lines.reduce((n, [l, v]) => n + (/BET|POT|TROPHY|BOUNTY/.test(l) || v < 0 ? 0 : v), 0));
+  const dbl = Math.min(200, pay.lines.reduce((n, [l, v]) => n + (/BET|POT|TROPHY|BOUNTY|PASS/.test(l) || v < 0 ? 0 : v), 0));
   const broke = r.forfeit ? 0 : brokenStreak();
   const offer = r.forfeit
     ? null
@@ -546,6 +549,7 @@ function postGame(r: MatchResult, spec: Spec) {
           'div',
           { class: 'col grow' },
           offer,
+          pay.pass ? passPanel(pay.pass) : null,
           ch
             ? h(
                 'div',
