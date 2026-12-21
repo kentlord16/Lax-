@@ -5,7 +5,7 @@ import { shortName } from '../data/teams';
 import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import { Feats, noFeats } from '../trophies';
-import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, Input, PH, PS, PStat, RAGE_TIME, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, blockLane, shotProb } from '../sim/util';
 import { Arena } from './arenas';
@@ -580,6 +580,7 @@ export class Match {
         if (s.phase === PH.PLAY) {
           if (this.coach && this.r.gl) tryHint('corner', touch ? 'SAVED — SLIDE YOUR THUMB ALL THE WAY TO A GREEN CORNER' : 'SAVED — STEER ALL THE WAY TO A GREEN CORNER');
           if (s.grit[0] >= 1) tryHint('grit', touch ? 'GRIT IS FULL — TAP GRIT TO GO OFF' : 'GRIT IS FULL — PRESS E TO GO OFF');
+          else if (this.hintSeen.has('grit') && s.grit[0] >= 1.15) tryHint('rage', 'OR SIT ON IT — FILL A SECOND BAR FOR A RAMPAGE');
           if (mine && dirOf(0) * b.x > 40) tryHint('shoot', 'HOLD SHOOT — LET GO IN THE GREEN');
           if (mine && dirOf(0) * b.x > 10) tryHint('aim', this.r.gl ? (touch ? 'WHILE HOLDING SHOOT, SLIDE YOUR THUMB TO PICK A CORNER' : 'WHILE WINDING UP, STEER LEFT OR RIGHT TO PICK A CORNER') : 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
@@ -704,7 +705,7 @@ export class Match {
       const g = r.ctx;
       g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
       this.fight.draw(g, r.W, r.H);
-      this.ctl.draw(g, { a: 'JAB', b: 'HAYMAKER', c: 'BLOCK' }, false, false, 0, this.t, r.kits[0].c1);
+      this.ctl.draw(g, { a: 'JAB', b: 'HAYMAKER', c: 'BLOCK' }, 0, false, 0, this.t, r.kits[0].c1);
     } else r.draw(v);
     if (this.resumeT > 0) {
       this.resumeT -= dt;
@@ -746,7 +747,7 @@ export class Match {
       const kb = !this.ctl.touchUsed;
       g.fillText(`${kb ? 'J' : 'DROP \'EM'} = #${this.num(q.mine)} ${this.nm(q.mine)} DROPS THE GLOVES   ·   ${kb ? 'L' : 'WALK'} = SKATE AWAY`, r.W / 2, r.H * 0.55);
       this.ctl.hot.b = this.ctl.hot.c = false;
-      this.ctl.draw(g, { a: "DROP 'EM", b: '', c: 'WALK' }, false, false, 0, this.t, r.kits[0].c1);
+      this.ctl.draw(g, { a: "DROP 'EM", b: '', c: 'WALK' }, 0, false, 0, this.t, r.kits[0].c1);
     } else if (this.me >= 0 && !this.replay && !this.fight) {
       const c = s.P[s.ctrl[0]];
       {
@@ -772,7 +773,7 @@ export class Match {
         this.ctl.hot.b = (live && d < 4.6 && me!.cdCheck <= 0) || lane;
         this.ctl.hot.c = live && d < 7.5 && me!.cdHit <= 0 && !bo!.gk;
       }
-      this.ctl.draw(r.ctx, this.labels(), s.grit[0] >= 1, s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / 10);
+      this.ctl.draw(r.ctx, this.labels(), s.grit[0], s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / (s.rage[0] ? RAGE_TIME : GRIT_TIME), !!s.rage[0], s.gritT[0]);
       r.ctx.globalAlpha = 1;
     }
     if (this.paused) {
@@ -947,6 +948,7 @@ export class Match {
             if (e.s?.startsWith('ps') && !s.so) ft.psg++;
             if (e.s?.includes('btb')) ft.btbg++;
             if (e.s?.includes('gold')) ft.goldg++;
+            if (e.s?.includes('rage')) ft.rgoal = (ft.rgoal || 0) + 1;
           }
           ft.down = Math.max(ft.down, s.score[1] - s.score[0]);
           let head = 'GOAL!';
@@ -957,6 +959,7 @@ export class Match {
           else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
           else if (e.s?.startsWith('ps')) head = s.so ? 'SCORES!' : 'PENALTY SHOT GOAL!';
           if (e.s?.includes('gold') && head === 'GOAL!') head = 'GOLD GOAL!';
+          if (e.s?.includes('rage') && (head === 'GOAL!' || head === 'UNSTOPPABLE!')) head = 'RAMPAGE GOAL!';
           // where it went in, so picking a spot pays off on screen
           const by = Math.abs(s.ball.y);
           const bz = s.ball.z;
@@ -965,7 +968,7 @@ export class Match {
           const mph = this.mph[t];
           const heat = s.P[e.p!]?.hot && s.P[e.p!].qg === 2;
           if (heat && head === 'GOAL!') head = 'HOT HAND!';
-          const sub = (e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
+          const sub = (e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           this.goalN++;
@@ -1135,6 +1138,18 @@ export class Match {
           break;
         case 'dodge':
           sfx('dodge');
+          if (e.s === 'wall' && e.p !== undefined) {
+            // off the boards and gone: a thump on the glass, dust and a call
+            const p = s.P[e.p];
+            sfx('boards', 0.6);
+            if (p) {
+              fx.dust(p.x, p.y, 10, '#cfc6b4');
+              fx.sparks(p.x, p.y, 1.2, 6, '#ffffff', 14);
+              fx.pop(p.x, p.y, 'WALL SPIN!', '#3fd0ff', 1.1);
+            }
+            fx.hype = Math.min(1, fx.hype + 0.25);
+            if (e.p < 6) this.feats.wall = (this.feats.wall || 0) + 1;
+          }
           break;
         case 'ankles':
           sfx('ankles');
@@ -1259,20 +1274,44 @@ export class Match {
         case 'gritReady':
           if (e.t === 0 && this.me >= 0) {
             sfx('ready');
-            fx.banner('GRIT IS FULL', this.ctl.touchUsed ? 'TAP THE FLAME TO GO OFF' : 'PRESS E TO GO OFF', '#ff7a1a', '#ffe14a', false, 1.8);
+            fx.banner('GRIT IS FULL', (this.ctl.touchUsed ? 'TAP THE FLAME TO GO OFF' : 'PRESS E TO GO OFF') + '  ·  OR SAVE IT FOR A RAMPAGE', '#ff7a1a', '#ffe14a', false, 1.8);
+          }
+          break;
+        case 'rageReady':
+          if (this.me >= 0) {
+            sfx(e.t === 0 ? 'ready' : 'buzzer', e.t === 0 ? 1 : 0.4);
+            if (e.t === 0) {
+              fx.banner('RAMPAGE READY', this.ctl.touchUsed ? 'TAP IT AND THEY CANNOT STOP YOU' : 'PRESS E AND THEY CANNOT STOP YOU', '#b3001e', '#ffe14a', false, 2);
+              buzz([30, 40, 30]);
+            } else fx.pop(0, 0, 'THEIR RAMPAGE IS READY', '#ff2a45', 1);
           }
           break;
         case 'grit': {
           sfx('grit');
           const t = e.t!;
+          const rage = e.v === 2;
           if (t === 0) this.feats.grit++;
-          fx.banner('GOING OFF!', `${this.o.teams[t].name.toUpperCase()} ARE UNLEASHED`, '#ff5a1f', '#ffe14a', true, 1.8);
-          fx.flash = 0.5;
-          fx.flashColor = '#ff7a1a';
-          fx.kick(0.8);
-          fx.hype = 1;
-          say(t === 0 || this.me < 0 ? 'They are going off!' : 'Look out!', true);
-          buzz([40, 30, 40, 30, 80]);
+          if (rage) {
+            fx.banner('RAMPAGE!', `${this.o.teams[t].name.toUpperCase()} CAN'T BE STOPPED`, '#b3001e', '#ffe14a', true, 2.2);
+            fx.flash = 0.75;
+            fx.flashColor = '#ff1e3c';
+            fx.kick(1.3);
+            fx.hype = 1;
+            // a beat of slow motion as it lights up
+            this.slow = 0.55;
+            this.slowK = 0.3;
+            sfx('cheer', 0.8);
+            say(t === 0 || this.me < 0 ? 'Rampage! Get out of the way!' : 'Oh no. Rampage.', true);
+            buzz([60, 30, 60, 30, 120]);
+          } else {
+            fx.banner('GOING OFF!', `${this.o.teams[t].name.toUpperCase()} ARE UNLEASHED`, '#ff5a1f', '#ffe14a', true, 1.8);
+            fx.flash = 0.5;
+            fx.flashColor = '#ff7a1a';
+            fx.kick(0.8);
+            fx.hype = 1;
+            say(t === 0 || this.me < 0 ? 'They are going off!' : 'Look out!', true);
+            buzz([40, 30, 40, 30, 80]);
+          }
           break;
         }
       }

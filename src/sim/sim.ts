@@ -24,6 +24,9 @@ import {
   PH,
   PR,
   PS,
+  GRIT_TIME,
+  RAGE_AT,
+  RAGE_TIME,
   S,
   SHOT_CLOCK,
   TStat,
@@ -38,6 +41,7 @@ import {
   bestAim,
   blockLane,
   boardDist,
+  boardNormal,
   clamp,
   clampRink,
   dist,
@@ -167,6 +171,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     ctrl: [0, 6],
     grit: [0, 0],
     gritT: [0, 0],
+    rage: [0, 0],
     rat: [0, 0],
     ev: [],
     seed: seed >>> 0 || 1,
@@ -222,8 +227,10 @@ function ev(s: S, e: Ev) {
 function addGrit(s: S, t: number, v: number) {
   if (s.gritT[t] > 0) return;
   const was = s.grit[t];
-  s.grit[t] = Math.min(1, was + v);
+  // past one bar it keeps filling, a little slower, toward RAMPAGE
+  s.grit[t] = Math.min(RAGE_AT, was >= 1 ? was + v * 0.8 : was + v);
   if (was < 1 && s.grit[t] >= 1) ev(s, { k: 'gritReady', t });
+  if (was < RAGE_AT && s.grit[t] >= RAGE_AT) ev(s, { k: 'rageReady', t });
 }
 
 const FO_SPOTS: [number, number][] = [
@@ -556,7 +563,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   p.aiCharge = 0;
   p.qs = false;
   const grit = s.gritT[t] > 0;
-  let speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (grit ? 14 : 0) + (p.tr === 'cannon' ? 10 : 0);
+  const rage = grit && s.rage[t] > 0;
+  let speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (rage ? 22 : grit ? 14 : 0) + (p.tr === 'cannon' ? 10 : 0);
   if (front < 1) {
     // from behind the goal line it's just a dump in front
     const an = Math.atan2(-p.y, gx - dir * 8 - p.x);
@@ -586,7 +594,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
   if (perfect) wide -= 0.05;
-  if (grit) wide -= 0.06;
+  if (grit) wide -= rage ? 0.1 : 0.06;
   if (btb) wide += 0.08;
   wide = clamp(wide, 0.03, 0.55);
   let out: number;
@@ -688,16 +696,48 @@ function startDodge(s: S, p: P, mx: number, my: number) {
     dx /= m;
     dy /= m;
   }
-  const sp = (14.5 + p.a.spd * 0.085) * 1.6;
+  let sp = (14.5 + p.a.spd * 0.085) * 1.6;
+  let wall = false;
+  // WALL SPIN: with the ball, tight to the boards and moving, he rolls off them and away along the wall
+  if (s.ball.owner === p.id && boardDist(p) < 4.2 && Math.hypot(p.vx, p.vy) > 9) {
+    const [nx, ny] = boardNormal(p);
+    // along the boards, whichever way he was already headed, kicked a touch off them
+    let tx = -ny;
+    let ty = nx;
+    if (tx * p.vx + ty * p.vy < 0) {
+      tx = -tx;
+      ty = -ty;
+    }
+    const ex = tx * 0.88 + nx * 0.47;
+    const ey = ty * 0.88 + ny * 0.47;
+    const em = Math.hypot(ex, ey) || 1;
+    dx = ex / em;
+    dy = ey / em;
+    sp *= 1.18;
+    wall = true;
+  }
   p.vx = dx * sp;
   p.vy = dy * sp;
   p.st = PS.DODGE;
-  p.stT = 0.4;
+  p.stT = wall ? 0.52 : 0.4;
   p.cdDodge = 0.85;
-  p.stam = Math.max(0, p.stam - 0.2);
+  p.stam = Math.max(0, p.stam - (wall ? 0.14 : 0.2));
   p.charge = 0;
   p.aiCharge = 0;
-  ev(s, { k: 'dodge', p: p.id });
+  ev(s, { k: 'dodge', p: p.id, s: wall ? 'wall' : undefined });
+  if (wall) {
+    addGrit(s, p.team, 0.05);
+    // anyone pinning him there is spun off
+    for (const o of s.P) {
+      if (o.team === p.team || o.gk || o.st === PS.BOX || dist(o, p) > 4.2) continue;
+      if (o.st === PS.FREE || o.st === PS.CHECK) {
+        o.st = PS.STAGGER;
+        o.stT = 0.45;
+        o.vx *= 0.4;
+        o.vy *= 0.4;
+      }
+    }
+  }
   // anyone caught lunging gets left behind
   for (const o of s.P) {
     if (o.team === p.team || o.gk) continue;
@@ -814,7 +854,7 @@ function resolveHit(s: S, h: P, v: P) {
   const rel = Math.hypot(h.vx - v.vx, h.vy - v.vy);
   const gh = s.gritT[h.team] > 0;
   const gv = s.gritT[v.team] > 0;
-  let force = (h.a.tgh - v.a.tgh) * 0.9 + rel * 1.6 + rnd(s) * 30 + (gh ? 40 : 0) - (gv ? 30 : 0);
+  let force = (h.a.tgh - v.a.tgh) * 0.9 + rel * 1.6 + rnd(s) * 30 + (gh ? (s.rage[h.team] ? 55 : 40) : 0) - (gv ? (s.rage[v.team] ? 55 : 30) : 0);
   if (v.charge > 0) force += 10;
   if (v.st === PS.STAGGER) force += 15;
   if (h.tr === 'enforcer') force += 14;
@@ -894,7 +934,7 @@ function resolveCheck(s: S, c: P) {
       const fc = (Math.cos(v.face) * (c.x - v.x) + Math.sin(v.face) * (c.y - v.y)) / (d || 1);
       if (v.charge <= 0) pr += fc > 0.3 ? 0.05 : fc < -0.3 ? -0.08 : 0;
       if (s.gritT[c.team] > 0) pr += 0.2;
-      if (s.gritT[v.team] > 0) pr -= 0.12;
+      if (s.gritT[v.team] > 0) pr -= s.rage[v.team] ? 0.3 : 0.12;
       if (c.tr === 'pest') pr += 0.07;
       pr += s.cfg.checkBias[c.team];
       if (s.cfg.human[c.team] && s.ctrl[c.team] === c.id) pr += 0.05;
@@ -956,7 +996,7 @@ export function fightResult(s: S, a: number, b: number, winnerTeam: number) {
   const pb = s.P[b];
   if (!pa || !pb || pa.team === pb.team) return;
   ev(s, { k: 'fight', p: winnerTeam === pa.team ? a : b, p2: winnerTeam === pa.team ? b : a, t: winnerTeam });
-  s.grit[winnerTeam] = 1;
+  s.grit[winnerTeam] = Math.max(1, s.grit[winnerTeam]);
   s.grit[1 - winnerTeam] = 0;
   const [na, nb] = ppState(s);
   if (!s.cfg.street && na < 2 && nb < 2 && !pa.gk && !pb.gk) {
@@ -1022,6 +1062,9 @@ function goal(s: S, t: number, pid: number) {
     s.score[t] += gold ? 2 : 1;
     s.stats[pid].g++;
   }
+  // a RAMPAGE goal takes the fight out of them: their meter empties
+  const rageGoal = !tieBreak && s.rage[t] > 0 && s.gritT[t] > 0;
+  if (rageGoal) s.grit[1 - t] = 0;
   const sc = s.P[pid];
   if (sc && !sc.gk && ++sc.qg >= 2 && !sc.hot) {
     sc.hot = true;
@@ -1061,7 +1104,7 @@ function goal(s: S, t: number, pid: number) {
   addGrit(s, 1 - t, 0.07);
   const psg = !!s.ps?.live;
   s.ps = null;
-  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : '') + (gold ? ' gold' : ''), v: b.hot ? 1 : 0 });
+  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : '') + (gold ? ' gold' : '') + (rageGoal ? ' rage' : ''), v: b.hot ? 1 : 0 });
 }
 
 /** Penalty shot: everyone else to the boards behind the play, the shooter at centre with it, their goalie at home. */
@@ -1536,7 +1579,7 @@ function movePlayer(s: S, p: P, live: boolean) {
     mag = 1;
   }
   const spr = it.spr && p.stam > 0.03 && !p.gk && mag > 0.3;
-  if (grit) max *= 1.12;
+  if (grit) max *= s.rage[p.team] ? 1.16 : 1.12;
   if (spr) max *= p.tr === 'burner' ? 1.33 : 1.3;
   if (has) max *= 0.95;
   if (p.charge > 0) max *= 0.7;
@@ -1649,9 +1692,11 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
   }
 
   if (it.grit && s.grit[p.team] >= 1 && s.gritT[p.team] <= 0) {
-    s.gritT[p.team] = 10;
+    const rage = s.grit[p.team] >= RAGE_AT;
+    s.gritT[p.team] = rage ? RAGE_TIME : GRIT_TIME;
+    s.rage[p.team] = rage ? 1 : 0;
     s.grit[p.team] = 0;
-    ev(s, { k: 'grit', t: p.team, p: p.id });
+    ev(s, { k: 'grit', t: p.team, p: p.id, v: rage ? 2 : 1 });
   }
 
   switch (p.st) {
@@ -2046,7 +2091,10 @@ export function step(s: S, inp: [Input, Input]) {
         s.rat[t] = Math.max(0, s.rat[t] - 0.03 * DT);
         if (s.gritT[t] > 0) {
           s.gritT[t] -= DT;
-          if (s.gritT[t] <= 0) ev(s, { k: 'gritEnd', t });
+          if (s.gritT[t] <= 0) {
+            s.rage[t] = 0;
+            ev(s, { k: 'gritEnd', t });
+          }
         }
         if (s.cfg.human[t]) {
           const c = s.P[s.ctrl[t]];

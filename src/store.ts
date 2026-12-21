@@ -327,6 +327,7 @@ function trophyLines(lines: [string, number][], r: MatchResult, kind: Kind, diff
       three: !!x.three,
       chWon: !!x.chWon,
       circuitDone: !!x.circuitDone,
+      soWin: !!r.so,
       f: r.x || noFeats(),
       career: { games: st.games, goals: st.goals, best: st.best, onW: st.onW },
     },

@@ -1,6 +1,7 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
 import { HEADS, Head } from '../data/gear';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PH, PS, TeamDef } from '../sim/types';
+import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor, buildLights, LIGHT_MARGIN } from './arenas';
 import { Fx } from './fx';
 import { Batch, GL3, Geo, LIT, M4, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
@@ -54,6 +55,8 @@ interface Pose {
   ls: number; // lay-out side, held for the length of the slide
   pf: number;
   hy: number;
+  /** Longest dodge time seen this dodge: a wall spin starts longer. */
+  dm: number;
 }
 
 export interface Extra {
@@ -157,7 +160,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4 });
     const a = arena;
     this.L = norm([0.32, 1, -0.42]);
     const k = Math.max(0.56, 0.95 - a.dark * 0.5);
@@ -1232,10 +1235,11 @@ export class Scene3 {
     // dodge: one full roll, turning toward the side you cut to (starts and ends square, no snap)
     let spin = 0;
     if (p.st === PS.DODGE) {
-      const e = Math.max(0, Math.min(1, p.stT / 0.4));
+      P.dm = Math.max(P.dm, p.stT);
+      const e = Math.max(0, Math.min(1, p.stT / P.dm));
       const side = Math.sin(Math.atan2(p.vy, p.vx) - p.face) < 0 ? -1 : 1;
       spin = side * Math.PI * 2 * Math.pow(e, 1.4);
-    }
+    } else P.dm = 0.4;
     if (cel === 'spin') spin = (1 - (1 - Math.min(1, ce / 1.3)) ** 2) * Math.PI * 4;
     const cf = Math.cos(p.face + spin);
     const sf = Math.sin(p.face + spin);
@@ -1909,11 +1913,19 @@ export class Scene3 {
       if (p.st === PS.BOX) continue;
       this.blob(r, p.x, p.y, 2.6, 0.42);
       if (v.s.gritT[p.team] > 0) {
-        const pu = 0.5 + 0.5 * Math.sin(v.t * 10 + p.id);
-        this.ring(r, p.x, p.y, 2.0, 3.2 + pu * 0.6, rgba('#ff7a1a', 0.35 + pu * 0.25));
+        const rg = !!v.s.rage?.[p.team];
+        const pu = 0.5 + 0.5 * Math.sin(v.t * (rg ? 14 : 10) + p.id);
+        this.ring(r, p.x, p.y, 2.0, 3.2 + pu * 0.6, rgba(rg ? '#ff1e3c' : '#ff7a1a', 0.35 + pu * 0.25));
+        if (rg) this.ring(r, p.x, p.y, 3.6 + pu * 0.8, 4.0 + pu * 0.9, rgba('#ffe14a', 0.25 + pu * 0.3));
       }
       const c = rgba(this.kits[p.team].c1, 0.75);
       this.ring(r, p.x, p.y, 1.75, 2.1, c);
+      // signature trait at work: a ring in its colour, like a badge lighting up
+      const sp = v.replay ? null : v.s.P[p.id];
+      if (sp?.tr && traitLive(v.s, sp)) {
+        const pu = 0.5 + 0.5 * Math.sin(v.t * 12 + p.id);
+        this.ring(r, p.x, p.y, 2.2, 2.55 + pu * 0.25, rgba(TRAITS[sp.tr].color, 0.6 + pu * 0.35));
+      }
     }
     if (ex.ctrl >= 0 && v.P[ex.ctrl]) {
       const p = v.P[ex.ctrl];

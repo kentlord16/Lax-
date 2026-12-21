@@ -1,6 +1,7 @@
 // Signature traits: one per player at most. Each bends a single rule a little,
 // so a crew's best players feel different to play with and against.
-import type { PlayerDef, S } from './types';
+import { BM, PS } from './types';
+import type { P, PlayerDef, S } from './types';
 
 export type Trait = 'sniper' | 'cannon' | 'enforcer' | 'burner' | 'playmaker' | 'pest' | 'wall' | 'clutch';
 
@@ -63,4 +64,29 @@ export function isPerfect(p: { tr?: Trait | '' }, charge: number): boolean {
 /** ICE VEINS is on: fourth quarter or overtime, within a goal. */
 export function clutchOn(s: S): boolean {
   return s.q >= 4 && Math.abs(s.score[0] - s.score[1]) <= 1;
+}
+
+/** Is this player's trait doing something right now? Drives the coloured ring under him. */
+export function traitLive(s: S, p: P): boolean {
+  const b = s.ball;
+  switch (p.tr) {
+    case 'clutch':
+      return clutchOn(s) && (b.owner === p.id || p.charge > 0);
+    case 'burner':
+      return Math.hypot(p.vx, p.vy) > 21;
+    case 'sniper':
+    case 'cannon':
+      return p.charge > 0.3;
+    case 'enforcer':
+      return p.st === PS.HIT;
+    case 'pest':
+      return p.st === PS.CHECK;
+    case 'playmaker':
+      return b.owner === p.id || (b.mode === BM.PASS && b.from === p.id);
+    case 'wall':
+      // a shot coming at his net
+      return b.mode === BM.SHOT && Math.sign(b.vx) === Math.sign(p.x);
+    default:
+      return false;
+  }
 }

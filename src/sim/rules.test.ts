@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
 import { mirrorEvents, pack, unpack } from '../game/codec';
-import { createState, defaultCfg, step } from './sim';
-import { BM, PH, PS, S, noInput } from './types';
+import { createState, defaultCfg, fightResult, step } from './sim';
+import { BM, GRIT_TIME, PH, PS, RAGE_AT, RAGE_TIME, S, noInput } from './types';
 
 const idle: any = [noInput(), noInput()];
 
@@ -291,6 +291,95 @@ describe('box lacrosse rules', () => {
     const seen = runUntil(s, (k) => k.includes('overtime'), 400);
     expect(seen).toContain('overtime');
     expect(s.q).toBe(5);
+  });
+});
+
+describe('grit and rampage', () => {
+  it('two unspent bars go off as a RAMPAGE: longer, and it burns out', () => {
+    const s = fresh();
+    toPlay(s);
+    s.cfg.human = [true, false];
+    s.grit = [RAGE_AT, 0];
+    const go = noInput();
+    go.g = true;
+    step(s, [go, noInput()]);
+    expect(s.ev.find((e) => e.k === 'grit')?.v).toBe(2);
+    expect(s.rage[0]).toBe(1);
+    expect(s.gritT[0]).toBeCloseTo(RAGE_TIME, 1);
+    expect(s.grit[0]).toBe(0);
+    const seen = runUntil(s, (k) => k.includes('gritEnd'), 60 * 20);
+    expect(seen).toContain('gritEnd');
+    expect(s.rage[0]).toBe(0);
+  });
+
+  it('one bar is plain GRIT, and a won scrap never knocks a fuller meter back', () => {
+    const s = fresh();
+    toPlay(s);
+    s.cfg.human = [true, false];
+    s.grit = [1.4, 0];
+    const go = noInput();
+    go.g = true;
+    step(s, [go, noInput()]);
+    expect(s.ev.find((e) => e.k === 'grit')?.v).toBe(1);
+    expect(s.rage[0]).toBe(0);
+    expect(s.gritT[0]).toBeCloseTo(GRIT_TIME, 1);
+    const t = fresh();
+    toPlay(t);
+    t.grit = [1.6, 1.2];
+    fightResult(t, 2, 8, 0);
+    expect(t.grit[0]).toBeCloseTo(1.6);
+    expect(t.grit[1]).toBe(0);
+  });
+
+  it('the rampage flag crosses the wire, mirrored', () => {
+    const a = fresh();
+    toPlay(a);
+    a.rage = [1, 0];
+    const b = fresh();
+    unpack(b, pack(a), true, 1);
+    expect(b.rage).toEqual([0, 1]);
+    a.so = { r: [[1], []], t: 1 };
+    unpack(b, pack(a), false, 1);
+    expect(b.rage).toEqual([1, 0]);
+    expect(b.so).toEqual({ r: [[1], []], t: 1 });
+  });
+});
+
+describe('wall spin', () => {
+  it('a dodge with the ball tight to the boards rolls off them along the wall', () => {
+    const s = fresh();
+    toPlay(s);
+    s.cfg.human = [true, false];
+    const p = s.P[2];
+    // clear the floor around him so only the boards matter
+    for (const o of s.P) if (o.id !== 2 && !o.gk) Object.assign(o, { x: -60, y: 0, vx: 0, vy: 0 });
+    Object.assign(p, { x: 10, y: 39.5, vx: 16, vy: 0, face: 0, st: PS.FREE, cdDodge: 0, stam: 1 });
+    s.ball.owner = 2;
+    s.ball.mode = BM.HELD;
+    s.ctrl[0] = 2;
+    const tap = noInput();
+    tap.c = true;
+    tap.mx = 0;
+    tap.my = 1; // pushing into the boards
+    step(s, [tap, noInput()]);
+    const d = s.ev.find((e) => e.k === 'dodge');
+    expect(d?.s).toBe('wall');
+    expect(p.st).toBe(PS.DODGE);
+    // along the wall (+x, the way he was going) and off it (-y), never into it
+    expect(p.vx).toBeGreaterThan(20);
+    expect(p.vy).toBeLessThan(0);
+    // the same dodge in open floor is a plain one
+    const t = fresh();
+    toPlay(t);
+    t.cfg.human = [true, false];
+    const q = t.P[2];
+    for (const o of t.P) if (o.id !== 2 && !o.gk) Object.assign(o, { x: -60, y: 0, vx: 0, vy: 0 });
+    Object.assign(q, { x: 10, y: 0, vx: 16, vy: 0, face: 0, st: PS.FREE, cdDodge: 0, stam: 1 });
+    t.ball.owner = 2;
+    t.ball.mode = BM.HELD;
+    t.ctrl[0] = 2;
+    step(t, [tap, noInput()]);
+    expect(t.ev.find((e) => e.k === 'dodge')?.s).toBeUndefined();
   });
 });
 

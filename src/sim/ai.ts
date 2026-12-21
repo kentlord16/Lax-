@@ -1,5 +1,5 @@
 // CPU brains: team-level assignments plus per-player intents.
-import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, S, dirOf } from './types';
+import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
 import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, shotProb } from './util';
 
 const LV = {
@@ -443,7 +443,9 @@ export function aiIntent(s: S, p: P, it: Intent) {
   const bt = ballTeam(s);
   if (s.grit[p.team] >= 1 && s.gritT[p.team] <= 0 && !s.cfg.human[p.team]) {
     const dir = dirOf(p.team);
-    if (bt === p.team && dir * b.x > 5) it.grit = true;
+    const late = s.q >= 4 && s.clock < 75;
+    const hold = lvl >= 2 && s.grit[p.team] < RAGE_AT && !late && s.score[p.team] >= s.score[1 - p.team] - 1;
+    if (bt === p.team && dir * b.x > 5 && !hold) it.grit = true;
   }
   if (b.owner === p.id) {
     carrierAI(s, p, it, lvl);

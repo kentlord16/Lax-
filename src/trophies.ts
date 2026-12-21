@@ -9,9 +9,11 @@ export interface Feats {
   lay: number; // shots blocked laid out
   grit: number; // times your crew went off
   down: number; // biggest deficit you were in
+  wall?: number; // wall spins
+  rgoal?: number; // goals scored on a RAMPAGE
 }
 
-export const noFeats = (): Feats => ({ psg: 0, btbg: 0, goldg: 0, lay: 0, grit: 0, down: 0 });
+export const noFeats = (): Feats => ({ psg: 0, btbg: 0, goldg: 0, lay: 0, grit: 0, down: 0, wall: 0, rgoal: 0 });
 
 export interface TrophyCtx {
   won: boolean;
@@ -25,6 +27,8 @@ export interface TrophyCtx {
   three: boolean;
   chWon: boolean;
   circuitDone: boolean; // every crew on the circuit now beaten
+  /** Won it in a shootout after a level game. */
+  soWin?: boolean;
   f: Feats;
   career: { games: number; goals: number; best: number; onW: number };
 }
@@ -54,6 +58,9 @@ export const TROPHIES: Trophy[] = [
   { id: 'gold', name: 'GOLD RUSH', text: 'Score three gold balls in one 3 ON 3 game', cash: 120, test: (c) => c.three && c.f.goldg >= 3 },
   { id: 'block', name: 'SELL OUT', text: 'Block two shots laid out in one game', cash: 80, test: (c) => c.f.lay >= 2 },
   { id: 'grit', name: 'GRITTY', text: 'Go off on GRIT three times in one game', cash: 80, test: (c) => c.f.grit >= 3 },
+  { id: 'spin', name: 'OFF THE GLASS', text: 'Three wall spins in one game', cash: 80, test: (c) => (c.f.wall || 0) >= 3 },
+  { id: 'rage', name: 'RAMPAGE', text: 'Score while your crew is on a RAMPAGE', cash: 120, test: (c) => (c.f.rgoal || 0) >= 1 },
+  { id: 'nerves', name: 'NERVES OF STEEL', text: 'Win a level game in the shootout', cash: 100, test: (c) => c.won && !!c.soWin },
   { id: 'legend', name: 'GIANT KILLER', text: 'Beat a crew on LEGEND', cash: 200, test: (c) => c.won && c.diff >= 3 && !c.online },
   { id: 'chal', name: 'ANSWERED', text: "Beat a friend's challenge", cash: 80, test: (c) => c.chWon },
   { id: 'online', name: 'GLOBAL', text: 'Win a game online', cash: 100, test: (c) => c.won && c.online },

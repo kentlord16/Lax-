@@ -198,7 +198,11 @@ export class Controls {
   }
 
   private btn(id: Btn['id']) {
-    return this.btns.find((b) => b.id === id)?.down ?? false;
+    const b = this.btns.find((x) => x.id === id);
+    if (!b) return false;
+    // a flick of a tap can start and end between two frames: the one-shot buttons hold it a moment
+    // so it still lands (SHOOT is left alone, its hold time is the wind-up)
+    return b.down || (id !== 'b' && !!b.at && performance.now() - b.at < 70);
   }
 
   read(): Input {
@@ -270,7 +274,10 @@ export class Controls {
     return i;
   }
 
-  draw(g: CanvasRenderingContext2D, lab: Labels, gritReady: boolean, gritOn: boolean, charge: number, t: number, color: string, gritLeft = 0) {
+  /** gritLv: the meter, 0..2 (two bars is a RAMPAGE). gritLeft: share of the burn left; gritSecs: the same in seconds. */
+  draw(g: CanvasRenderingContext2D, lab: Labels, gritLv: number, gritOn: boolean, charge: number, t: number, color: string, gritLeft = 0, rageOn = false, gritSecs = 0) {
+    const gritReady = gritLv >= 1;
+    const rage = gritLv >= 2 || rageOn;
     const ui = this.ui;
     const base = g.globalAlpha;
     // pause
@@ -347,9 +354,9 @@ export class Controls {
       let label = b.id === 'a' ? lab.a : b.id === 'b' ? lab.b : b.id === 'c' ? lab.c : 'GRIT';
       if (b.id === 'g') {
         if (!gritReady && !gritOn) continue;
-        const pulse = 1 + Math.sin(t * 10) * 0.08;
-        g.fillStyle = gritOn ? 'rgba(120,30,10,0.75)' : '#ff7a1a';
-        g.strokeStyle = gritOn ? 'rgba(255,225,74,0.25)' : '#ffe14a';
+        const pulse = 1 + Math.sin(t * (rage ? 16 : 10)) * (rage ? 0.11 : 0.08);
+        g.fillStyle = gritOn ? (rageOn ? 'rgba(130,8,24,0.8)' : 'rgba(120,30,10,0.75)') : rage ? '#e0102f' : '#ff7a1a';
+        g.strokeStyle = gritOn ? 'rgba(255,225,74,0.25)' : rage ? (Math.sin(t * 16) > 0 ? '#fff' : '#ffe14a') : '#ffe14a';
         g.lineWidth = 4 * ui;
         g.beginPath();
         g.arc(b.x, b.y, b.r * (gritOn ? 1 : pulse), 0, Math.PI * 2);
@@ -357,13 +364,20 @@ export class Controls {
         g.stroke();
         if (gritOn) {
           // time left, burning down round the rim
-          g.strokeStyle = Math.sin(t * 14) > 0 ? '#ffe14a' : '#ff7a1a';
+          g.strokeStyle = Math.sin(t * 14) > 0 ? '#ffe14a' : rageOn ? '#ff2a45' : '#ff7a1a';
           g.lineWidth = 5 * ui;
           g.beginPath();
           g.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, gritLeft)));
           g.stroke();
+        } else if (gritLv > 1 && gritLv < 2) {
+          // the second bar filling round the rim: hold on and it's a RAMPAGE
+          g.strokeStyle = '#ff2a45';
+          g.lineWidth = 5 * ui;
+          g.beginPath();
+          g.arc(b.x, b.y, b.r * pulse + 5 * ui, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (gritLv - 1));
+          g.stroke();
         }
-        label = gritOn ? `${Math.ceil(Math.max(0, gritLeft) * 10)}` : 'GRIT';
+        label = gritOn ? `${Math.ceil(Math.max(0, gritSecs))}` : rage ? 'RAMPAGE' : 'GRIT';
       } else {
         // a button with nothing to do right now stays out of sight (taps still count)
         if (label === '') continue;

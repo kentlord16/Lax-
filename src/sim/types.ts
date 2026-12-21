@@ -260,6 +260,8 @@ export interface S {
   ctrl: [number, number];
   grit: [number, number];
   gritT: [number, number];
+  /** RAMPAGE: grit spent from a double meter. 1 while it's burning. */
+  rage: [number, number];
   /** How rattled each side's goalie is (0..1): shots in quick succession pile it on, time settles it. */
   rat: [number, number];
   /** Shootout tally: each side's attempts in order (1 scored, 0 not), and whose turn it is. */
@@ -292,3 +294,9 @@ export interface S {
 }
 
 export const dirOf = (team: number) => (team === 0 ? 1 : -1);
+
+/** Grit meter level for RAMPAGE: two full bars, unspent. */
+export const RAGE_AT = 2;
+/** How long GRIT and RAMPAGE burn, in seconds. */
+export const GRIT_TIME = 10;
+export const RAGE_TIME = 14;

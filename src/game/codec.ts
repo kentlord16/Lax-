@@ -22,7 +22,7 @@ export function pack(s: S): number[] {
   a.push(hot);
   let lay = 0;
   s.P.forEach((p, i) => p.lay && (lay |= 1 << i));
-  a.push(lay, s.gold ? 1 : 0);
+  a.push(lay, s.gold ? 1 : 0, (s.rage[0] ? 1 : 0) | (s.rage[1] ? 2 : 0));
   // shootout tally
   const so = s.so;
   if (so) a.push(1, so.t, so.r[0].length, ...so.r[0], so.r[1].length, ...so.r[1]);
@@ -107,8 +107,12 @@ export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
     for (let i = 0; i < 12; i++) s.P[mirror ? mid(i) : i].lay = !!((a[o + 3] >> i) & 1);
     s.gold = !!a[o + 4];
   }
-  if (a.length >= o + 6 && a[o + 5] === 1) {
-    let k = o + 6;
+  if (a.length >= o + 6) {
+    const r = a[o + 5];
+    s.rage = mirror ? [(r >> 1) & 1, r & 1] : [r & 1, (r >> 1) & 1];
+  }
+  if (a.length >= o + 7 && a[o + 6] === 1) {
+    let k = o + 7;
     const t = a[k++];
     const r: number[][] = [];
     for (let j = 0; j < 2; j++) {

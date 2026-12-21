@@ -61,6 +61,23 @@ export function boardDist(o: { x: number; y: number }): number {
   return Math.min(HL - ax, HW - ay);
 }
 
+/** Unit normal pointing off the nearest board, into the floor. */
+export function boardNormal(o: { x: number; y: number }): [number, number] {
+  const ix = HL - CORNER;
+  const iy = HW - CORNER;
+  const ax = Math.abs(o.x);
+  const ay = Math.abs(o.y);
+  const sx = Math.sign(o.x) || 1;
+  const sy = Math.sign(o.y) || 1;
+  if (ax > ix && ay > iy) {
+    const dx = ax - ix;
+    const dy = ay - iy;
+    const m = Math.hypot(dx, dy) || 1;
+    return [(-dx / m) * sx, (-dy / m) * sy];
+  }
+  return HL - ax < HW - ay ? [-sx, 0] : [0, -sy];
+}
+
 /** Push a circle out of both goal frames. Returns true if it touched. */
 export function pushFromGoals(o: { x: number; y: number }, r: number): [number, number] | null {
   for (let side = -1; side <= 1; side += 2) {

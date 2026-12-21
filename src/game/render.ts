@@ -3,7 +3,7 @@ import { TRAILS, Trail } from '../data/gear';
 import { shortName } from '../data/teams';
 import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
-import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, HL, HW, PH, PS, S, TeamDef } from '../sim/types';
+import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
 import { GL3, sharedGL } from './gl3';
@@ -1392,9 +1392,10 @@ export class Renderer {
     const anyGrit = s.gritT[0] > 0 || s.gritT[1] > 0;
     if (anyGrit) {
       const t = s.gritT[0] > 0 ? 0 : 1;
-      const gr = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.7);
-      gr.addColorStop(0, 'rgba(255,90,20,0)');
-      gr.addColorStop(1, `rgba(255,${t === v.me ? 110 : 40},20,${0.28 + Math.sin(v.t * 10) * 0.06})`);
+      const rg = !!s.rage?.[t];
+      const gr = g.createRadialGradient(W / 2, H / 2, H * (rg ? 0.22 : 0.3), W / 2, H / 2, W * 0.7);
+      gr.addColorStop(0, rg ? 'rgba(255,20,50,0)' : 'rgba(255,90,20,0)');
+      gr.addColorStop(1, rg ? `rgba(230,${t === v.me ? 20 : 0},${t === v.me ? 40 : 20},${0.36 + Math.sin(v.t * 14) * 0.08})` : `rgba(255,${t === v.me ? 110 : 40},20,${0.28 + Math.sin(v.t * 10) * 0.06})`);
       g.fillStyle = gr;
       g.fillRect(0, 0, W, H);
     }
@@ -1549,13 +1550,28 @@ export class Renderer {
         continue;
       }
       const on = s.gritT[t] > 0;
-      const val = on ? s.gritT[t] / 10 : s.grit[t];
+      const rage = on && !!s.rage?.[t];
+      const val = on ? s.gritT[t] / (rage ? RAGE_TIME : GRIT_TIME) : s.grit[t];
       g.fillStyle = 'rgba(12,13,16,0.55)';
       g.fillRect(bx - 2, gy, bw + 4, 6 * ui);
       const full = val >= 1 || on;
-      g.fillStyle = full ? (Math.sin(v.t * 14) > 0 ? '#ffe14a' : '#ff7a1a') : '#ff7a1a';
+      const blink = Math.sin(v.t * 14) > 0;
+      g.fillStyle = rage ? (blink ? '#ffe14a' : '#ff2a45') : full ? (blink ? '#ffe14a' : '#ff7a1a') : '#ff7a1a';
       const fw = (bw - 2) * Math.min(1, val);
-      g.fillRect(t === 0 ? bx + 1 : bx + bw - 1 - fw, gy + 1.5 * ui, fw, 3 * ui);
+      const fx0 = (w: number) => (t === 0 ? bx + 1 : bx + bw - 1 - w);
+      g.fillRect(fx0(fw), gy + 1.5 * ui, fw, 3 * ui);
+      if (!on && val > 1) {
+        // the second bar, red, laid over the first: two full is a RAMPAGE
+        const rw = (bw - 2) * Math.min(1, val - 1);
+        g.fillStyle = val >= RAGE_AT ? (Math.sin(v.t * 18) > 0 ? '#fff' : '#ff2a45') : '#e0102f';
+        g.fillRect(fx0(rw), gy + 1.5 * ui, rw, 3 * ui);
+        if (val >= RAGE_AT) {
+          g.font = `${Math.round(9 * ui)}px ${FONT}`;
+          g.textAlign = t === 0 ? 'right' : 'left';
+          g.fillStyle = '#ff2a45';
+          g.fillText('RAMPAGE', t === 0 ? bx - 4 * ui : bx + bw + 4 * ui, gy + 5 * ui);
+        }
+      }
       // power play
       if (pp[t] > 0) {
         let tl = 0;
