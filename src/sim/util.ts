@@ -1,5 +1,5 @@
 import { clutchOn, isPerfect } from './traits';
-import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, P, PR, PS, S, dirOf } from './types';
+import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, P, PH, PR, PS, S, dirOf } from './types';
 
 export function rnd(s: S): number {
   s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
@@ -248,3 +248,25 @@ export function bestAim(s: S, p: { x: number; y: number; team: number }): number
 }
 
 export { PR };
+
+/**
+ * Sell out to block: a carrier of theirs is winding up and this defender is between him and the net, close enough
+ * to his line to get there. Returns the spot on the lane to slide to, or null.
+ */
+export function blockLane(s: S, p: P, minT = 3): { x: number; y: number; c: P } | null {
+  const b = s.ball;
+  if (b.mode !== BM.HELD || b.owner < 0 || p.gk || s.phase !== PH.PLAY || s.ps) return null;
+  const c = s.P[b.owner];
+  if (c.team === p.team || c.gk || c.charge < 0.1) return null;
+  const ux = dirOf(c.team) * GOAL_X - c.x;
+  const uy = -c.y;
+  const L = Math.hypot(ux, uy) || 1;
+  const t = ((p.x - c.x) * ux + (p.y - c.y) * uy) / L;
+  if (t < minT || t > Math.min(24, L - 7)) return null;
+  // the ball needs a few feet to get to him: right on top of the shooter, slide out to where the lane is
+  const tt = Math.max(t, 6.5);
+  const x = c.x + (ux / L) * tt;
+  const y = c.y + (uy / L) * tt;
+  if (Math.hypot(p.x - x, p.y - y) > 8) return null;
+  return { x, y, c };
+}

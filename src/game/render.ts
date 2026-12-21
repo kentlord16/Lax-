@@ -35,6 +35,7 @@ export interface RP {
   run: number;
   charge: number;
   stam: number;
+  lay?: boolean;
 }
 export interface RB {
   x: number;

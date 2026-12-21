@@ -31,6 +31,37 @@ function runUntil(s: S, pred: (kinds: string[]) => boolean, max = 600): string[]
 }
 
 describe('box lacrosse rules', () => {
+  it('HIT in a winding-up shooter\'s lane lays the defender out, and he gets up after', () => {
+    const s = fresh();
+    toPlay(s);
+    s.cfg.human = [true, false];
+    // their man (7) has it at our end, winding up; our man (2) stands between him and our net
+    const c = s.P[7];
+    const d = s.P[2];
+    s.ball.owner = 7;
+    s.ball.mode = BM.HELD;
+    s.poss = 1;
+    c.x = -30;
+    c.y = 6;
+    c.vx = c.vy = 0;
+    c.aiCharge = 0;
+    c.charge = 0.4;
+    d.x = -38;
+    d.y = 4;
+    d.vx = d.vy = 0;
+    d.cdHit = 0;
+    d.st = PS.FREE;
+    s.ctrl[0] = 2;
+    const hit = { ...noInput(), c: true };
+    step(s, [hit, noInput()] as any);
+    expect(d.st).toBe(PS.HIT);
+    expect(d.lay).toBe(true);
+    for (let i = 0; i < 120 && d.lay; i++) step(s, idle);
+    expect(d.lay).toBe(false);
+    // out of the play for a beat: the slide plus a scramble up
+    expect([PS.STAGGER, PS.FREE]).toContain(d.st);
+  });
+
   it('runs a penalty shot: one on one, clocks stopped, then a draw at centre', () => {
     const s = fresh();
     toPlay(s);

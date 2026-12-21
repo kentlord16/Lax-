@@ -50,6 +50,7 @@ interface Pose {
   crouch: number;
   init: boolean;
   roll: number;
+  ls: number; // lay-out side, held for the length of the slide
   pf: number;
   hy: number;
 }
@@ -125,6 +126,7 @@ export class Scene3 {
   private gph: number[] = [];
   /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
   private downAt: number[] = [];
+  private layAt: number[] = [];
   private downDir: number[] = [];
   private wasReplay = false;
   private L: V3;
@@ -145,7 +147,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, pf: 0, hy: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0 });
     const a = arena;
     this.L = norm([0.32, 1, -0.42]);
     const k = Math.max(0.56, 0.95 - a.dark * 0.5);
@@ -985,7 +987,9 @@ export class Scene3 {
     const s = v.s;
     const has = v.ball.owner === p.id && v.ball.mode === BM.HELD;
     const sp = Math.hypot(p.vx, p.vy);
-    const moving = sp > 2.5 && p.st !== PS.DOWN;
+    // laid out across a shooting lane: on his side on the floor, sliding, stick stretched past his head
+    const lay = p.st === PS.HIT && p.lay;
+    const moving = sp > 2.5 && p.st !== PS.DOWN && !lay;
     // gait phase advances with ground speed over stride length, so planted feet stay planted
     const strideT = moving ? Math.min(1.65, 0.5 + sp * 0.058) : 0;
     let ph = this.gph[p.id] || 0;
@@ -1090,6 +1094,14 @@ export class Scene3 {
       B = [0.6 + 1.3 * k, 4.0, -0.2 * h];
       d = [1, 0.05, 0.2 * h];
       lean = 0.5;
+    } else if (lay) {
+      if (!(this.layAt[p.id] >= 0) || this.layAt[p.id] > v.t) this.layAt[p.id] = v.t;
+      const e = v.t - this.layAt[p.id];
+      if (e > 0.16 && e - dt <= 0.16) this.fx.dust(p.x, p.y, 6, this.arena.dust);
+      B = [0.35, 5.0, 0.15];
+      d = [0.15, 1, 0.1];
+      crouch = 0.1;
+      lean = 0;
     } else if (p.st === PS.HIT) {
       B = [1.1, 4.5, -0.7];
       d = [0, 0.05, 1];
@@ -1140,8 +1152,13 @@ export class Scene3 {
     dF = Math.atan2(Math.sin(dF), Math.cos(dF));
     P.pf = p.face;
     const turn = P.init && dt > 0 && moving && !down ? dF / dt : 0;
-    const rollT = saveSide ? saveSide * 0.38 : Math.max(-0.32, Math.min(0.32, turn * sp * 0.006));
-    P.roll += (rollT - P.roll) * Math.min(1, dt * (saveSide ? 14 : 8));
+    if (!lay && this.layAt[p.id] >= 0) this.layAt[p.id] = -1;
+    // a lay-out goes down on the side he slides to, head first
+    const laySide = lay ? (-p.vx * Math.sin(p.face) + p.vy * Math.cos(p.face) < 0 ? -1 : 1) : 0;
+    if (lay && !(P.ls === -1 || P.ls === 1)) P.ls = laySide;
+    if (!lay) P.ls = 0;
+    const rollT = lay ? P.ls * (Math.PI / 2 - 0.12) : saveSide ? saveSide * 0.38 : Math.max(-0.32, Math.min(0.32, turn * sp * 0.006));
+    P.roll += (rollT - P.roll) * Math.min(1, dt * (lay ? 15 : saveSide ? 14 : 8));
     const k = P.init ? Math.min(1, dt * 16) : 1;
     P.init = true;
     P.b = mix(P.b, B, k);
@@ -1184,7 +1201,7 @@ export class Scene3 {
     };
     const W = (l: V3): V3 => {
       const q = Wd(l);
-      return [p.x + q[0] * S, q[1] * S + jump + Math.abs(st) * 0.5, p.y + q[2] * S];
+      return [p.x + q[0] * S, q[1] * S + jump + Math.abs(st) * 0.5 + sr * sr * 0.55, p.y + q[2] * S];
     };
     // detail by screen size: close-ups (replays, goal cams, face-offs) get rounder limbs
     const pr = this.project(p.x, p.y, 3, this.prj);

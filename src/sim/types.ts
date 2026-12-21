@@ -109,6 +109,7 @@ export interface Intent {
   dodge: boolean;
   check: boolean;
   hit: boolean;
+  block: boolean; // (AI) the hit is a lay-out across the shooter's lane, not a body check
   grit: boolean;
   sw: boolean;
   qs: boolean; // holding shoot while a pass is on the way
@@ -157,6 +158,7 @@ export interface P {
   qs: boolean;
   qsT: number;
   resolved: boolean; // check / hit already resolved this swing
+  lay: boolean; // this HIT is a dive across a shooting lane (a shot block), not a body check
 }
 
 export interface Ball {

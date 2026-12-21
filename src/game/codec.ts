@@ -20,6 +20,9 @@ export function pack(s: S): number[] {
   let hot = 0;
   s.P.forEach((p, i) => p.hot && (hot |= 1 << i));
   a.push(hot);
+  let lay = 0;
+  s.P.forEach((p, i) => p.lay && (lay |= 1 << i));
+  a.push(lay, s.gold ? 1 : 0);
   return a;
 }
 
@@ -96,6 +99,10 @@ export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
   }
   if (a.length >= o + 2) s.rat = mirror ? [a[o + 1], a[o]] : [a[o], a[o + 1]];
   if (a.length >= o + 3) for (let i = 0; i < 12; i++) s.P[mirror ? mid(i) : i].hot = !!((a[o + 2] >> i) & 1);
+  if (a.length >= o + 5) {
+    for (let i = 0; i < 12; i++) s.P[mirror ? mid(i) : i].lay = !!((a[o + 3] >> i) & 1);
+    s.gold = !!a[o + 4];
+  }
 }
 
 export function mirrorEvents(evs: Ev[]): Ev[] {

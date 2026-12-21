@@ -1,12 +1,14 @@
 // CPU brains: team-level assignments plus per-player intents.
 import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, S, dirOf } from './types';
-import { able, ballTeam, bestAim, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, shotProb } from './util';
+import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, shotProb } from './util';
 
 const LV = {
   think: [0.45, 0.3, 0.2, 0.14],
   shootThr: [0.27, 0.25, 0.235, 0.22],
   checkRate: [0.45, 0.85, 1.25, 1.7],
   hitRate: [0.08, 0.16, 0.25, 0.34],
+  // per second, while a shooter winds up with this man in his lane
+  layRate: [0.7, 1.3, 1.9, 2.5],
   dodge: [0.15, 0.35, 0.55, 0.75],
   passIQ: [0.3, 0.5, 0.72, 0.9],
   gap: [5.2, 4.2, 3.5, 3.0],
@@ -373,6 +375,15 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   if (dir * tx > lim) tx = dir * lim;
   const d = go(it, p, tx, ty, 2);
   it.spr = d > 9 && p.stam > 0.2;
+  if (s.phase === 1 && p.cdHit <= 0 && p.stam > 0.2 && b.owner >= 0 && s.P[b.owner].charge > 0.25) {
+    // somebody's winding up: a man in his lane might sell out and lay down in front of it
+    const pas = s.cfg.human[t] ? 0.5 : 1;
+    if (blockLane(s, p) && rnd(s) < LV.layRate[lvl] * DT * pas) {
+      it.hit = true;
+      it.block = true;
+      return;
+    }
+  }
   if (onBall && s.phase === 1) {
     const dc = dist(p, m);
     // a human's teammates leave the big plays to the human

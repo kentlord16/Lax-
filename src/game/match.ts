@@ -4,7 +4,7 @@ import { shortName } from '../data/teams';
 import { clearChance, createState, fightResult, passTarget, rattleBonus, step } from '../sim/sim';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
-import { ballTeam, bestAim, shotProb } from '../sim/util';
+import { ballTeam, bestAim, blockLane, shotProb } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
@@ -253,7 +253,7 @@ export class Match {
     const s = this.s;
     const b = s.ball;
     this.frames.push({
-      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam })),
+      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay })),
       ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot },
     });
     if (this.frames.length > 200) {
@@ -509,6 +509,7 @@ export class Match {
           if (mine && dirOf(0) * b.x > 0) tryHint('qs', 'HOLD SHOOT WHILE THE PASS IS IN THE AIR FOR A QUICK-STICK');
           if (mine && dirOf(0) * b.x > 55) tryHint('fake', 'TAP SHOOT TO PUMP FAKE — THEN GO THE OTHER WAY');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
+          if (def && s.P[s.ctrl[0]] && blockLane(s, s.P[s.ctrl[0]])) tryHint('block', "HE'S WINDING UP — HIT TO LAY OUT AND BLOCK IT");
           if (def) tryHint('check', 'CHECK POKES IT LOOSE · HIT FLATTENS THEM');
           if (def) tryHint('switch', 'SWITCH JUMPS TO THE MAN NEAREST THE BALL');
           if (touch) tryHint('sprint', 'PUSH THE STICK TO THE EDGE TO SPRINT');
@@ -734,7 +735,8 @@ export class Match {
     // a teammate has it: ask for it, or ask and hold the one-timer
     if (bt === 0 && s.ball.mode === BM.HELD) return (this.lab = { a: 'CALL', b: 'ONE-TIME', c: 'DODGE' });
     if (bt === 0) return (this.lab = { a: 'PASS', b: 'SHOOT', c: 'DODGE' });
-    return (this.lab = { a: 'SWITCH', b: 'CHECK', c: 'HIT' });
+    // a shooter winding up with you in his lane: HIT lays you down in front of it
+    return (this.lab = { a: 'SWITCH', b: 'CHECK', c: c && blockLane(s, c) ? 'BLOCK' : 'HIT' });
   }
 
   // ---------------------------------------------------------------- events
@@ -913,7 +915,20 @@ export class Match {
         case 'block':
           sfx('check');
           sfx('thud');
-          fx.pop(e.x!, e.y!, 'BLOCKED!', '#fff', 0.9);
+          if (e.v) {
+            // sold out and ate it: the bench loves that more than a goal
+            const ours = !!p && p.team === 0;
+            fx.pop(e.x!, e.y!, pick(['SOLD OUT!', 'ATE IT!', 'LAID OUT!']), ours ? '#3cf0ff' : '#ff4a3a', 1.15, 8);
+            fx.hype = Math.min(1, fx.hype + 0.45);
+            fx.kick(0.45);
+            sfx('cheer', ours || this.me < 0 ? 0.7 : 0.3);
+            if (Math.random() < 0.7) say(pick(['He sold out for that one!', 'Laid out and blocked it!', 'What a block!', 'Took one for the team!']), true);
+            if (ours && this.me >= 0) this.o.audio.buzz(30);
+          } else fx.pop(e.x!, e.y!, 'BLOCKED!', '#fff', 0.9);
+          break;
+        case 'layout':
+          sfx('whiff', 0.7);
+          sfx('thud', 0.5);
           break;
         case 'call':
           if (e.p === s.ctrl[0]) {

@@ -81,6 +81,7 @@ const TIPS = [
   'Beat a crew on their floor and you can poach their star, trait and all.',
   'Running away from the net? A quick flick of SHOOT goes behind the back. The goalie reads it late.',
   'Hack a man in alone from behind and he gets a penalty shot. Keep your stick to yourself.',
+  'In a shooter\'s lane while he winds up? HIT lays you out in front of it. Low shots hit you; he can still go high.',
 ];
 
 /** Each crew's signature players, for the VS card. */

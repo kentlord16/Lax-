@@ -36,6 +36,7 @@ import {
   angDiff,
   ballTeam,
   bestAim,
+  blockLane,
   boardDist,
   clamp,
   clampRink,
@@ -121,6 +122,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
         qs: false,
         qsT: 0,
         resolved: false,
+        lay: false,
       });
     }
   }
@@ -700,11 +702,30 @@ function startHit(s: S, p: P) {
   p.vx = Math.cos(p.face) * ns;
   p.vy = Math.sin(p.face) * ns;
   p.st = PS.HIT;
+  p.lay = false;
   p.stT = 0.34;
   p.resolved = false;
   p.cdHit = 0.95;
   p.stam = Math.max(0, p.stam - 0.14);
   ev(s, { k: 'lunge', p: p.id });
+}
+
+function startLay(s: S, p: P, l: { x: number; y: number; c: P }) {
+  // square up to the shooter and slide across his line, carrying a little of what he had
+  p.face = Math.atan2(l.c.y - p.y, l.c.x - p.x);
+  const dx = l.x - p.x;
+  const dy = l.y - p.y;
+  const d = Math.hypot(dx, dy);
+  const k = d > 0.4 ? Math.min(19, 7 + d * 2.4) / d : 0;
+  p.vx = p.vx * 0.3 + dx * k;
+  p.vy = p.vy * 0.3 + dy * k;
+  p.st = PS.HIT;
+  p.lay = true;
+  p.stT = 0.8;
+  p.resolved = true;
+  p.cdHit = 1.3;
+  p.stam = Math.max(0, p.stam - 0.1);
+  ev(s, { k: 'layout', p: p.id, t: p.team });
 }
 
 /**
@@ -1188,11 +1209,14 @@ function ballTick(s: S) {
     const dir = dirOf(t);
     for (const o of s.P) {
       if (o.team === t || o.gk || !able(o) || (b.miss >> o.id) & 1) continue;
-      if (b.life > 0.04 && b.z < 6.5 && dist(o, b) < 2.0) {
+      // a man laid out across the lane covers a lot more of it, but a shot picked high goes over him
+      const lay = o.st === PS.HIT && o.lay;
+      if ((lay ? (o.x - b.x) * b.vx + (o.y - b.y) * b.vy > 0 : b.life > 0.04) && b.z < 6.5 && dist(o, b) < (lay ? 3.4 : 2.0)) {
         b.miss |= 1 << o.id;
-        const pb = 0.15 + (o.a.def - 70) * 0.003 - (b.hot ? 0.1 : 0) - (b.from >= 0 && s.P[b.from].tr === 'cannon' ? 0.08 : 0);
+        const pb = (lay ? 0.62 + (o.a.def - 70) * 0.005 - (b.tz > 3.4 ? 0.32 : 0) : 0.15 + (o.a.def - 70) * 0.003) - (b.hot ? 0.1 : 0) - (b.from >= 0 && s.P[b.from].tr === 'cannon' ? 0.08 : 0);
         if (rnd(s) < pb) {
-          ev(s, { k: 'block', p: o.id, x: b.x, y: b.y });
+          ev(s, { k: 'block', p: o.id, x: b.x, y: b.y, v: lay ? 1 : 0 });
+          if (lay) addGrit(s, o.team, 0.08);
           b.lastTouch = o.id;
           const an = Math.atan2(-b.vy, -b.vx) + (rnd(s) - 0.5) * 2.4;
           makeLoose(s, Math.cos(an) * (10 + rnd(s) * 14), Math.sin(an) * (10 + rnd(s) * 14), 5 + rnd(s) * 8);
@@ -1357,6 +1381,7 @@ const it: Intent = {
   dodge: false,
   check: false,
   hit: false,
+  block: false,
   grit: false,
   sw: false,
   qs: false,
@@ -1382,6 +1407,7 @@ function resetIntent() {
   it.dodge = false;
   it.check = false;
   it.hit = false;
+  it.block = false;
   it.grit = false;
   it.sw = false;
   it.qs = false;
@@ -1593,6 +1619,20 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
     }
     case PS.HIT: {
       p.stT -= DT;
+      if (p.lay) {
+        // sliding on the floor across the lane, then a scramble back up
+        const f = 1 - 4.5 * DT;
+        p.vx *= f;
+        p.vy *= f;
+        if (p.stT <= 0) {
+          p.lay = false;
+          p.st = PS.STAGGER;
+          p.stT = 0.42;
+          p.vx *= 0.2;
+          p.vy *= 0.2;
+        }
+        break;
+      }
       if (!p.resolved) {
         for (const o of s.P) {
           if (o.team === p.team || !able(o)) continue;
@@ -1668,7 +1708,12 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
           p.cdCheck = p.tr === 'pest' ? 0.54 : 0.7;
           // snap toward a carrier in reach so the swing lands
           if (b.owner >= 0 && s.P[b.owner].team !== p.team && dist(p, b) < 6) p.face = Math.atan2(b.y - p.y, b.x - p.x);
-        } else if (it.hit && p.cdHit <= 0 && !p.gk) startHit(s, p);
+        } else if (it.hit && p.cdHit <= 0 && !p.gk) {
+          // HIT in front of a man winding up lays you out across his lane instead of running him over
+          const l = human || it.block ? blockLane(s, p) : null;
+          if (l) startLay(s, p, l);
+          else if (!it.block) startHit(s, p);
+        }
         else if (it.dodge && p.cdDodge <= 0 && p.stam > 0.1 && !p.gk) startDodge(s, p, it.mx, it.my);
       }
     }
