@@ -128,6 +128,9 @@ def sleeve(p, bone, J):
     v = (tt - SLV0) / (SLV1 - SLV0)
     return out, max(0.0, min(1.0, u)), max(0.0, min(1.0, v)), tt
 PAD_STRIPE = 0.075
+GLOVE_RIM = 0.565
+GLOVE_SEAMS = (0.8, 0.9)
+SEAM_W = 0.012
 
 def pad(p):
     """Goalie pad, with the stripe down its front."""
@@ -155,6 +158,10 @@ def cut(ob, J, gk):
         if gk: along('farm' + n, 0.5)
         else: along('farm' + n, 0.42)
         along('farm' + n, 0.53)
+        if not gk:
+            # glove: a dark rim at the cuff and seams between the finger rolls
+            for tt in (GLOVE_RIM,) + tuple(x for a in GLOVE_SEAMS for x in (a - SEAM_W, a + SEAM_W)):
+                along('farm' + n, tt)
     # goalie pads: a team stripe down the front of each
     if gk:
         for sg in (-1, 1):
@@ -216,6 +223,7 @@ def zone_body(p, bone, t, J, gk):
         if gk and t < 0.5: return JER
         if t < 0.42: return ARM   # arm guard (or bare forearm: the renderer picks per player)
         if t < 0.53: return JER
+        if not gk and (t < GLOVE_RIM or any(abs(t - a) < SEAM_W for a in GLOVE_SEAMS)): return DARK
         return GLOVE
     return SKIN
 

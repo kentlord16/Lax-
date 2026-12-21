@@ -1192,6 +1192,8 @@ export class Scene3 {
     const jump = celeb && (p.id + s.score[0] + s.score[1]) % 3 === 0 ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
     const cr = Math.cos(P.roll);
     const sr = Math.sin(P.roll);
+    // laid on his side, the body rests on its own width instead of sinking into the floor
+    const sideLift = sr * sr * 0.55;
     const Wd = (l: V3): V3 => {
       const y0 = l[1] * cr - l[2] * sr;
       const z0 = l[1] * sr + l[2] * cr;
@@ -1201,7 +1203,7 @@ export class Scene3 {
     };
     const W = (l: V3): V3 => {
       const q = Wd(l);
-      return [p.x + q[0] * S, q[1] * S + jump + Math.abs(st) * 0.5 + sr * sr * 0.55, p.y + q[2] * S];
+      return [p.x + q[0] * S, q[1] * S + jump + Math.abs(st) * 0.5 + sideLift, p.y + q[2] * S];
     };
     // detail by screen size: close-ups (replays, goal cams, face-offs) get rounder limbs
     const pr = this.project(p.x, p.y, 3, this.prj);
@@ -1373,7 +1375,10 @@ export class Scene3 {
     const hl = p.gk ? 1.3 : 1.0;
     const hwd = p.gk ? 0.72 : 0.4;
     const tip = add(hb, sc(dn, hl));
-    tube(butt, hb, null, 0.075, 0.075, 0.075, 0.075, rgba('#d9dde2'), 6);
+    // everybody's twig is his own: silver, black or team shaft, white or dark mesh
+    const sv = (def.num * 7 + p.team) % 5;
+    const shaft = p.gk ? rgba('#d9dde2') : sv < 2 ? rgba('#d9dde2') : sv < 4 ? rgba('#24262b') : c1;
+    tube(butt, hb, null, 0.075, 0.075, 0.075, 0.075, shaft, 6);
     ball(butt, 0.1, dark);
     // head of the stick: two rails, a scoop across the top, mesh between
     const flat = norm(cross(dn, [dn[1], -dn[0], 0.3]));
@@ -1392,7 +1397,7 @@ export class Scene3 {
         Xf = sc(Xf, -1);
       }
       const k = p.gk ? 1.3 : 1;
-      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5, p.y], [...Array(14).fill(hc), hc, wh(rgba('#ecebe4'))]);
+      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], [...Array(14).fill(hc), hc, wh(rgba(!p.gk && def.num % 4 === 1 ? '#34363c' : '#ecebe4'))]);
     } else {
       for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
       g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);
@@ -1439,7 +1444,7 @@ export class Scene3 {
       for (const k of [0, 1]) cur.push([LJ[k][2], add(LJ[k][2], [0.5, -0.32, 0]), Z0]);
       for (const k of [0, 1]) cur.push([AJ[k][0], AJ[k][1], bend(AJ[k][0], AJ[k][1], AJ[k][2])]);
       for (const k of [0, 1]) cur.push([AJ[k][1], AJ[k][2], bend(AJ[k][0], AJ[k][1], AJ[k][2])]);
-      const O: V3 = [p.x, jump + st * 0.5, p.y];
+      const O: V3 = [p.x, jump + st * 0.5 + sideLift, p.y];
       const hi = M.m[p.gk ? 'gk_hi' : 'sk_hi'];
       const big = dq > 1.4 && this.hiN < 3 && !g.full(hi.nv + 6000, hi.ni + 16000);
       if (big) this.hiN++;

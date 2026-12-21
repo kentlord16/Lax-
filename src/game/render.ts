@@ -2385,6 +2385,8 @@ export class Renderer {
     const g = this.ctx;
     const fx = this.fx;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    // outlined italic text with mitred corners throws long spikes off every sharp letter: keep them round
+    g.lineJoin = 'round';
     const sh = fx.shake * fx.shake * 9;
     this.ox = (Math.random() - 0.5) * sh;
     this.oy = (Math.random() - 0.5) * sh;
