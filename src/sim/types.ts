@@ -273,6 +273,8 @@ export interface S {
   /** Team tactics. d: -1 pack it in, 0 normal, 1 press high. o: -1 spread out, 0 normal, 1 crash the net. */
   tac: [Tac, Tac];
   lastScorer: number;
+  /** Penalty shot: shooter id, seconds since it went live, whether he's let it go. live is false during the whistle. */
+  ps: { p: number; t: number; shot: boolean; live: boolean } | null;
 }
 
 export const dirOf = (team: number) => (team === 0 ? 1 : -1);

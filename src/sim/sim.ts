@@ -185,6 +185,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
       { d: 0, o: 0 },
     ],
     lastScorer: -1,
+    ps: null,
   };
   setupFaceoff(s);
   s.fo.wait += 1.2; // a beat longer for the opening draw
@@ -255,6 +256,7 @@ export function setupFaceoff(s: S) {
   s.eight = EIGHT;
   s.crossed = false;
   s.phase = PH.FACEOFF;
+  s.ps = null;
   s.fo.wait = 1.4 + rnd(s) * 1.1;
   s.fo.live = 0;
   s.fo.r = [-1, -1];
@@ -662,8 +664,35 @@ function startHit(s: S, p: P) {
   ev(s, { k: 'lunge', p: p.id });
 }
 
-function penalty(s: S, off: P, name: string) {
+/**
+ * In alone: he has it, past the middle and moving at the net, and no runner of theirs is level with him or ahead
+ * anywhere near his line in. Used for the breakaway call and for penalty shots.
+ */
+export function clearChance(s: S, c: P, minV = 14): boolean {
+  if (s.ball.owner !== c.id || c.gk || s.phase !== PH.PLAY) return false;
+  const dir = dirOf(c.team);
+  const front = dir * (dir * GOAL_X - c.x);
+  if (front < 14 || front > 75 || dir * c.vx < minV) return false;
+  for (const o of s.P) {
+    if (o.team === c.team || o.gk || o.st === PS.BOX || o.st === PS.DOWN) continue;
+    const ahead = dir * (o.x - c.x);
+    const ly = c.y * (1 - Math.max(0, Math.min(1, ahead / front)));
+    if (ahead > -2.5 && Math.abs(o.y - ly) < 13) return false;
+  }
+  return true;
+}
+
+function penalty(s: S, off: P, name: string, victim: P | null = null) {
   if (s.cfg.street) return false;
+  if (victim && !off.gk && !s.ps && victim.st !== PS.BOX) {
+    // fouled from behind on a clean look: no box, he gets a free run at the goalie instead
+    s.ts[off.team].pen++;
+    ev(s, { k: 'penalty', p: off.id, t: off.team, s: name, v: 2, p2: victim.id });
+    s.ps = { p: victim.id, t: 0, shot: false, live: false };
+    whistle(s, 'PENALTY SHOT', victim.team);
+    s.pt = 2.4;
+    return true;
+  }
   let inBox = 0;
   for (const o of s.P) if (o.team === off.team && o.st === PS.BOX) inBox++;
   if (inBox >= 2 || off.gk) return false;
@@ -682,6 +711,7 @@ function penalty(s: S, off: P, name: string) {
 function resolveHit(s: S, h: P, v: P) {
   const b = s.ball;
   const vHas = b.owner === v.id;
+  const alone = vHas && clearChance(s, v, 8);
   // fair game: the carrier, anyone battling for a loose ball, a man who just let it go, or the one it's coming to
   const legal =
     vHas || (b.mode !== BM.HELD && dist(v, b) < 10) || (b.lastTouch === v.id && b.life < 0.8 && b.mode !== BM.HELD) || (b.mode === BM.PASS && b.tgt === v.id);
@@ -740,7 +770,10 @@ function resolveHit(s: S, h: P, v: P) {
   if (!legal) {
     if (rnd(s) < 0.5) penalty(s, h, 'INTERFERENCE');
   } else if (behind && nb && big) {
-    if (rnd(s) < 0.4) penalty(s, h, 'BOARDING');
+    if (rnd(s) < 0.4) penalty(s, h, 'BOARDING', alone ? v : null);
+  } else if (behind && alone) {
+    // run down from behind and flattened on a breakaway
+    if (rnd(s) < (big ? 0.14 : 0.06)) penalty(s, h, 'HIT FROM BEHIND', v);
   }
 }
 
@@ -757,6 +790,7 @@ function resolveCheck(s: S, c: P) {
         return;
       }
       const behind = Math.cos(v.face) * Math.cos(c.face) + Math.sin(v.face) * Math.sin(c.face) > 0.6;
+      const alone = behind && clearChance(s, v, 8);
       let pr = 0.16 + (c.a.def - v.a.stk) * 0.006;
       if (Math.hypot(v.vx, v.vy) > 22) pr += 0.07;
       if (v.charge > 0) pr += 0.16;
@@ -789,7 +823,8 @@ function resolveCheck(s: S, c: P) {
         addGrit(s, c.team, 0.05);
         ev(s, { k: 'strip', p: c.id, p2: v.id, x: v.x, y: v.y });
       }
-      if (rnd(s) < (behind ? 0.03 : 0.004)) penalty(s, c, 'SLASHING');
+      // hacking at a man in alone from behind is how you give up a penalty shot
+      if (rnd(s) < (alone ? 0.035 : behind ? 0.03 : 0.004)) penalty(s, c, 'SLASHING', alone ? v : null);
       return;
     }
   }
@@ -916,7 +951,88 @@ function goal(s: S, t: number, pid: number) {
   }
   addGrit(s, t, 0.12);
   addGrit(s, 1 - t, 0.07);
-  ev(s, { k: 'goal', t, p: pid, p2: as, s: pp ? 'pp' : '', v: b.hot ? 1 : 0 });
+  const psg = !!s.ps?.live;
+  s.ps = null;
+  ev(s, { k: 'goal', t, p: pid, p2: as, s: psg ? 'ps' : pp ? 'pp' : '', v: b.hot ? 1 : 0 });
+}
+
+/** Penalty shot: everyone else to the boards behind the play, the shooter at centre with it, their goalie at home. */
+function setupPenaltyShot(s: S) {
+  const ps = s.ps!;
+  const sh = s.P[ps.p];
+  const t = sh.team;
+  const dir = dirOf(t);
+  const k = [0, 0];
+  for (const p of s.P) {
+    if (p.st === PS.BOX) continue;
+    p.st = PS.FREE;
+    p.stT = 0;
+    p.vx = p.vy = 0;
+    p.charge = 0;
+    p.aiCharge = 0;
+    p.qs = false;
+    if (p.id === sh.id) {
+      p.x = -dir * 4;
+      p.y = 0;
+      p.face = t === 0 ? 0 : Math.PI;
+      p.stam = 1;
+    } else if (p.gk) {
+      const home = p.team === t ? -dir : dir;
+      p.x = home * (GOAL_X - 3);
+      p.y = 0;
+      p.face = home > 0 ? Math.PI : 0;
+    } else {
+      // his mates down one wall, theirs down the other, all behind the middle, watching
+      const side = p.team === t ? 1 : -1;
+      const i = k[p.team]++;
+      p.x = -dir * (9 + i * 5.5);
+      p.y = side * (HW - 4);
+      p.face = Math.atan2(-p.y * 0.4, dir * 20);
+    }
+  }
+  setOwner(s, sh.id);
+  s.poss = t;
+  s.crossed = true;
+  s.sc = SHOT_CLOCK;
+  ps.live = true;
+  ps.t = 0;
+  ps.shot = false;
+  if (s.cfg.human[t]) s.ctrl[t] = sh.id;
+  s.phase = PH.PLAY;
+  ev(s, { k: 'pshot', p: sh.id, t });
+}
+
+/** One on one: only the shooter and the goalie move; the clocks stand still. */
+function psTick(s: S, inp: [Input, Input]) {
+  const ps = s.ps!;
+  ps.t += DT;
+  const sh = s.P[ps.p];
+  const g = goalieOf(s, 1 - sh.team);
+  for (const p of s.P) {
+    if (p === sh || p === g) playerTick(s, p, inp, true);
+    else if (p.st !== PS.BOX) {
+      p.vx *= 0.8;
+      p.vy *= 0.8;
+    }
+    if (s.phase !== PH.PLAY) return;
+  }
+  ballTick(s);
+  if (s.phase !== PH.PLAY || !s.ps) return;
+  const b = s.ball;
+  if (b.mode === BM.SHOT) ps.shot = true;
+  const lost = !ps.shot && b.owner !== sh.id && b.mode !== BM.SHOT;
+  if ((ps.shot && b.mode !== BM.SHOT) || lost || ps.t > 10) {
+    ev(s, { k: 'psEnd', p: sh.id, t: sh.team, s: ps.shot ? (g && b.owner === g.id ? 'save' : 'miss') : lost ? 'lost' : 'time', x: b.x, y: b.y });
+    ps.live = false;
+    ps.shot = true; // marks it finished: the whistle ends in a draw at centre
+    s.phase = PH.WHISTLE;
+    s.pt = 1.8;
+    s.why = 'NO GOAL';
+    for (const p of s.P) {
+      p.charge = 0;
+      p.aiCharge = 0;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- ball
@@ -1482,7 +1598,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       movePlayer(s, p, live);
       const has = b.owner === p.id;
       if (has) {
-        if (it.pass) doPass(s, p, it.passTo, it.mx, it.my);
+        if (it.pass && !(s.ps && s.ps.p === p.id)) doPass(s, p, it.passTo, it.mx, it.my);
         else if (it.shoot && p.charge > 0 && p.charge < 0.14 && human && p.cdCheck <= 0) pumpFake(s, p, it.aimY);
         else if (it.shoot && p.charge > 0) doShot(s, p, p.charge, it.aimY, false, it.aimZ);
         else if (it.charge) p.charge = Math.min(1.3, p.charge + DT / 0.8);
@@ -1674,6 +1790,10 @@ export function step(s: S, inp: [Input, Input]) {
       break;
     }
     case PH.PLAY: {
+      if (s.ps?.live) {
+        psTick(s, inp);
+        break;
+      }
       if (s.tick % 60 === 30) for (let t = 0; t < 2; t++) if (!s.cfg.human[t]) cpuTactics(s, t);
       if ((s.tick & 7) === 0) teamThink(s, 0);
       if ((s.tick & 7) === 4) teamThink(s, 1);
@@ -1746,7 +1866,12 @@ export function step(s: S, inp: [Input, Input]) {
         }
       }
       ballTick(s);
-      if (s.pt <= 0) s.phase = PH.PLAY;
+      if (s.pt <= 0) {
+        if (s.ps) {
+          if (s.ps.shot) setupFaceoff(s);
+          else setupPenaltyShot(s);
+        } else s.phase = PH.PLAY;
+      }
       break;
     }
     case PH.QEND: {

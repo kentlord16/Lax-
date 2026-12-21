@@ -122,6 +122,9 @@ export class Scene3 {
   private look: V3 = [0, 0, 0];
   private def = 0;
   private gph: number[] = [];
+  /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
+  private downAt: number[] = [];
+  private downDir: number[] = [];
   private wasReplay = false;
   private L: V3;
   private amb: V3;
@@ -1023,8 +1026,24 @@ export class Scene3 {
     const shoot = this.fx.shootT[p.id];
     let saveSide = 0;
     const foC = s.phase === PH.FACEOFF && !p.gk && Math.hypot(p.x, p.y) < 5;
-    if (down) tilt = Math.PI / 2;
-    else if (foC) {
+    if (down) {
+      // the fall: gravity takes him (slow start, fast finish), a bounce off the floor, then he lies there
+      if (!(this.downAt[p.id] >= 0) || this.downAt[p.id] > v.t) {
+        this.downAt[p.id] = v.t;
+        // shoved the way he faces (hit from behind) he goes face first, otherwise onto his back
+        this.downDir[p.id] = Math.cos(p.face) * p.vx + Math.sin(p.face) * p.vy > 2 ? -1 : 1;
+      }
+      const e = v.t - this.downAt[p.id];
+      const f = Math.min(1, (e / 0.3) ** 2);
+      const bump = e > 0.3 ? 0.16 * Math.exp(-(e - 0.3) * 7) * Math.abs(Math.sin((e - 0.3) * 16)) : 0;
+      if (e > 0.3 && e - dt <= 0.3) this.fx.dust(p.x, p.y, 7, this.arena.dust);
+      tilt = this.downDir[p.id] * (Math.PI / 2 - 0.06) * f - this.downDir[p.id] * bump;
+      // arms thrown out on the way down, stick across the chest once he's flat
+      B = f < 1 ? [0.2, 5.2, 0.8 * h] : [0.6, 3.6, 0.2 * h];
+      d = f < 1 ? [0.3, 1, 0.5 * h] : [0.2, 0.2, 1 * h];
+      crouch = f < 1 ? 0.15 : 0.05;
+      lean = 0;
+    } else if (foC) {
       // face-off: down in a crouch, stick laid flat on the floor by the ball
       B = [0.9, 2.6, 0.1 * h];
       d = [0.85, -0.53, -0.05 * h];
@@ -1121,7 +1140,12 @@ export class Scene3 {
     P.d = norm(mix(P.d, norm(d), k));
     P.tw += (tw - P.tw) * k;
     P.lean += (lean - P.lean) * k;
-    P.tilt += (tilt - P.tilt) * Math.min(1, dt * 9);
+    if (down) P.tilt = tilt;
+    else {
+      if (this.downAt[p.id] >= 0) this.downAt[p.id] = -1;
+      // up off the floor: quick, the way a body pops back up
+      P.tilt += (tilt - P.tilt) * Math.min(1, dt * 11);
+    }
     P.crouch += (crouch - P.crouch) * k;
     lean = P.lean;
     tw = P.tw;
@@ -1152,7 +1176,7 @@ export class Scene3 {
     };
     const W = (l: V3): V3 => {
       const q = Wd(l);
-      return [p.x + q[0] * S, q[1] * S + jump + st * 0.5, p.y + q[2] * S];
+      return [p.x + q[0] * S, q[1] * S + jump + Math.abs(st) * 0.5, p.y + q[2] * S];
     };
     // detail by screen size: close-ups (replays, goal cams, face-offs) get rounder limbs
     const pr = this.project(p.x, p.y, 3, this.prj);

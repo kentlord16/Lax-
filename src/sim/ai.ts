@@ -194,6 +194,17 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
     return;
   }
 
+  if (s.ps && s.ps.p === p.id) {
+    // penalty shot: walk in with a little weave and let it go from the top of the slot
+    if (front < 17 + (p.id % 3) * 4 || s.ps.t > 7.5) {
+      p.aiCharge = clamp(0.86 + rnd(s) * 0.18, 0.35, 1.2);
+      p.aiAim = (rnd(s) < 0.5 ? -1 : 1) * (0.6 + rnd(s) * 0.3);
+      it.charge = true;
+      return;
+    }
+    go(it, p, gx - dir * 12, Math.sin(s.ps.t * 2.1 + p.id) * 9);
+    return;
+  }
   p.think -= DT;
   p.planT -= DT;
   const offHalf = dir * p.x > 2;

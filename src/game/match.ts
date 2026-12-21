@@ -1,7 +1,7 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
 import { shortName } from '../data/teams';
-import { createState, fightResult, passTarget, rattleBonus, step } from '../sim/sim';
+import { clearChance, createState, fightResult, passTarget, rattleBonus, step } from '../sim/sim';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, HL, Input, PH, PS, PStat, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, shotProb } from '../sim/util';
@@ -95,6 +95,8 @@ export class Match {
   /** Carrier who is in alone right now (-1 if nobody), and when the last one was called. */
   private brk = -1;
   private brkT = -99;
+  /** Penalty shot under way: the shooter (from the events, so the online guest knows too). */
+  private psOn = -1;
   private lead = { x: 0, y: 0 };
   private lab: Labels | null = null;
   private frames: Frame[] = [];
@@ -740,23 +742,11 @@ export class Match {
     const s = this.s;
     const b = s.ball;
     let who = -1;
-    if (s.phase === PH.PLAY && b.mode === BM.HELD && b.owner >= 0 && !this.replay) {
-      const c = s.P[b.owner];
-      const dir = dirOf(c.team);
-      const front = dir * (dir * GOAL_X - c.x);
-      if (!c.gk && front > 14 && front < 75 && dir * c.vx > 14) {
-        who = c.id;
-        for (const o of s.P) {
-          if (o.team === c.team || o.gk || o.st === PS.BOX || o.st === PS.DOWN) continue;
-          const ahead = dir * (o.x - c.x);
-          // anyone level or ahead, near the line from him to the net, is still in it
-          const ly = c.y * (1 - Math.max(0, Math.min(1, ahead / front)));
-          if (ahead > -2.5 && Math.abs(o.y - ly) < 13) {
-            who = -1;
-            break;
-          }
-        }
-      }
+    if (s.phase === PH.PLAY && b.mode === BM.HELD && b.owner >= 0 && !this.replay && clearChance(s, s.P[b.owner])) who = b.owner;
+    if (this.psOn >= 0) {
+      // penalty shot: the camera leans in, but it's not a breakaway call
+      this.brk = s.phase === PH.PLAY && !this.replay ? this.psOn : -1;
+      return;
     }
     if (who >= 0 && this.brk < 0 && this.t - this.brkT > 5 && !this.quiet) {
       this.brkT = this.t;
@@ -858,11 +848,13 @@ export class Match {
           fx.confetti(gx - dirOf(t) * 3, 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a']);
           fx.zoomKick = 1;
           const g = s.stats[e.p!]?.g ?? 0;
+          this.psOn = -1;
           let head = 'GOAL!';
           if (s.q > 4) head = 'WINNER!';
           else if (g === 3) head = 'HAT TRICK!';
           else if (e.v) head = 'UNSTOPPABLE!';
           else if (e.s === 'pp') head = 'POWER PLAY GOAL!';
+          else if (e.s === 'ps') head = 'PENALTY SHOT GOAL!';
           // where it went in, so picking a spot pays off on screen
           const by = Math.abs(s.ball.y);
           const bz = s.ball.z;
@@ -1047,11 +1039,39 @@ export class Match {
         }
         case 'penalty': {
           const off = e.p!;
+          if (e.v === 2) {
+            // a foul from behind on a man in alone: no box, a free run at the goalie
+            fx.banner('PENALTY SHOT!', `${e.s} · ${this.nm(off)}  ·  ${this.nm(e.p2!)} GETS A FREE RUN`, '#16171b', '#ffe14a', true, 2.4);
+            sfx('boo', e.t === 0 ? 0.35 : 0.9);
+            sfx('ooh', 0.7);
+            say(pick(['Penalty shot!', 'Taken down from behind. That is a penalty shot!']), true);
+            this.fx.hype = Math.min(1, this.fx.hype + 0.5);
+            break;
+          }
           const on = !!e.v;
           fx.banner(on ? `PLAY ON · ${e.s}` : `${e.s} · ${this.nm(off)}`, on ? `${this.nm(off)} TO THE BOX · ${this.o.teams[1 - e.t!].abbr} KEEP IT, A MAN UP` : `#${this.num(off)} SITS · ${this.o.teams[1 - e.t!].name.toUpperCase()} POWER PLAY`, '#16171b', '#ff4a3a', false, 2.3);
           if (on) sfx('whistle', 0.35);
           sfx('boo', e.t === 0 ? 0.3 : 0.8);
           say(`Penalty. ${String(e.s).toLowerCase()}.`);
+          break;
+        }
+        case 'pshot': {
+          this.psOn = e.p!;
+          const mine = e.t === 0 && this.me >= 0;
+          if (p) fx.pop(p.x, p.y, mine ? 'ONE ON ONE · NO PASSING' : 'ONE ON ONE', mine ? '#3cf0ff' : '#ff4a3a', 0.85, 8);
+          sfx('whistle', 0.4);
+          if (mine) this.o.audio.buzz(25);
+          say(mine ? pick(['All yours. Beat him.', 'Him and the goalie. Nobody else.']) : pick(['Their shooter, our goalie. Here we go.', 'Stand tall in there.']), true);
+          break;
+        }
+        case 'psEnd': {
+          this.psOn = -1;
+          const ours = e.t === 0;
+          // a save already gets its own call
+          const txt = e.s === 'miss' ? 'NO GOOD' : e.s === 'time' ? 'TOOK TOO LONG' : e.s === 'lost' ? 'LOST IT' : '';
+          if (txt) fx.pop(e.x ?? 0, e.y ?? 0, txt, ours ? '#ff4a3a' : '#3cf0ff', 1.05, 8);
+          sfx(e.s === 'save' ? 'cheer' : 'ooh', ours ? 0.4 : 0.9);
+          if (e.s === 'save') say(ours ? 'Robbed! The goalie wins that one.' : 'What a stop!', true);
           break;
         }
         case 'boxout':
