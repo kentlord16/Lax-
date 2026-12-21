@@ -161,8 +161,8 @@ export function mainMenu() {
   );
   mount(el);
   if (!save.seenIntro) {
-    // the daily card shows from tomorrow
-    return intro(showChallenge);
+    // the daily card shows from tomorrow; a friend's challenge goes first, otherwise straight into a game
+    return intro(pendingCh ? showChallenge : firstGame, !pendingCh);
   }
   if (pendingCh) {
     // came in on a friend's challenge: that first, the daily card can wait for the next trip here
@@ -360,8 +360,13 @@ export function playSetup() {
   mount(el);
 }
 
+/** A new player's first game: the easiest crew, Rookie, short quarters, on the home floor. */
+function firstGame() {
+  play({ kind: 'quick', teams: [save.crew, TEAMS[0]], arena: arenaById('lot'), diff: 0, qLen: 90, street: false });
+}
+
 /** One-time controls card the first time someone reaches the menu. */
-function intro(then?: () => void) {
+function intro(then?: () => void, first = false) {
   if (save.seenIntro) return;
   save.seenIntro = true;
   persist();
@@ -379,7 +384,7 @@ function intro(then?: () => void) {
         h('li', null, h('b', null, '30 SECONDS'), ' — get a shot on goal before the shot clock runs out.'),
       ),
     ],
-    [['LET\'S GO', () => then?.(), 'pri']],
+    [[first ? 'PLAY YOUR FIRST GAME' : 'LET\'S GO', () => then?.(), 'pri']],
   );
 }
 
