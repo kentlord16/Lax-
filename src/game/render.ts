@@ -60,6 +60,8 @@ export interface RView {
   me: number; // team the viewer plays, -1 for none
   t: number;
   replay: boolean;
+  /** Set while the play of the game runs: who scored and how. */
+  potg?: string;
   demo: boolean;
   hint: string;
   dt: number;
@@ -1414,7 +1416,16 @@ export class Renderer {
       g.fillRect(0, H - bar, W, bar);
       g.fillStyle = 'rgba(255,255,255,0.04)';
       for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1);
-      if (Math.sin(v.t * 6) > -0.3) {
+      if (v.potg) {
+        g.font = `italic ${Math.round(22 * this.ui)}px ${FONT}`;
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#ffd23f';
+        g.fillText('PLAY OF THE GAME', 18 * this.ui, bar / 2 + 1);
+        g.font = `italic ${Math.round(13 * this.ui)}px ${FONT}`;
+        g.fillStyle = '#fff';
+        g.fillText(v.potg, 18 * this.ui, H - bar / 2);
+      } else if (Math.sin(v.t * 6) > -0.3) {
         g.font = `italic ${Math.round(20 * this.ui)}px ${FONT}`;
         g.textAlign = 'left';
         g.textBaseline = 'middle';

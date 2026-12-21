@@ -109,6 +109,12 @@ export class Match {
   private ctlA = 1;
   private replayAt = -1;
   private goalIdx = 0;
+  /** Play of the game: the best goal's frames, kept to show after the final horn (local games only). */
+  private potg: { f: Frame[]; sc: number; p: number; n: number; line: string } | null = null;
+  private potgPend: { at: number; idx: number; sc: number; p: number; n: number; line: string } | null = null;
+  private potgOn = false;
+  private goalN = 0;
+  private shownN = -1;
   private inp: [Input, Input] = [noInput(), noInput()];
   private guestIn = noInput();
   private lastSent = 0;
@@ -160,7 +166,7 @@ export class Match {
       if (!this.done && this.me >= 0) o.onPause?.();
     };
     this.ctl.onTap = () => {
-      if (this.replay && this.replay.t > 0.35) this.endReplay();
+      if (this.replay && this.replay.t > (this.potgOn ? 0.6 : 0.35)) this.endReplay();
     };
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -263,6 +269,7 @@ export class Match {
     if (this.frames.length > 200) {
       this.frames.shift();
       this.goalIdx--;
+      if (this.potgPend) this.potgPend.idx--;
     }
   }
 
@@ -316,6 +323,10 @@ export class Match {
     this.frames.length = 0;
     this.r.zoomMul = 1;
     this.last = performance.now();
+    if (this.potgOn) {
+      this.potgOn = false;
+      this.finish({});
+    }
   }
 
   private frame(now: number) {
@@ -331,8 +342,15 @@ export class Match {
       this.lastRaw = raw;
       const sim = this.toSim(raw, dt);
       this.lastIn = sim;
+      if (this.potgPend && this.t >= this.potgPend.at) {
+        const q = this.potgPend;
+        this.potgPend = null;
+        const f = this.frames.slice(Math.max(0, q.idx - 66), q.idx + 18);
+        if (f.length > 30 && (!this.potg || q.sc >= this.potg.sc)) this.potg = { f, sc: q.sc, p: q.p, n: q.n, line: q.line };
+      }
       if (this.replayAt > 0 && this.t >= this.replayAt) {
         this.replayAt = -1;
+        this.shownN = this.goalN;
         const a = Math.max(0, this.goalIdx - 84);
         const f = this.frames.slice(a, this.goalIdx + 24);
         if (f.length > 30 && s.phase === PH.GOAL) {
@@ -455,7 +473,20 @@ export class Match {
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
         }
       }
-      if (this.endAt > 0 && this.t >= this.endAt && !this.result) this.finish({});
+      if (this.endAt > 0 && this.t >= this.endAt && !this.result) {
+        const pg = this.potg;
+        // the best goal of the night once more before the results; an overtime winner just replayed is not shown twice
+        if (pg && o.mode === 'local' && o.replays !== false && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
+          this.endAt = Infinity;
+          this.potgOn = true;
+          this.replay = { f: pg.f, pos: 0, t: 0 };
+          this.r.zoomMul = 1.22;
+          if (!this.quiet) {
+            o.audio.play('cheer', { vol: 0.5 });
+            o.audio.say('Here is your play of the game!', true);
+          }
+        } else if (!this.replay) this.finish({});
+      }
       {
         // a tick in the hand the moment the release window opens
         const c = this.me >= 0 && s.phase === PH.PLAY && !this.replay ? s.P[s.ctrl[0]] : null;
@@ -602,7 +633,8 @@ export class Match {
     const goalCam = !this.replay && s.phase === PH.GOAL && s.lastScorer >= 0;
     const mode = this.replay ? 2 : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
-    if ((this.replay || goalCam) && s.lastScorer >= 0 && P[s.lastScorer]) focus = P[s.lastScorer];
+    const fid = this.potgOn && this.potg ? this.potg.p : s.lastScorer;
+    if ((this.replay || goalCam) && fid >= 0 && P[fid]) focus = P[fid];
     r.follow(tx, ty, dt, false, mode, focus);
     let passTo = -1;
     if (this.me >= 0 && !this.replay && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
@@ -613,7 +645,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, dt, passTo, mode, brk: this.brk >= 0 };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode, brk: this.brk >= 0 };
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
@@ -894,6 +926,14 @@ export class Match {
           const sub = (e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
+          this.goalN++;
+          if (this.o.mode === 'local' && e.p !== undefined && e.p >= 0) {
+            // what makes a goal the one to show again: yours, late, pretty, or the winner
+            const pretty = (s.q > 4 ? 6 : 0) + (e.s?.includes('btb') ? 4 : 0) + (e.s?.startsWith('ps') ? 3 : 0) + (g === 3 ? 3 : 0) + (e.v ? 2 : 0) + (heat ? 1 : 0) + (e.s?.includes('gold') ? 2 : 0);
+            const sc = (t === 0 ? 5 : 0) + pretty + (spot === 'TOP CORNER' ? 1.5 : spot ? 0.8 : 0) + (mph >= 70 ? 1 : 0) + (s.q >= 4 ? 0.5 : 0) + (e.p2 !== undefined && e.p2 >= 0 ? 0.3 : 0);
+            const line = [who, head !== 'GOAL!' ? head.replace('!', '') : '', spot, mph >= 60 ? `${mph} MPH` : ''].filter(Boolean).join('  ·  ');
+            this.potgPend = { at: this.t + 1.0, idx: this.frames.length, sc, p: e.p, n: this.goalN, line };
+          }
           this.slow = 0.5;
           this.slowK = 0.32;
           this.goalIdx = this.frames.length;
