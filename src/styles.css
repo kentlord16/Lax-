@@ -3317,3 +3317,283 @@ input.codein {
 .cup.won {
   background: radial-gradient(ellipse at 85% 40%, rgba(255, 200, 40, 0.18), transparent 55%), var(--bg);
 }
+
+/* ---------------------------------------------------------------- the drop */
+.pdrow {
+  display: flex;
+  gap: 6px;
+  width: min(300px, 100%);
+}
+.pdrow .passstrip {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.dropchip {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  align-items: center;
+  background: #1c1d22;
+  border: 2px solid var(--line);
+  color: var(--txt);
+  padding: 3px 8px 3px 5px;
+  font-family: var(--head);
+  cursor: pointer;
+  text-align: left;
+}
+.dropchip .crate {
+  grid-row: 1 / 3;
+}
+.dropchip .dl {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  color: var(--dim);
+}
+.dropchip b {
+  font-weight: 400;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dropchip .tm {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.dropchip.ready {
+  border-color: var(--g);
+  background: linear-gradient(90deg, #0f2a17, #1c1d22);
+  animation: dpulse 1.4s ease-in-out infinite;
+}
+.dropchip.ready b {
+  color: var(--g);
+}
+.dropchip.ready .crate {
+  animation: wiggle 1.4s ease-in-out infinite;
+}
+@keyframes dpulse {
+  50% {
+    box-shadow: 0 0 14px rgba(43, 214, 91, 0.45);
+  }
+}
+@keyframes wiggle {
+  0%,
+  70%,
+  100% {
+    transform: rotate(0);
+  }
+  76% {
+    transform: rotate(-9deg);
+  }
+  84% {
+    transform: rotate(8deg);
+  }
+  92% {
+    transform: rotate(-4deg);
+  }
+}
+
+/* the crate: planks, steel corners, a stencil, a lid that flies */
+.crate {
+  --s: 1;
+  position: relative;
+  width: calc(64px * var(--s));
+  height: calc(56px * var(--s));
+  display: block;
+}
+.crate.mini {
+  --s: 0.42;
+}
+.crate .body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 78%;
+  background:
+    linear-gradient(90deg, #3a3d44 0 9%, transparent 9% 91%, #3a3d44 91%),
+    repeating-linear-gradient(0deg, #8a5a2b 0 calc(11px * var(--s)), #6e4520 calc(11px * var(--s)) calc(12px * var(--s))),
+    #8a5a2b;
+  border: calc(2px * var(--s)) solid #24262b;
+  box-shadow: inset 0 calc(-6px * var(--s)) 0 rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.crate .body b {
+  font-family: var(--head);
+  font-weight: 400;
+  font-size: calc(17px * var(--s));
+  letter-spacing: calc(1px * var(--s));
+  color: rgba(255, 210, 63, 0.85);
+  transform: rotate(-6deg);
+}
+.crate .lid {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  top: 4%;
+  height: 22%;
+  background: linear-gradient(#a06a35, #7a4c22);
+  border: calc(2px * var(--s)) solid #24262b;
+  z-index: 1;
+}
+.crate.idle {
+  margin: 6px auto 4px;
+  filter: grayscale(0.6) brightness(0.8);
+}
+.dstage {
+  position: relative;
+  height: 104px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.dstage .crate {
+  --s: 1.35;
+  animation: shake 0.85s cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+.dstage .crate .lid {
+  animation: lidoff 0.7s 0.85s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.dstage .rays {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  background: repeating-conic-gradient(rgba(255, 210, 63, 0.32) 0 8deg, transparent 8deg 22deg);
+  border-radius: 50%;
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%);
+  mask: radial-gradient(circle, #000 20%, transparent 68%);
+  opacity: 0;
+  animation: raysin 0.5s 0.85s ease-out forwards, spin 9s 0.85s linear infinite;
+}
+@keyframes shake {
+  0% {
+    transform: translateY(-60px) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    transform: none;
+    opacity: 1;
+  }
+  35%,
+  55%,
+  75% {
+    transform: rotate(-7deg);
+  }
+  45%,
+  65%,
+  85% {
+    transform: rotate(7deg);
+  }
+  100% {
+    transform: scale(1.06);
+  }
+}
+@keyframes lidoff {
+  to {
+    transform: translate(46px, -70px) rotate(38deg);
+    opacity: 0;
+  }
+}
+@keyframes raysin {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.dropreveal {
+  text-align: center;
+  width: min(640px, 94vw);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+  align-items: center;
+  max-height: 94vh;
+  overflow: auto;
+}
+.dropreveal h2 {
+  grid-column: 1 / 3;
+}
+.dropreveal .dlate .foot {
+  justify-content: center;
+  margin-top: 8px;
+}
+.pdrow .passstrip .pl {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.ditems {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin: 8px 0 6px;
+}
+.ditem {
+  background: #16171b;
+  border: 2px solid var(--line);
+  padding: 6px 16px;
+  font-family: var(--head);
+  animation: popin 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.ditem small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: var(--dim);
+}
+.ditem b {
+  font-weight: 400;
+  font-size: 26px;
+  color: var(--g);
+  font-variant-numeric: tabular-nums;
+}
+.ditem.xp b {
+  color: var(--y);
+}
+.ditem.big {
+  border-color: var(--y);
+  box-shadow: 0 0 22px rgba(255, 210, 63, 0.45);
+}
+.ditem.big small {
+  color: var(--y);
+}
+@keyframes popin {
+  from {
+    transform: scale(0.3) translateY(20px);
+    opacity: 0;
+  }
+}
+.dlate {
+  animation: popin 0.3s 1.7s both;
+}
+.dlate .passres {
+  margin: 6px auto 0;
+  max-width: 360px;
+  text-align: left;
+}
+.dlate .passres .pxl {
+  display: none;
+}
+.dropwait {
+  text-align: center;
+}
+.dnext {
+  font-family: var(--head);
+  color: var(--dim);
+  margin: 4px 0 8px;
+}
+.dnext b {
+  font-weight: 400;
+  color: var(--txt);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}

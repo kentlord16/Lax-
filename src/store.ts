@@ -3,6 +3,7 @@ import { CELLYS, cellyById } from './data/cellys';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, myTie, newCup, recordMine } from './cup';
+import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { TEAMS, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
@@ -83,6 +84,8 @@ export interface Save {
   /** The Street Cup in progress (or just finished), and cups won at each level. */
   cup?: Cup;
   cups?: number[];
+  /** THE DROP: the free-crate clock. */
+  drop?: DropSave;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -665,6 +668,52 @@ function passXp(x: { won: boolean; qLen: number; goals: number; online: boolean;
   P.xp += lines.reduce((n, l) => n + l[1], 0);
   const got = crossed(from, P.xp).map(({ tier, r }) => ({ tier, r, cash: grant(r) }));
   return { m: P.m, from, to: P.xp, lines, got };
+}
+
+/** Pass XP from outside a game (a crate): banks it, unlocks tiers, returns what happened. */
+function passFlat(v: number, label: string): PassGain {
+  const P = passState();
+  const from = P.xp;
+  P.xp += v;
+  const got = crossed(from, P.xp).map(({ tier, r }) => ({ tier, r, cash: grant(r) }));
+  for (const g of got) save.cash += g.cash;
+  return { m: P.m, from, to: P.xp, lines: [[label, v]], got };
+}
+
+// ---------------------------------------------------------------- the drop
+
+export function dropState() {
+  save.drop = dropTick(save.drop, Date.now());
+  return { n: save.drop.n, wait: dropWait(save.drop, Date.now()), skips: skipsLeft() };
+}
+
+function skipsLeft() {
+  const sk = save.drop?.sk;
+  return sk && sk.d === today() ? Math.max(0, DROP_SKIPS - sk.n) : DROP_SKIPS;
+}
+
+/** Crack a crate: one that's waiting, or (early, after an ad) the one still charging. */
+export function openDrop(early = false): { items: DropItem[]; pass?: PassGain } | null {
+  const d = (save.drop = dropTick(save.drop, Date.now()));
+  if (early) {
+    if (!skipsLeft()) return null;
+    const sk = d.sk && d.sk.d === today() ? d.sk : { d: today(), n: 0 };
+    d.sk = { d: sk.d, n: sk.n + 1 };
+    // the crate on charge comes out now; the next one starts from scratch
+    d.t = Date.now();
+  } else {
+    if (d.n <= 0) return null;
+    if (d.n >= 2) d.t = Date.now();
+    d.n--;
+  }
+  const items = rollDrop(Math.random);
+  let pass: PassGain | undefined;
+  for (const it of items) {
+    if (it.k === 'cash') save.cash += it.v;
+    else pass = passFlat(it.v, 'THE DROP');
+  }
+  persist();
+  return { items, pass };
 }
 
 // ---------------------------------------------------------------- street cup

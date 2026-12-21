@@ -1,4 +1,5 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
+import { dropChip } from './drop';
 import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
@@ -138,7 +139,7 @@ export function mainMenu() {
           h('div', { class: 'kv' }, 'STREAK', h('b', null, st.streak ? `${st.streak} W` : '—')),
           h('div', { class: 'kv' }, 'OVERALL', h('b', null, teamOverall(save.crew))),
         ),
-        passStrip(() => passScreen(mainMenu)),
+        h('div', { class: 'pdrow' }, passStrip(() => passScreen(mainMenu)), dropChip(mainMenu)),
         h(
           'div',
           { class: 'panel', style: 'width:min(300px,100%)' },
