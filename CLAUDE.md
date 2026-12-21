@@ -103,6 +103,15 @@ the first thing worth doing is playing ten games on a real device and adjusting.
 - **Friend challenges**: `Challenge` + `challengeLink` / `takeLinkParam` (`?ch=`) in `store.ts`,
   `challengeModal` / `challengeFor` in `ui/game.ts`.
 - **Trophies**: `src/trophies.ts` (pure list + `newTrophies`), tallies in `Match.feats`, paid in `settle`.
+- **Lob pass**: `doPass` floats a long feed (slower, higher arc) when `laneBlocked` finds a defender in the
+  middle third of the lane; pick-offs only happen below 7.5 ft, so it clears him. Event `pass` with `v: 1`.
+- **Shootout** (`cfg.shootout`): `s.so` holds each side's attempts; `nextShooter` / `shootoutNext` in
+  `sim.ts` reuse the penalty-shot staging (`psPlace`). HUD tally in `Renderer.hud`; packed in the codec.
+  Friend rooms carry house rules (`p2p.rules`, `MatchInfo.rules`).
+- **Play of the game**: `Match.potg*` scores each goal in a local game and replays the best after the horn.
+- **Goal cellys**: `src/data/cellys.ts`, bought with `buyCelly` (store), posed in `Scene3.figure` (`cel`).
+- **Glossy floors**: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k);
+  strength per surface in `GLOSS` (`scene3d.ts`), off when the watchdog cuts resolution hard.
 
 ## Camera
 

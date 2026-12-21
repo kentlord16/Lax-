@@ -12,7 +12,8 @@ dropped and the game runs straight between them, the same host-authoritative str
   While it looks, WARM UP VS CPU starts a short local game; the search keeps running and the game swaps
   over the moment somebody turns up.
 - **Play a friend**: MAKE A ROOM gives a four-letter code (`concretelax-v4-f<CODE>`); SEND THE LINK shares
-  `?join=CODE`, which opens the game and dials straight in. Rooms can carry an in-game cash stake.
+  `?join=CODE`, which opens the game and dials straight in. Rooms can carry an in-game cash stake and house
+  rules (league, 3 ON 3 or shootout), sent with the deal.
 - After a game the line stays open for REMATCH. A heartbeat calls the other phone gone after 7 s of silence.
 - Bump `P2P_PROTO` and the id prefix together when the wire format changes, so old and new builds
   don't pair.

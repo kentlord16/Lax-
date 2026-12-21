@@ -5,17 +5,21 @@ chain-link and graffiti instead of luxury boxes. Built to play like the old stre
 loud, and a little mean.
 
 - **Play Now** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
-  rules, or **3 ON 3** (three runners a side, gold balls worth two)
+  rules, **3 ON 3** (three runners a side, gold balls worth two) or a **SHOOTOUT** (penalty shots in turn,
+  five each, then sudden death)
 - **League**: a weekly table with promotion, matchday side bets and a REP ladder
 - **Street Circuit**: beat ten crews on their own floors, unlock venues, poach their players
-- **My Crew**: rename and recolour your team, create players, spend winnings on upgrades and signature traits
+- **My Crew**: rename and recolour your team, create players, spend winnings on upgrades and signature traits,
+  and buy your scorer a goal celebration (helicopter, knee slide, shush, archer, axe solo...)
 - **Online, phone to phone**: quick match against whoever is looking (warm up against the CPU while it
-  searches), or make a room and send a friend the four-letter code. No server needed.
+  searches), or make a room (league rules, 3 ON 3 or shootout) and send a friend the four-letter code.
+  No server needed.
 - **Friend challenges**: after any game against the CPU, send a link with that exact game and your
   margin; they play it with their crew and try to beat it
 - **Trophy case**: 22 feats and career marks, each paying once
-- Penalty shots, behind-the-back shots, lay-out shot blocks, power plays, fights (a first-person boxing bout
-  after a big hit), goal replays, a GRIT meter, daily bounties
+- Penalty shots, behind-the-back shots, lay-out shot blocks, lob passes over a man in the lane, power plays,
+  fights (a first-person boxing bout after a big hit), goal replays and a play of the game, a GRIT meter,
+  daily bounties
 - Player models are built in Blender from a script (`tools/blender/`); the floors, crowds, sounds and
   everything else are generated in code. There are no art or audio files to license.
 
