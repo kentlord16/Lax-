@@ -1,6 +1,6 @@
 // Online lobby: name, quick match, friends, search, invites.
-import { teamOverall } from '../data/teams';
-import { arenaById } from '../game/arenas';
+import { TEAMS, teamOverall } from '../data/teams';
+import { ARENAS, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
 import { MatchInfo, Peer, defaultServer, net, sanitizeTeam } from '../game/net';
 import { cleanCode, p2p } from '../game/p2p';
@@ -8,7 +8,7 @@ import { BETS } from '../league';
 import type { TeamDef } from '../sim/types';
 import { persist, save } from '../store';
 import { brag, btn, h, modal, mount, picker, root, scr, seg, toast, topBar } from './dom';
-import { play, startDemo } from './game';
+import { endWarmUp, play, startDemo } from './game';
 import { allTeams, circuitScreen, mainMenu } from './menus';
 import { rankBadge } from './rank';
 
@@ -100,6 +100,10 @@ function wire() {
 }
 
 function startOnlineMatch(info: MatchInfo, viaP2p = false) {
+  if (endWarmUp()) {
+    audio.play('ready');
+    toast(`FOUND ONE: ${info.opp.name.toUpperCase()}`);
+  }
   searching = false;
   pendingInvite = '';
   lastOpp = info.opp.id;
@@ -159,8 +163,19 @@ let joinNext = '';
 
 const meP2p = () => ({ id: save.online.id, name: save.name || 'Player', rep: save.rep, w: save.stats.onW | 0, l: save.stats.onL | 0 });
 
+let drawnPh = '';
+
 function wireP2p() {
-  p2p.onState = () => inLobby && draw();
+  p2p.onState = () => {
+    if (!inLobby) return;
+    // the search clock ticks every second: touch only the number, so a button isn't swapped out from under a thumb
+    const sec = root.querySelector('.p2psince');
+    if (p2p.phase === drawnPh && sec) {
+      sec.textContent = `${Math.floor(p2p.since)}s`;
+      return;
+    }
+    draw();
+  };
   p2p.onError = (msg) => {
     audio.play('whistle');
     toast(msg);
@@ -222,6 +237,15 @@ export function hangUp() {
   if (p2p.phase !== 'off') p2p.cancel();
 }
 
+/** A short game against a random crew while quick match keeps looking. */
+function warmUp() {
+  inLobby = false;
+  const mine: TeamDef = allTeams()[myTeam] || save.crew;
+  const opp = TEAMS[Math.floor(Math.random() * TEAMS.length)];
+  const arena = ARENAS[Math.floor(Math.random() * ARENAS.length)];
+  play({ kind: 'quick', teams: [mine, opp], arena, diff: Math.min(2, save.last.diff | 0), qLen: 60, street: false, warm: true });
+}
+
 /** ?join=CODE: open the lobby and dial straight in. */
 export function joinFromLink(code: string) {
   joinNext = cleanCode(code);
@@ -231,6 +255,7 @@ export function joinFromLink(code: string) {
 
 function directBody(): HTMLElement {
   const ph = p2p.phase;
+  drawnPh = ph;
   let pane: HTMLElement;
   if (dTab === 'quick') {
     const looking = ph === 'searching';
@@ -238,9 +263,14 @@ function directBody(): HTMLElement {
       'div',
       { style: 'text-align:center;padding:10px' },
       looking ? h('div', { class: 'spinner' }) : null,
-      h('p', { class: 'note' }, looking ? `Looking for somebody to run with… ${Math.floor(p2p.since)}s` : 'Plays anyone else looking right now, phone to phone. Two-minute quarters, league rules.'),
-      looking ? h('p', { class: 'note' }, 'Nobody yet? Send a friend a room code from PLAY A FRIEND.') : null,
-      btn(looking ? 'CANCEL' : 'FIND A GAME', () => (looking ? p2p.cancel() : p2p.quick(meP2p())), looking ? 'red big' : 'pri big'),
+      h('p', { class: 'note' }, looking ? ['Looking for somebody to run with… ', h('span', { class: 'p2psince' }, `${Math.floor(p2p.since)}s`)] : 'Plays anyone else looking right now, phone to phone. Two-minute quarters, league rules.'),
+      looking ? h('p', { class: 'note' }, 'Nobody yet? Warm up against the computer: the search keeps running and the game swaps over the moment somebody turns up. Or send a friend a room code from PLAY A FRIEND.') : null,
+      h(
+        'div',
+        { class: 'row', style: 'gap:8px;justify-content:center' },
+        btn(looking ? 'CANCEL' : 'FIND A GAME', () => (looking ? p2p.cancel() : p2p.quick(meP2p())), looking ? 'red big' : 'pri big'),
+        looking ? btn('WARM UP VS CPU', warmUp, 'big') : null,
+      ),
     );
   } else if (ph === 'hosting') {
     const link = location.origin + location.pathname + '?join=' + p2p.code;

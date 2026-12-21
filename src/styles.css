@@ -2449,3 +2449,25 @@ input.codein {
     opacity: 1;
   }
 }
+
+/* warm-up game while quick match keeps looking */
+.warmchip {
+  position: fixed;
+  top: calc(var(--sat) + 56px);
+  right: calc(var(--sar) + 10px);
+  z-index: 30;
+  pointer-events: none;
+  font-family: var(--head);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #0c0d10;
+  background: var(--y);
+  padding: 3px 8px 2px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+  animation: warmpulse 1.6s ease-in-out infinite;
+}
+@keyframes warmpulse {
+  50% {
+    opacity: 0.6;
+  }
+}

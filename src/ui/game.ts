@@ -39,6 +39,8 @@ export interface Spec {
   online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer; p2p?: boolean };
   /** Playing a friend's "beat my score" link. */
   challenge?: Challenge;
+  /** A game against the computer while quick match keeps looking for a real opponent. */
+  warm?: boolean;
 }
 
 const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
@@ -95,11 +97,24 @@ function challengeFor(r: MatchResult, spec: Spec): string | null {
 
 let cur: Match | null = null;
 let isDemo = false;
+let warmSpec: Spec | null = null;
+let warmChip: HTMLElement | null = null;
 
 export function stopMatch() {
   if (cur) cur.destroy();
   cur = null;
   isDemo = false;
+  warmSpec = null;
+  warmChip?.remove();
+  warmChip = null;
+}
+
+/** Quick match found somebody: drop the warm-up game where it stands (it doesn't count) and go. */
+export function endWarmUp() {
+  if (!warmSpec) return false;
+  stopMatch();
+  startDemo();
+  return true;
 }
 
 /** CPU v CPU behind the menus. */
@@ -171,7 +186,7 @@ export function play(spec: Spec) {
       'div',
       { class: 'where' },
       h('b', null, spec.arena.name),
-      `  ·  ${spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff]}  ·  ${spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
+      `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
       h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
     ),
     h(
@@ -242,6 +257,19 @@ function begin(spec: Spec) {
   });
   cur = m;
   isDemo = false;
+  if (spec.warm) {
+    // still looking online: say so in a corner, with how long it's been
+    warmSpec = spec;
+    const chip = h('div', { class: 'warmchip' }, 'LOOKING ONLINE…');
+    document.body.appendChild(chip);
+    warmChip = chip;
+    const tick = () => {
+      if (warmChip !== chip) return;
+      chip.textContent = p2p.phase === 'searching' ? `LOOKING ONLINE · ${Math.floor(p2p.since)}s` : 'NOT LOOKING';
+      setTimeout(tick, 1000);
+    };
+    tick();
+  }
   if (import.meta.env.DEV) (window as any).__m = m;
   m.start();
 }
@@ -410,7 +438,8 @@ function postGame(r: MatchResult, spec: Spec) {
   }
   if (r.quit) {
     startDemo();
-    mainMenu();
+    if (spec.warm) onlineScreen();
+    else mainMenu();
     return;
   }
   const won = r.winner === 0;
@@ -443,7 +472,7 @@ function postGame(r: MatchResult, spec: Spec) {
     if (spec.kind === 'circuit') {
       if (first) recruit(spec);
       else circuitScreen();
-    } else if (spec.kind === 'online') onlineScreen();
+    } else if (spec.kind === 'online' || spec.warm) onlineScreen();
     else if (spec.kind === 'league') leagueScreen();
     else playSetup();
   };

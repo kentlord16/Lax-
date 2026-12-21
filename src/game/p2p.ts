@@ -425,54 +425,73 @@ export class P2P {
       if (run === this.run) this.fail(e);
       return;
     }
+    // Claim the lowest free slot and wait there; a slot that's taken has somebody waiting in it, so call them.
+    // (Dialling an empty slot is slow: the broker only says nobody's there after ~5s. Claiming answers at once.)
     let mine = -1;
-    while (run === this.run && this.phase === 'searching') {
-      // anybody parked below us (or anywhere, before we park)?
-      for (let k = 0; k < (mine < 0 ? SLOTS : mine); k++) {
-        if (run !== this.run || this.conn) return;
-        const r = await this.call(PFX + 'q' + k, run, 6000);
-        if (run !== this.run) return;
-        if (r === 'ok') {
-          if (this.peer) {
-            this.peer.destroy();
-            this.peer = null;
-          }
-          return; // their room message deals the game
+    const park = (p: any, k: number) => {
+      this.peer = p;
+      mine = k;
+      p.on('connection', (c: any) => this.accept(c, run));
+      p.on('disconnected', () => run === this.run && this.phase === 'searching' && this.peer === p && p.reconnect?.());
+    };
+    /** Claim slot k, or if somebody's in it, call them. 'parked' | 'paired' | 'busy' (try the next one). */
+    const tryOne = async (k: number): Promise<'parked' | 'paired' | 'busy'> => {
+      try {
+        const p = await this.mk(PFX + 'q' + k);
+        if (run !== this.run || this.conn) {
+          // somebody dialled our old slot while we were moving down: keep that one
+          p.destroy();
+          return this.conn ? 'paired' : 'busy';
         }
+        const old = this.peer;
+        park(p, k);
+        try {
+          old?.destroy();
+        } catch {
+          /* fine */
+        }
+        return 'parked';
+      } catch (e: any) {
+        if (run !== this.run) return 'busy';
+        if (e?.type !== 'unavailable-id') throw e;
       }
-      if (this.conn) return;
-      if (mine < 0) {
-        for (let k = 0; k < SLOTS && mine < 0; k++) {
-          try {
-            const p = await this.mk(PFX + 'q' + k);
-            if (run !== this.run) {
-              p.destroy();
-              return;
+      if (this.conn) return 'paired';
+      const r = await this.call(PFX + 'q' + k, run, 8000);
+      return r === 'ok' ? 'paired' : 'busy';
+    };
+    try {
+      while (run === this.run && this.phase === 'searching' && !this.conn) {
+        // lower slots first: from scratch that's all of them, once parked just the ones below us
+        const top = mine < 0 ? SLOTS : mine;
+        for (let k = 0; k < top; k++) {
+          if (run !== this.run || this.conn) return;
+          const r = await tryOne(k);
+          if (run !== this.run) return;
+          if (r === 'paired') {
+            if (this.peer && this.role === 'guest') {
+              this.peer.destroy();
+              this.peer = null;
             }
-            this.peer = p;
-            mine = k;
-            p.on('connection', (c: any) => this.accept(c, run));
-          } catch (e: any) {
-            if (run !== this.run) return;
-            if (e?.type !== 'unavailable-id') {
-              this.fail(e);
-              return;
-            }
+            return; // their room message deals the game
           }
+          if (r === 'parked') break;
         }
+        if (this.conn) return;
         if (mine < 0) {
-          // every slot taken by people mid-handshake: try the whole thing again shortly
-          await wait(2500);
+          // every slot taken by people mid-handshake: go round again shortly
+          await wait(2000);
           continue;
         }
+        if (mine === 0) {
+          // the bottom slot never needs to look down: whoever comes next finds us first
+          while (run === this.run && !this.conn && this.phase === 'searching') await wait(1000);
+          return;
+        }
+        // parked higher up (somebody was busy below): look down again now and then
+        await wait(3000 + Math.random() * 3000);
       }
-      // parked: someone may dial in; peek below now and then
-      await wait(5000 + Math.random() * 4000);
-      if (mine === 0) {
-        // the bottom slot never needs to look down; just wait
-        while (run === this.run && !this.conn && this.phase === 'searching') await wait(1000);
-        return;
-      }
+    } catch (e) {
+      if (run === this.run) this.fail(e);
     }
   }
 
@@ -510,3 +529,4 @@ export class P2P {
 }
 
 export const p2p = new P2P();
+if (import.meta.env.DEV) (window as any).__p2p = p2p;

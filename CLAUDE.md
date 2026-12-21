@@ -1,6 +1,7 @@
 # Notes for the next session (Opus or anyone)
 
-Concrete Lax is an arcade box lacrosse game: TypeScript + Vite, Canvas 2D, no framework, no asset files.
+Concrete Lax is an arcade box lacrosse game: TypeScript + Vite, a small hand-rolled WebGL layer with a Canvas 2D
+HUD on top, no framework. The only asset is the player model (`public/models/player.bin`, built by a Blender script).
 Read `README.md` first for what exists. This file is how to work on it without breaking the feel.
 
 ## Ground rules
@@ -12,7 +13,8 @@ Read `README.md` first for what exists. This file is how to work on it without b
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
 - Units are feet and seconds. The floor is 200 x 85.
 - Any new sim state the guest needs to *see* must be added to `pack`/`unpack` in `codec.ts`.
-- Everything visual is drawn in code (`src/game/render.ts`, `arenas.ts`). No images.
+- Everything visual except the player model is drawn in code (`src/game/render.ts`, `scene3d.ts`, `arenas.ts`).
+  No images. The model is rebuilt from `tools/blender/build_player.py` (see that folder's README).
 - The owner asked for: EA NHL/FIFA-style play adapted to box lacrosse, the gritty feel of the old
   street-sports games, mobile first, fun and moreish. Original names and art only: do not copy real
   leagues, teams, players, or another game's characters/branding.
@@ -71,9 +73,10 @@ the first thing worth doing is playing ten games on a real device and adjusting.
    camera lead, button sizes. Nobody has thumb-tested this yet.
 2. **Online hardening.** Host-authoritative with 30 Hz snapshots and dead reckoning on the guest; the guest
    feels its own input one round trip late. Add client-side prediction for the guest's controlled player
-   (or run the sim on the server: it is already headless). No reconnect mid-game. No ranked ladder.
-   Face-off reaction is not latency-compensated for the guest.
-3. **Season mode** (league table, playoffs) to sit beside the Street Circuit.
+   (or run the sim on the server: it is already headless). No reconnect mid-game.
+   Face-off reaction is not latency-compensated for the guest. Phone-to-phone (`p2p.ts`) is the default
+   when no server is set; see ONLINE.md. Quick match only finds people searching at the same time.
+3. **Playoffs** for the weekly league (`src/league.ts`).
 4. **Line changes / fatigue / goalie pull**, delayed penalties, majors.
    **Fights exist** (`src/game/fight.ts`, first-person boxing; triggered in `Match.maybeFight` after a big
    hit, max 1 a game (10% after a big boards hit, 2.8% after other big hits, 75 s grace, 70 s after a decline: about one game in three gets an offer), solo games only). The bout runs outside the sim; `fightResult` in `sim.ts` banks it
@@ -88,6 +91,18 @@ the first thing worth doing is playing ten games on a real device and adjusting.
    Add haptics via `@capacitor/haptics` (web `navigator.vibrate` does nothing on iOS).
 10. **Accessibility / options**: colour-blind kit contrast check, button remapping, a real tutorial drill
     instead of hint banners.
+
+## Newer mechanics (where they live)
+
+- **Penalty shots**: a foul from behind on a man in alone (`clearChance`) calls `penalty(..., victim)` →
+  `s.ps`; `setupPenaltyShot` / `psTick` in `sim.ts` run the one-on-one, then a draw at centre.
+- **Behind the back**: a quick release while running away from the net (`awayFromNet`, `BTB_MAX`) in `doShot`.
+- **Lay-out shot blocks**: HIT in a winding-up shooter's lane (`blockLane` in `util.ts`) → `startLay`;
+  a `PS.HIT` with `p.lay` set blocks wider in `ballTick` (a shot picked high goes over). CPU rate `LV.layRate`.
+- **3 ON 3** (`cfg.three`): best three runners play, the rest sit in the box; `s.gold` makes the next goal count two.
+- **Friend challenges**: `Challenge` + `challengeLink` / `takeLinkParam` (`?ch=`) in `store.ts`,
+  `challengeModal` / `challengeFor` in `ui/game.ts`.
+- **Trophies**: `src/trophies.ts` (pure list + `newTrophies`), tallies in `Match.feats`, paid in `settle`.
 
 ## Camera
 

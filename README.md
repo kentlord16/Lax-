@@ -4,20 +4,27 @@ Gritty arcade **box lacrosse** for phones. Five runners and a goalie a side, boa
 chain-link and graffiti instead of luxury boxes. Built to play like the old street-sports games: fast,
 loud, and a little mean.
 
-- **Play Now** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend), league or street rules
+- **Play Now** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
+  rules, or **3 ON 3** (three runners a side, gold balls worth two)
+- **League**: a weekly table with promotion, matchday side bets and a REP ladder
 - **Street Circuit**: beat ten crews on their own floors, unlock venues, poach their players
-- **My Crew**: rename and recolour your team, create players, spend winnings on upgrades
-- **Online**: find people by name, keep a friends list, challenge them, or get a random opponent
-- Six venues, goal replays, a GRIT meter that lets your whole crew go off, daily bounties
-- Fights: after a big hit you can drop the gloves for a first-person boxing bout (jab, haymaker, block, slip)
-- Every sound and every pixel is generated in code. There are no art or audio files to license.
+- **My Crew**: rename and recolour your team, create players, spend winnings on upgrades and signature traits
+- **Online, phone to phone**: quick match against whoever is looking (warm up against the CPU while it
+  searches), or make a room and send a friend the four-letter code. No server needed.
+- **Friend challenges**: after any game against the CPU, send a link with that exact game and your
+  margin; they play it with their crew and try to beat it
+- **Trophy case**: 22 feats and career marks, each paying once
+- Penalty shots, behind-the-back shots, lay-out shot blocks, power plays, fights (a first-person boxing bout
+  after a big hit), goal replays, a GRIT meter, daily bounties
+- Player models are built in Blender from a script (`tools/blender/`); the floors, crowds, sounds and
+  everything else are generated in code. There are no art or audio files to license.
 
 ## Run it
 
 ```bash
 npm install
 npm run dev        # game at http://localhost:5173
-npm run server     # online server at ws://localhost:8787 (only needed for Online)
+npm run server     # optional lobby server at ws://localhost:8787 (online works phone to phone without it)
 npm test           # rules, online snapshot and balance tests
 npm run build      # production build in dist/
 ```
@@ -54,9 +61,10 @@ One-time: repo **Settings → Pages → Source: GitHub Actions**. The game then 
 
 ## Online play
 
-See [ONLINE.md](ONLINE.md). Short version: host `server/server.mjs` anywhere that runs Node
-(a Render blueprint is included), then set the address in the game's Settings or as the
-`VITE_SERVER_URL` build variable.
+See [ONLINE.md](ONLINE.md). Short version: it works out of the box, phone to phone (WebRTC through the
+free PeerJS broker): quick match and friend rooms. For names, friends lists and a ladder, host
+`server/server.mjs` anywhere that runs Node (a Render blueprint is included) and set the address in the
+game's Settings or as the `VITE_SERVER_URL` build variable.
 
 ## Real sounds
 
@@ -84,7 +92,9 @@ src/sim/      the game itself: pure state + step(), no DOM. Rules, physics, CPU 
 src/game/     presentation: canvas renderer, effects, synth audio, input, match loop, netcode
 src/ui/       menus (plain DOM)
 src/data/     the ten crews and the player generator
-src/store.ts  save data, economy, bounties
+src/store.ts  save data, economy, bounties, friend challenges
+src/trophies.ts  the trophy case (pure)
+tools/blender/  the player model build (Blender script + packer)
 server/       online lobby + relay (Node, ws)
 scripts/      balance tools (CPU v CPU stats, scripted-human v CPU)
 ```

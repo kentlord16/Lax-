@@ -1,6 +1,29 @@
 # Online play
 
-Online needs one small server (`server/server.mjs`). It does not run the game. It keeps names and
+## Phone to phone (the default, no server)
+
+With no server address configured, ONLINE plays phone to phone over WebRTC (`src/game/p2p.ts`, PeerJS).
+The free public PeerJS broker (0.peerjs.com) only introduces the two phones; once they're connected it's
+dropped and the game runs straight between them, the same host-authoritative stream as below.
+
+- **Quick match**: each searcher claims the lowest free slot id (`concretelax-v4-q0` … `q5`) on the broker.
+  A slot that's already taken has somebody waiting in it, so the newcomer calls them. Claiming answers
+  at once; dialling an empty id takes the broker ~5 s to refuse, so the search never dials blind.
+  While it looks, WARM UP VS CPU starts a short local game; the search keeps running and the game swaps
+  over the moment somebody turns up.
+- **Play a friend**: MAKE A ROOM gives a four-letter code (`concretelax-v4-f<CODE>`); SEND THE LINK shares
+  `?join=CODE`, which opens the game and dials straight in. Rooms can carry an in-game cash stake.
+- After a game the line stays open for REMATCH. A heartbeat calls the other phone gone after 7 s of silence.
+- Bump `P2P_PROTO` and the id prefix together when the wire format changes, so old and new builds
+  don't pair.
+- Strict networks (some carriers, some office Wi-Fi) may need a TURN relay; PeerJS's default list is used.
+  If a pair can't connect, the message suggests Wi-Fi or swapping who hosts.
+- Dev: `localStorage['lax.p2p'] = '1'` forces phone-to-phone on localhost, and `lax.p2pBroker` takes JSON
+  PeerJS options to use a local broker (`npx peerjs --port 9000`).
+
+## With the lobby server
+
+The server adds names, friends lists, search and the Elo ladder. It needs one small server (`server/server.mjs`). It does not run the game. It keeps names and
 friends lists, pairs people up, and passes messages between the two phones in a game. The game is
 simulated on the host player's phone and streamed to the other one.
 
