@@ -864,6 +864,7 @@ export class Match {
           else if (e.s?.includes('btb')) head = 'BEHIND THE BACK!';
           else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
           else if (e.s?.startsWith('ps')) head = 'PENALTY SHOT GOAL!';
+          if (e.s?.includes('gold') && head === 'GOAL!') head = 'GOLD GOAL!';
           // where it went in, so picking a spot pays off on screen
           const by = Math.abs(s.ball.y);
           const bz = s.ball.z;
@@ -872,7 +873,7 @@ export class Match {
           const mph = this.mph[t];
           const heat = s.P[e.p!]?.hot && s.P[e.p!].qg === 2;
           if (heat && head === 'GOAL!') head = 'HOT HAND!';
-          const sub = who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
+          const sub = (e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           this.slow = 0.5;
@@ -1064,6 +1065,12 @@ export class Match {
           say(`Penalty. ${String(e.s).toLowerCase()}.`);
           break;
         }
+        case 'gold':
+          // 3 ON 3: this draw's ball is worth two
+          fx.banner('GOLD BALL', 'NEXT GOAL COUNTS TWO', '#16171b', '#ffd23f', false, 1.8);
+          sfx('ooh', 0.6);
+          if (Math.random() < 0.6) say(pick(['Gold ball! Next one counts two.', 'Here comes the gold ball.', 'Gold ball in play. Two points on this one.']), true);
+          break;
         case 'pshot': {
           this.psOn = e.p!;
           const mine = e.t === 0 && this.me >= 0;

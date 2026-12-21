@@ -234,6 +234,8 @@ export interface Cfg {
   checkBias: [number, number];
   spdMul: [number, number];
   autoSwitch: boolean;
+  /** 3 ON 3: two runners a side sit out the whole game, and some draws put a gold ball (worth two) in play. */
+  three?: boolean;
 }
 
 export interface S {
@@ -277,6 +279,8 @@ export interface S {
   lastScorer: number;
   /** Penalty shot: shooter id, seconds since it went live, whether he's let it go. live is false during the whistle. */
   ps: { p: number; t: number; shot: boolean; live: boolean } | null;
+  /** 3 ON 3: the ball in play is gold, and the next goal counts two. */
+  gold: boolean;
 }
 
 export const dirOf = (team: number) => (team === 0 ? 1 : -1);

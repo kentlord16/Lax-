@@ -69,6 +69,7 @@ const CLOCK_FACE = 0.5;
 const SEG = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
 const lum3 = (c: RGBA) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+const GOLD = '#ffd23f';
 
 function rnd(seed: number) {
   let a = seed | 0;
@@ -1442,7 +1443,7 @@ export class Scene3 {
       const sh = p.gk ? 'shoes_gk' : 'shoes_sk';
       this.skin(g, M, (dq < 1.4 && M.m[sh + '_lo']) || M.m[sh], rest, cur, Wd, S, O, cols);
     }
-    if (has) g.ball(this.pocket[p.id], 0.48 * S, grit ? rgba('#ffb020') : rgba('#fbfbf6'), 8, 5, UNLIT);
+    if (has) g.ball(this.pocket[p.id], 0.48 * S, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), 8, 5, UNLIT);
     {
       // grounding: a touch of occlusion toward the feet, so bodies don't look pasted on
       const base = S * 6.2;
@@ -1811,7 +1812,7 @@ export class Scene3 {
     }
     gl.upload(this.ghostB, gh);
     const b = v.ball;
-    if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(0.42, b.z)), 0.5, b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot ? UNLIT : LIT);
+    if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(0.42, b.z)), 0.5, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
     gl.upload(this.dyn, g);
 
     const r = this.gRing;
@@ -1822,6 +1823,11 @@ export class Scene3 {
       if (bb.mode !== BM.HELD && bb.z > 0.5) {
         const hz = Math.min(1, bb.z / 14);
         this.blob(r, bb.x, bb.y, 0.95 + hz * 0.5, 0.5 * (1 - hz * 0.6));
+      }
+      // a gold ball (3 ON 3) throws a warm halo wherever it goes, so you can follow it from anywhere
+      if (v.s.gold) {
+        const pu = 0.5 + 0.5 * Math.sin(v.t * 7);
+        this.ring(r, bb.x, bb.y, 0.9, 1.7 + pu * 0.5, rgba(GOLD, 0.35 + pu * 0.2));
       }
     }
     for (const p of v.P) {

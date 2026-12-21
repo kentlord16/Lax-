@@ -876,7 +876,7 @@ export class Renderer {
       g.lineWidth = Math.max(1.5, u * 0.22);
       g.stroke();
       if (has) {
-        g.fillStyle = grit ? '#ffb020' : '#f7f7f2';
+        g.fillStyle = v.s.gold ? '#ffd23f' : grit ? '#ffb020' : '#f7f7f2';
         g.strokeStyle = '#101114';
         g.lineWidth = 1.5;
         g.beginPath();
@@ -1248,7 +1248,7 @@ export class Renderer {
     }
     const x = this.X(b.x, b.y);
     const y = this.Y(b.y, b.z);
-    g.fillStyle = b.hot ? '#ffb020' : '#f7f7f2';
+    g.fillStyle = v.s.gold ? '#ffd23f' : b.hot ? '#ffb020' : '#f7f7f2';
     g.strokeStyle = '#101114';
     g.lineWidth = 2;
     g.beginPath();
@@ -1568,6 +1568,10 @@ export class Renderer {
       g.font = `${Math.round(11 * ui)}px ${FONT}`;
       g.fillStyle = '#ff4a3a';
       g.fillText(`CLEAR IT! ${Math.ceil(s.eight)}`, W / 2, y0 + h + 30 * ui);
+    } else if (s.gold) {
+      g.font = `${Math.round(11 * ui)}px ${FONT}`;
+      g.fillStyle = Math.sin(v.t * 5) > -0.3 ? '#ffd23f' : '#b8901a';
+      g.fillText('GOLD BALL · COUNTS 2', W / 2, y0 + h + 30 * ui);
     }
   }
 

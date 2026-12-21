@@ -41,7 +41,7 @@ export interface Save {
   settings: Settings;
   bounties: { day: string; list: Bounty[] };
   online: { id: string; secret: string };
-  last: { team: string; opp: string; arena: string; diff: number; qlen: number; street: boolean };
+  last: { team: string; opp: string; arena: string; diff: number; qlen: number; street: boolean; three?: boolean };
   seenIntro: boolean;
   /** Ladder points, every game counts. */
   rep: number;

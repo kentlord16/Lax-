@@ -186,7 +186,23 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     ],
     lastScorer: -1,
     ps: null,
+    gold: false,
   };
+  if (cfg.three) {
+    // 3 ON 3: the best three runners play; the other two sit on the bench (in the box, for good)
+    for (let t = 0; t < 2; t++) {
+      const rs = s.P.filter((p) => p.team === t && !p.gk);
+      const ovr = (p: P) => p.a.spd + p.a.sht + p.a.stk + p.a.def + p.a.pow * 0.5 + p.a.tgh * 0.5;
+      rs.sort((a, b) => ovr(b) - ovr(a));
+      for (const p of rs.slice(3)) {
+        p.st = PS.BOX;
+        p.box = 1e9;
+        p.x = (t === 0 ? -9 : 9) + (p.slot % 2) * (t === 0 ? -4 : 4);
+        p.y = -HW - 3.5;
+        p.face = Math.PI / 2;
+      }
+    }
+  }
   setupFaceoff(s);
   s.fo.wait += 1.2; // a beat longer for the opening draw
   return s;
@@ -257,6 +273,11 @@ export function setupFaceoff(s: S) {
   s.crossed = false;
   s.phase = PH.FACEOFF;
   s.ps = null;
+  // 3 ON 3: about one draw in five puts a gold ball in play (and it stays gold until somebody scores)
+  if (s.cfg.three && !s.gold && rnd(s) < 0.18) {
+    s.gold = true;
+    ev(s, { k: 'gold' });
+  }
   s.fo.wait = 1.4 + rnd(s) * 1.1;
   s.fo.live = 0;
   s.fo.r = [-1, -1];
@@ -934,7 +955,9 @@ function whistle(s: S, why: string, toTeam: number, pen: P | null = null) {
 
 function goal(s: S, t: number, pid: number) {
   const b = s.ball;
-  s.score[t]++;
+  const gold = s.gold;
+  s.gold = false;
+  s.score[t] += gold ? 2 : 1;
   s.stats[pid].g++;
   const sc = s.P[pid];
   if (sc && !sc.gk && ++sc.qg >= 2 && !sc.hot) {
@@ -975,7 +998,7 @@ function goal(s: S, t: number, pid: number) {
   addGrit(s, 1 - t, 0.07);
   const psg = !!s.ps?.live;
   s.ps = null;
-  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : ''), v: b.hot ? 1 : 0 });
+  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : '') + (gold ? ' gold' : ''), v: b.hot ? 1 : 0 });
 }
 
 /** Penalty shot: everyone else to the boards behind the play, the shooter at centre with it, their goalie at home. */
@@ -1926,6 +1949,8 @@ function finish(s: S) {
 }
 
 export function ppState(s: S): [number, number] {
+  // 3 ON 3 has no penalties: the two on each bench are just sitting it out
+  if (s.cfg.three) return [0, 0];
   let a = 0;
   let b = 0;
   for (const p of s.P) if (p.st === PS.BOX) p.team === 0 ? a++ : b++;

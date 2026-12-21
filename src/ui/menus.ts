@@ -248,7 +248,7 @@ export function playSetup() {
     L.opp = teams[b].id;
     L.arena = arena.id;
     persist();
-    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, diff: L.diff, qLen: L.qlen, street: L.street, bet, odds: odds() });
+    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, diff: L.diff, qLen: L.qlen, street: L.street || !!L.three, three: !!L.three, bet, odds: odds() });
   };
   const el = scr(
     '',
@@ -303,7 +303,15 @@ export function playSetup() {
             'div',
             { class: 'row' },
             h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'QUARTER MINUTES'), seg([['1', 60], ['2', 120], ['3', 180], ['4', 240]] as [string, number][], L.qlen, (v) => (L.qlen = v))),
-            h('div', { class: 'col grow', title: 'League: penalties and back-court are called. Street: no whistles for hits.' }, h('div', { class: 'lbl' }, 'RULES'), seg([['LEAGUE', false], ['STREET', true]] as [string, boolean][], L.street, (v) => (L.street = v))),
+            h(
+              'div',
+              { class: 'col grow', title: 'League: penalties and back-court are called. Street: no whistles for hits. 3 ON 3: street rules, three runners a side, and gold balls worth two.' },
+              h('div', { class: 'lbl' }, 'RULES'),
+              seg([['LEAGUE', 'league'], ['STREET', 'street'], ['3 ON 3', 'three']] as [string, string][], L.three ? 'three' : L.street ? 'street' : 'league', (v) => {
+                L.street = v !== 'league';
+                L.three = v === 'three';
+              }),
+            ),
           ),
         ),
       ),

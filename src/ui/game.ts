@@ -28,6 +28,8 @@ export interface Spec {
   diff: number;
   qLen: number;
   street: boolean;
+  /** 3 ON 3: three runners a side and gold balls (street rules). */
+  three?: boolean;
   stage?: number;
   /** Set by RESTART in the pause menu: the quit goes straight back into a fresh game. */
   restart?: boolean;
@@ -114,7 +116,7 @@ export function play(spec: Spec) {
       'div',
       { class: 'where' },
       h('b', null, spec.arena.name),
-      `  ·  ${spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff]}  ·  ${spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
+      `  ·  ${spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff]}  ·  ${spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
       h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
     ),
     h(
@@ -158,7 +160,10 @@ function begin(spec: Spec) {
     cfg.human = [true, true];
     cfg.lvl = [2, 2];
     cfg.qLen = spec.qLen;
-  } else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street);
+  } else {
+    cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
+    if (spec.three) cfg.three = true;
+  }
   const m = new Match({
     canvas,
     teams: spec.teams,
