@@ -15,6 +15,7 @@ def lerp(a, b, t): return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
 HIPY = 3.45
 # zones
 SKIN, JER, TRIM, SHORTS, SOCK, SHOE, SOLE, GLOVE, HELM, CAGE, PAD, DARK, NUMF, NUMB, ARM = range(15)
+HEM0, HEM1 = 0.58, 0.66   # skater shorts: the hem band, as a fraction down the thigh
 NUM_Y, NUM_H = HIPY + 0.15 + 0.56 * (2.12 - 0.15), 0.56
 
 def skeleton(gk):
@@ -33,14 +34,19 @@ def skeleton(gk):
     j('jaw', (0.2, hy + 2.68, 0), (0.24, 0.27), 'head')
     j('skull', (0.13, hy + 2.95, 0), (0.33, 0.36), 'head')
     j('crown', (0.1, hy + 3.22, 0), 0.16, 'head')
+    if not gk:
+        # loose shorts hang between the legs instead of hugging each thigh
+        j('seat', (-0.03, hy - 0.74, 0), (0.6, 0.4), 'pel')
+        E.append(('pel', 'seat'))
     E.extend([('pel', 'waist'), ('waist', 'belly'), ('belly', 'chest'), ('chest', 'upper'), ('upper', 'C'), ('C', 'neck'), ('neck', 'jaw'), ('jaw', 'skull'), ('skull', 'crown')])
     for s, n in ((-1, 'L'), (1, 'R')):
         hip = (0, hy - 0.05, s * 0.36)
         knee = (0.04, hy - 0.05 - 1.75, s * 0.37)
         ank = (0, knee[1] - 1.75, s * 0.38)
-        j('hip' + n, hip, 0.42 * g, 'thigh' + n)
-        j('hem' + n, lerp(hip, knee, 0.6), 0.4 * g, 'thigh' + n)
-        j('thg' + n, lerp(hip, knee, 0.64), 0.29 if not gk else 0.36, 'thigh' + n)
+        # box shorts: long and loose on a runner, down near the knee with a wide hem
+        j('hip' + n, hip, 0.42 * g if gk else 0.45, 'thigh' + n)
+        j('hem' + n, lerp(hip, knee, HEM1 if not gk else 0.6), 0.4 * g if gk else 0.47, 'thigh' + n)
+        j('thg' + n, lerp(hip, knee, HEM1 + 0.04 if not gk else 0.64), 0.29 if not gk else 0.36, 'thigh' + n)
         j('knee' + n, knee, 0.23 if not gk else 0.38, 'shin' + n)
         j('calf' + n, (knee[0] - 0.05, knee[1] - 0.55, knee[2]), (0.25, 0.27) if not gk else 0.4, 'shin' + n)
         j('ank' + n, ank, 0.16 if not gk else 0.3, 'shin' + n)
@@ -106,6 +112,7 @@ def nearest_bone(p, BB):
     return min(((segdist(p, *BB[b])[0], b) for b in BONES))[1]
 
 SHORT_STRIPE = 0.68
+SOCK_BAND = (0.56, 0.63)  # a team band round the top of each sock
 SLV0, SLV1 = 0.12, 0.47   # shoulder number: from just under the shoulder to above the sleeve stripe
 
 def sleeve(p, bone, J):
@@ -135,9 +142,12 @@ def cut(ob, J, gk):
         co = lerp(a, b, t); no = tuple(b[i] - a[i] for i in range(3))
         cuts.append(({bone} | set(ADJ[bone]), co, no, 0.7))
     for n in 'LR':
-        along('thigh' + n, 0.52); along('thigh' + n, 0.6)
+        if gk: along('thigh' + n, 0.52); along('thigh' + n, 0.6)
+        else: along('thigh' + n, HEM0); along('thigh' + n, HEM1)
         if gk: along('shin' + n, 0.28); along('shin' + n, 0.36)
-        else: along('shin' + n, 0.5); along('shin' + n, 0.97)
+        else:
+            along('shin' + n, 0.5); along('shin' + n, 0.97)
+            along('shin' + n, SOCK_BAND[0]); along('shin' + n, SOCK_BAND[1])
         along('uarm' + n, 0.74)
         # a sleeve stripe above the cuff, and the shoulder-number patch above that
         along('uarm' + n, 0.5); along('uarm' + n, 0.6)
@@ -187,11 +197,13 @@ def zone_body(p, bone, t, J, gk):
         return JER
     if bone == 'head': return SKIN if y > J['C'][1] + 0.1 else JER
     if bone.startswith('thigh'):
-        if t < 0.52: return TRIM if abs(p[2]) > SHORT_STRIPE * (1.18 if gk else 1) else SHORTS
-        if t < 0.6: return TRIM
+        h0, h1 = (0.52, 0.6) if gk else (HEM0, HEM1)
+        if t < h0: return TRIM if abs(p[2]) > SHORT_STRIPE * (1.18 if gk else 1) else SHORTS
+        if t < h1: return TRIM
         return pad(p) if gk else SKIN
     if bone.startswith('shin'):
         if gk: return TRIM if 0.28 < t < 0.36 else (SOCK if t > 1.0 else pad(p))
+        if SOCK_BAND[0] < t < SOCK_BAND[1]: return JER
         return SOCK if t > 0.5 else SKIN
     if bone.startswith('foot'):
         return SOCK
