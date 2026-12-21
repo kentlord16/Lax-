@@ -31,6 +31,28 @@ function runUntil(s: S, pred: (kinds: string[]) => boolean, max = 600): string[]
 }
 
 describe('box lacrosse rules', () => {
+  it('runs a penalty shot: one on one, clocks stopped, then a draw at centre', () => {
+    const s = fresh();
+    toPlay(s);
+    const clock = s.clock;
+    s.ps = { p: 2, t: 0, shot: false, live: false };
+    s.phase = PH.WHISTLE;
+    s.pt = 0.05;
+    const seen = runUntil(s, (k) => k.includes('pshot'));
+    expect(seen).toContain('pshot');
+    expect(s.ps?.live).toBe(true);
+    expect(s.ball.owner).toBe(2);
+    const still = s.P[8];
+    const at = [still.x, still.y];
+    const after = runUntil(s, (k) => k.some((x) => x.startsWith('psEnd') || x.startsWith('goal')), 60 * 12);
+    expect(after.some((x) => x.startsWith('psEnd') || x.startsWith('goal'))).toBe(true);
+    // nobody but the shooter and the goalie moved, and the game clock never ran
+    expect(Math.hypot(still.x - at[0], still.y - at[1])).toBeLessThan(1);
+    expect(s.clock).toBe(clock);
+    runUntil(s, (k) => k.includes('faceoffSet'), 60 * 6);
+    expect(s.ps).toBe(null);
+  });
+
   it('opens with a face-off that someone wins', () => {
     const s = fresh();
     toPlay(s);
