@@ -724,6 +724,8 @@ export class Match {
     if (s.phase === PH.FACEOFF) return (this.lab = { a: '', b: 'DRAW', c: '' });
     // dead ball: hold the last labels rather than flicker to the other side's
     if (s.phase !== PH.PLAY && this.lab) return this.lab;
+    // penalty shot: the shooter can shoot or dodge, nothing else; everybody else just watches
+    if (this.psOn >= 0) return (this.lab = this.psOn === s.ctrl[0] ? { a: '', b: 'SHOOT', c: 'DODGE' } : { a: '', b: '', c: '' });
     const bt = ballTeam(s);
     const c = s.P[s.ctrl[0]];
     const toMe = s.ball.mode === BM.PASS && s.ball.tgt === c.id && s.ball.fromTeam === 0;
