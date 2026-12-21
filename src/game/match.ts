@@ -642,7 +642,7 @@ export class Match {
     if ((this.replay || goalCam) && fid >= 0 && P[fid]) focus = P[fid];
     r.follow(tx, ty, dt, false, mode, focus);
     let passTo = -1;
-    if (this.me >= 0 && !this.replay && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
+    if (this.me >= 0 && !this.replay && !s.ps?.live && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
       // the sim keeps a sticky target each tick; fall back to a fresh pick before its first tick
       if (s.ptg[0] >= 0) passTo = s.ptg[0];
       else {
@@ -650,7 +650,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode, brk: this.brk >= 0 };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode, brk: this.brk >= 0 };
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
