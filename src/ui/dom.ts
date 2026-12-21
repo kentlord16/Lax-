@@ -76,8 +76,8 @@ export function toast(text: string) {
 }
 
 /** The share sheet where there is one, the clipboard where there isn't. */
-export function brag(text: string) {
-  const url = shareUrl();
+export function brag(text: string, link?: string) {
+  const url = link || shareUrl();
   if (navigator.share) {
     navigator.share({ text, url }).catch(() => {});
     return;

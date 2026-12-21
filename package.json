@@ -16,6 +16,7 @@
     "android": "npm run cap:sync && cap open android"
   },
   "dependencies": {
+    "peerjs": "^1.5.5",
     "ws": "^8.18.0"
   },
   "devDependencies": {

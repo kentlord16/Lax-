@@ -14,7 +14,8 @@ import { dropEscrow, paybackFor, persist, placeBet, save, settle } from '../stor
 import { brag, btn, h, modal, mount, root, scr, seg, toast } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, howToBody, mainMenu, playSetup } from './menus';
-import { onlineScreen, rematch } from './online';
+import { p2p } from '../game/p2p';
+import { hangUp, onlineScreen, rematch, rematchDirect } from './online';
 import { repPanel } from './rank';
 
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -33,7 +34,7 @@ export interface Spec {
   /** Side bet (online: each side's stake) and what a win pays on top of it. */
   bet?: number;
   odds?: number;
-  online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer };
+  online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer; p2p?: boolean };
 }
 
 let cur: Match | null = null;
@@ -330,7 +331,8 @@ function stars(r: MatchResult, spec: Spec) {
 
 function postGame(r: MatchResult, spec: Spec) {
   stopMatch();
-  if (spec.kind === 'online') {
+  if (spec.online?.p2p) p2p.endGame();
+  else if (spec.kind === 'online') {
     net.send({ t: 'result', won: r.winner === 0 });
     net.leaveGame();
   }
@@ -438,9 +440,12 @@ function postGame(r: MatchResult, spec: Spec) {
       'div',
       { class: 'foot' },
       h('div', { class: 'earned' + (pay.total < 0 ? ' neg' : '') }, pay.total < 0 ? 'LOST ' : 'EARNED ', h('b', null, money(pay.total))),
-      btn('MAIN MENU', mainMenu, 'ghost'),
+      btn('MAIN MENU', () => {
+        if (spec.online?.p2p) hangUp();
+        mainMenu();
+      }, 'ghost'),
       r.forfeit ? null : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
-      spec.online ? btn('REMATCH', () => rematch(spec.online!.opp, spec.bet || 0)) : spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
+      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
       btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', next, 'pri'),
     ),
   );

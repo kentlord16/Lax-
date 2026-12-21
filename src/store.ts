@@ -274,11 +274,25 @@ function rivalry(x: SettleX, won: boolean) {
   else rv.l++;
 }
 
+/** A room code from a shared ?join= link: the title screen sends you straight into that room. */
+export let joinCode = '';
+export function takeJoinCode() {
+  const c = joinCode;
+  joinCode = '';
+  return c;
+}
+
 /** A shared link (?f=<their online id>) makes them a friend next time you go online. */
 export function takeLinkParam() {
   const q = new URLSearchParams(location.search);
+  const j = q.get('join');
+  if (j && /^[A-Za-z0-9]{4}$/.test(j)) joinCode = j.toUpperCase();
+  q.delete('join');
   const f = q.get('f');
-  if (!f) return;
+  if (!f) {
+    if (j) history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
+    return;
+  }
   q.delete('f');
   const rest = q.toString();
   history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);

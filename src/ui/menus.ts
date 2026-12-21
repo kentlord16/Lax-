@@ -6,13 +6,13 @@ import { portrait } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { TRAIT_MAX, claimDaily, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
+import { TRAIT_MAX, claimDaily, joinCode, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
 import { DIFFS, play, startDemo } from './game';
 import { leagueLine, leagueScreen } from './league';
 import { canInstall, install, installNudge } from './install';
-import { onlineScreen } from './online';
+import { joinFromLink, onlineDirect, onlineScreen } from './online';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 
 export function applyAudioSettings() {
@@ -40,7 +40,7 @@ export function titleScreen() {
   const el = scr(
     'title',
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, 'TAP TO START'),
+    h('div', { class: 'tap' }, joinCode ? `TAP TO JOIN ROOM ${joinCode}` : 'TAP TO START'),
   );
   el.addEventListener(
     'pointerdown',
@@ -50,7 +50,9 @@ export function titleScreen() {
       audio.music('menu');
       audio.play('bighit', { vol: 0.6 });
       if (window.matchMedia('(pointer: coarse)').matches) goFull();
-      mainMenu();
+      const j = takeJoinCode();
+      if (j) joinFromLink(j);
+      else mainMenu();
     },
     { once: true },
   );
@@ -172,7 +174,7 @@ function crewBtn() {
 
 /** Online, flagged when a friend's link is waiting to be picked up. */
 function onlineBtn() {
-  const b = btn('ONLINE', onlineScreen, save.invitedBy ? 'hot' : '', save.invitedBy ? 'a friend sent you their link' : 'friends · ladder · stakes');
+  const b = btn('ONLINE', onlineScreen, save.invitedBy ? 'hot' : '', save.invitedBy ? 'a friend sent you their link' : onlineDirect() ? 'quick match · play a friend' : 'friends · ladder · stakes');
   if (save.invitedBy) b.append(h('i', { class: 'pip' }, 'FRIEND WAITING'));
   return b;
 }

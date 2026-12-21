@@ -2257,3 +2257,56 @@ input[type='color'] {
     padding-bottom: 1px;
   }
 }
+
+/* phone-to-phone rooms */
+.roomcode {
+  font-family: var(--head);
+  font-size: clamp(44px, 12vh, 72px);
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  color: var(--y);
+  line-height: 1;
+  margin: 4px auto 6px;
+  display: inline-block;
+  background: #000;
+  border: 3px solid var(--y);
+  padding: 6px 14px 6px calc(14px + 0.18em);
+  transform: rotate(-1.5deg);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5);
+}
+.duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.duo > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.duo h4 {
+  margin: 0;
+  font-family: var(--head);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.duo .note {
+  margin: 0;
+}
+.duo .seg {
+  flex-wrap: wrap;
+}
+input.codein {
+  width: 6.2em;
+  font-family: var(--head);
+  font-size: 22px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .duo {
+    grid-template-columns: 1fr;
+  }
+}
