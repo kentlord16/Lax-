@@ -296,6 +296,45 @@ def glight():
     objs.append(pipe(ring, 0.025, METAL, 4, closed=True))
     return objs
 
+def lathe(prof, zone, n=28):
+    """Surface of revolution round the game's y axis from a (radius, height) profile, smooth shaded."""
+    bm = bmesh.new()
+    vs = [bm.verts.new(B((r, h, 0))) for r, h in prof]
+    es = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1), angle=math.tau, steps=n, use_merge=True)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
+    me = bpy.data.meshes.new('lathe'); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('lathe', me)
+    bpy.context.collection.objects.link(o)
+    _sel(o)
+    bpy.ops.object.shade_smooth()
+    o['zone'] = zone
+    return o
+
+def cup():
+    """The Street Cup: a gold bowl with a rolled lip on a knotted stem, two looping handles, on a stepped
+    octagonal plinth with a white name band. Origin at the foot of the plinth, 2.3 ft tall; the handles
+    span 1.4 ft so a player's hands close on them in a hoist."""
+    objs = []
+    # plinth: dark, two steps, a white band between them (zone 3) for the engraving
+    objs.append(cyl((0, 0, 0), (0, 0.16, 0), 0.4, DARK, 8))
+    objs.append(cyl((0, 0.16, 0), (0, 0.27, 0), 0.34, WHITE, 8))
+    objs.append(cyl((0, 0.27, 0), (0, 0.38, 0), 0.3, DARK, 8))
+    # the metal: foot, stem with a knot, the bowl flaring to a rolled lip, back down inside to a floor
+    prof = [(0.0, 0.38), (0.25, 0.38), (0.27, 0.41), (0.2, 0.46), (0.12, 0.52), (0.085, 0.62), (0.085, 0.72),
+            (0.15, 0.77), (0.15, 0.82), (0.085, 0.87), (0.09, 0.98), (0.17, 1.06), (0.3, 1.16), (0.4, 1.3),
+            (0.46, 1.48), (0.49, 1.68), (0.52, 1.84), (0.56, 1.9), (0.54, 1.94), (0.5, 1.92), (0.45, 1.78),
+            (0.4, 1.56), (0.25, 1.4), (0.0, 1.38)]
+    objs.append(lathe(prof, METAL, 32))
+    # a band round the bowl's belly in team trim
+    band = [(0.465, 1.5), (0.475, 1.54), (0.48, 1.6), (0.47, 1.64)]
+    objs.append(lathe([(r + 0.012, h) for r, h in band], TRIM, 32))
+    # handles: a loop each side, out from the upper bowl, round and back in low
+    for sgn in (-1, 1):
+        pts = [(0, 1.76, sgn * 0.49), (0, 1.8, sgn * 0.64), (0, 1.66, sgn * 0.72), (0, 1.42, sgn * 0.66), (0, 1.3, sgn * 0.42)]
+        objs.append(pipe(rounded(pts, 0.1, 4), 0.045, METAL, 8))
+    return objs
+
 def export(objs):
     """Evaluated (modifiers applied), triangulated, flat list in the game's vertex layout: rigid bone 0."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -327,7 +366,7 @@ def export(objs):
 
 def build_all():
     out = {}
-    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach), ('sclock', sclock), ('glight', glight)):
+    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach), ('sclock', sclock), ('glight', glight), ('cup', cup)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         v, i = export(f())
         if name == 'lamp':

@@ -138,6 +138,9 @@ export class Scene3 {
   private celAt: number[] = [];
   /** The goal celebration your scorer does (team 0 in this view). */
   celly = 'mix';
+  /** The player hoisting the cup at the final horn, or -1. */
+  hoist = -1;
+  private liftAt = -1;
   /** The stick heads your side carries. */
   head: Head = HEADS[0];
   private downDir: number[] = [];
@@ -1010,7 +1013,8 @@ export class Scene3 {
       ph += (sp / (strideT * S * 0.637)) * Math.max(0, Math.min(0.1, dt)) * (v.replay ? 0.6 : 1);
       this.gph[p.id] = ph;
     }
-    const celeb = p.st === PS.CELEB;
+    // at a cup lift the rest of the crew celebrate round the man with the trophy
+    const celeb = p.st === PS.CELEB || (this.hoist >= 0 && this.hoist !== p.id && s.phase === PH.FINAL && p.team === 0 && !p.gk);
     const cel = celeb && p.id === s.lastScorer && p.team === 0 ? this.celly : 'mix';
     if (celeb && (!(this.celAt[p.id] >= 0) || this.celAt[p.id] > v.t)) this.celAt[p.id] = v.t;
     if (!celeb && this.celAt[p.id] >= 0) this.celAt[p.id] = -1;
@@ -1048,7 +1052,16 @@ export class Scene3 {
     const shoot = this.fx.shootT[p.id];
     let saveSide = 0;
     const foC = s.phase === PH.FACEOFF && !p.gk && Math.hypot(p.x, p.y) < 5;
-    if (down) {
+    // the cup over his head, both hands on the handles, pumping it to the crowd
+    const lift = this.hoist === p.id && s.phase === PH.FINAL && !down && !!this.mdl?.m.prop_cup;
+    if (lift) {
+      const pump = Math.abs(Math.sin(v.t * 3.2));
+      B = [0.35, 7.3 + pump * 0.3, -0.675];
+      d = [0, 0, 1];
+      crouch = 0.05 + (1 - pump) * 0.1;
+      lean = -0.1;
+      tilt = 0;
+    } else if (down) {
       // the fall: gravity takes him (slow start, fast finish), a bounce off the floor, then he lies there
       if (!(this.downAt[p.id] >= 0) || this.downAt[p.id] > v.t) {
         this.downAt[p.id] = v.t;
@@ -1241,6 +1254,13 @@ export class Scene3 {
       spin = side * Math.PI * 2 * Math.pow(e, 1.4);
     } else P.dm = 0.4;
     if (cel === 'spin') spin = (1 - (1 - Math.min(1, ce / 1.3)) ** 2) * Math.PI * 4;
+    if (lift) {
+      // turn to the camera to show it off
+      if (!(this.liftAt >= 0) || this.liftAt > v.t) this.liftAt = v.t;
+      const a = Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x) - p.face;
+      const e = Math.min(1, (v.t - this.liftAt) / 0.5);
+      spin = Math.atan2(Math.sin(a), Math.cos(a)) * (1 - (1 - e) ** 2);
+    } else if (this.hoist !== p.id) this.liftAt = this.hoist >= 0 ? this.liftAt : -1;
     const cf = Math.cos(p.face + spin);
     const sf = Math.sin(p.face + spin);
     const ct = Math.cos(tilt);
@@ -1434,6 +1454,14 @@ export class Scene3 {
     // everybody's twig is his own: silver, black or team shaft, white or dark mesh
     const sv = (def.num * 7 + p.team) % 5;
     const shaft = p.gk ? rgba('#d9dde2') : sv < 2 ? rgba('#d9dde2') : sv < 4 ? rgba('#24262b') : c1;
+    if (lift) {
+      // no stick in the photo: the cup sits between his hands, handles in his gloves
+      const mid = add(b0, sc(dn, 0.675));
+      const cols = [rgba('#f2c230'), c1, rgba('#1c1d21'), rgba('#ecebe4'), c1, rgba('#7a5230'), rgba('#ffffff')];
+      const k = 1.15;
+      // hands round the belly of the bowl, so the plinth clears his helmet
+      this.rigid(g, M!.m.prop_cup, [mid[0], mid[1] - 1.3 * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], cols);
+    } else {
     tube(butt, hb, null, 0.075, 0.075, 0.075, 0.075, shaft, 6);
     ball(butt, 0.1, dark);
     // head of the stick: two rails, a scoop across the top, mesh between
@@ -1459,6 +1487,7 @@ export class Scene3 {
       for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
       g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);
       g.quad(W(hb), W(tip), W(trr), W(mr), mesh, LIT);
+    }
     }
     this.pocket[p.id] = W(add(hb, sc(dn, hl * 0.6)));
     const arm = (sh: V3, hand: V3, sgn: number) => {

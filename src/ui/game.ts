@@ -262,6 +262,7 @@ export function begin(spec: Spec) {
     replays: st.replays && !spec.moment,
     stage: spec.moment?.stage,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
+    trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? CUP_LEVELS[save.cup.lvl].name : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
     zoom: st.zoom,
     lefty: st.lefty,

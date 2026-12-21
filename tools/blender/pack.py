@@ -1,7 +1,7 @@
 # pack player.json -> compact binary for the game
 import json, struct, sys
 d = json.load(open(sys.argv[1]))
-names = ['sk_hi', 'sk_lo', 'gk_hi', 'gk_lo', 'helm', 'shoes_sk', 'shoes_gk', 'stick', 'helm_lo', 'shoes_sk_lo', 'shoes_gk_lo', 'prop_bench', 'prop_stool', 'prop_crate', 'prop_table', 'prop_lamp', 'prop_goal', 'prop_bleach', 'hair_short', 'hair_long', 'hair_beard', 'fanA', 'fanB', 'fanC', 'fanAlo', 'fanBlo', 'fanClo', 'prop_sclock', 'prop_glight', 'helm_gk', 'helm_gk_lo']
+names = ['sk_hi', 'sk_lo', 'gk_hi', 'gk_lo', 'helm', 'shoes_sk', 'shoes_gk', 'stick', 'helm_lo', 'shoes_sk_lo', 'shoes_gk_lo', 'prop_bench', 'prop_stool', 'prop_crate', 'prop_table', 'prop_lamp', 'prop_goal', 'prop_bleach', 'hair_short', 'hair_long', 'hair_beard', 'fanA', 'fanB', 'fanC', 'fanAlo', 'fanBlo', 'fanClo', 'prop_sclock', 'prop_glight', 'helm_gk', 'helm_gk_lo', 'prop_cup']
 meta = {'order': d['order'], 'bones': d['bones'], 'bonesGk': d['bonesGk'], 'meshes': []}
 blob = b''
 for n in names:

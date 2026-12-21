@@ -68,6 +68,8 @@ export interface MatchOpts {
   stage?: Stage;
   judge?: (s: S, evs: Ev[]) => Verdict | null;
   goal?: string;
+  /** A cup final: win it and your top scorer lifts the trophy at the horn. */
+  trophy?: string;
   onPause?: () => void;
 }
 
@@ -157,6 +159,8 @@ export class Match {
   private fightCd = 75;
   private fw = 0;
   private feats = noFeats();
+  /** Who's lifting the cup (a won cup final), or -1. */
+  private hoist = -1;
   private verdict: Verdict | null = null;
   private resize = () => {
     this.r.resize();
@@ -178,6 +182,7 @@ export class Match {
       this.r.gl.demo = o.mode === 'demo';
       this.r.gl.celly = o.mode === 'demo' ? 'mix' : o.celly || 'mix';
       this.r.gl.head = o.mode === 'demo' ? HEADS[0] : headById(o.head);
+      this.r.gl.hoist = -1;
     }
     this.r.trail = o.mode === 'demo' ? TRAILS[0] : trailById(o.trail);
     this.ctl = new Controls(o.canvas);
@@ -511,7 +516,7 @@ export class Match {
         if (n >= 6) this.acc = 0;
         this.prev.a = this.freeze > 0 || this.slow > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
         if (s.phase === PH.FINAL && this.endAt < 0) {
-          this.endAt = this.t + 2.6;
+          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : 2.6);
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
         }
       }
@@ -673,11 +678,16 @@ export class Match {
     r.padR = this.me >= 0 && this.ctl.touchUsed ? Math.max(0, GOAL_X + ((this.ctl.lefty ? 150 : 235) * r.ui) / r.cam.z - (HL + 9)) : 0;
     const three = !!r.gl;
     r.touch = this.ctl.touchUsed;
-    const goalCam = !this.replay && s.phase === PH.GOAL && s.lastScorer >= 0;
+    const liftCam = !this.replay && s.phase === PH.FINAL && this.hoist >= 0;
+    const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0) || liftCam;
     const mode = this.replay ? 2 : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
-    const fid = this.potgOn && this.potg ? this.potg.p : s.lastScorer;
+    const fid = this.potgOn && this.potg ? this.potg.p : liftCam ? this.hoist : s.lastScorer;
     if ((this.replay || goalCam) && fid >= 0 && P[fid]) focus = P[fid];
+    if (liftCam && P[this.hoist]) {
+      tx = P[this.hoist].x;
+      ty = P[this.hoist].y * 0.92;
+    }
     r.follow(tx, ty, dt, false, mode, focus);
     let passTo = -1;
     if (this.me >= 0 && !this.replay && !s.ps?.live && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
@@ -1255,6 +1265,27 @@ export class Match {
         case 'final': {
           const w = e.t!;
           const so = s.so && !s.cfg.shootout ? soTally(s) : null;
+          if (w === 0 && this.o.trophy && this.me >= 0) {
+            // the lift: your top scorer gets the cup, the camera goes to him, gold everywhere
+            let best = -1;
+            for (const p of s.P) if (p.team === 0 && !p.gk && (best < 0 || s.stats[p.id].g > s.stats[best].g)) best = p.id;
+            this.hoist = best;
+            if (this.r.gl) this.r.gl.hoist = best;
+            const hp = s.P[best];
+            if (hp) {
+              fx.confetti(hp.x, hp.y, ['#ffd23f', '#fff3b0', '#ffffff', kits[0].c1], 140);
+              setTimeout(() => !this.result && fx.confetti(hp.x, hp.y, ['#ffd23f', '#ffffff', kits[0].c2], 100), 900);
+            }
+            fx.banner('CHAMPIONS!', `${this.o.trophy}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
+            fx.flash = 0.6;
+            fx.flashColor = '#ffe38a';
+            fx.hype = 1;
+            sfx('win');
+            sfx('cheer');
+            say('Champions! Lift it up!', true);
+            buzz([80, 40, 80, 40, 160]);
+            break;
+          }
           fx.banner(this.me < 0 ? 'FINAL' : w === 0 ? 'YOU WIN!' : 'YOU LOSE', `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), kits[w].c1, kits[w].c2, true, 3);
           sfx(w === 0 ? 'win' : 'lose');
           if (w === 0) sfx('cheer');
