@@ -232,11 +232,10 @@ function begin(spec: Spec) {
     cfg.human = [true, true];
     cfg.lvl = [2, 2];
     cfg.qLen = spec.qLen;
-  } else {
-    cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
-    if (spec.three) cfg.three = true;
-    if (spec.shootout) cfg.shootout = true;
-  }
+    cfg.street = !!spec.street;
+  } else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
+  if (spec.three) cfg.three = true;
+  if (spec.shootout) cfg.shootout = true;
   const m = new Match({
     canvas,
     teams: spec.teams,

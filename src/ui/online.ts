@@ -114,13 +114,14 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
   const mine: TeamDef = allTeams()[myTeam] || save.crew;
   let theirs: TeamDef | null = null;
   let started = false;
-  const wait = scr('solid', h('div', { style: 'margin:auto;text-align:center' }, h('h1', { style: 'font-family:var(--head);font-style:italic' }, `MATCHED WITH ${info.opp.name.toUpperCase()}`), h('div', { class: 'spinner' }), h('p', { class: 'note' }, 'Swapping rosters…')));
+  const wait = scr('solid', h('div', { style: 'margin:auto;text-align:center' }, h('h1', { style: 'font-family:var(--head);font-style:italic' }, `MATCHED WITH ${info.opp.name.toUpperCase()}`), h('div', { class: 'spinner' }), h('p', { class: 'note' }, info.rules && info.rules !== 'league' ? `${rulesName(info.rules)} · swapping rosters…` : 'Swapping rosters…')));
   mount(wait);
   const go = () => {
     if (started || !theirs) return;
     started = true;
     const stake = Math.max(0, Math.floor(info.stake || 0));
-    play({ kind: 'online', teams: [mine, theirs], arena: arenaById(info.arena), diff: 2, qLen: 120, street: false, bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p } });
+    const r = info.rules;
+    play({ kind: 'online', teams: [mine, theirs], arena: arenaById(info.arena), diff: 2, qLen: 120, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p } });
   };
   link.onMsg = (m) => {
     if (m?.t === 'team') {
@@ -157,6 +158,9 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
 
 let dTab: 'quick' | 'friend' = 'quick';
 let dStake = 0;
+let dRules = 'league';
+const RULES: [string, string][] = [['LEAGUE', 'league'], ['3 ON 3', 'three'], ['SHOOTOUT', 'so']];
+const rulesName = (r?: string) => (r === 'three' ? '3 ON 3' : r === 'so' ? 'SHOOTOUT' : 'LEAGUE RULES');
 let dCode = '';
 /** A code from a shared ?join= link, dialled as soon as the lobby opens. */
 let joinNext = '';
@@ -278,7 +282,7 @@ function directBody(): HTMLElement {
       'div',
       { style: 'text-align:center;padding:6px' },
       p2p.code ? h('div', { class: 'roomcode' }, p2p.code) : h('div', { class: 'spinner' }),
-      h('p', { class: 'note' }, p2p.code ? `Your room${p2p.stake ? ` · $${p2p.stake} a side` : ''}. Send them the code or the link. The game starts when they join.` : 'Opening a room…'),
+      h('p', { class: 'note' }, p2p.code ? `Your room · ${rulesName(p2p.rules)}${p2p.stake ? ` · $${p2p.stake} a side` : ''}. Send them the code or the link. The game starts when they join.` : 'Opening a room…'),
       p2p.code
         ? h(
             'div',
@@ -306,7 +310,7 @@ function directBody(): HTMLElement {
     pane = h(
       'div',
       { class: 'duo' },
-      h('div', null, h('h4', null, 'HOST'), h('p', { class: 'note' }, 'Open a room and send them the code.'), seg(opts, dStake, (v) => (dStake = v)), btn('MAKE A ROOM', () => p2p.host(meP2p(), dStake), 'pri')),
+      h('div', null, h('h4', null, 'HOST'), h('p', { class: 'note' }, 'Open a room and send them the code.'), seg(RULES, dRules, (v) => (dRules = v)), seg(opts, dStake, (v) => (dStake = v)), btn('MAKE A ROOM', () => p2p.host(meP2p(), dStake, dRules), 'pri')),
       h('div', null, h('h4', null, 'JOIN'), h('p', { class: 'note' }, 'Got a code? Punch it in.'), h('div', { class: 'row', style: 'gap:8px' }, inp, btn('JOIN', go, 'pri'))),
     );
   }

@@ -25,6 +25,8 @@ export interface MatchInfo {
   arena: string;
   /** Cash each side put up on a challenge; the winner takes both. */
   stake?: number;
+  /** House rules the host picked: league (default), three (3 ON 3) or so (shootout). */
+  rules?: string;
 }
 
 type Handler = (m: any) => void;

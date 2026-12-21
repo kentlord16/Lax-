@@ -78,6 +78,8 @@ export class P2P {
   againThem = false;
   onState: () => void = () => {};
   onPaired: (info: MatchInfo) => void = () => {};
+  /** House rules for a friend room (the host's pick; quick matches play league rules). */
+  rules = 'league';
   onError: (msg: string) => void = () => {};
   /** A friend's room put money on it: say yes or no before the game is dealt. */
   onOffer: (stake: number, opp: Peer, answer: (ok: boolean) => void) => void = (_s, _o, a) => a(true);
@@ -240,7 +242,10 @@ export class P2P {
         this.cancel();
         break;
       case 'go':
-        if (this.role === 'guest') this.paired(m.seed >>> 0, String(m.arena || 'roof'), Math.max(0, Math.floor(+m.stake || 0)));
+        if (this.role === 'guest') {
+          this.rules = ['league', 'three', 'so'].includes(m.rules) ? m.rules : 'league';
+          this.paired(m.seed >>> 0, String(m.arena || 'roof'), Math.max(0, Math.floor(+m.stake || 0)));
+        }
         break;
       case 'again':
         this.againThem = true;
@@ -260,7 +265,7 @@ export class P2P {
   private deal() {
     const seed = (Math.random() * 2 ** 31) >>> 0;
     const arena = ARENAS[Math.floor(Math.random() * ARENAS.length)].id;
-    this.conn?.send({ t: 'go', seed, arena, stake: this.stake });
+    this.conn?.send({ t: 'go', seed, arena, stake: this.stake, rules: this.rules });
     this.paired(seed, arena, this.stake);
   }
 
@@ -277,7 +282,7 @@ export class P2P {
     this.set('paired');
     const conn = this.conn;
     this.link = { send: (g) => conn?.open && conn.send({ g }), onMsg: () => {}, onDrop: () => {} };
-    this.onPaired({ role: this.role, opp: this.opp!, seed, arena, stake });
+    this.onPaired({ role: this.role, opp: this.opp!, seed, arena, stake, rules: this.rules });
   }
 
   /** The match is over but the line is still open: ask for another one. */
@@ -300,11 +305,12 @@ export class P2P {
   }
 
   /** Make a room for a friend. Resolves with the code to share. */
-  async host(me: Me, stake: number): Promise<string> {
+  async host(me: Me, stake: number, rules = 'league'): Promise<string> {
     this.cancel();
     const run = ++this.run;
     this.me = me;
     this.stake = stake;
+    this.rules = rules;
     this.set('hosting');
     for (let tries = 0; tries < 5; tries++) {
       const code = newCode();
@@ -412,6 +418,7 @@ export class P2P {
     const run = ++this.run;
     this.me = me;
     this.stake = 0;
+    this.rules = 'league';
     this.since = 0;
     this.set('searching');
     const t0 = performance.now();

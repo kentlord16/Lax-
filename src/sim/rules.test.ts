@@ -281,6 +281,9 @@ describe('online snapshots', () => {
     expect(b.P[0].y).toBeCloseTo(a.P[6].y, 1);
     expect(b.ball.x).toBeCloseTo(-a.ball.x, 1);
     if (a.ball.owner >= 0) expect(b.ball.owner).toBe((a.ball.owner + 6) % 12);
+    a.so = { r: [[1, 0, 1], [0, 0]], t: 1 };
+    unpack(b, pack(a), true, 1);
+    expect(b.so).toEqual({ r: [[0, 0], [1, 0, 1]], t: 0 });
     const ev = mirrorEvents([{ k: 'goal', t: 0, p: 2, x: 10 }]);
     expect(ev[0]).toMatchObject({ t: 1, p: 8, x: -10 });
   });

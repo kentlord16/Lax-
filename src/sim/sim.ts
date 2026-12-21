@@ -1910,6 +1910,8 @@ function endQuarter(s: S) {
 /** Advance the match by one 60 Hz tick. */
 export function step(s: S, inp: [Input, Input]) {
   s.ev.length = 0;
+  // a shootout's first shooter is set up before anyone is listening: announce him on the first tick
+  if (s.so && s.tick === 0 && s.ps) ev(s, { k: 'soNext', p: s.ps.p, t: s.so.t, v: 1 });
   s.tick++;
   switch (s.phase) {
     case PH.FACEOFF: {
