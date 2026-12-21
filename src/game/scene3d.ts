@@ -131,6 +131,9 @@ export class Scene3 {
   /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
   private downAt: number[] = [];
   private layAt: number[] = [];
+  private celAt: number[] = [];
+  /** The goal celebration your scorer does (team 0 in this view). */
+  celly = 'mix';
   private downDir: number[] = [];
   private wasReplay = false;
   private L: V3;
@@ -1002,6 +1005,10 @@ export class Scene3 {
       this.gph[p.id] = ph;
     }
     const celeb = p.st === PS.CELEB;
+    const cel = celeb && p.id === s.lastScorer && p.team === 0 ? this.celly : 'mix';
+    if (celeb && (!(this.celAt[p.id] >= 0) || this.celAt[p.id] > v.t)) this.celAt[p.id] = v.t;
+    if (!celeb && this.celAt[p.id] >= 0) this.celAt[p.id] = -1;
+    const ce = celeb ? v.t - this.celAt[p.id] : 0;
     const down = p.st === PS.DOWN;
     const grit = s.gritT[p.team] > 0;
     const skin = rgba(SKINS[def.look.skin % 6]);
@@ -1058,6 +1065,43 @@ export class Scene3 {
       d = [0.85, -0.53, -0.05 * h];
       crouch = 0.8;
       lean = 0.62;
+    } else if (celeb && cel !== 'mix') {
+      if (cel === 'heli') {
+        // stick spun flat over the head like rotor blades
+        const a = ce * 13;
+        B = [0.1, 5.9, 0];
+        d = [Math.cos(a), 0.1, Math.sin(a)];
+      } else if (cel === 'spin') {
+        B = [0.1, 5.7, 0.7 * h];
+        d = [0, 1, 0.25 * h];
+      } else if (cel === 'slide') {
+        // down on both knees, leaning back, stick held flat overhead
+        B = [0.15, 4.6, 0];
+        d = [0, 0.08, 1];
+        crouch = 0.9;
+        lean = -0.3;
+      } else if (cel === 'shush') {
+        // a glove up to the cage, stick hanging from the other hand
+        B = [0.75, 5.1, 0.15 * h];
+        d = [0.2, -1, 0.35 * h];
+        lean = 0.12;
+        tw = -0.25 * h;
+      } else if (cel === 'bow') {
+        // draw the stick back like an arrow on a string, hold it, let it fly
+        const pull = Math.min(1, ce / 0.7);
+        const loose = ce > 1.1;
+        B = loose ? [1.0, 5.0, -0.2 * h] : [0.7 - pull * 0.9, 5.0, -0.45 * h];
+        d = [1, 0.12, 0.05 * h];
+        tw = loose ? 0.2 * h : -0.5 * h * pull;
+      } else {
+        // the stick across the body like a guitar, strumming, rocking back
+        const st = Math.sin(ce * 17);
+        B = [0.6, 3.7 + st * 0.07, 0.15 * h];
+        d = [0.45, 0.55, -0.7 * h];
+        lean = -0.2 + Math.abs(Math.sin(ce * 4)) * 0.25;
+        crouch = 0.18;
+        tw = 0.25 * h + st * 0.05;
+      }
     } else if (celeb) {
       const style = (p.id + s.score[0] + s.score[1]) % 3;
       if (style === 0) {
@@ -1189,11 +1233,12 @@ export class Scene3 {
       const side = Math.sin(Math.atan2(p.vy, p.vx) - p.face) < 0 ? -1 : 1;
       spin = side * Math.PI * 2 * Math.pow(e, 1.4);
     }
+    if (cel === 'spin') spin = (1 - (1 - Math.min(1, ce / 1.3)) ** 2) * Math.PI * 4;
     const cf = Math.cos(p.face + spin);
     const sf = Math.sin(p.face + spin);
     const ct = Math.cos(tilt);
     const st = Math.sin(tilt);
-    const jump = celeb && (p.id + s.score[0] + s.score[1]) % 3 === 0 ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
+    const jump = celeb && cel === 'mix' && (p.id + s.score[0] + s.score[1]) % 3 === 0 ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
     const cr = Math.cos(P.roll);
     const sr = Math.sin(P.roll);
     // laid on his side, the body rests on its own width instead of sinking into the floor

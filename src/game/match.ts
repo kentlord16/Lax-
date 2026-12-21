@@ -52,6 +52,8 @@ export interface MatchOpts {
   gameMusic?: boolean;
   fights?: boolean;
   broadcast?: boolean;
+  /** Your crew's goal celebration (see data/cellys). */
+  celly?: string;
   onEnd?: (r: MatchResult) => void;
   onPause?: () => void;
 }
@@ -157,7 +159,10 @@ export class Match {
     this.r.persp = true;
     this.r.lefty = !!o.lefty;
     if (o.broadcast !== false) this.r.use3d();
-    if (this.r.gl) this.r.gl.demo = o.mode === 'demo';
+    if (this.r.gl) {
+      this.r.gl.demo = o.mode === 'demo';
+      this.r.gl.celly = o.mode === 'demo' ? 'mix' : o.celly || 'mix';
+    }
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;

@@ -252,6 +252,7 @@ function begin(spec: Spec) {
     gameMusic: st.gameMusic,
     fights: st.fights,
     broadcast: st.broadcast,
+    celly: save.celly,
     onPause: () => pauseMenu(m, spec),
     onEnd: (r) => postGame(r, spec),
   });

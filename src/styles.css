@@ -2471,3 +2471,17 @@ input.codein {
     opacity: 0.6;
   }
 }
+
+/* goal celebration locker */
+.celbtn { display: flex; justify-content: space-between; align-items: baseline; width: 100%; margin-top: 8px; min-width: 0; gap: 8px; }
+.celbtn span { font-size: 11px; opacity: 0.7; letter-spacing: 0.08em; }
+.celbtn b { color: #ffd23f; }
+.cels { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; max-height: 52vh; overflow: auto; }
+.cel { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; padding: 8px 10px; background: #1b1d22; border: 1px solid #2b2e35; border-radius: 6px; color: #fff; font: inherit; cursor: pointer; }
+.cel div { display: flex; flex-direction: column; min-width: 0; }
+.cel b { font-family: var(--head); letter-spacing: 0.04em; font-size: 15px; font-weight: 400; }
+.cel span { font-size: 11px; opacity: 0.65; }
+.cel i { font-style: normal; font-weight: 700; font-size: 12px; padding: 3px 7px; border-radius: 4px; background: #2b2e35; white-space: nowrap; }
+.cel.on { border-color: #ffd23f; background: #26241a; }
+.cel.on i { background: #ffd23f; color: #111; }
+.cel.poor { opacity: 0.55; }

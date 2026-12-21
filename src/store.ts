@@ -1,4 +1,5 @@
 // Everything that persists between sessions lives in one localStorage blob.
+import { CELLYS } from './data/cellys';
 import { genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
@@ -60,6 +61,9 @@ export interface Save {
   askedInstall?: boolean;
   /** Friend challenges already beaten (each pays once). */
   chBeat?: string[];
+  /** Goal celebration the scorer pulls out, and the ones bought. */
+  celly?: string;
+  cellys?: string[];
   /** Trophy case: id -> when it was won. */
   trophies?: Record<string, number>;
 }
@@ -163,6 +167,21 @@ export function learnTrait(crew: TeamDef, p: PlayerDef, t: Trait): boolean {
   if (save.cash < c || !traitRoom(crew, p) || p.trait === t) return false;
   save.cash -= c;
   p.trait = t;
+  persist();
+  return true;
+}
+
+/** Buy a goal celebration (or put on one already owned). */
+export function buyCelly(id: string): boolean {
+  const c = CELLYS.find((x) => x.id === id);
+  if (!c) return false;
+  const own = (save.cellys ??= []);
+  if (c.cost > 0 && !own.includes(id)) {
+    if (save.cash < c.cost) return false;
+    save.cash -= c.cost;
+    own.push(id);
+  }
+  save.celly = id;
   persist();
   return true;
 }
