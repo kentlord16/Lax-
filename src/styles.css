@@ -2485,3 +2485,126 @@ input.codein {
 .cel.on { border-color: #ffd23f; background: #26241a; }
 .cel.on i { background: #ffd23f; color: #111; }
 .cel.poor { opacity: 0.55; }
+
+/* ---------------------------------------------------------------- ads */
+.adoffer:empty {
+  display: none;
+}
+.adoffer {
+  margin-top: 8px;
+}
+.adoffer.mid {
+  display: flex;
+  justify-content: center;
+}
+.adbtn {
+  width: 100%;
+  background: linear-gradient(90deg, #1d3b25, #23472d);
+  border-left-color: var(--g);
+  font-size: clamp(14px, 3.9vh, 18px);
+  padding: 7px 14px 6px;
+  animation: adpulse 1.6s ease-in-out infinite;
+}
+.adoffer.mid .adbtn {
+  width: auto;
+}
+.adoffer.hot .adbtn {
+  background: linear-gradient(90deg, #4a2a10, #5c3412);
+  border-left-color: var(--o);
+}
+.adbtn small {
+  display: block;
+  font-family: system-ui, sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: var(--dim);
+  text-transform: none;
+}
+.adbtn .tv {
+  font-style: normal;
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--g);
+}
+.adoffer.hot .adbtn .tv {
+  color: var(--o);
+}
+.adbtn:disabled {
+  opacity: 0.6;
+  animation: none;
+}
+.adok {
+  font-family: var(--head);
+  color: var(--g);
+  font-size: 15px;
+  letter-spacing: 0.5px;
+  text-align: center;
+  padding: 6px 0 2px;
+}
+@keyframes adpulse {
+  50% {
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5), 0 0 14px rgba(43, 214, 91, 0.45);
+  }
+}
+.adslot {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.adslot.mock {
+  border: 2px dashed var(--line);
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--head);
+  letter-spacing: 2px;
+  font-size: 13px;
+}
+.adcard {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.adcard > div {
+  position: relative;
+  width: min(520px, 86vw);
+  height: min(280px, 70vh);
+  background: repeating-linear-gradient(45deg, #1a1c21 0 14px, #20232a 14px 28px);
+  border: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--head);
+}
+.adcard small {
+  color: var(--dim);
+  letter-spacing: 2px;
+  font-size: 12px;
+}
+.adcard b {
+  font-size: 30px;
+  color: var(--y);
+  letter-spacing: 1px;
+}
+.adcard .t {
+  font-size: 22px;
+  color: var(--txt);
+}
+.adcard .x {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  background: none;
+  border: 0;
+  color: var(--dim);
+  font-size: 20px;
+  cursor: pointer;
+}

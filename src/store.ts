@@ -66,6 +66,8 @@ export interface Save {
   cellys?: string[];
   /** Trophy case: id -> when it was won. */
   trophies?: Record<string, number>;
+  /** A win streak a loss just broke (n games), saveable until another game is played (g = games then). */
+  broke?: { n: number; g: number };
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -544,6 +546,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     if (st.streak >= 3) lines.push([`${st.streak} WIN STREAK`, Math.min(100, st.streak * 10)]);
   } else {
     st.losses++;
+    if (st.streak >= 3) save.broke = { n: st.streak, g: st.games };
     st.streak = 0;
     if (kind === 'online') st.onL++;
   }
@@ -597,6 +600,28 @@ export function takeSeasonEnd(): SeasonEnd | undefined {
   delete L.done;
   persist();
   return e;
+}
+
+/** A reward the player watched an ad for. */
+export function bonusCash(amt: number) {
+  save.cash += Math.max(0, Math.round(amt));
+  persist();
+}
+
+/** The win streak the last game broke, if it can still be saved. */
+export function brokenStreak(): number {
+  const b = save.broke;
+  return b && b.g === save.stats.games ? b.n : 0;
+}
+
+/** Put a broken streak back (paid for with an ad). */
+export function mendStreak(): boolean {
+  const n = brokenStreak();
+  if (!n) return false;
+  save.stats.streak = n;
+  delete save.broke;
+  persist();
+  return true;
 }
 
 /** First visit of the day: bank the streak reward. Null if already counted today. */

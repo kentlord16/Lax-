@@ -10,7 +10,9 @@ import { cfgForDifficulty, defaultCfg } from '../sim/sim';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { DIVS, ordinal, rankOf, standings } from '../league';
-import { Challenge, chPrize, challengeLink, dropEscrow, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
+import { Challenge, bonusCash, brokenStreak, chPrize, challengeLink, dropEscrow, mendStreak, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
+import { between, gamePlayed } from '../ads';
+import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, root, scr, seg, toast } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, howToBody, mainMenu, playSetup } from './menus';
@@ -464,10 +466,31 @@ function postGame(r: MatchResult, spec: Spec) {
     save.chBeat = [...(save.chBeat || []).slice(-60), ch.id];
     persist();
   }
+  gamePlayed();
   startDemo();
   audio.music('menu');
   const [a, b] = spec.teams;
   const row = tugRow(a, b);
+  // what the game paid, and the rewarded offer under it: a broken streak back, or the winnings doubled
+  const got = pay.total + chPay;
+  const cashEl = countUp(save.cash - got, save.cash);
+  const earnedB = h('b', null, money(got));
+  // the game's own pay doubles; trophies, bets and bounties don't
+  const dbl = Math.min(200, pay.lines.reduce((n, [l, v]) => n + (/BET|POT|TROPHY|BOUNTY/.test(l) || v < 0 ? 0 : v), 0));
+  const broke = r.forfeit ? 0 : brokenStreak();
+  const offer = r.forfeit
+    ? null
+    : broke
+      ? adOffer('streak', `SAVE YOUR ${broke}-WIN STREAK`, 'watch a short ad', () => mendStreak(), `${broke}-WIN STREAK SAVED`, 'hot')
+      : dbl >= 20
+        ? adOffer('double', `DOUBLE IT  +$${dbl}`, 'watch a short ad', () => {
+            bonusCash(dbl);
+            earnedB.textContent = money(got + dbl);
+            cashEl.textContent = `$${save.cash}`;
+          }, `+$${dbl} BANKED`)
+        : null;
+  // leaving the results is the one natural break for an ad (never before a live online rematch)
+  const brk = (f: () => void) => () => between('results', f);
   const chLink = r.forfeit ? null : challengeFor(r, spec);
   const ts = r.ts;
   const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
@@ -494,7 +517,7 @@ function postGame(r: MatchResult, spec: Spec) {
         h('div', { class: 'sc' + (!won ? ' w' : '') }, r.score[1]),
         h('div', { class: 't hide-narrow', style: `background:${b.c1};color:${tc(b.c1)}` }, b.abbr),
       ),
-      countUp(save.cash - pay.total - chPay, save.cash),
+      cashEl,
     ),
     h(
       'div',
@@ -522,6 +545,7 @@ function postGame(r: MatchResult, spec: Spec) {
         h(
           'div',
           { class: 'col grow' },
+          offer,
           ch
             ? h(
                 'div',
@@ -562,14 +586,14 @@ function postGame(r: MatchResult, spec: Spec) {
     h(
       'div',
       { class: 'foot' },
-      h('div', { class: 'earned' + (pay.total + chPay < 0 ? ' neg' : '') }, pay.total + chPay < 0 ? 'LOST ' : 'EARNED ', h('b', null, money(pay.total + chPay))),
+      h('div', { class: 'earned' + (got < 0 ? ' neg' : '') }, got < 0 ? 'LOST ' : 'EARNED ', earnedB),
       btn('MAIN MENU', () => {
         if (spec.online?.p2p) hangUp();
-        mainMenu();
+        between('results', mainMenu);
       }, 'ghost'),
       r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
-      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', () => play(spec)),
-      btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', next, 'pri'),
+      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', brk(() => play(spec))),
+      btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
     ),
   );
   mount(el);

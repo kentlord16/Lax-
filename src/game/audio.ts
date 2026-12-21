@@ -69,6 +69,16 @@ export class AudioSys {
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
 
+  /** Silence everything while an ad plays. */
+  hush(on: boolean) {
+    if (!this.ctx) return;
+    this.master.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.04);
+    if (this.musicEl) {
+      if (on) this.musicEl.pause();
+      else this.musicEl.play().catch(() => {});
+    }
+  }
+
   applyVol() {
     if (!this.ctx) return;
     this.sfx.gain.value = this.vol.sfx;

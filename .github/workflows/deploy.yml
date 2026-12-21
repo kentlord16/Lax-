@@ -3,6 +3,8 @@
 # To point the hosted build at your online server, add a repository variable
 # named VITE_SERVER_URL (Settings -> Secrets and variables -> Actions -> Variables),
 # e.g. wss://concrete-lax.onrender.com
+# Ads (see ADS.md): repository variables VITE_ADSENSE_CLIENT (ca-pub-...) and, for the
+# menu banner, VITE_ADSENSE_SLOT. Without them the build has no ads.
 name: Deploy web app
 
 on:
@@ -37,6 +39,8 @@ jobs:
       - run: npm run build
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          VITE_ADSENSE_CLIENT: ${{ vars.VITE_ADSENSE_CLIENT }}
+          VITE_ADSENSE_SLOT: ${{ vars.VITE_ADSENSE_SLOT }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

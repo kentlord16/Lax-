@@ -5,6 +5,7 @@ import { applyAudioSettings, titleScreen } from './ui/menus';
 import { getModels } from './game/models';
 import { takeLinkParam } from './store';
 import './ui/install';
+import { initAds } from './ads';
 
 takeLinkParam();
 
@@ -15,6 +16,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureConte
 
 // start the player-model download while the menus are up
 void getModels();
+initAds();
 
 // Safe-area insets as plain numbers for the canvas-drawn controls.
 function insets() {

@@ -1,4 +1,5 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
+import { bannerSlot } from '../ads';
 import { TEAMS, overall, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
@@ -142,6 +143,7 @@ export function mainMenu() {
           ),
           nemesisRow(),
         ),
+        bannerSlot(),
       ),
     ),
   );

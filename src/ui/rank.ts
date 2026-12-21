@@ -2,7 +2,8 @@
 // the side-bet picker, the daily streak card and the end-of-season card.
 import { audio } from '../game/audio';
 import { BETS, DAILY, DIVS, SeasonEnd, ordinal, rankOf, titles } from '../league';
-import { RepChange, save } from '../store';
+import { RepChange, bonusCash, save } from '../store';
+import { adOffer } from './adoffer';
 import { brag, h, modal, seg } from './dom';
 
 /** Tier-coloured tag: ROOKIE III, CITY I, LEGEND. */
@@ -84,6 +85,7 @@ export function dailyCard(d: { streak: number; reward: number }, then?: () => vo
         DAILY.map((amt, i) => h('div', { class: 'dd' + (i < week - 1 ? ' got' : i === week - 1 ? ' now' : '') }, h('small', null, `DAY ${i + 1}${i === n - 1 ? '+' : ''}`), h('b', null, `$${amt}`), i < week - 1 ? h('i', null, '✔') : null)),
       ),
       h('p', { class: 'note', style: 'text-align:center;margin-top:8px' }, `+$${d.reward} in the bank. `, s < n ? `Come back tomorrow for $${DAILY[s]}.` : 'Keep it going: every day pays the top rate.', ' Miss a day and it starts over.'),
+      adOffer('daily', `DOUBLE IT  +$${d.reward}`, 'watch a short ad', () => bonusCash(d.reward), `+$${d.reward} MORE BANKED`, 'mid'),
     ],
     [['COLLECT', () => then?.(), 'pri']],
   );
