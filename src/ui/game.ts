@@ -516,7 +516,8 @@ function postGame(r: MatchResult, spec: Spec) {
   const brk = (f: () => void) => () => between('results', f);
   const chLink = r.forfeit ? null : challengeFor(r, spec);
   const ts = r.ts;
-  const head = r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
+  const cupWon = spec.kind === 'cup' && won && save.cup?.champ === 'mine';
+  const head = cupWon ? 'CHAMPIONS!' : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
     if (spec.kind === 'circuit') {
       if (first) recruit(spec);

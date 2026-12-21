@@ -112,6 +112,27 @@ the first thing worth doing is playing ten games on a real device and adjusting.
 - **Goal cellys**: `src/data/cellys.ts`, bought with `buyCelly` (store), posed in `Scene3.figure` (`cel`).
 - **Glossy floors**: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k);
   strength per surface in `GLOSS` (`scene3d.ts`), off when the watchdog cuts resolution hard.
+- **RAMPAGE**: the GRIT meter runs to `RAGE_AT` (2) if unspent (`addGrit`, slower past one bar). Going off
+  at two sets `s.rage[t]` for `RAGE_TIME`: bigger shot, hit and stick-check edges than GRIT, and a goal on it
+  empties their meter (goal event `s` gets ` rage`). CPU at lvl 2+ saves up unless it's late (`aiIntent`).
+  `rage` is packed in the codec (a bit field after `gold`).
+- **Wall spin**: `startDodge` with the ball within 4.2 ft of the boards and moving rolls off them along the
+  wall (`boardNormal` in util), staggers whoever is pinning him, adds grit. Event `dodge` with `s: 'wall'`.
+  `Pose.dm` in scene3d stretches the roll animation to the longer dodge.
+- **Trait rings**: `traitLive(s, p)` (traits.ts) says when a signature trait is doing something; scene3d draws
+  a ring in its colour under the player (not in replays).
+- **Cup rules** (`cfg.soTie`): level at the end of Q4 starts `s.so` instead of overtime. Tie-break goals go in
+  the shootout tally, not the score (`goal()`); `soTally(s)` reads it, `finish` picks the winner from it.
+  `MatchResult.so` carries it to the results. Bracket logic in `src/cup.ts`, screen in `ui/cup.ts`.
+- **Cup lift**: `Match.o.trophy` (a cup final). Win it and `Match.hoist` / `Scene3.hoist` is your top scorer:
+  he turns to the camera (`liftAt`) and pumps `prop_cup` (a Blender prop) overhead, the rest of team 0 pose
+  as celebrating, the camera goes to him (goal-cam mode) and the horn is held 6.2 s.
+- **Clutch Moments**: `src/clutch.ts` (chapters, stars, `judge`), staged by `stageMoment` (sim) from a
+  `Stage`; the match calls `o.judge` each tick and ends early on a verdict (`Match.callIt`).
+- **Street Pass / The Drop**: `src/pass.ts` (tiers, rewards, `xpFor`), `src/drop.ts` (crate clock, `rollDrop`);
+  store functions `passXp`, `passFlat`, `openDrop`. Cosmetics (`src/data/gear.ts`) feed `Renderer.trail`
+  and `Scene3.head`.
+- **Ads**: see `ADS.md`. Never put an interstitial before a live online rematch or during play.
 
 ## Camera
 

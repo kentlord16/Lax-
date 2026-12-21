@@ -10,6 +10,9 @@ Ads are the game's only income, so they sit where they cost the player least. Ev
 | **Double it** | rewarded | results screen after a game that paid at least $20 (doubles the game's own pay, up to $200; never bets, trophies or bounties) |
 | **Save your streak** | rewarded | results screen when a loss just broke a win streak of 3 or more |
 | **Daily double** | rewarded | the once-a-day streak card |
+| **2X pass boost** | rewarded | Street Pass screen, once a day: double pass XP for the next 3 games |
+| **Open it now** | rewarded | The Drop, when no crate is waiting: cracks the one on charge (3 a day) |
+| **Double the drop** | rewarded | The Drop's reveal: doubles the crate's cash, up to $200 |
 | **Between games** | interstitial | when leaving a results screen: only from the player's 4th game on, at most every 3rd finished game, and never within 3 minutes of the last ad. Never before a live online rematch, never after a quit, never during play |
 | **Menu banner** | display | the side column of the home screen, only if a slot id is set |
 

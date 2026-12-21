@@ -11,6 +11,13 @@ python3 tools/blender/pack.py /tmp/player.json public/models/player.bin
 bl/bin/python tools/blender/preview.py -- /tmp/player.json sk_hi+helm+shoes_sk /tmp/prev   # Cycles previews
 ```
 
+A new prop can go straight into the shipped pack without rebuilding the players (it lands at the end of the
+mesh list, where `pack.py` puts it too, so a full rebuild gives the same file):
+
+```sh
+bl/bin/python tools/blender/append.py -- public/models/player.bin cup     # adds or replaces prop_cup
+```
+
 What's in the file:
 
 - `sk_hi` / `sk_lo`, `gk_hi` / `gk_lo`: one seamless body each (Skin modifier over a joint graph, then
@@ -38,6 +45,9 @@ What's in the file:
   (zone 6) is recoloured every frame, dark red until a goal, then spinning bright red.
 - `hair_short`, `hair_long`, `hair_beard` (`hair.py`): flow out the back of the helmet (tapered locks fanned
   round the head) and a beard behind the cage, rigid on the head bone, drawn from `look.hair` (1 flow, 2 long, 3 beard).
+- `prop_cup` (`props.py` `cup()`): the Street Cup. A lathed bowl with a rolled lip on a knotted stem, two looping
+  handles, an octagonal plinth with a white name band (zone 3) and a team-trim band round the bowl. Hoisted at
+  the horn of a won cup final (`scene3d.ts`, `lift`).
 - `stick`: head with sidewalls, scoop, throat and a strung pocket (`stick.py`), placed rigidly on the stick frame.
 
 Bones are posed from the same joints the procedural figure computes (`scene3d.ts` `figure()` / `skin()`),
