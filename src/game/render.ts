@@ -124,6 +124,38 @@ const NEAR: [number, number][] = [];
 /** Style chain colours by length: x2, x3, x4 and up. */
 const STY_COL = ['#3cf0ff', '#ff3fa4', '#ffd23f'];
 
+/** How rich the 3D picture is: 2 everything, 1 no lens blur and lighter shadows, 0 the least. AUTO starts from a guess
+ *  about the device and keeps whatever the frame-time watchdog settled on. */
+export type GfxMode = 'auto' | 'high' | 'smooth';
+const gfx: { mode: GfxMode; q: number; k: number } = { mode: 'auto', q: 2, k: 1 };
+const GFXK = 'concrete-lax-gfx';
+function learnGfx(q: number, k: number) {
+  gfx.q = q;
+  gfx.k = k;
+  try {
+    localStorage.setItem(GFXK, JSON.stringify({ q, k }));
+  } catch {
+    // private browsing: it just measures again next time
+  }
+}
+export function setGfx(mode: GfxMode, fresh = false) {
+  gfx.mode = mode;
+  if (mode === 'high') [gfx.q, gfx.k] = [2, 1];
+  else if (mode === 'smooth') [gfx.q, gfx.k] = [0, 0.75];
+  else {
+    const n = navigator as unknown as { deviceMemory?: number };
+    [gfx.q, gfx.k] = [(n.deviceMemory || 8) < 4 || (navigator.hardwareConcurrency || 8) < 4 ? 1 : 2, 1];
+    try {
+      if (fresh) localStorage.removeItem(GFXK);
+      const l = JSON.parse(localStorage.getItem(GFXK) || 'null');
+      // it may have been a hot day: give a phone that was turned down a little room to climb back
+      if (l && l.q >= 0 && l.q <= 2 && l.k > 0.3 && l.k <= 1) [gfx.q, gfx.k] = [l.q, Math.min(1, l.k * 1.1)];
+    } catch {
+      // nothing learned yet
+    }
+  }
+}
+
 export class Renderer {
   /** Style chain chips: the length last drawn, when it last grew, and when it broke (for the fade). */
   private styN = [0, 0];
@@ -185,12 +217,28 @@ export class Renderer {
   use3d(): boolean {
     const g = sharedGL(this.canvas);
     if (!g) return false;
+    g.q = gfx.q;
     try {
       this.gl = new Scene3(g, this.arena, this.teams, this.kits, this.fx);
-    } catch {
+    } catch (e) {
+      if (import.meta.env?.DEV) console.error(e);
       this.gl = null;
       return false;
     }
+    this.gl.refl = g.q > 0;
+    // a phone may take the context away while the app is in the background: rebuild what lived in it
+    g.onRestore = () => {
+      const o = this.gl;
+      if (!o) return;
+      const n = new Scene3(g, this.arena, this.teams, this.kits, this.fx);
+      n.refl = o.refl;
+      n.demo = o.demo;
+      n.celly = o.celly;
+      n.head = o.head;
+      n.hoist = o.hoist;
+      this.gl = n;
+      this.resize();
+    };
     g.canvas.style.display = 'block';
     this.resize();
     return true;
@@ -211,11 +259,12 @@ export class Renderer {
   }
 
   /** 3D resolution scale on top of the device ratio, eased down when frames run long. */
-  private glk = 1;
+  private glk = gfx.k;
   private ft = 16.7;
   private slowT = 0;
   private fastT = 0;
-  /** Frame-time watchdog: shrink the 3D canvas on a struggling phone and grow it back when there's headroom.
+  /** Frame-time watchdog: on a struggling phone drop the costly effects first, then shrink the 3D canvas; grow
+   *  the canvas back when there's headroom. What it settles on is remembered for the next game.
    *  The HUD canvas keeps full resolution so text stays sharp. */
   pace(ms: number) {
     if (!this.gl || ms > 250 || (window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
@@ -228,13 +277,20 @@ export class Renderer {
       this.slowT = 0;
     } else this.slowT = this.fastT = 0;
     let k = this.glk;
-    if (this.slowT > 1500 && this.dpr * k > 1.01) k = Math.max(1 / this.dpr, k * 0.8);
-    else if (this.fastT > 8000 && k < 1) k = Math.min(1, k * 1.15);
+    const g = this.gl.gl;
+    const least = Math.min(1, Math.max(0.5, 1 / this.dpr));
+    if (this.slowT > 1500 && (k > least || g.q > 0)) {
+      // effects, a little sharpness, more effects, then as much sharpness as it takes
+      if (g.q === 2 && gfx.mode !== 'high') g.q = 1;
+      else if (g.q === 1 && k <= 0.82) g.q = 0;
+      else k = Math.max(least, k * 0.82);
+    } else if (this.fastT > 8000 && k < 1) k = Math.min(1, k * 1.15);
     else return;
     this.slowT = this.fastT = 0;
     this.glk = k;
-    this.gl.refl = k > 0.7;
-    this.gl.gl.resize(this.W, this.H, this.dpr * k);
+    this.gl.refl = g.q > 0;
+    g.resize(this.W, this.H, this.dpr * k);
+    if (gfx.mode === 'auto') learnGfx(g.q, k);
   }
 
   resize() {
@@ -1422,11 +1478,12 @@ export class Renderer {
     const W = this.W;
     const H = this.H;
     const a = this.arena;
-    // the 3D shader already grades the scene, so it only takes a little of the arena tint
-    g.globalAlpha = this.gl ? 0.4 : 1;
-    g.fillStyle = a.tint;
-    g.fillRect(0, 0, W, H);
-    g.globalAlpha = 1;
+    // the 3D view grades, vignettes and grains itself on the way out
+    const flat = !this.gl;
+    if (flat) {
+      g.fillStyle = a.tint;
+      g.fillRect(0, 0, W, H);
+    }
     const s = v.s;
     const anyGrit = s.gritT[0] > 0 || s.gritT[1] > 0;
     if (anyGrit) {
@@ -1438,18 +1495,20 @@ export class Renderer {
       g.fillStyle = gr;
       g.fillRect(0, 0, W, H);
     }
-    // vignette
-    const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, `rgba(0,0,0,${this.gl ? 0.3 : 0.42})`);
-    g.fillStyle = vg;
-    g.fillRect(0, 0, W, H);
-    // film grain, kept faint so the floor reads clean
-    const ox = Math.floor(Math.random() * 160);
-    const oy = Math.floor(Math.random() * 160);
-    g.globalAlpha = this.gl ? 0.15 : 0.4;
-    for (let x = -ox; x < W; x += 160) for (let y = -oy; y < H; y += 160) g.drawImage(this.grain, x, y);
-    g.globalAlpha = 1;
+    if (flat) {
+      // vignette
+      const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.42)');
+      g.fillStyle = vg;
+      g.fillRect(0, 0, W, H);
+      // film grain, kept faint so the floor reads clean
+      const ox = Math.floor(Math.random() * 160);
+      const oy = Math.floor(Math.random() * 160);
+      g.globalAlpha = 0.4;
+      for (let x = -ox; x < W; x += 160) for (let y = -oy; y < H; y += 160) g.drawImage(this.grain, x, y);
+      g.globalAlpha = 1;
+    }
     if (this.fx.flash > 0) {
       g.globalAlpha = Math.min(0.75, this.fx.flash);
       g.fillStyle = this.fx.flashColor;
@@ -2638,18 +2697,28 @@ function lum2(c: string) {
 }
 
 /** Draw one player standing still onto a small canvas (menus, cards). */
-let studio: { gl: GL3; sc: Scene3 | null; key: string } | null = null;
+interface Studio {
+  gl: GL3;
+  sc: Scene3 | null;
+  key: string;
+}
+let studio: Studio | null = null;
 let noStudio = false;
 /** Draws the Blender-built player, in kit, into a 2D canvas. False when 3D or the models aren't there. */
 function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean, face = 0.42, kit?: Kit, shadow = true): boolean {
   if (noStudio || !peekModels()) return false;
   try {
-    if (!studio) studio = { gl: new GL3(document.createElement('canvas'), true), sc: null, key: '' };
+    if (!studio) {
+      const st: Studio = { gl: new GL3(document.createElement('canvas'), true), sc: null, key: '' };
+      studio = st;
+      st.gl.onRestore = () => (st.sc = null);
+    }
   } catch {
     noStudio = true;
     return false;
   }
   const st = studio;
+  if (st.gl.lost) return false;
   const key = JSON.stringify(team) + JSON.stringify(kit || '');
   if (!st.sc || st.key !== key) {
     st.sc?.dispose();

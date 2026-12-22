@@ -33,27 +33,27 @@ export const ARENAS: Arena[] = [
   {
     id: 'lot', name: 'THE LOT', sub: 'Iron Alley · cracked asphalt, chain link', floor: '#4a4d52', floorB: '#3b3e43', line: '#e8c531', crease: 'rgba(232,197,49,0.16)',
     boards: '#8a8f96', boardTrim: '#d9412b', kick: '#e8c531', wall: 'chain', ground: '#2a2b2e', sky: ['#f08a3c', '#3a2a4a'], weather: 'dust', dark: 0.12,
-    tint: 'rgba(255,150,60,0.07)', crowd: 0.35, backdrop: 'skyline', surface: 'asphalt', logo: 'THE LOT', tags: ['NO BLOOD NO FOUL', 'RATS RUN THIS', 'LAX', 'KEEP OUT'], dust: 'rgba(190,180,160,0.5)', stage: 0,
+    tint: 'rgba(255,150,60,0.07)', crowd: 0.62, backdrop: 'skyline', surface: 'asphalt', logo: 'THE LOT', tags: ['NO BLOOD NO FOUL', 'RATS RUN THIS', 'LAX', 'KEEP OUT'], dust: 'rgba(190,180,160,0.5)', stage: 0,
   },
   {
     id: 'docks', name: 'PIER 9', sub: 'Dockside · wet concrete, sodium lights', floor: '#586470', floorB: '#46525e', line: '#f2f2f2', crease: 'rgba(120,200,255,0.14)',
     boards: '#2f4a63', boardTrim: '#e8731a', kick: '#e8731a', wall: 'chain', ground: '#1d242b', sky: ['#1d2a3a', '#0b0f16'], weather: 'rain', dark: 0.34,
-    tint: 'rgba(255,170,60,0.08)', crowd: 0.3, backdrop: 'containers', surface: 'concrete', logo: 'PIER 9', tags: ['WRECKERS', 'LOAD IT UP', 'HOOK & HAUL'], dust: 'rgba(200,220,235,0.5)', stage: 2,
+    tint: 'rgba(255,170,60,0.08)', crowd: 0.55, backdrop: 'containers', surface: 'concrete', logo: 'PIER 9', tags: ['WRECKERS', 'LOAD IT UP', 'HOOK & HAUL'], dust: 'rgba(200,220,235,0.5)', stage: 2,
   },
   {
     id: 'frost', name: 'FROSTBITE', sub: 'Northgate · hard-pack snow, no heat', floor: '#cfe0ea', floorB: '#b6ccd9', line: '#c0392b', crease: 'rgba(40,110,200,0.16)',
     boards: '#e9eef2', boardTrim: '#1aa6a6', kick: '#1aa6a6', wall: 'glass', ground: '#e6eef3', sky: ['#9fb9c9', '#5c7485'], weather: 'snow', dark: 0.05,
-    tint: 'rgba(120,180,255,0.07)', crowd: 0.4, backdrop: 'pines', surface: 'ice', logo: 'FROSTBITE', tags: ['GHOSTS', 'COLD HANDS', 'NORTHGATE'], dust: 'rgba(255,255,255,0.7)', stage: 3,
+    tint: 'rgba(120,180,255,0.07)', crowd: 0.62, backdrop: 'pines', surface: 'ice', logo: 'FROSTBITE', tags: ['GHOSTS', 'COLD HANDS', 'NORTHGATE'], dust: 'rgba(255,255,255,0.7)', stage: 3,
   },
   {
     id: 'subway', name: 'THE DEPOT', sub: 'Railyard · tile, steam and third rails', floor: '#6d675c', floorB: '#5c574d', line: '#f25c05', crease: 'rgba(242,92,5,0.15)',
     boards: '#3a3d42', boardTrim: '#f2c230', kick: '#f2c230', wall: 'chain', ground: '#191a1c', sky: ['#22252b', '#0c0d0f'], weather: 'steam', dark: 0.4,
-    tint: 'rgba(120,255,160,0.05)', crowd: 0.45, backdrop: 'tunnel', surface: 'tile', logo: 'DEPOT', tags: ['MIND THE GAP', 'MIDNIGHT SHIFT', 'LINE 6'], dust: 'rgba(210,210,200,0.5)', stage: 6,
+    tint: 'rgba(120,255,160,0.05)', crowd: 0.66, backdrop: 'tunnel', surface: 'tile', logo: 'DEPOT', tags: ['MIND THE GAP', 'MIDNIGHT SHIFT', 'LINE 6'], dust: 'rgba(210,210,200,0.5)', stage: 6,
   },
   {
     id: 'roof', name: 'THE ROOFTOP', sub: 'Uptown · neon turf, forty floors up', floor: '#1f4f4a', floorB: '#1a433f', line: '#ff3fa4', crease: 'rgba(60,240,255,0.16)',
     boards: '#221a33', boardTrim: '#3cf0ff', kick: '#ff3fa4', wall: 'glass', ground: '#0e0c16', sky: ['#2a1048', '#06040c'], weather: 'none', dark: 0.38,
-    tint: 'rgba(200,60,255,0.08)', crowd: 0.6, backdrop: 'neon', surface: 'turf', logo: 'KINGS', tags: ['ROOFTOP KINGS', 'UPTOWN', '40TH FLOOR'], dust: 'rgba(160,220,210,0.4)', stage: 7,
+    tint: 'rgba(200,60,255,0.08)', crowd: 0.78, backdrop: 'neon', surface: 'turf', logo: 'KINGS', tags: ['ROOFTOP KINGS', 'UPTOWN', '40TH FLOOR'], dust: 'rgba(160,220,210,0.4)', stage: 7,
   },
   {
     id: 'barn', name: 'THE OLD BARN', sub: 'Where it started · turf, wood and ghosts', floor: '#2f6b3a', floorB: '#2a5f34', line: '#f4f1e6', crease: 'rgba(244,241,230,0.16)',
@@ -116,7 +116,7 @@ export function buildFloor(a: Arena): HTMLCanvasElement {
     g.fillRect(r() * c.width, r() * c.height, 1 + r() * 2, 1 + r() * 2);
   }
   if (a.surface === 'asphalt' || a.surface === 'concrete' || a.surface === 'ice') {
-    g.strokeStyle = a.surface === 'ice' ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)';
+    g.strokeStyle = a.surface === 'ice' ? 'rgba(255,255,255,0.5)' : a.surface === 'concrete' ? 'rgba(0,0,0,0.26)' : 'rgba(0,0,0,0.42)';
     for (let i = 0; i < 16; i++) {
       let x = r() * c.width;
       let y = r() * c.height;

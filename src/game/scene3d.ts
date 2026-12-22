@@ -2,13 +2,14 @@
 import { HEADS, Head } from '../data/gear';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PH, PS, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
-import { Arena, buildFloor, buildLights, LIGHT_MARGIN } from './arenas';
+import { Arena, buildFloor } from './arenas';
 import { Fx } from './fx';
-import { Batch, GL3, Geo, LIT, M4, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
+import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKIN, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
+import { SceneLight, lightFor, lightMap, studioLight } from './light';
 import type { Kit, RP, RView } from './render';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 
-const SKINS = ['#f5d0b0', '#e2b48c', '#c8935f', '#a26a3d', '#7a4a28', '#54301a'];
+const SKINS = ['#f1cdb4', '#dcb193', '#c1926d', '#976a4d', '#6f4b37', '#4c3327'];
 const HAIRS = ['#1a1512', '#2a211b', '#3b2a1e', '#5a3a22', '#8a6a3a', '#c9a35a'];
 /** A player's hair colour: fixed per player, darker on darker skin. */
 /** Forearm guards: most wear them, dark unless the gloves are white; every third number goes bare-armed. */
@@ -75,8 +76,25 @@ const SEG = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
 const lum3 = (c: RGBA) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
 const GOLD = '#ffd23f';
-/** How much each kind of floor mirrors what stands on it. */
-const GLOSS: Record<Arena['surface'], number> = { asphalt: 0.07, turf: 0, concrete: 0.22, tile: 0.26, ice: 0.24 };
+/** How much each kind of floor mirrors what stands on it (puddles take most of it). */
+const GLOSS: Record<Arena['surface'], number> = { asphalt: 0.5, turf: 0, concrete: 0.85, tile: 0.7, ice: 0.62 };
+/** What each colour zone of a player is made of (skin, jersey, trim, shorts, sock, shoe, sole, glove, helmet, cage, pad, dark, numbers, arm; 14-15 double as the stick head and its mesh). */
+const BODY_MAT = [SKIN, CLOTH, CLOTH, CLOTH, CLOTH, LIT, LIT, LIT, SHINY, METAL, LIT, LIT, CLOTH, CLOTH, SKIN, LIT];
+const STICK_MAT = Array(15).fill(SHINY).concat(LIT);
+const HAIR_MAT = [LIT];
+/** The close-up face: skin, eye, iris, brow, lips, eye black. */
+const FACE_MAT = [SKIN, SHINY, SHINY, LIT, SKIN, LIT];
+const IRIS = ['#3a2415', '#2b1a10', '#4a3420', '#35546e', '#4d6a45', '#20140c'];
+function faceCols(skinHex: string, hair: RGBA, num: number, skin: number): RGBA[] {
+  const s = rgba(skinHex);
+  const k = 0.62 + 0.05 * skin;
+  // lips a shade redder than the skin; half of them wear eye black
+  const lip: RGBA = [s[0] * 0.86, s[1] * k, s[2] * (k + 0.02), 1];
+  const brow: RGBA = [hair[0] * 0.8, hair[1] * 0.8, hair[2] * 0.8, 1];
+  return [s, rgba('#e8e4dc'), rgba(IRIS[skin > 2 ? (num * 5) % 3 : (num * 5 + skin) % 6]), brow, lip, num % 2 ? rgba('#1c1a1c') : s];
+}
+/** Props: metal, team paint, rubber, white, trim, wood, glass. */
+const PROP_MAT = [METAL, SHINY, LIT, LIT, SHINY, LIT, LIT];
 
 function rnd(seed: number) {
   let a = seed | 0;
@@ -148,11 +166,7 @@ export class Scene3 {
   head: Head = HEADS[0];
   private downDir: number[] = [];
   private wasReplay = false;
-  private L: V3;
-  private amb: V3;
-  private sun: V3;
-  private fog: V3;
-  private clear: V3;
+  private li: SceneLight;
   private netPts: { side: number; idx: number }[] = [];
   W = 1;
   H = 1;
@@ -167,19 +181,12 @@ export class Scene3 {
     bare = false,
   ) {
     for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4 });
-    const a = arena;
-    this.L = norm([0.32, 1, -0.42]);
-    const k = Math.max(0.56, 0.95 - a.dark * 0.5);
-    const tint = rgba(a.tint);
-    this.amb = [k * (0.94 + tint[0] * 0.1), k * (0.94 + tint[1] * 0.1), k * (0.96 + tint[2] * 0.1)];
-    const sn = Math.max(0.22, 0.52 - a.dark * 0.45);
-    this.sun = [sn * 1.05, sn, sn * 0.9];
-    const hz = rgba(a.sky[0]);
-    const top = rgba(a.sky[1]);
-    this.fog = [hz[0], hz[1], hz[2]];
-    this.clear = [top[0], top[1], top[2]];
+    this.li = lightFor(arena);
     this.mdl = peekModels();
-    if (!bare) this.build();
+    if (!bare) {
+      this.build();
+      gl.setLightMap(lightMap(arena));
+    }
     this.atlas = gl.texture(this.numbers());
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
     this.ghostB = gl.batch(this.gGhost, this.atlas, true);
@@ -275,27 +282,6 @@ export class Scene3 {
       g.globalAlpha = 0.95;
     }
     g.restore();
-    // pools of light under the lamps
-    g.save();
-    g.globalCompositeOperation = 'screen';
-    for (const lx of [-70, 0, 70])
-      for (const ly of [-1, 1]) {
-        const cx = ((lx + HL) / (HL * 2)) * c.width;
-        const cy = ((ly * 24 + HW) / (HW * 2)) * c.height;
-        const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 420);
-        gr.addColorStop(0, 'rgba(255,250,235,0.13)');
-        gr.addColorStop(1, 'rgba(255,250,235,0)');
-        g.fillStyle = gr;
-        g.fillRect(cx - 420, cy - 420, 840, 840);
-      }
-    g.restore();
-    const li = buildLights(a);
-    if (li) {
-      const m = LIGHT_MARGIN;
-      const fx = li.width / (HL * 2 + m * 2);
-      const fy = li.height / (HW * 2 + m * 2);
-      g.drawImage(li, m * fx, m * fy, HL * 2 * fx, HW * 2 * fy, 0, 0, c.width, c.height);
-    }
     return c;
   }
 
@@ -440,7 +426,7 @@ export class Scene3 {
       const hb = 3.6;
       const ht = 9.2;
       const chain = a.wall === 'chain';
-      const glassCol: RGBA = chain ? [1, 1, 1, 0.75] : [0.8, 0.9, 1, 0.1];
+      const glassCol: RGBA = chain ? [0.5, 0.52, 0.56, 0.5] : [0.8, 0.9, 1, 0.05];
       const rail = rgba(chain ? '#4a4d52' : '#dfe6ee');
       let u = 0;
       for (let i = 0; i < loop.length - 1; i++) {
@@ -562,7 +548,7 @@ export class Scene3 {
           const nx = nrm[i * 3];
           const ny = nrm[i * 3 + 1];
           const nz = nrm[i * 3 + 2];
-          g.vert(G(x + fx * lx + rx * lz, y + fy * lx + ry * lz, z + ly), [fx * nx + rx * nz, ny, fy * nx + ry * nz], -1, -1, cols[zone[i]], fl);
+          g.vert(G(x + fx * lx + rx * lz, y + fy * lx + ry * lz, z + ly), [fx * nx + rx * nz, ny, fy * nx + ry * nz], -1, -1, cols[zone[i]], fl, mesh.ao[i]);
         }
         for (let j = 0; j < mesh.ni; j++) g.i[g.ni + j] = base + mesh.idx[j];
         g.ni += mesh.ni;
@@ -726,7 +712,7 @@ export class Scene3 {
       const g = og();
       g.tube(G(x, y, 0), G(x, y, h), null, 0.5, 0.5, 0.3, 0.3, rgba('#2c2f34'), 6, false);
       g.abox(G(x, y, h + 1.2), 3.2, 1.4, 1.2, rgba('#1c1e22'));
-      g.abox(G(x - Math.sign(x) * 0.2, y - Math.sign(y) * 1.25, h + 1.2), 2.8, 1.1, 0.1, rgba('#fff6d8'), UNLIT);
+      g.abox(G(x - Math.sign(x) * 0.2, y - Math.sign(y) * 1.25, h + 1.2), 2.8, 1.1, 0.1, rgba('#fff6d8'), GLOW);
     };
     const mast = this.mdl?.m.prop_lamp;
     const mastCols = [rgba('#4a4e55'), rgba('#2a2c31'), rgba('#1c1d21'), rgba('#8d8a84'), rgba('#e8c531'), rgba('#5c4127'), rgba('#fff6d8')];
@@ -765,11 +751,12 @@ export class Scene3 {
           const g = og();
           const cc = rgba(wc, 0.55 + R() * 0.45);
           const col2: RGBA = [cc[0] * cc[3], cc[1] * cc[3], cc[2] * cc[3], 1];
-          if (fx) g.abox(G(x + s * (w + 0.3), y + u, v), 0.2, 2.2, 2.6, col2, UNLIT);
-          else g.abox(G(x + u, y + s * (w + 0.3), v), 2.6, 2.2, 0.2, col2, UNLIT);
+          const glo = mul(col2, D === 'neon' ? 0.62 : 0.5);
+          if (fx) g.abox(G(x + s * (w + 0.3), y + u, v), 0.2, 2.2, 2.6, glo, GLOW);
+          else g.abox(G(x + u, y + s * (w + 0.3), v), 2.6, 2.2, 0.2, glo, GLOW);
         }
       }
-      if (D === 'skyline') og().ball([1150, 150, -260], 90, rgba('#ffd89a'), 14, 8, SKY);
+      if (D === 'skyline') og().ball([1150, 150, -260], 90, rgba('#ffd89a'), 14, 8, GLOW);
     } else if (D === 'containers') {
       const cols = ['#8a3b2a', '#2f5f7a', '#3d6b45', '#7a6a2f', '#5a3a6a', '#93502a'];
       const stack = (x: number, y: number, alongX: boolean) => {
@@ -806,12 +793,12 @@ export class Scene3 {
         og().abox(G(0, sd * (HW + 28.2), 15), 260, 0.9, 0.3, rgba('#f2c230'), UNLIT);
         for (let x = -220; x <= 220; x += 26) {
           og().abox(G(x, sd * (HW + 20), 27), 2, 27, 2, rgba('#1a1c1f'));
-          og().abox(G(x + 13, sd * (HW + 12), 53.4), 7, 0.25, 0.9, rgba('#e9ffe9'), UNLIT);
+          og().abox(G(x + 13, sd * (HW + 12), 53.4), 7, 0.25, 0.9, rgba('#e9ffe9'), GLOW);
         }
       }
       for (const sd of [-1, 1]) og().abox(G(sd * 262, 0, 27), 1.5, 27, HW + 32, mul(wall, 0.7));
       og().abox(G(0, 0, 55), 262, 1, HW + 32, rgba('#17181b'));
-      for (let x = -200; x <= 200; x += 40) og().abox(G(x, 0, 53.4), 9, 0.25, 0.9, rgba('#e9ffe9'), UNLIT);
+      for (let x = -200; x <= 200; x += 40) og().abox(G(x, 0, 53.4), 9, 0.25, 0.9, rgba('#e9ffe9'), GLOW);
     } else if (D === 'stands') {
       const wood = rgba('#5c4127');
       for (const sd of [-1, 1]) {
@@ -822,7 +809,7 @@ export class Scene3 {
         og().abox(G(x, 0, 58), 1.2, 1.6, HW + 34, rgba('#3d2a18'));
         for (const y of [-22, 22]) {
           og().tube(G(x, y, 58), G(x, y, 49), null, 0.12, 0.12, 0.12, 0.12, rgba('#1a1a1a'), 4, false);
-          og().ball(G(x, y, 48), 1.5, rgba('#ffe7ad'), 8, 5, UNLIT);
+          og().ball(G(x, y, 48), 1.5, rgba('#ffe7ad'), 8, 5, GLOW);
         }
       }
     }
@@ -830,8 +817,10 @@ export class Scene3 {
     // shafts of light falling from the lamps
     {
       const hz = new Geo(1200, 3600);
-      const lit: RGBA = [1, 0.97, 0.86, 0.035 + a.dark * 0.07];
-      const none: RGBA = [1, 0.97, 0.86, 0];
+      const sh = this.li.shaft;
+      const mx = Math.max(sh[0], sh[1], sh[2], 0.001);
+      const lit: RGBA = [(sh[0] / mx) ** 0.4545, (sh[1] / mx) ** 0.4545, (sh[2] / mx) ** 0.4545, mx];
+      const none: RGBA = [lit[0], lit[1], lit[2], 0];
       if (D !== 'tunnel' && D !== 'stands') {
         for (const x of [-70, 0, 70]) for (const sd of [-1, 1]) hz.tube(G(x, sd * (HW + 17.5), 46), G(x * 0.9, sd * 14, 0), null, 1.6, 1.6, 22, 22, lit, 12, false, UNLIT, none);
       } else if (D === 'stands') {
@@ -1529,7 +1518,7 @@ export class Scene3 {
         Xf = sc(Xf, -1);
       }
       const k = p.gk ? 1.3 : 1;
-      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], [...Array(14).fill(hc), hc, wh(gear ? mesh : rgba(!p.gk && def.num % 4 === 1 ? '#34363c' : '#ecebe4'))]);
+      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], [...Array(14).fill(hc), hc, wh(gear ? mesh : rgba(!p.gk && def.num % 4 === 1 ? '#34363c' : '#ecebe4'))], -1, STICK_MAT);
     } else {
       for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
       g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);
@@ -1588,12 +1577,13 @@ export class Scene3 {
       const far = !big && dq < 1.2;
       const lid = p.gk && M.m.helm_gk ? (far && M.m.helm_gk_lo) || M.m.helm_gk : (far && M.m.helm_lo) || M.m.helm;
       this.skin(g, M, lid, M.rest, cur, Wd, S, O, cols);
+      if (big && !p.gk && M.m.face) this.skin(g, M, M.m.face, M.rest, cur, Wd, S, O, faceCols(SKINS[def.look.skin % 6], hairCol(def.num, def.look.skin), def.num, def.look.skin % 6), [0, 0], FACE_MAT);
       const hs = def.look.hair | 0;
       if (hs && !far) {
         // flow out the back of the lid, and a beard behind the cage
         const hcol = [hairCol(def.num, def.look.skin)];
-        this.skin(g, M, M.m[hs === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, hcol);
-        if (hs === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, hcol);
+        this.skin(g, M, M.m[hs === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, hcol, [0, 0], HAIR_MAT);
+        if (hs === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, hcol, [0, 0], HAIR_MAT);
       }
       const sh = p.gk ? 'shoes_gk' : 'shoes_sk';
       this.skin(g, M, (dq < 1.4 && M.m[sh + '_lo']) || M.m[sh], rest, cur, Wd, S, O, cols);
@@ -1603,12 +1593,9 @@ export class Scene3 {
       // grounding: a touch of occlusion toward the feet, so bodies don't look pasted on
       const base = S * 6.2;
       for (let i = v0; i < g.nv; i++) {
-        const o = i * 13;
+        const o = i * FL;
         const hgt = Math.max(0, Math.min(1, g.v[o + 1] / base));
-        const f = 0.74 + 0.26 * Math.sqrt(hgt);
-        g.v[o + 8] *= f;
-        g.v[o + 9] *= f;
-        g.v[o + 10] *= f;
+        g.v[o + 13] *= 0.62 + 0.38 * Math.sqrt(hgt);
       }
     }
     const hot = !!s.P?.[p.id]?.hot;
@@ -1682,8 +1669,8 @@ export class Scene3 {
     this.skin(g, M, (lo && M.m.helm_lo) || M.m.helm, M.rest, cur, Wd, S, O, cols);
     this.skin(g, M, M.m.shoes_sk_lo || M.m.shoes_sk, M.rest, cur, Wd, S, O, cols);
     if (hair) {
-      this.skin(g, M, M.m[hair === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, [hcol]);
-      if (hair === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, [hcol]);
+      this.skin(g, M, M.m[hair === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, [hcol], [0, 0], HAIR_MAT);
+      if (hair === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, [hcol], [0, 0], HAIR_MAT);
     }
     const W = (l: V3): V3 => {
       const q = Wd(l);
@@ -1697,7 +1684,7 @@ export class Scene3 {
       X = sc(X, -1);
     }
     const hc = cols[2][0] + cols[2][1] + cols[2][2] < 0.75 ? rgba('#e9e9e9') : cols[2];
-    this.rigid(g, M.m.stick, hb, X, dn, Z, Wd, S, O, [...Array(14).fill(hc), hc, rgba('#ecebe4')]);
+    this.rigid(g, M.m.stick, hb, X, dn, Z, Wd, S, O, [...Array(14).fill(hc), hc, rgba('#ecebe4')], -1, STICK_MAT);
   }
 
   /** A rigid prop on the floor at (x, y), its local x pointing along `face`. */
@@ -1743,7 +1730,7 @@ export class Scene3 {
 
   private restRef = new Map<object, V3[]>();
   /** Pose a Blender mesh on the figure's joints: each bone maps its rest frame onto the live one. */
-  private skin(g: Geo, M: PlayerModels, mesh: SkinMesh, rest: Record<string, [V3, V3]>, cur: [V3, V3, V3][], Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], tile: [number, number] = [0, 0]) {
+  private skin(g: Geo, M: PlayerModels, mesh: SkinMesh, rest: Record<string, [V3, V3]>, cur: [V3, V3, V3][], Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], tile: [number, number] = [0, 0], mat: number[] = BODY_MAT) {
     if (!mesh || g.full(mesh.nv, mesh.ni)) return;
     const order = M.order;
     let rr = this.restRef.get(rest);
@@ -1799,11 +1786,11 @@ export class Scene3 {
       const wh1 = Wd(h1);
       for (let i = 0; i < 3; i++) bm[o + 9 + i] = S * wh1[i] + O[i] - (bm[o + i * 3] * h0[0] + bm[o + i * 3 + 1] * h0[1] + bm[o + i * 3 + 2] * h0[2]);
     }
-    this.emit(g, mesh, cols, tile);
+    this.emit(g, mesh, cols, tile, -1, mat);
   }
 
   /** A rigid model placed by a frame in player-local space: o + X*x + Y*y + Z*z. */
-  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], glow = -1) {
+  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], glow = -1, mat: number[] = PROP_MAT) {
     if (g.full(mesh.nv, mesh.ni)) return;
     const bm = this.bm;
     const ax = [Wd(X), Wd(Y), Wd(Z)];
@@ -1815,15 +1802,15 @@ export class Scene3 {
       }
     const wo = Wd(o);
     for (let i = 0; i < 3; i++) bm[9 + i] = S * wo[i] + O[i];
-    this.emit(g, mesh, cols, [0, 0], glow);
+    this.emit(g, mesh, cols, [0, 0], glow, mat);
   }
 
-  /** `glow`: a zone drawn unlit (lamp glass). */
-  private emit(g: Geo, mesh: SkinMesh, cols: RGBA[], tile: [number, number], glow = -1) {
+  /** `glow`: a zone that gives off light (lamp glass). `mat`: what each zone is made of. */
+  private emit(g: Geo, mesh: SkinMesh, cols: RGBA[], tile: [number, number], glow: number, mat: number[]) {
     const bm = this.bm;
     const base = g.nv;
     const V = g.v;
-    const { pos, nrm, b0, b1, w, zone } = mesh;
+    const { pos, nrm, b0, b1, w, zone, ao } = mesh;
     for (let i = 0; i < mesh.nv; i++) {
       const px = pos[i * 3];
       const py = pos[i * 3 + 1];
@@ -1852,7 +1839,7 @@ export class Scene3 {
       const nl = 1 / (Math.sqrt(NX * NX + NY * NY + NZ * NZ) || 1);
       const zi = zone[i];
       const col = cols[zi];
-      const o = (base + i) * 13;
+      const o = (base + i) * FL;
       V[o] = X;
       V[o + 1] = Y;
       V[o + 2] = Zz;
@@ -1871,7 +1858,11 @@ export class Scene3 {
       V[o + 9] = col[1];
       V[o + 10] = col[2];
       V[o + 11] = col[3];
-      V[o + 12] = zi === glow ? UNLIT : LIT;
+      V[o + 12] = zi === glow ? GLOW : mat[zi] ?? LIT;
+      V[o + 13] = ao[i];
+      // rest-pose position, for folds that stay put on the cloth as he moves
+      V[o + 14] = pz + px * 0.7;
+      V[o + 15] = py;
     }
     g.nv += mesh.nv;
     const I = g.i;
@@ -1927,7 +1918,8 @@ export class Scene3 {
     this.vp = mmul(perspective(0.42, w / h, 1, 200), lookAt(this.eye, this.look, [0, 1, 0]));
     this.figure(g, p, v, 0);
     gl.upload(this.dyn, g);
-    gl.begin(this.vp, { L: norm([0.55, 0.9, -0.5]), amb: [0.62, 0.62, 0.66], sun: [0.62, 0.6, 0.55], fog: [0, 0, 0], fogR: [5000, 9000], t: v.t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
+    const k1 = rgba(this.kits[p.team].c1);
+    gl.begin(this.vp, studioLight([k1[0] ** 2.2, k1[1] ** 2.2, k1[2] ** 2.2]), { t: v.t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
     gl.rim(1);
     gl.draw(this.dyn);
     gl.rim(0);
@@ -1935,6 +1927,7 @@ export class Scene3 {
 
   draw(v: RView, dt: number, ex: Extra) {
     const gl = this.gl;
+    if (gl.lost) return;
     const g = this.gDyn;
     g.reset();
     this.hiN = 0;
@@ -1962,7 +1955,7 @@ export class Scene3 {
         const v0 = gh.nv;
         this.figure(gh, p, v, dt);
         const al = this.ghA[p.id];
-        for (let i = v0; i < gh.nv; i++) gh.v[i * 13 + 11] *= al;
+        for (let i = v0; i < gh.nv; i++) gh.v[i * FL + 11] *= al;
       } else this.figure(g, p, v, dt);
     }
     gl.upload(this.ghostB, gh);
@@ -2114,18 +2107,38 @@ export class Scene3 {
     this.buildNet(this.gNet, this.time);
     gl.upload(this.netB, this.gNet);
 
-    gl.begin(this.vp, { L: this.L, amb: this.amb, sun: this.sun, fog: this.fog, fogR: [320, 1100], t: v.t, hype: this.fx.hype, clear: this.clear, eye: this.eye });
+    // the shadow map covers whoever is on screen
+    const lo: V3 = [1e9, 0, 1e9];
+    const hi: V3 = [-1e9, 7.5, -1e9];
+    for (const p of v.P) {
+      const q = this.project(p.x, p.y, 2, this.prj);
+      if (q[2] <= 0 || q[0] < -80 || q[0] > this.W + 80 || q[1] < -80 || q[1] > this.H + 120) continue;
+      lo[0] = Math.min(lo[0], p.x - 4);
+      hi[0] = Math.max(hi[0], p.x + 4);
+      lo[2] = Math.min(lo[2], p.y - 4);
+      hi[2] = Math.max(hi[2], p.y + 4);
+    }
+    if (hi[0] < lo[0]) {
+      lo[0] = lo[2] = -10;
+      hi[0] = hi[2] = 10;
+    }
+    const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB]);
+    // close cameras get a shallow focus, like a long lens at floor level
+    gl.dof = close ? { at: Math.max(12, Math.hypot(this.look[0] - this.eye[0], this.look[1] - this.eye[1], this.look[2] - this.eye[2])), k: v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
+    gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
-    const gloss = this.refl ? GLOSS[this.arena.surface] + (this.arena.weather === 'rain' ? 0.1 : 0) : 0;
-    if (gloss > 0) gl.glossFloor(this.floorB, [this.casters, this.dyn], gloss);
-    else gl.draw(this.floorB);
+    const gloss = this.refl ? GLOSS[this.arena.surface] : 0;
+    if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5]], gloss);
+    else gl.floor(this.floorB);
     gl.draw(this.aoB, true);
     gl.draw(this.boardB, false, true);
     gl.draw(this.rings, true);
-    const sa = 0.34 - this.arena.dark * 0.12;
-    gl.shadow(this.casters, sa);
-    gl.shadow(this.dyn, sa);
-    gl.shadow(this.ghostB, sa * 0.7);
+    if (!mapped) {
+      const sa = 0.34 - this.arena.dark * 0.12;
+      gl.shadow(this.casters, sa);
+      gl.shadow(this.dyn, sa);
+      gl.shadow(this.ghostB, sa * 0.7);
+    }
     gl.draw(this.casters);
     gl.draw(this.topB);
     gl.rim(1);
@@ -2134,7 +2147,8 @@ export class Scene3 {
     gl.rim(0);
     gl.draw(this.signB);
     gl.draw(this.netB, true);
-    gl.draw(this.hazeB, true);
+    gl.draw(this.hazeB, true, false, true);
     gl.draw(this.glassB, true, true);
+    gl.end();
   }
 }

@@ -3,7 +3,8 @@ import '@fontsource/permanent-marker';
 import './styles.css';
 import { applyAudioSettings, titleScreen } from './ui/menus';
 import { getModels } from './game/models';
-import { takeLinkParam } from './store';
+import { save, takeLinkParam } from './store';
+import { setGfx } from './game/render';
 import './ui/install';
 import { initAds } from './ads';
 
@@ -35,5 +36,6 @@ document.addEventListener('dblclick', (e) => e.preventDefault());
 
 Promise.race([Promise.all([document.fonts.load('20px Anton'), document.fonts.load('20px "Permanent Marker"')]), new Promise((r) => setTimeout(r, 2500))]).then(() => {
   applyAudioSettings();
+  setGfx(save.settings.gfx);
   titleScreen();
 });

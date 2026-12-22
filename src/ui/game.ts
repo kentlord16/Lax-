@@ -11,7 +11,7 @@ import { audio } from '../game/audio';
 import { Match, MatchResult, NetLink } from '../game/match';
 import { Peer, net } from '../game/net';
 import { lum, portrait } from '../game/render';
-import { cfgForDifficulty, defaultCfg } from '../sim/sim';
+import { cfgForDifficulty, defaultCfg, step } from '../sim/sim';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { DIVS, ordinal, rankOf, standings } from '../league';
@@ -727,4 +727,4 @@ function recruit(spec: Spec) {
 }
 
 // Dev-only hooks for poking at the game from the console / test scripts.
-if (import.meta.env.DEV) (window as any).__dev = { play, TEAMS, ARENAS, save };
+if (import.meta.env.DEV) (window as any).__dev = { play, TEAMS, ARENAS, save, step };

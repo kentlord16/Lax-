@@ -8,7 +8,7 @@ import { bannerSlot } from '../ads';
 import { TEAMS, overall, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
-import { portrait } from '../game/render';
+import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
@@ -600,6 +600,12 @@ export function settingsScreen() {
             slider('zoom', 0.8, 1.3),
             h('label', null, '3D camera'),
             tog('broadcast'),
+            h('label', null, 'Graphics'),
+            seg([['AUTO', 'auto'], ['BEST', 'high'], ['SMOOTH', 'smooth']] as [string, GfxMode][], s.gfx, (v) => {
+              s.gfx = v;
+              setGfx(v, true);
+              persist();
+            }),
             h('label', null, 'Left-handed layout'),
             tog('lefty'),
             h('label', null, 'Sprint at stick edge'),

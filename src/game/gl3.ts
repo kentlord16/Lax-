@@ -1,15 +1,22 @@
-// A very small WebGL layer: one shader, CPU-built triangle batches, planar shadows.
-// Everything in the 3D view goes through here so the game ships no 3D library.
+// A small WebGL layer: one lit shader over CPU-built triangle batches, a shadow map, and a post chain
+// (HDR target, bloom, close-up depth of field, tone curve and grade). No 3D library.
+// WebGL2 gets all of it; a WebGL1-only device falls back to the same shader drawn straight to the
+// canvas with flat shadows on the floor.
 
 export type V3 = [number, number, number];
 export type RGBA = [number, number, number, number];
 
-const FL = 13; // floats per vertex: pos3 normal3 uv2 colour4 flag1
+export const FL = 16; // floats per vertex: pos3 normal3 uv2 colour4 flag1 occlusion1 detail2
 
-// flags: 0 lit, 1 unlit, 2 unlit and no fog (sky), 10+ lit and bobbing with the crowd
-export const LIT = 0;
+// flags: what a surface is made of. 10+ is a fan (lit, bobbing with the crowd).
+export const LIT = 0; // matte
 export const UNLIT = 1;
-export const SKY = 2;
+export const SKY = 2; // the dome
+export const METAL = 3;
+export const GLOSS = 4; // helmet shells, painted plastic
+export const SKIN = 5;
+export const CLOTH = 6;
+export const GLOW = 8; // lamps, neon, digits: brighter than white, so they bloom
 
 const colCache = new Map<string, RGBA>();
 export function rgba(c: string, a = 1): RGBA {
@@ -60,7 +67,7 @@ export class Geo {
   full(v = 400, i = 1200) {
     return (this.nv + v) * FL > this.v.length || this.ni + i > this.i.length;
   }
-  vert(p: V3, n: V3, u: number, w: number, c: RGBA, flag = 0): number {
+  vert(p: V3, n: V3, u: number, w: number, c: RGBA, flag = 0, ao = 1): number {
     if ((this.nv + 1) * FL > this.v.length) return 0;
     const o = this.nv * FL;
     const v = this.v;
@@ -77,6 +84,9 @@ export class Geo {
     v[o + 10] = c[2];
     v[o + 11] = c[3];
     v[o + 12] = flag;
+    v[o + 13] = ao;
+    v[o + 14] = 0;
+    v[o + 15] = 0;
     return this.nv++;
   }
   tri(a: number, b: number, c: number) {
@@ -192,6 +202,17 @@ export function perspective(fovy: number, aspect: number, near: number, far: num
   m[14] = (2 * far * near) / (near - far);
   return m;
 }
+export function ortho(l: number, r: number, b: number, t: number, n: number, f: number): M4 {
+  const m = new Float32Array(16);
+  m[0] = 2 / (r - l);
+  m[5] = 2 / (t - b);
+  m[10] = -2 / (f - n);
+  m[12] = -(r + l) / (r - l);
+  m[13] = -(t + b) / (t - b);
+  m[14] = -(f + n) / (f - n);
+  m[15] = 1;
+  return m;
+}
 export function lookAt(e: V3, c: V3, up: V3): M4 {
   const f = norm(sub(c, e));
   const s = norm(cross(f, up));
@@ -223,62 +244,269 @@ export function mmul(a: M4, b: M4): M4 {
   return o;
 }
 
-// ---------------------------------------------------------------- GL
+// ---------------------------------------------------------------- shaders
+
+/** GLSL written once: ES 3.00 under WebGL2, ES 1.00 under WebGL1. */
+const head2 = (frag: boolean) =>
+  `#version 300 es\n#define GL2 1\n#define attribute in\n#define varying ${frag ? 'in' : 'out'}\n#define texture2D texture\n` +
+  (frag ? 'precision highp float;\nprecision highp sampler2DShadow;\nout vec4 oC;\n#define gl_FragColor oC\n' : 'precision highp float;\n');
+const head1 = (frag: boolean) => (frag ? '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' : '');
 
 const VS = `
-attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute vec4 aC; attribute float aF;
+attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute vec4 aC; attribute float aF; attribute float aO; attribute vec2 aD;
 uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow; uniform float uT; uniform float uHype;
-varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW;
+varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO; varying vec2 vDt;
 void main(){
   vec3 p = aP;
   if (aF >= 10.0) p.y += abs(sin(uT * 9.0 + aF * 7.3)) * uHype * 0.9;
   vec4 w = vec4(p, 1.0);
   if (uShadow > 0.5) w = uSh * w;
   gl_Position = uVP * w;
-  vN = aN; vU = aU; vC = aC; vF = aF; vD = gl_Position.w; vW = w.xyz;
+  vN = aN; vU = aU; vF = aF; vD = gl_Position.w; vW = w.xyz; vO = aO; vDt = aD;
+  // colours are authored in sRGB; light them in linear
+  vC = vec4(pow(aC.rgb, vec3(2.2)), aC.a);
 }`;
+
+const TONE = `
+vec3 tone(vec3 c){
+  // rolls highlights off above ~0.76 and leaves everything under it alone, so kit colours stay true
+  float x = min(c.r, min(c.g, c.b));
+  float o = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  c -= o;
+  float p = max(c.r, max(c.g, c.b));
+  if (p < 0.76) return c;
+  float d = 0.24;
+  float np = 1.0 - d * d / (p + d - 0.76);
+  c *= np / p;
+  float g = 1.0 - 1.0 / (0.15 * (p - np) + 1.0);
+  return mix(c, vec3(np), g);
+}
+vec3 grade(vec3 c, vec3 lift, vec3 gain, float con, float sat){
+  c = pow(max(c, 0.0), vec3(1.0 / 2.2));
+  c = c * gain + lift * (1.0 - c);
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c = mix(vec3(l), c, sat);
+  c = clamp(c, 0.0, 1.0);
+  return mix(c, c * c * (3.0 - 2.0 * c), con);
+}`;
+
 const FS = `
-precision mediump float;
-uniform sampler2D uTex; uniform float uUseTex; uniform vec3 uL; uniform vec3 uAmb; uniform vec3 uSun;
-uniform vec3 uFog; uniform vec2 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim;
-uniform float uRef; uniform float uA;
-varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW;
+uniform sampler2D uTex; uniform float uUseTex; uniform sampler2D uNz; uniform sampler2D uLM; uniform vec2 uLMr;
+uniform vec3 uL; uniform vec3 uSun; uniform vec3 uSky; uniform vec3 uGnd;
+uniform vec3 uR1; uniform vec3 uR1c; uniform vec3 uR2; uniform vec3 uR2c;
+uniform vec3 uLamp[6]; uniform vec3 uLampC;
+uniform vec3 uFog; uniform vec3 uTop; uniform vec3 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim;
+uniform float uRef; uniform float uK; uniform float uFloor; uniform vec4 uFl; uniform float uGlow; uniform float uT; uniform float uQ;
+uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS;
+#ifdef GL2
+uniform sampler2DShadow uSM; uniform mat4 uSMm; uniform float uSMt;
+#endif
+varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO; varying vec2 vDt;
+${TONE}
+vec4 tx(vec2 uv){
+  vec4 t = texture2D(uTex, uv);
+#ifndef GL2
+  t.rgb = pow(t.rgb, vec3(2.2));
+#endif
+  return t;
+}
+#ifdef GL2
+float shade(vec3 w, vec3 n){
+  if (uSMt <= 0.0) return 1.0;
+  vec4 q = uSMm * vec4(w + n * 0.14 + uL * 0.05, 1.0);
+  vec3 s = q.xyz * 0.5 + 0.5;
+  if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 1.0 || s.z >= 1.0) return 1.0;
+  s.z -= 0.0012;
+  float t = uSMt;
+  if (uQ < 1.5) {
+    return (texture(uSM, s + vec3(-0.6, -0.9, 0.0) * t) + texture(uSM, s + vec3(0.9, -0.6, 0.0) * t)
+          + texture(uSM, s + vec3(-0.9, 0.6, 0.0) * t) + texture(uSM, s + vec3(0.6, 0.9, 0.0) * t)) * 0.25;
+  }
+  float a = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += texture(uSM, s + vec3(float(i) + float(j) * 0.4, float(j) - float(i) * 0.4, 0.0) * t * 1.7);
+  return a / 9.0;
+}
+#endif
 void main(){
   if (uShF > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uShA); return; }
   vec4 c = vC;
-  if (uUseTex > 0.5 && vU.x > 1.5) { vec4 t = texture2D(uTex, vU - vec2(2.0, 0.0)); c.rgb = mix(c.rgb, t.rgb, t.a); }
-  else if (uUseTex > 0.5 && vU.x > -0.5) { vec4 t = texture2D(uTex, vU); if (t.a < 0.08) discard; c *= t; }
+  if (uUseTex > 0.5 && vU.x > 1.5) { vec4 t = tx(vU - vec2(2.0, 0.0)); c.rgb = mix(c.rgb, t.rgb, t.a); }
+  else if (uUseTex > 0.5 && vU.x > -0.5) { vec4 t = tx(vU); if (t.a < 0.08) discard; c *= t; }
   vec3 col = c.rgb;
-  if (vF < 0.5 || vF >= 10.0) {
+  float al = c.a;
+  bool crowd = vF >= 10.0;
+  bool skyF = vF > 1.5 && vF < 2.5;
+  if (vF > 7.5 && vF < 8.5) col *= uGlow;
+  else if (skyF) {
+    vec3 d = normalize(vW - uEye);
+    float h = clamp(d.y * 2.6 + 0.12, 0.0, 1.0);
+    col = mix(uFog, uTop, pow(h, 0.7));
+    vec2 p = d.xz / (max(d.y, 0.0) + 0.22);
+    float cl = texture2D(uNz, p * 0.07 + uT * 0.0012).b * 0.65 + texture2D(uNz, p * 0.19 - uT * 0.002).b * 0.35;
+    cl = smoothstep(0.42, 0.78, cl) * smoothstep(0.0, 0.18, d.y);
+    col = mix(col, mix(uFog * 1.25, uTop * 1.6, h) + uSun * 0.02, cl * 0.55);
+  } else if (vF < 0.5 || vF > 2.5) {
     vec3 n = normalize(vN);
+    vec3 v = normalize(uEye - vW);
+    float ao = 0.08 + 0.92 * vO;
+    float shin = 10.0; float ks = 0.02; float env = 0.0; float wrap = 0.0;
+    vec3 alb = col;
+    float wet = 0.0;
+    bool cloth = vF > 5.5 && vF < 6.5;
+    if (uFloor > 0.5) {
+      vec4 nz = texture2D(uNz, vW.xz * 0.13);
+      float fade = clamp(1.0 - vD / 150.0, 0.0, 1.0);
+      vec4 nf = texture2D(uNz, vW.xz * 0.61);
+      float pud = texture2D(uNz, vW.xz * 0.011 + 0.37).b * 0.7 + nz.b * 0.3;
+      wet = smoothstep(0.96 - uFl.x, 1.2 - uFl.x, pud);
+      n = normalize(n + vec3(nz.r - 0.5, 0.0, nz.g - 0.5) * uFl.w * (1.0 - wet * 0.93) + vec3(nf.r - 0.5, 0.0, nf.g - 0.5) * uFl.w * fade * (1.0 - wet));
+      alb *= 0.86 + 0.28 * nz.a;
+      alb *= 1.0 + (nf.a - 0.5) * 0.5 * fade * (1.0 - wet);
+      alb *= 1.0 - 0.3 * wet;
+      if (uFl.x > 0.4 && wet > 0.02) {
+        // rain keeps the puddles shivering
+        vec4 rp = texture2D(uNz, vW.xz * 0.21 + vec2(uT * 0.05, -uT * 0.037));
+        vec4 rq = texture2D(uNz, vW.zx * 0.27 - vec2(uT * 0.043, uT * 0.06));
+        n = normalize(n + vec3(rp.r + rq.g - 1.0, 0.0, rp.g + rq.r - 1.0) * 0.16 * wet);
+      }
+      shin = mix(uFl.y, 260.0, wet); ks = mix(uFl.z, 0.05, wet); env = 0.25 * uFl.z / 0.04 + wet * 0.9;
+    }
+    else if (vF > 2.5 && vF < 3.5) { shin = 60.0; ks = 0.55; env = 0.7; alb *= 0.55; }
+    else if (vF > 3.5 && vF < 4.5) { shin = 130.0; ks = 0.05; env = 1.0; }
+    else if (vF > 4.5 && vF < 5.5) { shin = 22.0; ks = 0.035; wrap = 0.3; ao = 0.42 + 0.58 * ao; }
+    else if (cloth) {
+      shin = 9.0; ks = 0.025; wrap = 0.12;
+#ifdef GL2
+      if (uQ > 0.5 && vD < 95.0) {
+        // cloth folds: a height field in rest-pose space, turned into a bump by screen derivatives
+        float hh = texture2D(uNz, vec2(vDt.x * 0.17, vDt.y * 0.075)).b * 0.75 + texture2D(uNz, vec2(vDt.x * 0.33 + vDt.y * 0.1, vDt.y * 0.13)).b * 0.3;
+        vec3 px = dFdx(vW); vec3 py = dFdy(vW);
+        vec3 r1 = cross(py, n); vec3 r2 = cross(n, px);
+        float dt = dot(px, r1);
+        vec3 gr = sign(dt) * (dFdx(hh) * r1 + dFdy(hh) * r2);
+        n = normalize(abs(dt) * n - 0.55 * clamp(1.4 - vD / 70.0, 0.0, 1.0) * gr);
+        ao *= 0.82 + 0.36 * hh;
+      }
+#endif
+    }
     float nl = dot(n, uL);
-    float d = max(nl, 0.0);
-    float wrap = nl * 0.5 + 0.5;
-    vec3 base = col;
-    col *= uAmb * (0.7 + 0.3 * n.y) + uSun * (d * 0.8 + wrap * wrap * 0.3);
-    if (n.y > 0.97 && vW.y < 0.08) {
-      // sealed concrete: a broad soft sheen toward the lamps
-      vec3 ve = normalize(uEye - vW);
-      float h = max(dot(n, normalize(ve + uL)), 0.0);
-      col += uSun * (pow(h, 14.0) * 0.14 + pow(h, 90.0) * 0.08);
+    float sh = 1.0;
+#ifdef GL2
+    if (!crowd && nl > -0.3) sh = shade(vW, n);
+#endif
+    vec3 lm = texture2D(uLM, vW.xz * uLMr + 0.5).rgb * 2.0;
+    vec3 key = uSun * lm;
+    float d = max((nl + wrap) / (1.0 + wrap), 0.0);
+    vec3 hemi = mix(uGnd, uSky, n.y * 0.5 + 0.5) * (0.35 + 0.65 * dot(lm, vec3(0.333)));
+    vec3 lit = hemi * ao + key * d * sh * (0.6 + 0.4 * ao);
+    if (vF > 4.5 && vF < 5.5) lit += key * vec3(0.07, 0.022, 0.012) * max(0.0, 1.0 - abs(nl) * 2.0) * sh;
+    float nv = max(dot(n, v), 0.0);
+    float f5 = pow(1.0 - nv, 5.0);
+    // a soft fill from the camera side when he's close, so faces read behind the cage
+    lit += uRim * (uSky * 0.7 + key * 0.16) * nv * smoothstep(30.0, 9.0, vD) * (0.35 + 0.65 * ao) * (1.0 - 0.85 * sh * max(nl, 0.0));
+    // two coloured back lights, seen on the edges of bodies
+    float e1 = max(dot(n, uR1), 0.0); float e2 = max(dot(n, uR2), 0.0);
+    float edge = pow(1.0 - nv, 2.2);
+    // (a little less on pale cloth, which would otherwise take the lamp's colour whole)
+    float pale = 1.0 - 0.45 * dot(alb, vec3(0.333));
+    vec3 back = (uR1c * e1 + uR2c * e2) * (0.18 + 1.35 * edge) * pale;
+    lit += back * (0.25 + 0.75 * uRim) * ao;
+    col = alb * lit;
+    // highlights
+    vec3 F = (vF > 2.5 && vF < 3.5) ? c.rgb * 0.9 : vec3(ks + (1.0 - ks) * f5 * (shin > 40.0 ? 0.6 : 0.12));
+    float nh = max(dot(n, normalize(v + uL)), 0.0);
+    col += key * sh * F * pow(nh, shin) * (shin + 6.0) * 0.045 * max(nl, 0.0);
+    col += uRim * 0.05 * edge * (uSky + key * 0.3) * (cloth ? 1.0 : 0.5);
+    if (env > 0.0) {
+      vec3 r = reflect(-v, n);
+      vec3 ev = mix(uFog * 1.2 + uGnd * 0.4, uTop * 1.3 + uSky * 0.25, clamp(r.y * 1.6, 0.0, 1.0));
+      float sp = 0.0;
+      if (uFloor > 0.5) {
+        // lamps in the floor: a broad sheen, and a tighter streak where it's wet (long toward the eye)
+        vec3 rs = normalize(vec3(r.x, r.y * 0.6, r.z));
+        for (int i = 0; i < 6; i++) {
+          vec3 ld = normalize(uLamp[i] - vW);
+          float a = max(dot(rs, normalize(vec3(ld.x, ld.y * 0.6, ld.z))), 0.0);
+          sp += pow(a, uFl.y) * 0.5 + wet * pow(a, 90.0) * 3.0;
+        }
+        ev += (uFog * 3.0 + uSky * 0.5) * wet;
+      } else for (int i = 0; i < 6; i++) sp += pow(max(dot(r, normalize(uLamp[i] - vW)), 0.0), 240.0) * 14.0;
+      col += F * env * ao * (ev + uLampC * sp);
     }
-    if (uRim > 0.0) {
-      vec3 vd = normalize(uEye - vW);
-      float r = pow(1.0 - max(dot(n, vd), 0.0), 3.0);
-      col += base * r * uRim * 0.45 * (uAmb + uSun);
-      col += pow(max(dot(n, normalize(vd + uL)), 0.0), 28.0) * uRim * 0.16 * uSun;
-    }
+    if (uFloor > 0.5 && uK > 0.0) al = 1.0 - uK * (0.3 + 0.7 * wet) * clamp(0.35 + f5 * 2.0, 0.0, 1.0);
+    if (uFloor > 0.5 && uK < 0.0) al = 1.0;
   }
-  if (vF < 1.5 || vF >= 10.0) col = mix(col, uFog, clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0));
+  if (!skyF) {
+    float fg = clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
+    fg = max(fg, (1.0 - exp(-max(vD - 40.0, 0.0) * uFogR.z)) * (vF > 0.5 && vF < 1.5 ? 0.0 : 1.0));
+    col = mix(col, uFog, fg);
+  }
   if (uRef > 0.5) {
-    // mirrored under the floor: strongest at the feet, gone by the shoulders
-    float f = clamp(1.0 + vW.y / 6.5, 0.0, 1.0);
+    // mirrored under the floor: strongest at the feet, fading as it goes down
+    float f = clamp(1.0 + vW.y / uRef, 0.0, 1.0);
     if (f < 0.02) discard;
-    gl_FragColor = vec4(col * 0.92, f);
-    return;
+    al = f;
   }
-  gl_FragColor = vec4(col, c.a * uA);
+  if (uDirect > 0.5) col = grade(tone(col * uExp), uLift, uGain, uCS.x, uCS.y);
+  else col = min(col, vec3(24.0));
+  gl_FragColor = vec4(col, al);
 }`;
+
+const SVS = `attribute vec3 aP; uniform mat4 uVP; void main(){ gl_Position = uVP * vec4(aP, 1.0); }`;
+const SFS = `void main(){ gl_FragColor = vec4(1.0); }`;
+
+const PVS = `attribute vec2 aP; varying vec2 vU; void main(){ vU = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); }`;
+/** Halve the image with a soft tent; the first step also keeps only what's brighter than the knee. */
+const DOWN = `
+uniform sampler2D uA; uniform vec2 uPx; uniform vec2 uKn; varying vec2 vU;
+void main(){
+  vec3 a = texture2D(uA, vU + uPx * vec2(-1.0, -1.0)).rgb; vec3 b = texture2D(uA, vU + uPx * vec2(1.0, -1.0)).rgb;
+  vec3 c = texture2D(uA, vU + uPx * vec2(-1.0, 1.0)).rgb; vec3 d = texture2D(uA, vU + uPx * vec2(1.0, 1.0)).rgb;
+  vec3 o;
+  if (uKn.x > 0.0) {
+    // weigh by brightness first so one hot pixel doesn't flicker as it crosses the grid
+    a *= 1.0 / (1.0 + max(a.r, max(a.g, a.b)) * 0.25); b *= 1.0 / (1.0 + max(b.r, max(b.g, b.b)) * 0.25);
+    c *= 1.0 / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); d *= 1.0 / (1.0 + max(d.r, max(d.g, d.b)) * 0.25);
+    o = (a + b + c + d) * 0.25;
+    float m = max(o.r, max(o.g, o.b));
+    float k = clamp(m - uKn.x + uKn.y, 0.0, 2.0 * uKn.y);
+    k = max(k * k / (4.0 * uKn.y), m - uKn.x) / max(m, 0.0001);
+    o *= k;
+  } else o = (a + b + c + d) * 0.25;
+  gl_FragColor = vec4(o, 1.0);
+}`;
+const UP = `
+uniform sampler2D uA; uniform vec2 uPx; uniform float uW; varying vec2 vU;
+void main(){
+  vec3 o = texture2D(uA, vU).rgb * 4.0;
+  o += (texture2D(uA, vU + uPx * vec2(1.0, 0.0)).rgb + texture2D(uA, vU - uPx * vec2(1.0, 0.0)).rgb + texture2D(uA, vU + uPx * vec2(0.0, 1.0)).rgb + texture2D(uA, vU - uPx * vec2(0.0, 1.0)).rgb) * 2.0;
+  o += texture2D(uA, vU + uPx).rgb + texture2D(uA, vU - uPx).rgb + texture2D(uA, vU + uPx * vec2(1.0, -1.0)).rgb + texture2D(uA, vU + uPx * vec2(-1.0, 1.0)).rgb;
+  gl_FragColor = vec4(o * uW / 16.0, 1.0);
+}`;
+const COMP = `
+uniform sampler2D uA; uniform sampler2D uB; uniform sampler2D uC; uniform sampler2D uDp; uniform float uBl; uniform vec3 uDof; uniform vec2 uNF;
+uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS; uniform vec2 uVg; uniform float uT; varying vec2 vU;
+${TONE}
+void main(){
+  vec3 c = texture2D(uA, vU).rgb;
+  if (uDof.y > 0.0) {
+    float z = texture2D(uDp, vU).r * 2.0 - 1.0;
+    float w = 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x));
+    float coc = clamp(abs(1.0 / uDof.x - 1.0 / w) * uDof.y - uDof.z, 0.0, 1.0);
+    c = mix(c, texture2D(uC, vU).rgb, coc);
+  }
+  if (uBl > 0.0) c += texture2D(uB, vU).rgb * uBl;
+  vec2 q = vU - 0.5;
+  float vg = 1.0 - uVg.x * smoothstep(0.12, 0.62, dot(q, q) * (1.0 + uVg.y));
+  c *= uExp * vg;
+  c = grade(tone(c), uLift, uGain, uCS.x, uCS.y);
+  // a breath of grain, which also hides banding in the dark gradients
+  float r = fract(sin(dot(gl_FragCoord.xy + fract(uT) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+  c += (r - 0.5) * 0.022;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// ---------------------------------------------------------------- GL
 
 export interface Batch {
   vb: WebGLBuffer;
@@ -287,40 +515,227 @@ export interface Batch {
   tex: WebGLTexture | null;
 }
 
+/** How a place is lit and graded. Colours are linear and may go past 1. */
+export interface Light {
+  L: V3; // toward the key light
+  sun: V3;
+  sky: V3; // light from above
+  gnd: V3; // bounce from below
+  r1: V3; // back light 1: direction toward it, colour
+  r1c: V3;
+  r2: V3;
+  r2c: V3;
+  lamps: V3[]; // up to 6 lamp positions (GL coords), mirrored in shiny things
+  lampC: V3;
+  fog: V3;
+  top: V3; // sky overhead
+  fogR: [number, number, number]; // start, end, near-haze density
+  exp: number;
+  lift: V3;
+  gain: V3;
+  con: number;
+  sat: number;
+  bloom: number;
+  glow: number; // how far past white the lamps and neon go
+  wet: number; // 0 dry .. 1 flooded
+  shin: number; // floor highlight tightness and strength
+  ks: number;
+  bump: number;
+}
+
+export interface Frame {
+  t: number;
+  hype: number;
+  eye: V3;
+  clear?: V3;
+  clearA?: number;
+}
+
+interface Tgt {
+  fb: WebGLFramebuffer;
+  tex: WebGLTexture;
+  w: number;
+  h: number;
+}
+
+type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a: number[] };
+
+const LMX = 150; // the light map covers this far each way from centre floor
+const LMY = 92;
+export const LM_HALF: [number, number] = [LMX, LMY];
+
+/** Tiling noise: RG a fine normal, B soft blobs (puddles, folds, clouds), A grain. */
+function noiseTex(): Uint8Array {
+  const N = 256;
+  const lat = (seed: number, P: number) => {
+    let a = seed;
+    const v = new Float32Array(P * P);
+    for (let i = 0; i < v.length; i++) {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      v[i] = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+    return (x: number, y: number) => {
+      const fx = (x / N) * P;
+      const fy = (y / N) * P;
+      const ix = Math.floor(fx);
+      const iy = Math.floor(fy);
+      const s = (q: number) => q * q * (3 - 2 * q);
+      const ux = s(fx - ix);
+      const uy = s(fy - iy);
+      const g = (i: number, j: number) => v[(((j % P) + P) % P) * P + (((i % P) + P) % P)];
+      return (g(ix, iy) * (1 - ux) + g(ix + 1, iy) * ux) * (1 - uy) + (g(ix, iy + 1) * (1 - ux) + g(ix + 1, iy + 1) * ux) * uy;
+    };
+  };
+  const f1 = lat(11, 64);
+  const f2 = lat(12, 128);
+  const b1 = lat(21, 5);
+  const b2 = lat(22, 11);
+  const b3 = lat(23, 23);
+  const g1 = lat(31, 32);
+  const g2 = lat(32, 128);
+  const ht = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) ht[y * N + x] = f1(x, y) * 0.55 + f2(x, y) * 0.45;
+  const d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const o = (y * N + x) * 4;
+      const h = ht[y * N + x];
+      d[o] = 128 + 180 * (h - ht[y * N + ((x + 1) % N)]);
+      d[o + 1] = 128 + 180 * (h - ht[((y + 1) % N) * N + x]);
+      d[o + 2] = 255 * Math.max(0, Math.min(1, (b1(x, y) * 0.55 + b2(x, y) * 0.3 + b3(x, y) * 0.15 - 0.5) * 1.5 + 0.5));
+      d[o + 3] = 255 * (g1(x, y) * 0.4 + g2(x, y) * 0.6);
+    }
+  return d;
+}
+
 export class GL3 {
   gl: WebGLRenderingContext;
-  prog: WebGLProgram;
-  private loc: Record<string, WebGLUniformLocation | null> = {};
-  private att: number[] = [];
+  /** The same context when it is WebGL2, else null. */
+  g2: WebGL2RenderingContext | null = null;
+  /** Draws straight to the canvas (portraits, WebGL1): no post chain, no shadow map. */
+  direct: boolean;
+  /** 2 everything, 1 lighter shadows and no close-up blur, 0 no bloom and a small shadow map. */
+  q = 2;
+  private main!: Prog;
+  private sprog!: Prog;
+  private down!: Prog;
+  private up!: Prog;
+  private comp!: Prog;
   private aniso: any;
-  private white: WebGLTexture;
+  private white!: WebGLTexture;
+  private grey!: WebGLTexture;
+  private noise!: WebGLTexture;
+  private tri!: WebGLBuffer;
+  private lm: WebGLTexture | null = null;
+  // targets
+  private ms: { fb: WebGLFramebuffer; col: WebGLRenderbuffer; dep: WebGLRenderbuffer } | null = null;
+  private res: (Tgt & { dep: WebGLTexture }) | null = null;
+  private chain: Tgt[] = [];
+  private blur: Tgt[] = [];
+  private tw = 0;
+  private th = 0;
+  private tq = -1;
+  private sm: { fb: WebGLFramebuffer; tex: WebGLTexture; size: number } | null = null;
+  private smM: M4 = new Float32Array(16);
+  private smOn = false;
+  private hdr: [number, number, number] = [0, 0, 0]; // internal format, format, type
+  private li!: Light;
+  private fr!: Frame;
+  /** Close-up blur: distance in focus and strength (0 off). Set by the scene each frame. */
+  dof: { at: number; k: number } = { at: 60, k: 0 };
+  near = 2;
+  far = 3000;
   W = 1;
   H = 1;
+  lost = false;
+  /** Called after the browser hands back a lost context (every buffer and texture is gone by then). */
+  onRestore: (() => void) | null = null;
 
   constructor(public canvas: HTMLCanvasElement, alpha = false) {
-    const gl = canvas.getContext('webgl', { antialias: true, alpha, stencil: true, depth: true, powerPreference: 'high-performance' }) as WebGLRenderingContext | null;
+    const force1 = (globalThis as unknown as { __gl1?: boolean }).__gl1;
+    const at = { antialias: alpha, alpha, stencil: true, depth: true, powerPreference: 'high-performance' as const };
+    const g2 = force1 ? null : (canvas.getContext('webgl2', at) as WebGL2RenderingContext | null);
+    const gl = (g2 as unknown as WebGLRenderingContext) || (canvas.getContext('webgl', { ...at, antialias: true }) as WebGLRenderingContext | null);
     if (!gl) throw new Error('no webgl');
     this.gl = gl;
+    this.g2 = g2;
+    this.direct = alpha || !g2;
+    this.init();
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.ms = this.res = this.sm = this.lm = null;
+      this.chain = [];
+      this.blur = [];
+      this.tq = -1;
+      this.init();
+      this.lost = false;
+      this.onRestore?.();
+    });
+  }
+
+  private prog(vs: string, fs: string, un: string[], at: string[]): Prog {
+    const gl = this.gl;
+    const v2 = !!this.g2;
     const sh = (t: number, src: string) => {
       const s = gl.createShader(t)!;
-      gl.shaderSource(s, src);
+      const fr = t === gl.FRAGMENT_SHADER;
+      gl.shaderSource(s, (v2 ? head2(fr) : head1(fr)) + src);
       gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
       return s;
     };
     const p = gl.createProgram()!;
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    at.forEach((n, i) => gl.bindAttribLocation(p, i, n));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
-    this.prog = p;
-    gl.useProgram(p);
-    for (const n of ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uShF', 'uEye', 'uRim', 'uL', 'uAmb', 'uSun', 'uFog', 'uFogR', 'uShA', 'uRef', 'uA']) this.loc[n] = gl.getUniformLocation(p, n);
-    this.att = ['aP', 'aN', 'aU', 'aC', 'aF'].map((n) => gl.getAttribLocation(p, n));
+    const u: Prog['u'] = {};
+    for (const n of un) u[n] = gl.getUniformLocation(p, n);
+    return { p, u, a: at.map((n) => gl.getAttribLocation(p, n)) };
+  }
+
+  private init() {
+    const gl = this.gl;
+    const g2 = this.g2;
+    this.main = this.prog(
+      VS,
+      FS,
+      ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt'],
+      ['aP', 'aN', 'aU', 'aC', 'aF', 'aO', 'aD'],
+    );
+    if (g2 && !this.direct) {
+      this.sprog = this.prog(SVS, SFS, ['uVP'], ['aP']);
+      this.down = this.prog(PVS, DOWN, ['uA', 'uPx', 'uKn'], ['aP']);
+      this.up = this.prog(PVS, UP, ['uA', 'uPx', 'uW'], ['aP']);
+      this.comp = this.prog(PVS, COMP, ['uA', 'uB', 'uC', 'uDp', 'uBl', 'uDof', 'uNF', 'uExp', 'uLift', 'uGain', 'uCS', 'uVg', 'uT'], ['aP']);
+      this.tri = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.tri);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      // brighter-than-white targets where the device can draw to them; plain 8-bit otherwise
+      if (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) this.hdr = [g2.RGBA16F, g2.RGBA, g2.HALF_FLOAT];
+      else this.hdr = [g2.RGBA8, g2.RGBA, g2.UNSIGNED_BYTE];
+    }
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-    this.white = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, this.white);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    const px = (c: number[]) => {
+      const t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(c));
+      return t;
+    };
+    this.white = px([255, 255, 255, 255]);
+    this.grey = px([128, 128, 128, 255]);
+    this.noise = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noiseTex());
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
 
   resize(w: number, h: number, dpr: number) {
@@ -332,14 +747,14 @@ export class GL3 {
     }
   }
 
-  /** Power-of-two canvas -> mipmapped texture. */
+  /** Power-of-two canvas -> mipmapped texture (colours in sRGB, decoded to linear when sampled). */
   texture(src: HTMLCanvasElement, repeat = false): WebGLTexture {
     const gl = this.gl;
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.texImage2D(gl.TEXTURE_2D, 0, this.g2 ? this.g2.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -348,6 +763,22 @@ export class GL3 {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
     if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1));
     return t;
+  }
+
+  /** The light map: how much (and what colour) lamp light reaches each part of the ground. Mid grey is 1x. */
+  setLightMap(src: HTMLCanvasElement | null) {
+    const gl = this.gl;
+    if (this.lm) gl.deleteTexture(this.lm);
+    this.lm = null;
+    if (!src) return;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.lm = t;
   }
 
   batch(g: Geo, tex: WebGLTexture | null = null, dynamic = false): Batch {
@@ -377,24 +808,206 @@ export class GL3 {
     if (t) this.gl.deleteTexture(t);
   }
 
-  begin(vp: M4, o: { L: V3; amb: V3; sun: V3; fog: V3; fogR: [number, number]; t: number; hype: number; clear: V3; eye: V3; clearA?: number }) {
+  // ---------------------------------------------------------------- targets
+
+  private target(w: number, h: number): Tgt {
+    const g = this.g2!;
+    const tex = g.createTexture()!;
+    g.bindTexture(g.TEXTURE_2D, tex);
+    g.texImage2D(g.TEXTURE_2D, 0, this.hdr[0], w, h, 0, this.hdr[1], this.hdr[2], null);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    const fb = g.createFramebuffer()!;
+    g.bindFramebuffer(g.FRAMEBUFFER, fb);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tex, 0);
+    return { fb, tex, w, h };
+  }
+
+  private targets() {
+    if (this.tw === this.W && this.th === this.H && this.tq === this.q) return;
+    const g = this.g2!;
+    const kill = (t: Tgt) => {
+      g.deleteFramebuffer(t.fb);
+      g.deleteTexture(t.tex);
+    };
+    if (this.ms) {
+      g.deleteFramebuffer(this.ms.fb);
+      g.deleteRenderbuffer(this.ms.col);
+      g.deleteRenderbuffer(this.ms.dep);
+    }
+    if (this.res) {
+      g.deleteTexture(this.res.dep);
+      kill(this.res);
+    }
+    this.chain.forEach(kill);
+    this.blur.forEach(kill);
+    this.chain = [];
+    this.blur = [];
+    const W = (this.tw = this.W);
+    const H = (this.th = this.H);
+    this.tq = this.q;
+    const ok = g.getInternalformatParameter(g.RENDERBUFFER, this.hdr[0], g.SAMPLES) as Int32Array | null;
+    const n = Math.min(4, ok && ok.length ? ok[0] : 0);
+    const col = g.createRenderbuffer()!;
+    g.bindRenderbuffer(g.RENDERBUFFER, col);
+    g.renderbufferStorageMultisample(g.RENDERBUFFER, n, this.hdr[0], W, H);
+    const dep = g.createRenderbuffer()!;
+    g.bindRenderbuffer(g.RENDERBUFFER, dep);
+    g.renderbufferStorageMultisample(g.RENDERBUFFER, n, g.DEPTH24_STENCIL8, W, H);
+    const fb = g.createFramebuffer()!;
+    g.bindFramebuffer(g.FRAMEBUFFER, fb);
+    g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, col);
+    g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_STENCIL_ATTACHMENT, g.RENDERBUFFER, dep);
+    this.ms = { fb, col, dep };
+    const r = this.target(W, H);
+    const dt = g.createTexture()!;
+    g.bindTexture(g.TEXTURE_2D, dt);
+    g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH24_STENCIL8, W, H, 0, g.DEPTH_STENCIL, g.UNSIGNED_INT_24_8, null);
+    for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST);
+    for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
+    g.bindFramebuffer(g.FRAMEBUFFER, r.fb);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_STENCIL_ATTACHMENT, g.TEXTURE_2D, dt, 0);
+    this.res = { ...r, dep: dt };
+    let w = W;
+    let h = H;
+    if (this.q > 0)
+      for (let i = 0; i < (this.q > 1 ? 5 : 4); i++) {
+        w = Math.max(2, w >> 1);
+        h = Math.max(2, h >> 1);
+        this.chain.push(this.target(w, h));
+      }
+    if (this.q > 1) this.blur = [this.target(W >> 1, H >> 1), this.target(W >> 2, H >> 2), this.target(W >> 1, H >> 1)];
+  }
+
+  // ---------------------------------------------------------------- the frame
+
+  /**
+   * Draw what blocks the key light into the shadow map. `lo`/`hi` bound the casters (GL coords).
+   * Returns false when this device draws flat shadows instead (see `shadow`).
+   */
+  castShadows(L: V3, lo: V3, hi: V3, list: Batch[]): boolean {
+    this.smOn = false;
+    const g = this.g2;
+    if (!g || this.direct) return false;
+    const size = this.q > 1 ? 2048 : this.q > 0 ? 1536 : 1024;
+    if (!this.sm || this.sm.size !== size) {
+      if (this.sm) {
+        g.deleteFramebuffer(this.sm.fb);
+        g.deleteTexture(this.sm.tex);
+      }
+      const tex = g.createTexture()!;
+      g.bindTexture(g.TEXTURE_2D, tex);
+      g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT24, size, size, 0, g.DEPTH_COMPONENT, g.UNSIGNED_INT, null);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_FUNC, g.LEQUAL);
+      const fb = g.createFramebuffer()!;
+      g.bindFramebuffer(g.FRAMEBUFFER, fb);
+      g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, tex, 0);
+      g.drawBuffers([g.NONE]);
+      g.readBuffer(g.NONE);
+      this.sm = { fb, tex, size };
+    }
+    // fit the box in light space, stepped so the map doesn't crawl as players move
+    const view = lookAt(sc(L, 200), [0, 0, 0], [1, 0, 0]);
+    let x0 = 1e9;
+    let x1 = -1e9;
+    let y0 = 1e9;
+    let y1 = -1e9;
+    let z0 = 1e9;
+    let z1 = -1e9;
+    for (let i = 0; i < 8; i++) {
+      const p = [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
+      const X = view[0] * p[0] + view[4] * p[1] + view[8] * p[2] + view[12];
+      const Y = view[1] * p[0] + view[5] * p[1] + view[9] * p[2] + view[13];
+      const Z = view[2] * p[0] + view[6] * p[1] + view[10] * p[2] + view[14];
+      x0 = Math.min(x0, X);
+      x1 = Math.max(x1, X);
+      y0 = Math.min(y0, Y);
+      y1 = Math.max(y1, Y);
+      z0 = Math.min(z0, Z);
+      z1 = Math.max(z1, Z);
+    }
+    const st = 8;
+    const wd = Math.ceil((x1 - x0) / st + 1) * st;
+    const hd = Math.ceil((y1 - y0) / st + 1) * st;
+    const tx = wd / size;
+    const ty = hd / size;
+    const cx = Math.round((x0 + x1) / 2 / tx) * tx;
+    const cy = Math.round((y0 + y1) / 2 / ty) * ty;
+    this.smM = mmul(ortho(cx - wd / 2, cx + wd / 2, cy - hd / 2, cy + hd / 2, -z1 - 2, -z0 + 2), view);
+    g.bindFramebuffer(g.FRAMEBUFFER, this.sm.fb);
+    g.viewport(0, 0, size, size);
+    g.depthMask(true);
+    g.enable(g.DEPTH_TEST);
+    g.depthFunc(g.LEQUAL);
+    g.disable(g.CULL_FACE);
+    g.disable(g.BLEND);
+    g.disable(g.STENCIL_TEST);
+    g.clear(g.DEPTH_BUFFER_BIT);
+    g.useProgram(this.sprog.p);
+    g.uniformMatrix4fv(this.sprog.u.uVP, false, this.smM);
+    g.enable(g.POLYGON_OFFSET_FILL);
+    g.polygonOffset(1.5, 3);
+    for (let i = 1; i < 7; i++) g.disableVertexAttribArray(i);
+    g.enableVertexAttribArray(0);
+    for (const b of list) {
+      if (!b.n) continue;
+      g.bindBuffer(g.ARRAY_BUFFER, b.vb);
+      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, b.ib);
+      g.vertexAttribPointer(0, 3, g.FLOAT, false, FL * 4, 0);
+      g.drawElements(g.TRIANGLES, b.n, g.UNSIGNED_SHORT, 0);
+    }
+    g.disable(g.POLYGON_OFFSET_FILL);
+    this.smOn = true;
+    return true;
+  }
+
+  begin(vp: M4, li: Light, o: Frame) {
     const gl = this.gl;
-    const u = this.loc;
+    const g2 = this.g2;
+    const u = this.main.u;
+    this.li = li;
+    this.fr = o;
+    if (!this.direct && g2) {
+      this.targets();
+      g2.bindFramebuffer(g2.FRAMEBUFFER, this.ms!.fb);
+    }
+    const cl = o.clear || li.fog;
     gl.viewport(0, 0, this.W, this.H);
-    gl.clearColor(o.clear[0], o.clear[1], o.clear[2], o.clearA ?? 1);
+    gl.clearColor(cl[0], cl[1], cl[2], o.clearA ?? 1);
     gl.clearStencil(0);
     gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.STENCIL_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-    gl.useProgram(this.prog);
+    gl.useProgram(this.main.p);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.CULL_FACE);
     gl.uniformMatrix4fv(u.uVP, false, vp);
-    gl.uniform3fv(u.uL, o.L);
-    gl.uniform3fv(u.uAmb, o.amb);
-    gl.uniform3fv(u.uSun, o.sun);
-    gl.uniform3fv(u.uFog, o.fog);
-    gl.uniform2fv(u.uFogR, o.fogR);
+    gl.uniform3fv(u.uL, li.L);
+    gl.uniform3fv(u.uSun, li.sun);
+    gl.uniform3fv(u.uSky, li.sky);
+    gl.uniform3fv(u.uGnd, li.gnd);
+    gl.uniform3fv(u.uR1, li.r1);
+    gl.uniform3fv(u.uR1c, li.r1c);
+    gl.uniform3fv(u.uR2, li.r2);
+    gl.uniform3fv(u.uR2c, li.r2c);
+    const lp = new Float32Array(18);
+    for (let i = 0; i < 6; i++) lp.set(li.lamps[i % li.lamps.length], i * 3);
+    gl.uniform3fv(u.uLamp, lp);
+    gl.uniform3fv(u.uLampC, li.lampC);
+    gl.uniform3fv(u.uFog, li.fog);
+    gl.uniform3fv(u.uTop, li.top);
+    gl.uniform3fv(u.uFogR, li.fogR);
+    gl.uniform4f(u.uFl, li.wet, li.shin, li.ks, li.bump);
+    gl.uniform1f(u.uGlow, li.glow);
     gl.uniform1f(u.uT, o.t);
     gl.uniform1f(u.uHype, o.hype);
     gl.uniform1f(u.uShadow, 0);
@@ -402,29 +1015,167 @@ export class GL3 {
     gl.uniform1f(u.uRim, 0);
     gl.uniform1f(u.uShF, 0);
     gl.uniform1f(u.uRef, 0);
-    gl.uniform1f(u.uA, 1);
+    gl.uniform1f(u.uK, 0);
+    gl.uniform1f(u.uFloor, 0);
+    gl.uniform1f(u.uQ, this.q);
+    gl.uniform1f(u.uDirect, this.direct ? 1 : 0);
+    gl.uniform1f(u.uExp, li.exp);
+    gl.uniform3fv(u.uLift, li.lift);
+    gl.uniform3fv(u.uGain, li.gain);
+    gl.uniform2f(u.uCS, li.con, li.sat);
+    gl.uniform2f(u.uLMr, 1 / (2 * LMX), 1 / (2 * LMY));
     gl.uniform1i(u.uTex, 0);
+    gl.uniform1i(u.uNz, 1);
+    gl.uniform1i(u.uLM, 2);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.lm || this.grey);
+    if (g2) {
+      gl.uniform1i(u.uSM, 3);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.smOn ? this.sm!.tex : this.noSm());
+      gl.uniform1f(u.uSMt, this.smOn ? 1 / this.sm!.size : 0);
+      gl.uniformMatrix4fv(u.uSMm, false, this.smM);
+    }
+    gl.activeTexture(gl.TEXTURE0);
     // flatten along the light onto the floor
     const h = 0.04;
-    const L = o.L;
+    const L = li.L;
     const m = new Float32Array([1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, (L[0] / L[1]) * h, h, (L[2] / L[1]) * h, 1]);
     this.shM = m;
     gl.uniformMatrix4fv(u.uSh, false, m);
   }
 
+  private smNone: WebGLTexture | null = null;
+  /** A shadow sampler must always have a depth texture bound, even when nothing casts. */
+  private noSm(): WebGLTexture {
+    const g = this.g2!;
+    if (!this.smNone || !g.isTexture(this.smNone)) {
+      const t = g.createTexture()!;
+      g.bindTexture(g.TEXTURE_2D, t);
+      g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT24, 1, 1, 0, g.DEPTH_COMPONENT, g.UNSIGNED_INT, null);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE);
+      this.smNone = t;
+    }
+    return this.smNone;
+  }
+
+  private pass(pr: Prog, to: Tgt | null, a: WebGLTexture, px: [number, number]) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.fb : null);
+    gl.viewport(0, 0, to ? to.w : this.W, to ? to.h : this.H);
+    gl.useProgram(pr.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, a);
+    gl.uniform1i(pr.u.uA, 0);
+    if (pr.u.uPx) gl.uniform2f(pr.u.uPx, px[0], px[1]);
+  }
+
+  /** Resolve, bloom, blur, grade, and put it on the canvas. */
+  end() {
+    const g = this.g2;
+    if (this.direct || !g || !this.ms || !this.res) return;
+    const { W, H, li } = this;
+    const dof = this.q > 1 && this.dof.k > 0;
+    g.bindFramebuffer(g.READ_FRAMEBUFFER, this.ms.fb);
+    g.bindFramebuffer(g.DRAW_FRAMEBUFFER, this.res.fb);
+    g.blitFramebuffer(0, 0, W, H, 0, 0, W, H, g.COLOR_BUFFER_BIT | (dof ? g.DEPTH_BUFFER_BIT : 0), g.NEAREST);
+    g.invalidateFramebuffer(g.READ_FRAMEBUFFER, [g.COLOR_ATTACHMENT0, g.DEPTH_STENCIL_ATTACHMENT]);
+    g.disable(g.DEPTH_TEST);
+    g.disable(g.STENCIL_TEST);
+    g.disable(g.CULL_FACE);
+    g.disable(g.BLEND);
+    g.depthMask(false);
+    for (let i = 1; i < 7; i++) g.disableVertexAttribArray(i);
+    g.enableVertexAttribArray(0);
+    g.bindBuffer(g.ARRAY_BUFFER, this.tri);
+    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    const T = () => g.drawArrays(g.TRIANGLES, 0, 3);
+    const C = this.chain;
+    if (C.length) {
+      let src: WebGLTexture = this.res.tex;
+      let w = W;
+      let h = H;
+      C.forEach((t, i) => {
+        this.pass(this.down, t, src, [1 / w, 1 / h]);
+        g.uniform2f(this.down.u.uKn, i ? 0 : 1.05, 0.5);
+        T();
+        src = t.tex;
+        w = t.w;
+        h = t.h;
+      });
+      g.enable(g.BLEND);
+      g.blendFunc(g.ONE, g.ONE);
+      for (let i = C.length - 1; i > 0; i--) {
+        this.pass(this.up, C[i - 1], C[i].tex, [1 / C[i].w, 1 / C[i].h]);
+        g.uniform1f(this.up.u.uW, 0.85);
+        T();
+      }
+      g.disable(g.BLEND);
+    }
+    if (dof) {
+      const [b1, b2, b3] = this.blur;
+      this.pass(this.down, b1, this.res.tex, [1 / W, 1 / H]);
+      g.uniform2f(this.down.u.uKn, 0, 0);
+      T();
+      this.pass(this.down, b2, b1.tex, [1 / b1.w, 1 / b1.h]);
+      g.uniform2f(this.down.u.uKn, 0, 0);
+      T();
+      this.pass(this.up, b3, b2.tex, [1.3 / b2.w, 1.3 / b2.h]);
+      g.uniform1f(this.up.u.uW, 1);
+      T();
+    }
+    const u = this.comp.u;
+    this.pass(this.comp, null, this.res.tex, [0, 0]);
+    const tex = (n: number, k: string, t: WebGLTexture) => {
+      g.activeTexture(g.TEXTURE0 + n);
+      g.bindTexture(g.TEXTURE_2D, t);
+      g.uniform1i(u[k], n);
+    };
+    tex(1, 'uB', C.length ? C[0].tex : this.white);
+    tex(2, 'uC', dof ? this.blur[2].tex : this.white);
+    tex(3, 'uDp', dof ? this.res.dep : this.white);
+    g.activeTexture(g.TEXTURE0);
+    g.uniform1f(u.uBl, C.length ? li.bloom : 0);
+    g.uniform3f(u.uDof, this.dof.at, dof ? this.dof.k : 0, 0.12);
+    g.uniform2f(u.uNF, this.near, this.far);
+    g.uniform1f(u.uExp, li.exp);
+    g.uniform3fv(u.uLift, li.lift);
+    g.uniform3fv(u.uGain, li.gain);
+    g.uniform2f(u.uCS, li.con, li.sat);
+    g.uniform2f(u.uVg, 0.42, 0.35);
+    g.uniform1f(u.uT, this.fr.t);
+    T();
+    g.depthMask(true);
+    g.enable(g.DEPTH_TEST);
+  }
+
   private shM: M4 = new Float32Array(16);
+
+  /** The playing surface (its own shading: grain, puddles, lamp streaks). */
+  floor(b: Batch) {
+    const gl = this.gl;
+    gl.uniform1f(this.main.u.uFloor, 1);
+    this.draw(b);
+    gl.uniform1f(this.main.u.uFloor, 0);
+  }
 
   /**
    * A polished floor: the floor, then whatever is in `objs` mirrored under it, then the floor again
-   * over that at (1 - k), so a k-strength reflection shows through. Clipped to where the floor shows.
+   * over that, thinner where it is wet or seen edge-on. Each object carries how deep its mirror image
+   * runs before it fades (a lit sign goes all the way down, a player only to the knees).
    */
-  glossFloor(floor: Batch, objs: Batch[], k: number) {
+  glossFloor(floor: Batch, objs: [Batch, number][], k: number) {
     const gl = this.gl;
-    const u = this.loc;
+    const u = this.main.u;
     // 1: the floor as usual, marking where it shows
     gl.enable(gl.STENCIL_TEST);
     gl.stencilFunc(gl.ALWAYS, 2, 0xff);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    gl.uniform1f(u.uFloor, 1);
     this.bind(floor);
     gl.drawElements(gl.TRIANGLES, floor.n, gl.UNSIGNED_SHORT, 0);
     // 2: push the depth there to the back, so things under the floor can draw
@@ -437,14 +1188,15 @@ export class GL3 {
     gl.depthRange(0, 1);
     gl.depthFunc(gl.LEQUAL);
     gl.colorMask(true, true, true, true);
+    gl.uniform1f(u.uFloor, 0);
     // 3: the mirror images
     gl.uniformMatrix4fv(u.uSh, false, new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
     gl.uniform1f(u.uShadow, 1);
-    gl.uniform1f(u.uRef, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    for (const b of objs) {
+    for (const [b, deep] of objs) {
       if (!b.n) continue;
+      gl.uniform1f(u.uRef, deep);
       this.bind(b);
       gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_SHORT, 0);
     }
@@ -454,26 +1206,28 @@ export class GL3 {
     gl.disable(gl.STENCIL_TEST);
     // 4: the floor over them, mostly solid, putting its depth back
     this.bind(floor);
-    gl.uniform1f(u.uA, 1 - k);
+    gl.uniform1f(u.uFloor, 1);
+    gl.uniform1f(u.uK, k);
     gl.drawElements(gl.TRIANGLES, floor.n, gl.UNSIGNED_SHORT, 0);
-    gl.uniform1f(u.uA, 1);
+    gl.uniform1f(u.uK, 0);
+    gl.uniform1f(u.uFloor, 0);
     gl.disable(gl.BLEND);
   }
 
-  /** Rim light and a little shine, for the players. */
+  /** Stronger back lights, for the players. */
   rim(v: number) {
-    this.gl.uniform1f(this.loc.uRim, v);
+    this.gl.uniform1f(this.main.u.uRim, v);
   }
 
   private bind(b: Batch) {
     const gl = this.gl;
-    const a = this.att;
+    const a = this.main.a;
     gl.bindBuffer(gl.ARRAY_BUFFER, b.vb);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.ib);
     const st = FL * 4;
-    const sizes = [3, 3, 2, 4, 1];
+    const sizes = [3, 3, 2, 4, 1, 1, 2];
     let off = 0;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < sizes.length; i++) {
       if (a[i] >= 0) {
         gl.enableVertexAttribArray(a[i]);
         gl.vertexAttribPointer(a[i], sizes[i], gl.FLOAT, false, st, off);
@@ -482,11 +1236,11 @@ export class GL3 {
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, b.tex || this.white);
-    gl.uniform1f(this.loc.uUseTex, b.tex ? 1 : 0);
+    gl.uniform1f(this.main.u.uUseTex, b.tex ? 1 : 0);
   }
 
-  /** `inside` hides faces seen from behind, so walls vanish when the camera is outside them. */
-  draw(b: Batch, blend = false, inside = false) {
+  /** `inside` hides faces seen from behind, so walls vanish when the camera is outside them. `add` adds light. */
+  draw(b: Batch, blend = false, inside = false, add = false) {
     if (!b.n) return;
     const gl = this.gl;
     this.bind(b);
@@ -496,7 +1250,7 @@ export class GL3 {
     }
     if (blend) {
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.blendFunc(gl.SRC_ALPHA, add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
     }
     gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_SHORT, 0);
@@ -523,14 +1277,15 @@ export class GL3 {
     gl.depthMask(true);
   }
 
-  /** Draw a batch squashed onto the floor as one even shadow. */
+  /** The flat fallback: a batch squashed onto the floor as one even shadow. */
   shadow(b: Batch, alpha: number) {
     if (!b.n) return;
     const gl = this.gl;
+    const u = this.main.u;
     this.bind(b);
-    gl.uniform1f(this.loc.uShadow, 1);
-    gl.uniform1f(this.loc.uShF, 1);
-    gl.uniform1f(this.loc.uShA, alpha);
+    gl.uniform1f(u.uShadow, 1);
+    gl.uniform1f(u.uShF, 1);
+    gl.uniform1f(u.uShA, alpha);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -544,8 +1299,8 @@ export class GL3 {
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
-    gl.uniform1f(this.loc.uShadow, 0);
-    gl.uniform1f(this.loc.uShF, 0);
+    gl.uniform1f(u.uShadow, 0);
+    gl.uniform1f(u.uShF, 0);
   }
 }
 
@@ -561,7 +1316,8 @@ export function sharedGL(under: HTMLCanvasElement): GL3 | null {
     under.parentElement!.insertBefore(c, under);
     shared = new GL3(c);
     return shared;
-  } catch {
+  } catch (e) {
+    if (import.meta.env?.DEV) console.error(e);
     failed = true;
     document.getElementById('game3d')?.remove();
     return null;
