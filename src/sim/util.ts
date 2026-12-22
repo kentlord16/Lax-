@@ -202,7 +202,7 @@ export function laneOpen(s: S, ax: number, ay: number, bx: number, by: number, t
  * Chance a shot released right now goes in, before accuracy (wide) is rolled.
  * Used for the real roll and by the AI to judge looks.
  */
-export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a']; tr?: P['tr']; hot?: boolean }, charge: number, ty: number, qs: boolean): number {
+export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a']; tr?: P['tr']; hot?: boolean; gw?: number }, charge: number, ty: number, qs: boolean): number {
   const dir = dirOf(p.team);
   const gx = dir * GOAL_X;
   const front = dir * (gx - p.x);
@@ -246,9 +246,11 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   if (s.gritT[p.team] > 0) q += 0.22;
   if (s.gritT[1 - p.team] > 0) q -= 0.05;
   q += s.cfg.shotBias[p.team];
+  const M = s.cfg.mods;
+  if (M) q += M[p.team].acc - M[1 - p.team].gk;
   q *= 0.22 + 0.78 * angF;
   // range: box goals are small and goalies are big, outside shots rarely go
-  q *= clamp(1.3 - d / 36, 0.04, 1);
+  q *= clamp(1.3 - d / (M && M[p.team].deep ? 50 : 36), 0.04, 1);
   return clamp(q, 0.02, 0.93);
 }
 

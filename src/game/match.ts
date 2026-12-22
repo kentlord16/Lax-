@@ -14,7 +14,8 @@ import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
 import { Fight } from './fight';
 import { Fx } from './fx';
 import { Controls, Labels } from './input';
-import { FONT, RB, RP, RView, Renderer } from './render';
+import { Badge, FONT, RB, RP, RView, Renderer } from './render';
+import { RAR_COL } from '../data/perkart';
 
 export interface NetLink {
   send(m: any): void;
@@ -50,6 +51,8 @@ export interface MatchOpts {
   net?: NetLink;
   seed?: number;
   hints?: boolean;
+  /** Spell out the draw on screen. */
+  tips?: boolean;
   replays?: boolean;
   zoom?: number;
   lefty?: boolean;
@@ -68,6 +71,8 @@ export interface MatchOpts {
   stage?: Stage;
   judge?: (s: S, evs: Ev[]) => Verdict | null;
   goal?: string;
+  /** WINNER STAYS: both sides' perks for the HUD, and what the opening card says. */
+  run?: { mine: Badge[]; theirs: Badge[]; title: string; sub: string };
   /** A cup final: win it and your top scorer lifts the trophy at the horn. */
   trophy?: string;
   onPause?: () => void;
@@ -165,6 +170,8 @@ export class Match {
   private tapPass: { id: number; n: number; from: number } | null = null;
   /** Who's lifting the cup (a won cup final), or -1. */
   private hoist = -1;
+  /** GAME POINT has been called. */
+  private gp = false;
   private verdict: Verdict | null = null;
   private resize = () => {
     this.r.resize();
@@ -187,6 +194,11 @@ export class Match {
       this.r.gl.celly = o.mode === 'demo' ? 'mix' : o.celly || 'mix';
       this.r.gl.head = o.mode === 'demo' ? HEADS[0] : headById(o.head);
       this.r.gl.hoist = -1;
+    }
+    this.r.tips = !!o.tips;
+    if (o.run) {
+      this.r.badges = [o.run.mine, o.run.theirs];
+      this.r.foCard = [o.run.title, o.run.sub];
     }
     this.r.trail = o.mode === 'demo' ? TRAILS[0] : trailById(o.trail);
     this.ctl = new Controls(o.canvas);
@@ -552,14 +564,14 @@ export class Match {
         this.prev.a = this.freeze > 0 || this.slow > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
         if (s.phase === PH.FINAL && this.endAt < 0) {
           // a win gets a moment longer for the pile-on
-          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : s.winner === 0 && this.me >= 0 ? 3.2 : 2.6);
+          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : s.winner === 0 && this.me >= 0 ? (o.run ? 2.7 : 3.2) : 2.6);
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
         }
       }
       if (this.endAt > 0 && this.t >= this.endAt && !this.result) {
         const pg = this.potg;
         // the best goal of the night once more before the results; an overtime winner just replayed is not shown twice
-        if (pg && o.mode === 'local' && o.replays !== false && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
+        if (pg && o.mode === 'local' && o.replays !== false && !o.run && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
           this.endAt = Infinity;
           this.potgOn = true;
           this.replay = { f: pg.f, pos: 0, t: 0 };
@@ -1045,9 +1057,10 @@ export class Match {
           const heat = s.P[e.p!]?.hot && s.P[e.p!].qg === 2;
           if (heat && head === 'GOAL!') head = 'HOT HAND!';
           if (links >= 3 && (head === 'GOAL!' || head === 'HOT HAND!')) head = 'SHOWTIME!';
-          const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
+          const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (e.s?.includes('deep') ? 'FROM DOWNTOWN, COUNTS TWO  ·  ' : e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
+          const pretty0 = links >= 2 || heat || /gold|deep|rage|btb/.test(e.s || '');
           this.goalN++;
           if (this.o.mode === 'local' && e.p !== undefined && e.p >= 0) {
             // what makes a goal the one to show again: yours, late, pretty, or the winner
@@ -1059,7 +1072,9 @@ export class Match {
           this.slow = 0.5;
           this.slowK = 0.32;
           this.goalIdx = this.frames.length;
-          if (this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 : 1.5);
+          // a run keeps moving: only the pretty ones and the winner get a second look
+          const worth = !this.o.run || pretty0 || s.q > 4 || s.score[t] >= (s.cfg.first || 99);
+          if (worth && this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 : 1.5);
           say(g === 3 ? 'Hat trick!' : pick(GOAL_SAY), true);
           buzz(t === 0 ? [60, 40, 120] : 80);
           break;
@@ -1236,6 +1251,26 @@ export class Match {
             if ((e.v || 0) >= 3) fx.hype = Math.min(1, fx.hype + 0.15);
           }
           break;
+        case 'faceoffSet':
+          // pick-up rules: one away from it
+          if (s.cfg.first && s.q === 4 && !this.gp && this.me >= 0) {
+            const gp = [0, 1].filter((k) => s.score[k] === s.cfg.first! - 1);
+            if (gp.length) {
+              this.gp = true;
+              fx.banner('GAME POINT', gp.length === 2 ? 'NEXT GOAL TAKES IT' : `${this.o.teams[gp[0]].abbr} NEEDS ONE MORE`, '#16171b', '#ffe14a', false, 1.7);
+              say(gp.length === 2 ? 'Next goal takes it!' : gp[0] === 0 ? 'One more and you keep the floor!' : 'They need one more. Lock it down!', true);
+            }
+          }
+          break;
+        case 'perk': {
+          const b = this.r.badges?.[e.t!]?.find((x) => x.id === e.s);
+          if (!b || this.t - b.at < 0.9) break;
+          b.at = this.t;
+          if (e.t === 0 && this.me >= 0) sfx('tick', 0.7);
+          // the ones that change the play say so on the floor too
+          if (p && (e.s === 'bricked' || e.s === 'ghost' || e.s === 'finders' || e.s === 'wallrat')) fx.pop(p.x, p.y, b.name + '!', RAR_COL[b.rar], 1, 9);
+          break;
+        }
         case 'ankles':
           sfx('ankles');
           fx.pop(e.x!, e.y!, 'ANKLES!', '#ff3fa4', 1.15);

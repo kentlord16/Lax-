@@ -6,6 +6,7 @@ import { perfectWin } from '../sim/traits';
 import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef, styLinks } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
+import { PERK_ART, RAR_COL } from '../data/perkart';
 import { GL3, sharedGL } from './gl3';
 import { getModels, peekModels } from './models';
 import { ARENAS } from './arenas';
@@ -156,6 +157,14 @@ export function setGfx(mode: GfxMode, fresh = false) {
   }
 }
 
+export interface Badge {
+  id: string;
+  name: string;
+  n: number;
+  rar: number;
+  at: number;
+}
+
 export class Renderer {
   /** Style chain chips: the length last drawn, when it last grew, and when it broke (for the fade). */
   private styN = [0, 0];
@@ -186,6 +195,13 @@ export class Renderer {
   gl: Scene3 | null = null; // the 3D view, when WebGL is there
   lefty = false;
   touch = false;
+  /** WINNER STAYS: each side's perks as badges; `at` is when it last did something. */
+  badges: [Badge[], Badge[]] | null = null;
+  /** What the first draw says instead of FACE-OFF: a title and a line. */
+  foCard: [string, string] | null = null;
+  /** Spell out how the draw works (the first few games only). */
+  tips = true;
+  private art: Record<string, Path2D> = {};
   private scoreSeen = [-1, -1];
   private scorePop = [0, 0];
   private lastCtrl = -1;
@@ -1753,7 +1769,7 @@ export class Renderer {
       g.fillText('SHOOTOUT', W / 2, y0 + 21 * ui);
       return;
     }
-    g.fillText(s.q > 4 ? 'OT' : `Q${s.q}`, W / 2, y0 + 7 * ui);
+    g.fillText(s.cfg.first ? (s.q > 4 ? 'NEXT GOAL' : `FIRST TO ${s.cfg.first}`) : s.q > 4 ? 'OT' : `Q${s.q}`, W / 2, y0 + 7 * ui);
     const cl = Math.max(0, Math.ceil(s.clock - 0.001));
     g.font = `${Math.round(17 * ui)}px ${FONT}`;
     g.fillStyle = s.clock < 10 && s.phase === PH.PLAY ? '#ff4a3a' : '#fff';
@@ -1793,6 +1809,68 @@ export class Renderer {
       g.fillRect(W / 2 - tw / 2, gy - 8 * ui, 3 * ui, 16 * ui);
       g.fillStyle = '#f1f1f1';
       g.fillText(txt, W / 2 + 2 * ui, gy + 0.5 * ui);
+    }
+  }
+
+  /** Perk badges: yours beside the map, theirs by the pause button. A badge jumps and says its name when it does something. */
+  private perkRow(v: RView) {
+    if (!this.badges || v.replay) return;
+    const g = this.ctx;
+    const ui = this.ui;
+    const R = 9.5 * ui;
+    const gap = 22 * ui;
+    // room between the map (or the pause button) and the scoreboard
+    const room = this.W / 2 - 37 * ui - 92 * ui - 66 * ui;
+    const per = Math.max(3, Math.floor(room / gap));
+    for (let t = 0; t < 2; t++) {
+      const left = (t === 0) !== this.lefty;
+      this.badges[t].forEach((b, i) => {
+        const row = Math.floor(i / per);
+        const cx = left ? 70 * ui + (i % per) * gap : this.W - 62 * ui - (i % per) * gap;
+        const cy = 18 * ui + row * gap;
+        const age = v.t - b.at;
+        const hit = age >= 0 && age < 1.2 ? 1 - age / 1.2 : 0;
+        const col = RAR_COL[b.rar];
+        g.save();
+        g.translate(cx, cy);
+        const k = 1 + hit * hit * 0.7;
+        g.scale(k, k);
+        g.globalAlpha = t === 0 ? 0.92 : 0.7;
+        g.beginPath();
+        g.arc(0, 0, R, 0, Math.PI * 2);
+        g.fillStyle = hit > 0.05 ? col : 'rgba(12,13,16,0.78)';
+        g.fill();
+        g.lineWidth = 1.5 * ui;
+        g.strokeStyle = col;
+        g.stroke();
+        const p = (this.art[b.id] ??= new Path2D(PERK_ART[b.id] || ''));
+        const z = (R * 1.25) / 24;
+        g.save();
+        g.scale(z, z);
+        g.translate(-12, -12);
+        g.lineWidth = 2.6;
+        g.lineCap = g.lineJoin = 'round';
+        g.strokeStyle = hit > 0.05 ? '#111' : '#fff';
+        g.stroke(p);
+        g.restore();
+        if (b.n > 1) {
+          g.font = `${Math.round(8 * ui)}px ${FONT}`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillStyle = col;
+          g.fillText(`x${b.n}`, R * 0.85, R * 0.85);
+        }
+        g.restore();
+        if (hit > 0 && row === Math.floor((this.badges![t].length - 1) / per)) {
+          g.globalAlpha = Math.min(1, hit * 3);
+          g.font = `${Math.round(10 * ui)}px ${FONT}`;
+          g.textAlign = left ? 'left' : 'right';
+          g.textBaseline = 'middle';
+          g.fillStyle = col;
+          g.fillText(b.name, cx + (left ? -R : R), cy + R + 11 * ui);
+          g.globalAlpha = 1;
+        }
+      });
     }
   }
 
@@ -2419,6 +2497,7 @@ export class Renderer {
     this.post(v);
     if (!v.demo && !v.replay) {
       this.hud(v);
+      this.perkRow(v);
       this.radar(v);
     }
     if (look) this.shotUI(v, me!, look);
@@ -2600,12 +2679,18 @@ export class Renderer {
       g.lineWidth = 7;
       g.strokeStyle = '#0c0d10';
       const early = s.fo.early[v.me];
-      const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : 'FACE-OFF';
+      const card = this.foCard && s.tick < 600 && !live && !early && s.fo.wait >= 1.2 ? this.foCard : null;
+      const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : card ? card[0] : 'FACE-OFF';
       const yy = this.gl ? H * 0.25 : H * 0.34;
       g.strokeText(txt, W / 2, yy);
       g.fillStyle = live ? '#2bd65b' : early ? '#ff4a3a' : '#fff';
       g.fillText(txt, W / 2, yy);
-      if (!live) {
+      if (card) {
+        g.font = `${Math.round(12 * ui)}px ${FONT}`;
+        g.strokeText(card[1], W / 2, yy + 28 * ui);
+        g.fillStyle = '#ffe14a';
+        g.fillText(card[1], W / 2, yy + 28 * ui);
+      } else if (!live && this.tips) {
         g.font = `${Math.round(12 * ui)}px ${FONT}`;
         g.strokeText('TAP ANY BUTTON ON THE WHISTLE', W / 2, yy + 30 * ui);
         g.fillStyle = '#ffe14a';
@@ -2683,6 +2768,7 @@ export class Renderer {
     this.post(v);
     if (!v.demo) {
       this.hud(v);
+      this.perkRow(v);
       if (!v.replay) this.radar(v);
     }
     this.banners(v);

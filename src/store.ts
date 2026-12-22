@@ -3,6 +3,7 @@ import { CELLYS, cellyById } from './data/cellys';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, myTie, newCup, recordMine } from './cup';
+import { Foe, Perk, Run, RunSave, bankGame, daySeed, newRun, newRunSave, newlyOpen, winPay } from './run';
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { TEAMS, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
@@ -85,6 +86,8 @@ export interface Save {
   /** The Street Cup in progress (or just finished), and cups won at each level. */
   cup?: Cup;
   cups?: number[];
+  /** WINNER STAYS: the run in progress, the best one, and today's daily. */
+  run?: RunSave;
   /** THE DROP: the free-crate clock. */
   drop?: DropSave;
 }
@@ -302,6 +305,8 @@ export interface SettleX {
   /** Who it was against, for the head-to-head book. */
   opp?: { key: string; name: string };
   qLen?: number;
+  /** WINNER STAYS: which game of the run this was. */
+  run?: number;
   three?: boolean;
   /** A shootout: a couple of minutes of penalty shots, so it pays like one. */
   so?: boolean;
@@ -559,15 +564,16 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   }
   if (kind === 'online') lines.push([won ? 'ONLINE WIN' : 'ONLINE GAME', won ? 140 : 40]);
   else if (kind === 'league') lines.push([won ? 'LEAGUE WIN' : r.ot ? 'SUDDEN DEATH POINT' : 'LEAGUE GAME', won ? 70 + diff * 40 : 25]);
+  else if (x.run) lines.push([won ? (x.run % 5 === 0 ? 'BEAT THE KING' : `WIN #${x.run}`) : 'TOUGH LOSS', won ? winPay(x.run) : 10]);
   else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
   if (kind === 'league') leagueLines(lines, r);
   if (x.cup) cupLines(lines, r);
-  if (r.score[0] > 0 && !x.so) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
+  if (r.score[0] > 0 && !x.so && !x.run) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
   if (r.ts[0].hits >= 10) lines.push(['HEAVY HITTER', 20]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
-  if (won && r.score[1] <= 3 && !x.so) lines.push(['LOCKDOWN', 30]);
+  if (won && r.score[1] <= (x.run ? 0 : 3) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
   if (kind === 'circuit' && won && firstClear) lines.push(['CIRCUIT STAGE CLEARED', 150 + stage * 50]);
   const st = save.stats;
   st.games++;
@@ -578,7 +584,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     st.streak++;
     st.best = Math.max(st.best, st.streak);
     if (kind === 'online') st.onW++;
-    if (st.streak >= 3) lines.push([`${st.streak} WIN STREAK`, Math.min(100, st.streak * 10)]);
+    if (st.streak >= 3 && !x.run) lines.push([`${st.streak} WIN STREAK`, Math.min(100, st.streak * 10)]);
   } else {
     st.losses++;
     if (st.streak >= 3) save.broke = { n: st.streak, g: st.games };
@@ -614,6 +620,70 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   save.cash += total;
   persist();
   return { lines, total, bounties: doneNow, rep, trophies, pass };
+}
+
+// ---------------------------------------------------------------- winner stays
+
+export const runState = (): RunSave => (save.run ||= newRunSave());
+
+/** Start a run: a fresh one, or today's daily (one go a day, the same for everyone). */
+export function runStart(daily = false): Run {
+  const R = runState();
+  const day = today();
+  if (daily) {
+    R.daily = { day, n: 0, done: false };
+    R.cur = newRun(daySeed(day), day);
+  } else R.cur = newRun((Math.random() * 2 ** 31) | 0);
+  persist();
+  return R.cur;
+}
+
+export const dailyOpen = () => runState().daily?.day !== today();
+
+/** Bank a run game: the money, the count, and what it means for the run. */
+export function runGame(r: MatchResult, foe: Foe) {
+  const R = runState();
+  const cur = R.cur!;
+  const pay = settle(r, 'quick', foe.diff, false, 0, { run: foe.game, qLen: 60 });
+  cur.cash += pay.total;
+  // walking off mid-game is a loss
+  const res = bankGame(cur, r.winner === 0 && !r.quit ? Math.max(r.score[0], r.score[1] + 1) : Math.min(r.score[0], r.score[1]), r.winner === 0 && !r.quit ? r.score[1] : Math.max(r.score[1], r.score[0] + 1));
+  if (res === 'on') {
+    R.wins++;
+    if (cur.day && R.daily?.day === cur.day) {
+      R.daily.n = cur.n;
+      R.dailyBest = Math.max(R.dailyBest || 0, cur.n);
+    }
+  }
+  persist();
+  return { res, pay };
+}
+
+/** Buy back into a run that just ended (once a run). */
+export function runBack(cost = 0): boolean {
+  const cur = save.run?.cur;
+  if (!cur || !cur.down || cur.back || save.cash < cost) return false;
+  save.cash -= cost;
+  cur.back = true;
+  cur.down = false;
+  persist();
+  return true;
+}
+/** What it costs: more, the deeper you are. */
+export const backCost = (r: Run) => 40 + r.n * 20;
+
+/** Close the book on a run: the new best, and the perks it opened up. */
+export function runClose(): { run: Run; was: number; opened: Perk[] } | null {
+  const R = runState();
+  const run = R.cur;
+  if (!run) return null;
+  const was = R.best;
+  R.best = Math.max(R.best, run.n);
+  R.runs++;
+  if (run.day && R.daily) R.daily.done = true;
+  delete R.cur;
+  persist();
+  return { run, was, opened: newlyOpen(was, R.best) };
 }
 
 // ---------------------------------------------------------------- league, daily

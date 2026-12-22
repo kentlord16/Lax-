@@ -55,6 +55,7 @@ export interface Look {
   hair: number;
 }
 
+import type { Mods } from './mods';
 import type { Trait } from './traits';
 
 export interface PlayerDef {
@@ -171,6 +172,10 @@ export interface P {
   qsT: number;
   resolved: boolean; // check / hit already resolved this swing
   lay: boolean; // this HIT is a dive across a shooting lane (a shot block), not a body check
+  /** Perks: extra green window, seconds of speed burst left, seconds nothing can touch him. */
+  gw: number;
+  bst: number;
+  gho: number;
 }
 
 export interface Ball {
@@ -199,6 +204,9 @@ export interface Ball {
   hot: boolean; // shot thrown with grit on
   /** Thrown behind the back: carrying away from the net, he let it go without turning. */
   btb?: boolean;
+  /** Let go from DOWNTOWN; a FREE SAVE is about to stop it. */
+  far?: boolean;
+  fs?: boolean;
 }
 
 export interface Ev {
@@ -254,6 +262,12 @@ export interface Cfg {
   shootout?: boolean;
   /** Cup rules: a game level at the end of regulation goes to a shootout instead of overtime. */
   soTie?: boolean;
+  /** Pick-up rules (WINNER STAYS): one short period, first to this many goals ends it, level at the horn is next goal wins. */
+  first?: number;
+  /** What each side's perks change. */
+  mods?: [Mods, Mods];
+  /** The ball starts gold: the opening goal counts two for whoever gets it. */
+  goldStart?: boolean;
 }
 
 export interface S {
@@ -305,6 +319,9 @@ export interface S {
   ps: { p: number; t: number; shot: boolean; live: boolean } | null;
   /** 3 ON 3: the ball in play is gold, and the next goal counts two. */
   gold: boolean;
+  /** Goals each side has put in (SNOWBALL and FIRST BLOOD count them), and free saves used up. */
+  gn: [number, number];
+  fr: [number, number];
 }
 
 export const dirOf = (team: number) => (team === 0 ? 1 : -1);

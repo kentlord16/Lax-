@@ -1,6 +1,7 @@
 // The match simulation. Pure state + step(): no DOM, no audio. The presentation
 // layer reads `s.ev` after each step to drive sound, effects and commentary.
 import { aiIntent, teamThink } from './ai';
+import { BUZZER_AT, DEEP_AT, Mods, NOMODS } from './mods';
 import { clutchOn, isPerfect } from './traits';
 import {
   BM,
@@ -130,6 +131,9 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
         qsT: 0,
         resolved: false,
         lay: false,
+        gw: cfg.mods?.[t].green ?? 0,
+        bst: 0,
+        gho: 0,
       });
     }
   }
@@ -162,7 +166,8 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     tick: 0,
     phase: PH.FACEOFF,
     pt: 0,
-    q: 1,
+    // pick-up rules play one period, and it's the last one
+    q: cfg.first ? 4 : 1,
     clock: cfg.qLen,
     sc: SHOT_CLOCK,
     poss: -1,
@@ -197,8 +202,15 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     ],
     lastScorer: -1,
     ps: null,
-    gold: false,
+    gold: !!cfg.goldStart,
+    gn: [0, 0],
+    fr: [0, 0],
   };
+  if (cfg.mods)
+    for (let t = 0; t < 2; t++) {
+      s.grit[t] = Math.min(RAGE_AT, cfg.mods[t].hot);
+      s.score[t] = cfg.mods[t].lead;
+    }
   if (cfg.three) {
     // 3 ON 3: the best three runners play; the other two sit on the bench (in the box, for good)
     for (let t = 0; t < 2; t++) {
@@ -228,6 +240,18 @@ function ev(s: S, e: Ev) {
   s.ev.push(e);
 }
 
+const mod = (s: S, t: number): Mods => s.cfg.mods?.[t] ?? NOMODS;
+
+/** A perk just did something: the presentation lights its badge. */
+function perk(s: S, t: number, id: string, pid = -1, v = 0) {
+  ev(s, { k: 'perk', t, p: pid, s: id, v });
+}
+
+/** LAST CALL is on: the final seconds, or next goal wins. */
+function buzzer(s: S) {
+  return s.q > 4 || (s.q === 4 && s.clock <= BUZZER_AT);
+}
+
 /** Another link in a side's style chain (each kind of move once a possession). */
 function style(s: S, t: number, bit: number, pid: number) {
   if (s.sty[t] & bit || s.so) return;
@@ -239,6 +263,7 @@ function style(s: S, t: number, bit: number, pid: number) {
 
 function addGrit(s: S, t: number, v: number) {
   if (s.gritT[t] > 0) return;
+  v *= mod(s, t).grit;
   const was = s.grit[t];
   // past one bar it keeps filling, a little slower, toward RAMPAGE
   s.grit[t] = Math.min(RAGE_AT, was >= 1 ? was + v * 0.8 : was + v);
@@ -455,7 +480,7 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   const tgt: P | null = toId >= 0 ? s.P[toId] : passTarget(s, p, mx, my);
   if (!tgt) return;
   const dime = p.tr === 'playmaker';
-  const speed = 58 + p.a.stk * 0.22 + (dime ? 8 : 0);
+  const speed = (58 + p.a.stk * 0.22 + (dime ? 8 : 0)) * mod(s, p.team).pass;
   let d = dist(tgt, p);
   let T = d / speed;
   let ax = tgt.x + tgt.vx * T * 0.9;
@@ -474,7 +499,7 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
     sp = d / T;
   }
   const press = nearestOpp(s, p, p.team).d < 3.5 ? 1 : 0;
-  const err = (rnd(s) - 0.5) * ((100 - p.a.stk) * 0.0016 + press * 0.05) * (dime ? 0.45 : 1);
+  const err = (rnd(s) - 0.5) * ((100 - p.a.stk) * 0.0016 + press * 0.05) * (dime ? 0.45 : 1) * mod(s, p.team).aim;
   const an = Math.atan2(ay - p.y, ax - p.x) + err;
   b.owner = -1;
   b.mode = BM.PASS;
@@ -584,7 +609,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   p.qs = false;
   const grit = s.gritT[t] > 0;
   const rage = grit && s.rage[t] > 0;
-  let speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (rage ? 22 : grit ? 14 : 0) + (p.tr === 'cannon' ? 10 : 0);
+  let speed = 72 + p.a.pow * 0.34 + Math.min(charge, 1) * 22 + (rage ? 22 : grit ? 14 : 0) + (p.tr === 'cannon' ? 10 : 0) + mod(s, t).pow;
   if (front < 1) {
     // from behind the goal line it's just a dump in front
     const an = Math.atan2(-p.y, gx - dir * 8 - p.x);
@@ -633,6 +658,14 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
       tyy = (ty >= 0 ? 1 : -1) * GOAL_HALF;
     } else out = r < 0.55 ? OUT.CATCH : OUT.REBOUND;
   }
+  b.fs = false;
+  if (out === OUT.GOAL && s.fr[1 - t] < mod(s, 1 - t).free && !s.so) {
+    // BRICKED UP: that was in, until it wasn't
+    s.fr[1 - t]++;
+    b.fs = true;
+    out = OUT.CATCH;
+  }
+  b.far = d > DEEP_AT;
   const z0 = 5.2;
   // the release point is out front, or for a behind-the-back over the far shoulder
   const rel = btb ? Math.atan2(tyy - p.y, gx - p.x) : p.face;
@@ -743,7 +776,13 @@ function startDodge(s: S, p: P, mx: number, my: number) {
   p.vy = dy * sp;
   p.st = PS.DODGE;
   p.stT = wall ? 0.52 : 0.4;
-  p.cdDodge = 0.85;
+  const M = mod(s, p.team);
+  p.cdDodge = 0.85 * M.dodge;
+  if (M.ghost) p.gho = 0.4 + M.ghost;
+  if (wall && M.wall) {
+    p.bst = M.wall;
+    perk(s, p.team, 'wallrat', p.id);
+  }
   p.stam = Math.max(0, p.stam - (wall ? 0.14 : 0.2));
   p.charge = 0;
   p.aiCharge = 0;
@@ -771,6 +810,10 @@ function startDodge(s: S, p: P, mx: number, my: number) {
       o.vx *= 0.3;
       o.vy *= 0.3;
       addGrit(s, p.team, 0.07);
+      if (M.ankles) {
+        addGrit(s, p.team, M.ankles);
+        perk(s, p.team, 'ankletax', p.id);
+      }
       ev(s, { k: 'ankles', p: p.id, p2: o.id, x: o.x, y: o.y });
       if (s.ball.owner === p.id) style(s, p.team, STY.ANKLES, p.id);
     }
@@ -885,7 +928,9 @@ function resolveHit(s: S, h: P, v: P) {
   if (h.tr === 'enforcer') force += 14;
   if (v.tr === 'enforcer') force -= 12;
   force += s.cfg.checkBias[h.team] * 60;
-  const big = force > 54;
+  const M = mod(s, h.team);
+  force += M.hit;
+  const big = force > 54 || M.bully > 0;
   const nb = boardDist(v) < 5.5;
   const hx = Math.cos(h.face);
   const hy = Math.sin(h.face);
@@ -919,6 +964,10 @@ function resolveHit(s: S, h: P, v: P) {
     defTouch(s);
     s.stats[h.id].ta++;
     s.ts[h.team].ta++;
+    if (M.finders && big) {
+      setOwner(s, h.id);
+      perk(s, h.team, 'finders', h.id);
+    }
   }
   h.vx *= 0.25;
   h.vy *= 0.25;
@@ -940,13 +989,15 @@ function resolveHit(s: S, h: P, v: P) {
 
 function resolveCheck(s: S, c: P) {
   const b = s.ball;
+  const M = mod(s, c.team);
   c.resolved = true;
   if (b.owner >= 0 && s.P[b.owner].team !== c.team) {
     const v = s.P[b.owner];
     const d = dist(c, v);
-    if (d < 4.8 && !(v.gk && inCrease(v, -dirOf(v.team)))) {
+    if (d < 4.8 + M.reach && !(v.gk && inCrease(v, -dirOf(v.team)))) {
       c.face = Math.atan2(v.y - c.y, v.x - c.x);
-      if (v.st === PS.DODGE) {
+      if (v.st === PS.DODGE || v.gho > 0) {
+        if (v.st !== PS.DODGE) perk(s, v.team, 'ghost', v.id);
         ev(s, { k: 'whiff', p: c.id });
         return;
       }
@@ -961,7 +1012,7 @@ function resolveCheck(s: S, c: P) {
       if (s.gritT[c.team] > 0) pr += 0.2;
       if (s.gritT[v.team] > 0) pr -= s.rage[v.team] ? 0.3 : 0.12;
       if (c.tr === 'pest') pr += 0.07;
-      pr += s.cfg.checkBias[c.team];
+      pr += s.cfg.checkBias[c.team] + M.strip;
       if (s.cfg.human[c.team] && s.ctrl[c.team] === c.id) pr += 0.05;
       pr = clamp(pr, 0.04, 0.8);
       ev(s, { k: 'check', p: c.id, p2: v.id, x: v.x, y: v.y });
@@ -1084,15 +1135,23 @@ function goal(s: S, t: number, pid: number) {
   s.gold = false;
   // a tie-break shootout goal goes in the shootout tally, not the game score
   const tieBreak = !!s.so && !s.cfg.shootout;
+  const M = mod(s, t);
+  // DOWNTOWN and FIRST BLOOD each put an extra one on the board
+  const deep = !tieBreak && M.deep > 0 && !!b.far && b.from === pid;
+  const blood = !tieBreak && M.first > 0 && s.gn[t] === 0;
   if (!tieBreak) {
-    s.score[t] += gold ? 2 : 1;
+    s.score[t] += (gold ? 2 : 1) + (deep ? 1 : 0) + (blood ? 1 : 0);
     s.stats[pid].g++;
+    s.gn[t]++;
+    if (deep) perk(s, t, 'downtown', pid);
+    if (blood) perk(s, t, 'firstblood', pid);
+    if (M.snow) perk(s, t, 'snowball', pid, s.gn[t]);
   }
   // a RAMPAGE goal takes the fight out of them: their meter empties
   const rageGoal = !tieBreak && s.rage[t] > 0 && s.gritT[t] > 0;
   if (rageGoal) s.grit[1 - t] = 0;
   const sc = s.P[pid];
-  if (sc && !sc.gk && ++sc.qg >= 2 && !sc.hot) {
+  if (sc && !sc.gk && ++sc.qg >= (M.boil ? 1 : 2) && !sc.hot) {
     sc.hot = true;
     ev(s, { k: 'hot', p: pid, t });
   }
@@ -1117,7 +1176,7 @@ function goal(s: S, t: number, pid: number) {
   if (pp) s.ts[t].ppg++;
   s.lastScorer = pid;
   s.phase = PH.GOAL;
-  s.pt = 4.2;
+  s.pt = s.cfg.first ? 3.4 : 4.2;
   for (const p of s.P) {
     p.charge = 0;
     p.aiCharge = 0;
@@ -1126,7 +1185,8 @@ function goal(s: S, t: number, pid: number) {
       p.stT = 0;
     }
   }
-  addGrit(s, t, 0.12);
+  addGrit(s, t, 0.12 + M.encore);
+  if (M.encore) perk(s, t, 'encore', pid);
   addGrit(s, 1 - t, 0.07);
   // the end of a style chain: the more kinds of move that built it, the more it fills the meter
   const links = tieBreak ? 0 : styLinks(s.sty[t]);
@@ -1134,7 +1194,7 @@ function goal(s: S, t: number, pid: number) {
   s.sty = [0, 0];
   const psg = !!s.ps?.live;
   s.ps = null;
-  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : '') + (gold ? ' gold' : '') + (rageGoal ? ' rage' : '') + (links >= 2 ? ` sty${links}` : ''), v: b.hot ? 1 : 0 });
+  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : '') + (gold ? ' gold' : '') + (deep ? ' deep' : '') + (rageGoal ? ' rage' : '') + (links >= 2 ? ` sty${links}` : ''), v: b.hot ? 1 : 0 });
 }
 
 /** Penalty shot: everyone else to the boards behind the play, the shooter at centre with it, their goalie at home. */
@@ -1256,6 +1316,8 @@ function resolveShot(s: S) {
       s.stats[g.id].sv++;
       s.ts[g.team].saves++;
       addGrit(s, g.team, 0.04);
+      if (b.fs) perk(s, g.team, 'bricked', g.id, mod(s, g.team).free - s.fr[g.team]);
+      b.fs = false;
       ev(s, { k: 'save', p: g.id, t: g.team, v: 1, x: b.x, y: b.y });
       g.st = PS.FREE;
       setOwner(s, g.id);
@@ -1332,6 +1394,17 @@ function ballTick(s: S) {
     b.vx *= f;
     b.vy *= f;
   }
+  if (b.mode === BM.LOOSE && s.cfg.mods)
+    for (let t = 0; t < 2; t++) {
+      // MAGNET: it rolls toward whoever of yours is nearest
+      const k = s.cfg.mods[t].magnet;
+      const n = k ? nearestMate(s, t, b.x, b.y) : null;
+      if (!n) continue;
+      const d = dist(n, b) || 1;
+      if (d > 26) continue;
+      b.vx += ((n.x - b.x) / d) * k * DT;
+      b.vy += ((n.y - b.y) / d) * k * DT;
+    }
 
   if (b.mode === BM.SHOT) {
     const t = b.fromTeam;
@@ -1480,7 +1553,7 @@ function ballTick(s: S) {
       const hum = s.cfg.human[o.team] && s.ctrl[o.team] === o.id;
       if (o.gk) {
         if (d > 3.2) continue;
-      } else if (d > (hum ? 3.2 : 2.7)) continue;
+      } else if (d > (hum ? 3.2 : 2.7) + mod(s, o.team).scoop) continue;
       const sc = -d + rnd(s) * 1.5 + o.a.stk * 0.012 + (o.st === PS.STAGGER ? -2 : 0) + (hum ? 0.35 : 0);
       if (sc > bs) {
         bs = sc;
@@ -1602,7 +1675,9 @@ function movePlayer(s: S, p: P, live: boolean) {
   const b = s.ball;
   const has = b.owner === p.id;
   const grit = s.gritT[p.team] > 0;
-  let max = p.gk ? 7 + p.a.gk * 0.085 : (14.5 + p.a.spd * 0.085) * s.cfg.spdMul[p.team];
+  const M = mod(s, p.team);
+  let max = p.gk ? 7 + p.a.gk * 0.085 : (14.5 + p.a.spd * 0.085) * s.cfg.spdMul[p.team] * M.spd * (1 + M.snow * Math.min(6, s.gn[p.team]));
+  if (p.bst > 0) max *= 1.2;
   let mag = Math.hypot(it.mx, it.my);
   let mx = it.mx;
   let my = it.my;
@@ -1634,7 +1709,7 @@ function movePlayer(s: S, p: P, live: boolean) {
   }
   p.vx += dvx;
   p.vy += dvy;
-  if (spr && !grit) p.stam = Math.max(0, p.stam - (p.tr === 'burner' ? 0.16 : 0.2) * DT);
+  if (spr && !grit) p.stam = Math.max(0, p.stam - (p.tr === 'burner' ? 0.16 : 0.2) * M.lungs * DT);
   else p.stam = Math.min(1, p.stam + (mag < 0.2 ? 0.24 : 0.11) * DT);
   // facing
   let want = p.face;
@@ -1700,6 +1775,11 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
   if (p.cdCheck > 0) p.cdCheck -= DT;
   if (p.cdHit > 0) p.cdHit -= DT;
   if (p.cdDodge > 0) p.cdDodge -= DT;
+  if (p.bst > 0) p.bst -= DT;
+  if (p.gho > 0) p.gho -= DT;
+  const Mt = mod(s, p.team);
+  // LAST CALL: anything you let go of is green
+  if (Mt.buzzer) p.gw = buzzer(s) ? 0.55 : Mt.green;
   const human = s.cfg.human[p.team] && s.ctrl[p.team] === p.id;
   resetIntent();
   if (human) {
@@ -1726,7 +1806,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
 
   if (it.grit && s.grit[p.team] >= 1 && s.gritT[p.team] <= 0) {
     const rage = s.grit[p.team] >= RAGE_AT;
-    s.gritT[p.team] = rage ? RAGE_TIME : GRIT_TIME;
+    s.gritT[p.team] = (rage ? RAGE_TIME : GRIT_TIME) + Mt.fuse;
     s.rage[p.team] = rage ? 1 : 0;
     s.grit[p.team] = 0;
     ev(s, { k: 'grit', t: p.team, p: p.id, v: rage ? 2 : 1 });
@@ -1772,7 +1852,11 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
           if (o.team === p.team || !able(o)) continue;
           if (o.gk && inCrease(o, -dirOf(o.team))) continue;
           if (o.st === PS.DODGE && o.stT > 0.14) continue;
-          if (dist(o, p) < 3.1) {
+          if (o.gho > 0 && o.st !== PS.DODGE) {
+            if (!p.resolved && dist(o, p) < 3.1) perk(s, o.team, 'ghost', o.id);
+            continue;
+          }
+          if (dist(o, p) < 3.1 + Mt.reach * 0.5) {
             p.resolved = true;
             resolveHit(s, p, o);
             break;
@@ -1821,7 +1905,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         if (it.pass && !(s.ps && s.ps.p === p.id)) doPass(s, p, it.passTo, it.mx, it.my);
         else if (it.shoot && p.charge > 0 && p.charge < 0.14 && human && p.cdCheck <= 0) pumpFake(s, p, it.aimY);
         else if (it.shoot && p.charge > 0) doShot(s, p, p.charge, it.aimY, false, it.aimZ);
-        else if (it.charge) p.charge = Math.min(1.3, p.charge + DT / 0.8);
+        else if (it.charge) p.charge = Math.min(1.3, p.charge + (DT / 0.8) * Mt.charge);
         else p.charge = 0;
         if (it.dodge && b.owner === p.id && p.cdDodge <= 0 && p.stam > 0.1 && !p.gk) startDodge(s, p, it.mx, it.my);
       } else {
@@ -2168,7 +2252,7 @@ export function step(s: S, inp: [Input, Input]) {
       ballTick(s);
       if (s.pt <= 0) {
         if (s.so) shootoutNext(s, 1);
-        else if (s.q > 4 || (s.q === 4 && s.clock <= 0 && s.score[0] !== s.score[1])) finish(s);
+        else if (s.q > 4 || (s.q === 4 && s.clock <= 0 && s.score[0] !== s.score[1]) || (s.cfg.first && Math.max(s.score[0], s.score[1]) >= s.cfg.first)) finish(s);
         else if (s.clock <= 0) endQuarter(s);
         else setupFaceoff(s);
       }

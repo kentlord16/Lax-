@@ -1,5 +1,6 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
 import { dropChip } from './drop';
+import { runLine, runScreen } from './run';
 import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
@@ -103,6 +104,7 @@ export function mainMenu() {
           'div',
           { class: 'menu' },
           btn('PLAY NOW', playSetup, 'pri', 'pick up game'),
+          btn('WINNER STAYS', runScreen, 'hot', runLine()),
           h(
             'div',
             { class: 'mgrid' },

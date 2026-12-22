@@ -52,11 +52,12 @@ export function bestTrait(p: PlayerDef, not: Trait[] = []): Trait {
 }
 
 /** Perfect-release window on the shot charge. */
-export function perfectWin(p: { tr?: Trait | '' }): [number, number] {
-  return p.tr === 'sniper' ? [0.74, 1.06] : [0.8, 1.0];
+export function perfectWin(p: { tr?: Trait | ''; gw?: number }): [number, number] {
+  const w = p.gw || 0;
+  return p.tr === 'sniper' ? [0.74 - w, 1.06 + w * 0.6] : [0.8 - w, 1.0 + w * 0.6];
 }
 
-export function isPerfect(p: { tr?: Trait | '' }, charge: number): boolean {
+export function isPerfect(p: { tr?: Trait | ''; gw?: number }, charge: number): boolean {
   const [lo, hi] = perfectWin(p);
   return charge >= lo && charge <= hi;
 }

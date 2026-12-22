@@ -4,6 +4,8 @@ import { cupScreen } from './cup';
 import { CUP_LEVELS, ROUND_NAMES } from '../cup';
 import { Moment, judge, needText } from '../clutch';
 import { clutchResult, clutchScreen } from './clutch';
+import { Foe, TWISTS, cfgForRun, perkById } from '../run';
+import { runResult } from './run';
 import { passPanel } from './pass';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
@@ -29,7 +31,7 @@ export const canvas = document.getElementById('game') as HTMLCanvasElement;
 export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
 
 export interface Spec {
-  kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch' | 'cup';
+  kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch' | 'cup' | 'run';
   teams: [TeamDef, TeamDef];
   arena: Arena;
   diff: number;
@@ -52,6 +54,8 @@ export interface Spec {
   warm?: boolean;
   /** A Clutch Moment instead of a game. */
   moment?: Moment;
+  /** WINNER STAYS: who this is, in the run. */
+  foe?: Foe;
 }
 
 const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
@@ -244,7 +248,8 @@ export function begin(spec: Spec) {
     cfg.lvl = [2, 2];
     cfg.qLen = spec.qLen;
     cfg.street = !!spec.street;
-  } else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
+  } else if (spec.foe) cfg = cfgForRun(save.run!.cur!, spec.foe);
+  else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
   if (spec.three) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
   if (spec.kind === 'cup') cfg.soTie = true;
@@ -259,8 +264,10 @@ export function begin(spec: Spec) {
     seed: spec.online?.seed,
     audio,
     hints: st.hints && save.stats.games < 3 && !spec.moment,
+    tips: st.hints && save.stats.games < 6,
     replays: st.replays && !spec.moment,
     stage: spec.moment?.stage,
+    run: spec.foe ? runCard(spec.foe) : undefined,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
     trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? CUP_LEVELS[save.cup.lvl].name : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
@@ -321,13 +328,29 @@ function tugRow(a: TeamDef, b: TeamDef) {
   };
 }
 
+/** The HUD badges and the opening card for a WINNER STAYS game. */
+function runCard(f: Foe) {
+  const row = (o: Record<string, number>, ids: string[]) =>
+    [...new Set(ids)].filter((id) => o[id]).map((id) => {
+      const p = perkById(id)!;
+      return { id, name: p.name, n: o[id], rar: p.rar, at: -9 };
+    });
+  const cur = save.run!.cur!;
+  return {
+    mine: row(cur.perks, cur.order),
+    theirs: row(f.perks, Object.keys(f.perks)),
+    title: f.king ? 'THE KING' : f.twist ? TWISTS[f.twist].name : `GAME ${f.game}`,
+    sub: `FIRST TO ${['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'][f.first]}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`,
+  };
+}
+
 /** Where the game stands, for the pause card. */
 function pauseCard(m: Match, spec: Spec) {
   const s = m.s;
   const [a, b] = spec.teams;
   const row = tugRow(a, b);
   const cl = Math.max(0, Math.ceil(s.clock));
-  const per = s.q > 4 ? 'OT' : `Q${s.q}`;
+  const per = s.cfg.first ? (s.q > 4 ? 'NEXT GOAL' : `FIRST TO ${s.cfg.first}`) : s.q > 4 ? 'OT' : `Q${s.q}`;
   return h(
     'div',
     { class: 'pcard' },
@@ -355,7 +378,7 @@ function pauseMenu(m: Match, spec: Spec) {
     [pauseCard(m, spec), online ? null : tactics(m), quickSettings(m, online), online ? h('p', null, "The clock doesn't stop for online games.") : null],
     [
       ['RESUME', resume, 'pri'],
-      ...(online
+      ...(online || spec.foe
         ? []
         : ([
             [
@@ -381,7 +404,7 @@ function pauseMenu(m: Match, spec: Spec) {
       [
         online ? 'FORFEIT' : 'QUIT GAME',
         () =>
-          modal(online ? 'FORFEIT?' : 'QUIT?', [h('p', null, online ? 'Walking out counts as a loss.' : spec.bet ? `This game will not count, and your $${spec.bet} side bet is lost.` : 'This game will not count.')], [
+          modal(online ? 'FORFEIT?' : 'QUIT?', [h('p', null, online ? 'Walking out counts as a loss.' : spec.foe ? 'Walk off now and the run is over.' : spec.bet ? `This game will not count, and your $${spec.bet} side bet is lost.` : 'This game will not count.')], [
             ['KEEP PLAYING', resume, 'pri'],
             [online ? 'FORFEIT' : 'QUIT', () => m.quit(), 'red'],
           ]),
@@ -453,6 +476,11 @@ function postGame(r: MatchResult, spec: Spec) {
     if (lost) toast(`$${lost} BET LOST`);
     spec.bet = 0;
   }
+  if (spec.foe) {
+    startDemo();
+    audio.music('menu');
+    return runResult(r, spec.foe);
+  }
   if (r.quit && spec.restart) {
     spec.restart = false;
     begin(spec);
@@ -477,7 +505,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
-  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', chWon, circuitDone: first && stage + 1 >= TEAMS.length });
+  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup' | 'run'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', chWon, circuitDone: first && stage + 1 >= TEAMS.length });
   if (first) {
     save.circuit = stage + 1;
     persist();
