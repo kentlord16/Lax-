@@ -11,6 +11,7 @@ export interface Feats {
   down: number; // biggest deficit you were in
   wall?: number; // wall spins
   rgoal?: number; // goals scored on a RAMPAGE
+  sty?: number; // longest style chain a goal of yours finished
 }
 
 export const noFeats = (): Feats => ({ psg: 0, btbg: 0, goldg: 0, lay: 0, grit: 0, down: 0, wall: 0, rgoal: 0 });
@@ -59,6 +60,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'block', name: 'SELL OUT', text: 'Block two shots laid out in one game', cash: 80, test: (c) => c.f.lay >= 2 },
   { id: 'grit', name: 'GRITTY', text: 'Go off on GRIT three times in one game', cash: 80, test: (c) => c.f.grit >= 3 },
   { id: 'spin', name: 'OFF THE GLASS', text: 'Three wall spins in one game', cash: 80, test: (c) => (c.f.wall || 0) >= 3 },
+  { id: 'style', name: 'SHOWTIME', text: 'Finish a x4 style chain with a goal: four different moves, one trip', cash: 150, test: (c) => (c.f.sty || 0) >= 4 },
   { id: 'rage', name: 'RAMPAGE', text: 'Score while your crew is on a RAMPAGE', cash: 120, test: (c) => (c.f.rgoal || 0) >= 1 },
   { id: 'nerves', name: 'NERVES OF STEEL', text: 'Win a level game in the shootout', cash: 100, test: (c) => c.won && !!c.soWin },
   { id: 'legend', name: 'GIANT KILLER', text: 'Beat a crew on LEGEND', cash: 200, test: (c) => c.won && c.diff >= 3 && !c.online },

@@ -3,7 +3,7 @@ import { TRAILS, Trail } from '../data/gear';
 import { shortName } from '../data/teams';
 import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
-import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef } from '../sim/types';
+import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef, styLinks } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
 import { GL3, sharedGL } from './gl3';
@@ -121,7 +121,14 @@ const NEAR: [number, number][] = [];
   for (const p of FAR) NEAR.push([p[0], -p[1]]);
 })();
 
+/** Style chain colours by length: x2, x3, x4 and up. */
+const STY_COL = ['#3cf0ff', '#ff3fa4', '#ffd23f'];
+
 export class Renderer {
+  /** Style chain chips: the length last drawn, when it last grew, and when it broke (for the fade). */
+  private styN = [0, 0];
+  private styAt = [-9, -9];
+  private styGone = [Infinity, Infinity];
   ctx: CanvasRenderingContext2D;
   W = 0;
   H = 0;
@@ -1570,6 +1577,41 @@ export class Renderer {
           g.textAlign = t === 0 ? 'right' : 'left';
           g.fillStyle = '#ff2a45';
           g.fillText('RAMPAGE', t === 0 ? bx - 4 * ui : bx + bw + 4 * ui, gy + 5 * ui);
+        }
+      }
+      // style chain: a chip beside the score, growing with every new kind of move
+      {
+        const n = s.phase === PH.PLAY || s.phase === PH.GOAL ? styLinks(s.sty?.[t] ?? 0) : 0;
+        if (n >= 2) {
+          if (n > this.styN[t]) this.styAt[t] = v.t;
+          this.styN[t] = n;
+          this.styGone[t] = Infinity;
+        } else if (this.styN[t] >= 2 && this.styGone[t] === Infinity) this.styGone[t] = v.t;
+        // a broken chain keeps its number while it fades
+        const fade = n >= 2 ? 1 : Math.max(0, 1 - (v.t - this.styGone[t]) / 0.45);
+        if (fade <= 0) this.styN[t] = 0;
+        const shown = this.styN[t];
+        if (shown >= 2 && fade > 0) {
+          const col = STY_COL[Math.min(2, shown - 2)];
+          const k = 1 + Math.max(0, 0.35 - (v.t - this.styAt[t])) * 1.6;
+          const cw = 44 * ui;
+          const ch = h;
+          const cx0 = t === 0 ? bx - 8 * ui - cw : bx + bw + 8 * ui;
+          g.save();
+          g.globalAlpha = fade * (t === 0 ? 1 : 0.8);
+          g.translate(cx0 + cw / 2, y0 + ch / 2);
+          g.scale(k, k);
+          g.fillStyle = 'rgba(12,13,16,0.78)';
+          g.fillRect(-cw / 2, -ch / 2, cw, ch);
+          g.fillStyle = col;
+          g.fillRect(-cw / 2, ch / 2 - 2.5 * ui, cw, 2.5 * ui);
+          g.textAlign = 'center';
+          g.font = `${Math.round(7.5 * ui)}px ${FONT}`;
+          g.fillText('STYLE', 0, -ch / 2 + 9 * ui);
+          g.font = `${Math.round(15 * ui)}px ${FONT}`;
+          g.fillStyle = '#fff';
+          g.fillText(`x${shown}`, 0, ch / 2 - 5.5 * ui);
+          g.restore();
         }
       }
       // power play

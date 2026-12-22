@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
 import { mirrorEvents, pack, unpack } from '../game/codec';
 import { createState, defaultCfg, fightResult, step } from './sim';
-import { BM, GRIT_TIME, PH, PS, RAGE_AT, RAGE_TIME, S, noInput } from './types';
+import { BM, GRIT_TIME, PH, PS, RAGE_AT, RAGE_TIME, S, STY, noInput, styLinks } from './types';
 
 const idle: any = [noInput(), noInput()];
 
@@ -401,5 +401,49 @@ describe('online snapshots', () => {
     expect(b.so).toEqual({ r: [[0, 0], [1, 0, 1]], t: 0 });
     const ev = mirrorEvents([{ k: 'goal', t: 0, p: 2, x: 10 }]);
     expect(ev[0]).toMatchObject({ t: 1, p: 8, x: -10 });
+  });
+});
+
+describe('style chain', () => {
+  it('each kind of move counts once, a turnover breaks it, and the codec carries it', () => {
+    const s = fresh();
+    toPlay(s);
+    s.cfg.human = [true, false];
+    const p = s.P[2];
+    for (const o of s.P) if (o.id !== 2 && !o.gk) Object.assign(o, { x: -60, y: 0, vx: 0, vy: 0 });
+    const wallDodge = () => {
+      Object.assign(p, { x: 10, y: 39.5, vx: 16, vy: 0, face: 0, st: PS.FREE, cdDodge: 0, stam: 1 });
+      s.ball.owner = 2;
+      s.ball.mode = BM.HELD;
+      s.poss = 0;
+      s.ctrl[0] = 2;
+      const tap = noInput();
+      tap.c = true;
+      tap.my = 1;
+      step(s, [tap, noInput()]);
+    };
+    wallDodge();
+    expect(s.sty[0]).toBe(STY.WALL);
+    expect(s.ev.some((e) => e.k === 'style' && e.v === 1)).toBe(true);
+    // the same move again adds nothing
+    p.cdDodge = 0;
+    wallDodge();
+    expect(styLinks(s.sty[0])).toBe(1);
+    // a mirrored snapshot puts it on the other side
+    const g = fresh();
+    s.sty = [STY.WALL | STY.QS, STY.TAKE];
+    unpack(g, pack(s), true, 1);
+    expect(g.sty).toEqual([STY.TAKE, STY.WALL | STY.QS]);
+    // they get the ball: our chain is gone
+    s.ball.owner = -1;
+    s.ball.mode = BM.LOOSE;
+    Object.assign(p, { x: -60, y: 0, vx: 0, vy: 0, st: PS.FREE });
+    Object.assign(s.ball, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, noPickT: 0 });
+    Object.assign(s.P[8], { x: 0.5, y: 0, vx: 0, vy: 0, st: PS.FREE });
+    s.sty[0] = STY.WALL | STY.FAKE;
+    let n = 0;
+    while (s.ball.owner < 0 && n++ < 120) step(s, idle);
+    expect(s.P[s.ball.owner].team).toBe(1);
+    expect(s.sty[0]).toBe(0);
   });
 });

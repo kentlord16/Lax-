@@ -22,7 +22,8 @@ export function pack(s: S): number[] {
   a.push(hot);
   let lay = 0;
   s.P.forEach((p, i) => p.lay && (lay |= 1 << i));
-  a.push(lay, s.gold ? 1 : 0, (s.rage[0] ? 1 : 0) | (s.rage[1] ? 2 : 0));
+  // rage flags and both style chains share one number
+  a.push(lay, s.gold ? 1 : 0, (s.rage[0] ? 1 : 0) | (s.rage[1] ? 2 : 0) | ((s.sty[0] & 255) << 2) | ((s.sty[1] & 255) << 10));
   // shootout tally
   const so = s.so;
   if (so) a.push(1, so.t, so.r[0].length, ...so.r[0], so.r[1].length, ...so.r[1]);
@@ -110,6 +111,9 @@ export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
   if (a.length >= o + 6) {
     const r = a[o + 5];
     s.rage = mirror ? [(r >> 1) & 1, r & 1] : [r & 1, (r >> 1) & 1];
+    const y0 = (r >> 2) & 255;
+    const y1 = (r >> 10) & 255;
+    s.sty = mirror ? [y1, y0] : [y0, y1];
   }
   if (a.length >= o + 7 && a[o + 6] === 1) {
     let k = o + 7;

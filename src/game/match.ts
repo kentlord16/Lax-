@@ -623,6 +623,7 @@ export class Match {
           if (mine && dirOf(0) * b.x > 10) tryHint('aim', this.r.gl ? (touch ? 'WHILE HOLDING SHOOT, SLIDE YOUR THUMB TO PICK A CORNER' : 'WHILE WINDING UP, STEER LEFT OR RIGHT TO PICK A CORNER') : 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
           if (mine && touch && this.hintSeen.has('pass')) tryHint('tap', 'OR TAP A TEAMMATE TO PASS STRAIGHT TO HIM');
+          if (mine && (s.sty?.[0] ?? 0) && this.hintSeen.has('pass')) tryHint('style', 'NEW MOVES BUILD A STYLE CHAIN: SCORE OFF IT FOR EXTRA GRIT');
           if (mine && dirOf(0) * b.x > 0) tryHint('qs', 'HOLD SHOOT WHILE THE PASS IS IN THE AIR FOR A QUICK-STICK');
           if (mine && dirOf(0) * b.x > 55) tryHint('fake', 'TAP SHOOT TO PUMP FAKE — THEN GO THE OTHER WAY');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
@@ -994,6 +995,8 @@ export class Match {
             if (e.s?.includes('gold')) ft.goldg++;
             if (e.s?.includes('rage')) ft.rgoal = (ft.rgoal || 0) + 1;
           }
+          const links = +(/sty(\d)/.exec(e.s || '')?.[1] || 0);
+          if (t === 0 && links) ft.sty = Math.max(ft.sty || 0, links);
           ft.down = Math.max(ft.down, s.score[1] - s.score[0]);
           let head = 'GOAL!';
           if (s.q > 4) head = 'WINNER!';
@@ -1012,15 +1015,16 @@ export class Match {
           const mph = this.mph[t];
           const heat = s.P[e.p!]?.hot && s.P[e.p!].qg === 2;
           if (heat && head === 'GOAL!') head = 'HOT HAND!';
-          const sub = (e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
+          if (links >= 3 && (head === 'GOAL!' || head === 'HOT HAND!')) head = 'SHOWTIME!';
+          const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           this.goalN++;
           if (this.o.mode === 'local' && e.p !== undefined && e.p >= 0) {
             // what makes a goal the one to show again: yours, late, pretty, or the winner
-            const pretty = (s.q > 4 ? 6 : 0) + (e.s?.includes('btb') ? 4 : 0) + (e.s?.startsWith('ps') ? 3 : 0) + (g === 3 ? 3 : 0) + (e.v ? 2 : 0) + (heat ? 1 : 0) + (e.s?.includes('gold') ? 2 : 0);
+            const pretty = (s.q > 4 ? 6 : 0) + (e.s?.includes('btb') ? 4 : 0) + (e.s?.startsWith('ps') ? 3 : 0) + (g === 3 ? 3 : 0) + (e.v ? 2 : 0) + (heat ? 1 : 0) + (e.s?.includes('gold') ? 2 : 0) + (links >= 2 ? links * 1.5 : 0);
             const sc = (t === 0 ? 5 : 0) + pretty + (spot === 'TOP CORNER' ? 1.5 : spot ? 0.8 : 0) + (mph >= 70 ? 1 : 0) + (s.q >= 4 ? 0.5 : 0) + (e.p2 !== undefined && e.p2 >= 0 ? 0.3 : 0);
-            const line = [who, head !== 'GOAL!' ? head.replace('!', '') : '', spot, mph >= 60 ? `${mph} MPH` : ''].filter(Boolean).join('  ·  ');
+            const line = [who, head !== 'GOAL!' ? head.replace('!', '') : '', links >= 2 ? `STYLE x${links}` : '', spot, mph >= 60 ? `${mph} MPH` : ''].filter(Boolean).join('  ·  ');
             this.potgPend = { at: this.t + 1.0, idx: this.frames.length, sc, p: e.p, n: this.goalN, line };
           }
           this.slow = 0.5;
@@ -1193,6 +1197,13 @@ export class Match {
             }
             fx.hype = Math.min(1, fx.hype + 0.25);
             if (e.p < 6) this.feats.wall = (this.feats.wall || 0) + 1;
+          }
+          break;
+        case 'style':
+          // a new kind of move added to the chain: the chip on the scoreboard does the talking, plus a ping from x2 up
+          if ((e.v || 0) >= 2 && e.t === 0 && this.me >= 0) {
+            sfx('tick', 0.5 + Math.min(3, e.v!) * 0.15);
+            if ((e.v || 0) >= 3) fx.hype = Math.min(1, fx.hype + 0.15);
           }
           break;
         case 'ankles':

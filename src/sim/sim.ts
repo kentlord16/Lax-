@@ -28,6 +28,8 @@ import {
   RAGE_AT,
   RAGE_TIME,
   S,
+  STY,
+  styLinks,
   SHOT_CLOCK,
   TStat,
   TeamDef,
@@ -172,6 +174,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     grit: [0, 0],
     gritT: [0, 0],
     rage: [0, 0],
+    sty: [0, 0],
     rat: [0, 0],
     ev: [],
     seed: seed >>> 0 || 1,
@@ -224,6 +227,15 @@ function ev(s: S, e: Ev) {
   s.ev.push(e);
 }
 
+/** Another link in a side's style chain (each kind of move once a possession). */
+function style(s: S, t: number, bit: number, pid: number) {
+  if (s.sty[t] & bit || s.so) return;
+  s.sty[t] |= bit;
+  const n = styLinks(s.sty[t]);
+  if (n >= 2) addGrit(s, t, 0.015);
+  ev(s, { k: 'style', t, p: pid, v: n, s: String(bit) });
+}
+
 function addGrit(s: S, t: number, v: number) {
   if (s.gritT[t] > 0) return;
   const was = s.grit[t];
@@ -242,6 +254,7 @@ const FO_SPOTS: [number, number][] = [
 ];
 
 export function setupFaceoff(s: S) {
+  s.sty = [0, 0];
   for (let t = 0; t < 2; t++) {
     const dir = dirOf(t);
     let k = 0;
@@ -319,6 +332,8 @@ function setOwner(s: S, pid: number) {
   b.vx = b.vy = b.vz = 0;
   b.hot = false;
   b.btb = false;
+  // whoever gets it, the other side's chain is broken
+  s.sty[1 - t] = 0;
   if (s.poss !== t) {
     const had = s.poss;
     s.poss = t;
@@ -506,7 +521,9 @@ function pumpFake(s: S, p: P, aimY: number) {
   const g = goalieOf(s, 1 - t);
   const side = Number.isFinite(aimY) && Math.abs(aimY) > 0.15 ? Math.sign(aimY) : rnd(s) < 0.5 ? -1 : 1;
   const d = dist(p, g);
+  let bit = false;
   if (able(g) && d < 45) {
+    bit = d < 30;
     // closer shooters sell it harder
     const k = clamp(1.4 - d / 40, 0.4, 1);
     g.y = clamp(g.y + side * 1.7 * k, -GOAL_HALF, GOAL_HALF);
@@ -521,9 +538,11 @@ function pumpFake(s: S, p: P, aimY: number) {
       o.stT = 0.35;
       o.vx *= 0.4;
       o.vy *= 0.4;
+      bit = true;
     }
   }
   ev(s, { k: 'fake', p: p.id, t, x: p.x, y: p.y });
+  if (bit) style(s, t, STY.FAKE, p.id);
 }
 
 /** Score effects: a CPU crew down late throws everyone forward; one ahead late shuts the door. */
@@ -667,6 +686,9 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
     }
   }
   if (perfect) addGrit(s, t, 0.02);
+  if (btb) style(s, t, STY.BTB, p.id);
+  if (qs) style(s, t, STY.QS, p.id);
+  if (dime) style(s, t, STY.DIME, b.assist);
   // which trait (if any) helped, so the presentation can call it out
   const tf = p.tr === 'sniper' && perfect ? ' tr' : p.tr === 'cannon' && charge >= 0.6 ? ' tr' : p.tr === 'clutch' && clutchOn(s) ? ' tr' : '';
   ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + tf + (dime ? ' dime' : '') + (btb ? ' btb' : ''), ...(dime ? { p2: b.assist } : {}) });
@@ -725,6 +747,7 @@ function startDodge(s: S, p: P, mx: number, my: number) {
   p.charge = 0;
   p.aiCharge = 0;
   ev(s, { k: 'dodge', p: p.id, s: wall ? 'wall' : undefined });
+  if (wall) style(s, p.team, STY.WALL, p.id);
   if (wall) {
     addGrit(s, p.team, 0.05);
     // anyone pinning him there is spun off
@@ -748,6 +771,7 @@ function startDodge(s: S, p: P, mx: number, my: number) {
       o.vy *= 0.3;
       addGrit(s, p.team, 0.07);
       ev(s, { k: 'ankles', p: p.id, p2: o.id, x: o.x, y: o.y });
+      if (s.ball.owner === p.id) style(s, p.team, STY.ANKLES, p.id);
     }
   }
 }
@@ -958,6 +982,7 @@ function resolveCheck(s: S, c: P) {
         s.ts[c.team].ta++;
         addGrit(s, c.team, 0.05);
         ev(s, { k: 'strip', p: c.id, p2: v.id, x: v.x, y: v.y });
+        style(s, c.team, STY.TAKE, c.id);
       }
       // hacking at a man in alone from behind is how you give up a penalty shot
       if (rnd(s) < (alone ? 0.035 : behind ? 0.03 : 0.004)) penalty(s, c, 'SLASHING', alone ? v : null);
@@ -1102,9 +1127,13 @@ function goal(s: S, t: number, pid: number) {
   }
   addGrit(s, t, 0.12);
   addGrit(s, 1 - t, 0.07);
+  // the end of a style chain: the more kinds of move that built it, the more it fills the meter
+  const links = tieBreak ? 0 : styLinks(s.sty[t]);
+  if (links >= 2) addGrit(s, t, 0.03 * (links - 1));
+  s.sty = [0, 0];
   const psg = !!s.ps?.live;
   s.ps = null;
-  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : '') + (gold ? ' gold' : '') + (rageGoal ? ' rage' : ''), v: b.hot ? 1 : 0 });
+  ev(s, { k: 'goal', t, p: pid, p2: as, s: (psg ? 'ps' : pp ? 'pp' : '') + (b.btb && b.from === pid ? ' btb' : '') + (gold ? ' gold' : '') + (rageGoal ? ' rage' : '') + (links >= 2 ? ` sty${links}` : ''), v: b.hot ? 1 : 0 });
 }
 
 /** Penalty shot: everyone else to the boards behind the play, the shooter at centre with it, their goalie at home. */
@@ -1387,6 +1416,7 @@ function ballTick(s: S) {
               addGrit(s, o.team, 0.06);
               ev(s, { k: 'intercept', p: o.id, t: o.team, x: b.x, y: b.y });
               setOwner(s, o.id);
+              style(s, o.team, STY.TAKE, o.id);
             } else {
               ev(s, { k: 'block', p: o.id, x: b.x, y: b.y });
               makeLoose(s, b.vx * 0.2 + (rnd(s) - 0.5) * 14, b.vy * 0.2 + (rnd(s) - 0.5) * 14, 6);

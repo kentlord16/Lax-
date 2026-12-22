@@ -95,6 +95,17 @@ export interface Input {
   to?: number; // pass straight to this teammate (a tap on him); missing = whoever the stick points at
 }
 
+/** Skill moves that build a style chain. Each kind counts once a possession, so mixing them up is what pays. */
+export const STY = { ANKLES: 1, WALL: 2, FAKE: 4, BTB: 8, QS: 16, DIME: 32, TAKE: 64 } as const;
+export const STY_NAME: Record<number, string> = { 1: 'ANKLES', 2: 'WALL SPIN', 4: 'FAKE', 8: 'BEHIND THE BACK', 16: 'QUICK STICK', 32: 'DIME', 64: 'TAKEAWAY' };
+
+/** How many links in a style chain. */
+export function styLinks(m: number): number {
+  let n = 0;
+  for (let v = m; v; v &= v - 1) n++;
+  return n;
+}
+
 export const noInput = (): Input => ({ mx: 0, my: 0, spr: false, a: false, b: false, c: false, g: false });
 
 export interface Intent {
@@ -263,6 +274,8 @@ export interface S {
   gritT: [number, number];
   /** RAMPAGE: grit spent from a double meter. 1 while it's burning. */
   rage: [number, number];
+  /** Style chain: which kinds of skill move (STY bits) each side has strung together this possession. */
+  sty: [number, number];
   /** How rattled each side's goalie is (0..1): shots in quick succession pile it on, time settles it. */
   rat: [number, number];
   /** Shootout tally: each side's attempts in order (1 scored, 0 not), and whose turn it is. */
