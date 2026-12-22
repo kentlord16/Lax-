@@ -4,7 +4,12 @@ Gritty arcade **box lacrosse** for phones. Five runners and a goalie a side, boa
 chain-link and graffiti instead of luxury boxes. Built to play like the old street-sports games: fast,
 loud, and a little mean.
 
-- **Play Now** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
+- **Winner Stays On**: first to five. Win and you keep the floor and draft one of three perks; every fifth
+  game is a king; the first loss ends the run (one buy-back). A **daily run** deals everyone the same crews
+  and perks, one go a day
+- **Learn by playing**: the first launch is five short live drills, then straight into a run
+- **Dares**: now and then somebody in the stands bets you can't. Do it in time for cash and GRIT
+- **Quick Game** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
   rules, **3 ON 3** (three runners a side, gold balls worth two) or a **SHOOTOUT** (penalty shots in turn,
   five each, then sudden death)
 - **League**: a weekly table with promotion, matchday side bets and a REP ladder
@@ -89,7 +94,7 @@ Everything is synthesised by default. To drop in recordings, see [AUDIO.md](AUDI
 The web build wraps cleanly with Capacitor:
 
 ```bash
-npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
+npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios @capacitor/haptics
 npm run build
 npx cap add android      # and/or: npx cap add ios   (iOS needs a Mac with Xcode)
 npx cap sync
@@ -98,6 +103,8 @@ npx cap open android
 
 Lock the app to landscape in the native project (Android: `android:screenOrientation="sensorLandscape"`
 on the activity in `AndroidManifest.xml`; iOS: tick only the two landscape orientations in Xcode).
+
+Listing copy, icon, screenshots and a pre-submission checklist are in [STORE.md](STORE.md).
 
 ## Where things are
 
@@ -108,11 +115,13 @@ src/ui/       menus (plain DOM)
 src/data/     the ten crews and the player generator
 src/store.ts  save data, economy, bounties, friend challenges, pass, cup, drop
 src/trophies.ts  the trophy case (pure)
+src/run.ts, src/school.ts, src/dares.ts  winner stays, the opening drills, dares (pure)
 src/pass.ts, src/clutch.ts, src/cup.ts, src/drop.ts  street pass, clutch moments, street cup, the drop (pure)
 src/ads.ts    ad placements (see ADS.md)
 tools/blender/  the player model build (Blender script + packer)
 server/       online lobby + relay (Node, ws)
-scripts/      balance tools (CPU v CPU stats, scripted-human v CPU)
+scripts/      balance tools (CPU v CPU stats, scripted-human v CPU, runs), store screenshots
+store/        App Store icon and screenshots (see STORE.md)
 ```
 
 `CLAUDE.md` has notes for whoever (or whatever) works on this next.

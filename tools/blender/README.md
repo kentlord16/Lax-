@@ -8,6 +8,8 @@ the renderer falls back to the old tube-and-ball figure.
 python3 -m venv bl && bl/bin/pip install bpy          # Blender as a Python module
 bl/bin/python tools/blender/build_player.py -- /tmp/player   # writes /tmp/player.json (+ .blend)
 python3 tools/blender/pack.py /tmp/player.json public/models/player.bin
+bl/bin/python tools/blender/append.py -- public/models/player.bin face   # the close-up face
+bl/bin/python tools/blender/ao.py -- public/models/player.bin            # bake contact shading into every vertex (last)
 bl/bin/python tools/blender/preview.py -- /tmp/player.json sk_hi+helm+shoes_sk /tmp/prev   # Cycles previews
 ```
 
@@ -57,3 +59,13 @@ What's in the file:
 Bones are posed from the same joints the procedural figure computes (`scene3d.ts` `figure()` / `skin()`),
 so the sim, IK and animation code don't change. Number panels carry UVs into the jersey-number atlas and
 are painted as a decal by the shader (u >= 2).
+
+## The app icon
+
+```sh
+bl/bin/python tools/blender/icon.py -- /tmp/icon.png 1024 64        # Cycles, about a minute and a half on four cores
+python3 tools/blender/icon_pack.py /tmp/icon.png public store       # needs Pillow and numpy
+```
+
+`icon.py` poses the game's own face sculpt (`face.py`) and stick (`stick.py`) in a finer helmet; `icon_pack.py` cuts it out
+over the burst and writes every size, pulled back for Android's round mask.

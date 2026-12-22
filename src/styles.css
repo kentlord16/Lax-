@@ -378,18 +378,8 @@ button {
   background: rgba(255, 225, 74, 0.55);
   transform: rotate(-4deg);
 }
-.panel.crewcard {
-  padding-right: 88px;
-}
-.crewcard .ace {
-  position: absolute;
-  right: -6px;
-  bottom: -2px;
-  width: 100px;
-  height: 128px;
-  pointer-events: none;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
-}
+
+
 .kv {
   display: flex;
   justify-content: space-between;
@@ -1375,15 +1365,8 @@ input[type='color'] {
     display: none;
   }
 }
-.introlist {
-  margin: 0 0 4px;
-  padding-left: 18px;
-  line-height: 1.5;
-  text-align: left;
-}
-.introlist b {
-  color: var(--y);
-}
+
+
 @media (max-width: 640px) {
   .hide-narrow {
     display: none !important;
@@ -2079,24 +2062,8 @@ input[type='color'] {
     padding: 3px 8px;
   }
 }
-.crewcard .ttl {
-  position: absolute;
-  top: 7px;
-  right: 10px;
-  font-family: var(--head);
-  font-size: 17px;
-  line-height: 1;
-  text-align: center;
-  color: var(--y);
-  text-shadow: 0 0 10px rgba(255, 225, 74, 0.45);
-}
-.crewcard .ttl small {
-  display: block;
-  font-size: 8px;
-  letter-spacing: 0.8px;
-  color: var(--dim);
-  text-shadow: none;
-}
+
+
 .nemesis b {
   font-weight: 400;
   color: var(--r);
@@ -2109,27 +2076,13 @@ input[type='color'] {
   color: var(--dim);
 }
 /* home's right column: centred when it fits, scrolls (never clips the top) when it doesn't */
-.homeside {
-  align-items: flex-end;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.homeside::-webkit-scrollbar {
-  display: none;
-}
-.homeside > :first-child {
-  margin-top: auto;
-}
-.homeside > :last-child {
-  margin-bottom: auto;
-}
+
+
+
+
 @media (max-width: 780px) {
-  .panel.crewcard {
-    padding-right: 10px;
-  }
-  .crewcard .ace {
-    display: none;
-  }
+
+
   .home .btn small {
     display: none;
   }
@@ -2954,39 +2907,12 @@ input.codein {
 }
 
 /* ---------------------------------------------------------------- home grid */
-.menu .mgrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: clamp(4px, 1.2vh, 8px) 10px;
-  width: clamp(250px, 38vw, 330px);
-}
-.menu .mgrid .btn {
-  min-width: 0;
-  font-size: clamp(14px, 4vh, 19px);
-  padding: 6px 10px 5px 12px;
-  position: relative;
-}
-.menu .mgrid .btn > span {
-  display: block;
-  white-space: nowrap;
-}
-.menu .mgrid .btn small {
-  display: block;
-  margin: 1px 0 0;
-  font-size: 9.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.menu .mgrid .btn .pip {
-  font-size: 9px;
-  top: -7px;
-  right: -4px;
-}
-.menu .mgrid > :last-child:nth-child(odd) {
-  grid-column: span 2;
-}
+
+
+
+
+
+
 
 /* ---------------------------------------------------------------- clutch moments */
 .clutch .season {
@@ -3319,16 +3245,8 @@ input.codein {
 }
 
 /* ---------------------------------------------------------------- the drop */
-.pdrow {
-  display: flex;
-  gap: 6px;
-  width: min(300px, 100%);
-}
-.pdrow .passstrip {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-}
+
+
 .dropchip {
   flex: none;
   display: grid;
@@ -3527,10 +3445,7 @@ input.codein {
   justify-content: center;
   margin-top: 8px;
 }
-.pdrow .passstrip .pl {
-  font-size: 10px;
-  letter-spacing: 1px;
-}
+
 .ditems {
   display: flex;
   gap: 10px;

@@ -87,10 +87,9 @@ the first thing worth doing is playing ten games on a real device and adjusting.
 7. **Art pass.** Players are procedural stick-and-capsule figures; an illustrator's sprite sheet would lift it.
    Hook: `drawPlayer` in `render.ts` takes position/facing/state and is the only thing to replace.
 8. **Audio pass.** Synth is serviceable. Real recordings drop in via `public/audio/manifest.json` (see AUDIO.md).
-9. **Native wrappers.** Capacitor config is here but the `android/` and `ios/` projects are not generated.
-   Add haptics via `@capacitor/haptics` (web `navigator.vibrate` does nothing on iOS).
-10. **Accessibility / options**: colour-blind kit contrast check, button remapping, a real tutorial drill
-    instead of hint banners.
+9. **Native wrappers.** Capacitor config is here but the `android/` and `ios/` projects are not generated. STORE.md has
+   the checklist.
+10. **Accessibility / options**: colour-blind kit contrast check, button remapping.
 
 ## Newer mechanics (where they live)
 
@@ -136,7 +135,7 @@ the first thing worth doing is playing ten games on a real device and adjusting.
 - **Tap to pass**: `Controls.takeTap()` (a floor tap off the buttons, or a quick still touch on the stick side);
   `Match.toSim` picks the teammate nearest it on screen (`Renderer.pt`) and sets `Input.to` for a few frames.
   `humanIntent` passes to `inp.to` when it names a teammate. `to` rides in `packInput` (mirrored for the guest).
-- **First launch**: the welcome card's button starts `firstGame()` (menus.ts): Rookie, 90 s quarters, the easiest crew.
+- **First launch**: title, then the drills (see School), then a first run. Skipping them goes the same way.
 - **Style chain**: `s.sty[t]` is a bit mask of `STY` kinds (types.ts) strung together this possession; `style()` in
   sim adds one (once per kind) from ankles, wall spin, a fake that bit, BTB, quick stick, dime, takeaway.
   `setOwner` clears the other side's; `setupFaceoff` and `goal()` clear both. A goal off x2+ fills extra grit and
@@ -151,6 +150,37 @@ the first thing worth doing is playing ten games on a real device and adjusting.
   pumped in the `top` batch with `fx.hype`); positions in `Scene3.barrels` / `speakers`, set in `build`.
 - **Shot meter**: `Renderer.shotUI` draws the release bar at the bottom and a second, vertical one beside the shooter.
 
+- **Winner Stays On**: `src/run.ts` (pure: perks, foes by game number, `offer`, `bankGame`, daily seed), `src/ui/run.ts`
+  (screens), store functions `runStart` / `runGame` / `runBack` / `runClose`. Perks add up into `Mods` (`src/sim/mods.ts`)
+  which the sim reads through `mod(s, team)`; every default means "no change". `cfg.first` ends a game at N goals.
+  A perk doing its thing emits `perk`. Tune with `npx vite-node scripts/runbot.ts 200 1 smart` (drafting should beat `none`).
+- **School**: `src/school.ts` runs five drills over a real `S` with `cfg.drill` set: the script moves the other men
+  (`drill.think`), clocks stop, team 0's shots always go in. Three misses passes a drill anyway. `beginSchool` in ui/game.ts.
+- **Dares**: `src/dares.ts` watches `s.ev` after each tick (`Dares.see`), one at a time, 4 a game (2 in a run). Paid in
+  `settle`. HUD chip: `Renderer.dareChip`. Not online, in clutch moments or shootouts.
+- **Going easy**: `save.skid` (losses in a row) feeds `ease()` in sim.ts: about a goal and a half a game at the very most.
+  Never with a bet on, on Legend, in runs, challenges or online.
+- **Hero stage**: `MatchOpts.hero` makes a demo `Match` a still life: one player close up, two mates behind (`Match.pose`,
+  `heroCam`). `heroStage()` is the home screen; `heroOn(..., 'win' | 'loss', arena)` is the results screen.
+- **Results**: `postGame` in ui/game.ts. Personal bests (`save.pb`), the closest bounty (`closest()`), rematch as the main
+  button (`play(spec, true)` shortens the versus card).
+- **Haptics**: everything goes through `thump()` in `src/game/haptics.ts` (Capacitor plugin if present, else `vibrate`).
+
+## Light and picture
+
+- `src/game/light.ts` holds a rig per arena: key light, two coloured back lights, sky/ground fill, fog, exposure, grade,
+  bloom, wetness. Keep the key near white: coloured keys make the kits hard to tell apart; put the colour in `r1c` / `r2c`.
+- Vertices are 16 floats (`FL` in gl3.ts: position, normal, uv, colour, material flag, occlusion, detail). Materials are the
+  constants LIT / UNLIT / SHINY / METAL / SKIN / CLOTH...; per-zone tables are `BODY_MAT`, `FACE_MAT`... in scene3d.ts.
+  Occlusion comes from the model pack (`tools/blender/ao.py`).
+- Frame: shadow map, scene into a float target (MSAA), then bloom, depth of field (goal cam, replays, hero stage: `OUTF` keeps
+  in-focus pixels out of the blur so nobody gets a halo), then `COMP` (tone map, grade, vignette). `gl.q` is 2 / 1 / 0
+  (Settings > Graphics: best / auto steps / smooth): 1 lightens the shadows and drops the close-up blur, 0 drops bloom and
+  shrinks the shadow map. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
+- The sculpted face (`face` mesh) is only drawn on close players. The held ball is oversized and unlit from the stands,
+  real size and lit close up (`nearCam`).
+- Judging a still: the follow camera is a spring. If you jump the sim ahead, let it settle before you decide it frames badly.
+
 ## Camera
 
 **Default is now the 3D view** (`src/game/scene3d.ts` on the tiny WebGL layer in `gl3.ts`, no library):
@@ -159,7 +189,7 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
 - GL axes are (sim x, height, sim y). Everything is CPU-built triangles: `Geo.tube / ball / box / quad`.
   Static arena batches are built once in `Scene3.build()`; players are rebuilt every frame in `figure()`
   (joints in local feet, two-bone IK for arms and legs, poses per state at the top of the function).
-- Shadows are the dynamic batch squashed onto the floor through a stencil. Boards and glass are culled
+- Shadows are a shadow map (flat ones squashed on the floor through a stencil in WebGL1). Boards and glass are culled
   from outside so the camera can sit over the end boards when you defend deep.
 - The 2D canvas sits on top, transparent, for HUD, particles, labels and touch controls. Anything placed
   on the floor from 2D must go through `Renderer.pt(x, y, z)`.
