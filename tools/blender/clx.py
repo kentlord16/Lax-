@@ -1,7 +1,7 @@
-# Reading and writing the model pack (public/models/player.bin).
+# Reading and writing the prop pack (public/models/props.bin).
 # CLX3: 'CLX3', u32 meta length, JSON meta, then per mesh 16-byte vertices (pos i16x3 /2048, normal i8x3 /127,
 # bone0, bone1, weight, zone, u, v, occlusion) and u16 indices, padded to 4 bytes.
-# CLX2 (what pack.py writes) is the same without the occlusion byte; it reads back as fully lit.
+# CLX2 is the same without the occlusion byte; it reads back as fully lit.
 import json, struct
 
 

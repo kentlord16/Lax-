@@ -121,19 +121,21 @@ interface Seed {
   style: Style;
   blurb: string;
   star?: [string, number]; // name, slot
+  cut: number; // jersey design
+  lid: number; // helmet design
 }
 
 const SEEDS: Seed[] = [
-  { id: 'rats', name: 'Alley Rats', abbr: 'RAT', hood: 'Iron Alley', c1: '#6b7078', c2: '#b7f03c', c3: '#15171a', base: 62, style: 'balanced', blurb: 'Scrappy kids who learned the game off a brick wall.', star: ['Gus "Scraps" Pruitt', 1] },
-  { id: 'dogs', name: 'Stray Dogs', abbr: 'DOG', hood: 'Southside', c1: '#c22a2a', c2: '#f2ead8', c3: '#1b1b1b', base: 65, style: 'speed', blurb: 'They run all night and bite when cornered.', star: ['Trey "Leash" Vance', 0] },
-  { id: 'wreck', name: 'Wreckers', abbr: 'WRK', hood: 'Dockside', c1: '#e8731a', c2: '#17181c', c3: '#f4d35e', base: 68, style: 'bruiser', blurb: 'Longshoremen by day. They hit like cargo.', star: ['Brock "Crane" Kowalski', 4] },
-  { id: 'ghosts', name: 'Ghosts', abbr: 'GHO', hood: 'Northgate', c1: '#e9eef2', c2: '#1aa6a6', c3: '#0d2b33', base: 71, style: 'speed', blurb: "You won't see them until the net moves.", star: ['Kai "Vapor" Nakai', 1] },
-  { id: 'bulls', name: 'Boiler Bulls', abbr: 'BUL', hood: 'The Boiler Room', c1: '#7a1e2c', c2: '#e9d8a6', c3: '#111111', base: 74, style: 'bruiser', blurb: 'Hot, loud and built like furnaces.', star: ['Hank "Furnace" Maddox', 3] },
-  { id: 'vipers', name: 'Vipers', abbr: 'VIP', hood: 'Canal Street', c1: '#1f7a3a', c2: '#0e0f10', c3: '#d9f24a', base: 77, style: 'sniper', blurb: 'One look at the corner and it is already in.', star: ['Luca "Fang" Ferrante', 2] },
-  { id: 'shift', name: 'Midnight Shift', abbr: 'MID', hood: 'Railyard', c1: '#1c2a52', c2: '#c0c7d1', c3: '#f25c05', base: 80, style: 'balanced', blurb: 'Clock in at twelve. Nobody clocks out early.', star: ['Andre "Third Rail" Baptiste', 0] },
-  { id: 'kings', name: 'Rooftop Kings', abbr: 'RTK', hood: 'Uptown', c1: '#5a2a8c', c2: '#f2c230', c3: '#120a1c', base: 83, style: 'sniper', blurb: 'Flash, gold chains and a ridiculous amount of skill.', star: ['Dante "Skyline" Reyes', 1] },
-  { id: 'barn', name: 'Old Barn Originals', abbr: 'OGS', hood: 'The Old Barn', c1: '#5b3a1e', c2: '#efe3c8', c3: '#b3261e', base: 86, style: 'bruiser', blurb: 'They invented half the dirty tricks you know.', star: ['Silas "Pops" Whitecloud', 0] },
-  { id: 'synd', name: 'The Syndicate', abbr: 'SYN', hood: 'Everywhere', c1: '#121214', c2: '#d41f3a', c3: '#e8e8e8', base: 90, style: 'balanced', blurb: 'Undefeated. Unbothered. Until now.', star: ['Zeke "The Ledger" Stone', 1] },
+  { id: 'rats', name: 'Alley Rats', abbr: 'RAT', hood: 'Iron Alley', c1: '#6b7078', c2: '#b7f03c', c3: '#15171a', base: 62, style: 'balanced', blurb: 'Scrappy kids who learned the game off a brick wall.', star: ['Gus "Scraps" Pruitt', 1], cut: 10, lid: 3 },
+  { id: 'dogs', name: 'Stray Dogs', abbr: 'DOG', hood: 'Southside', c1: '#c22a2a', c2: '#f2ead8', c3: '#1b1b1b', base: 65, style: 'speed', blurb: 'They run all night and bite when cornered.', star: ['Trey "Leash" Vance', 0], cut: 1, lid: 0 },
+  { id: 'wreck', name: 'Wreckers', abbr: 'WRK', hood: 'Dockside', c1: '#e8731a', c2: '#17181c', c3: '#f4d35e', base: 68, style: 'bruiser', blurb: 'Longshoremen by day. They hit like cargo.', star: ['Brock "Crane" Kowalski', 4], cut: 2, lid: 1 },
+  { id: 'ghosts', name: 'Ghosts', abbr: 'GHO', hood: 'Northgate', c1: '#e9eef2', c2: '#1aa6a6', c3: '#0d2b33', base: 71, style: 'speed', blurb: "You won't see them until the net moves.", star: ['Kai "Vapor" Nakai', 1], cut: 7, lid: 4 },
+  { id: 'bulls', name: 'Boiler Bulls', abbr: 'BUL', hood: 'The Boiler Room', c1: '#7a1e2c', c2: '#e9d8a6', c3: '#111111', base: 74, style: 'bruiser', blurb: 'Hot, loud and built like furnaces.', star: ['Hank "Furnace" Maddox', 3], cut: 6, lid: 0 },
+  { id: 'vipers', name: 'Vipers', abbr: 'VIP', hood: 'Canal Street', c1: '#1f7a3a', c2: '#0e0f10', c3: '#d9f24a', base: 77, style: 'sniper', blurb: 'One look at the corner and it is already in.', star: ['Luca "Fang" Ferrante', 2], cut: 9, lid: 1 },
+  { id: 'shift', name: 'Midnight Shift', abbr: 'MID', hood: 'Railyard', c1: '#1c2a52', c2: '#c0c7d1', c3: '#f25c05', base: 80, style: 'balanced', blurb: 'Clock in at twelve. Nobody clocks out early.', star: ['Andre "Third Rail" Baptiste', 0], cut: 5, lid: 0 },
+  { id: 'kings', name: 'Rooftop Kings', abbr: 'RTK', hood: 'Uptown', c1: '#5a2a8c', c2: '#f2c230', c3: '#120a1c', base: 83, style: 'sniper', blurb: 'Flash, gold chains and a ridiculous amount of skill.', star: ['Dante "Skyline" Reyes', 1], cut: 11, lid: 4 },
+  { id: 'barn', name: 'Old Barn Originals', abbr: 'OGS', hood: 'The Old Barn', c1: '#5b3a1e', c2: '#efe3c8', c3: '#b3261e', base: 86, style: 'bruiser', blurb: 'They invented half the dirty tricks you know.', star: ['Silas "Pops" Whitecloud', 0], cut: 3, lid: 2 },
+  { id: 'synd', name: 'The Syndicate', abbr: 'SYN', hood: 'Everywhere', c1: '#121214', c2: '#d41f3a', c3: '#e8e8e8', base: 90, style: 'balanced', blurb: 'Undefeated. Unbothered. Until now.', star: ['Zeke "The Ledger" Stone', 1], cut: 4, lid: 1 },
 ];
 
 function buildTeam(sd: Seed, i: number): TeamDef {
@@ -148,7 +150,7 @@ function buildTeam(sd: Seed, i: number): TeamDef {
     });
   }
   giveTraits(roster, sd);
-  return { id: sd.id, name: sd.name, abbr: sd.abbr, hood: sd.hood, c1: sd.c1, c2: sd.c2, c3: sd.c3, roster, blurb: sd.blurb };
+  return { id: sd.id, name: sd.name, abbr: sd.abbr, hood: sd.hood, c1: sd.c1, c2: sd.c2, c3: sd.c3, roster, blurb: sd.blurb, cut: sd.cut, lid: sd.lid };
 }
 
 const STYLE_TRAIT: Record<Style, Trait | null> = { sniper: 'sniper', bruiser: 'enforcer', speed: 'burner', balanced: null };

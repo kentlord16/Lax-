@@ -9,6 +9,7 @@ POSES = {
     'B': {'el': (0.06, 2.8, 0.62), 'ha': (0.12, 3.35, 0.68)},
     'C': {'el': (0.16, 1.86, 0.46), 'ha': (0.44, 2.16, 0.09)},
 }
+FULL, LIGHT = 0.22, 0.1  # share of triangles kept: near rows, back rows
 def fan(pose, subs, decim):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     J, R, E = {}, {}, []

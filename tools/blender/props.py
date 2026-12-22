@@ -419,14 +419,4 @@ def export(objs):
         bm.free()
     return verts, idx
 
-def build_all():
-    out = {}
-    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach), ('sclock', sclock), ('glight', glight), ('cup', cup), ('barrel', barrel), ('speaker', speaker), ('woofer', woofer)):
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        v, i = export(f())
-        if name == 'lamp':
-            # the pack format holds positions within 16 ft: ship the mast at quarter scale, drawn at 4x
-            for q in v: q[0:3] = [round(x * 0.25, 4) for x in q[0:3]]
-        out['prop_' + name] = {'v': v, 'i': i}
-        print('prop', name, len(v), len(i) // 3)
-    return out
+ALL = ('bench', 'stool', 'crate', 'table', 'lamp', 'goal', 'bleach', 'sclock', 'glight', 'cup', 'barrel', 'speaker', 'woofer')

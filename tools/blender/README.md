@@ -1,38 +1,63 @@
-# Player models
+# Models
 
-The players are built procedurally in Blender (no hand-made or third-party assets) and packed into
-`public/models/player.bin`, which the game fetches at start-up. Until it arrives (or if it fails to load)
-the renderer falls back to the old tube-and-ball figure.
+Everything is built procedurally in Blender (no hand-made or third-party assets) into two files the game fetches at
+start-up:
 
-```sh
-python3 -m venv bl && bl/bin/pip install bpy          # Blender as a Python module
-bl/bin/python tools/blender/build_player.py -- /tmp/player   # writes /tmp/player.json (+ .blend)
-python3 tools/blender/pack.py /tmp/player.json public/models/player.bin
-bl/bin/python tools/blender/append.py -- public/models/player.bin face   # the close-up face
-bl/bin/python tools/blender/ao.py -- public/models/player.bin            # bake contact shading into every vertex (last)
-bl/bin/python tools/blender/preview.py -- /tmp/player.json sk_hi+helm+shoes_sk /tmp/prev   # Cycles previews
-```
+- `public/models/crew.bin`: the players (bodies, kit, helmets, sticks, faces, hair) with baked fold and stitch detail.
+- `public/models/props.bin`: rinkside props and the crowd.
 
-A new prop can go straight into the shipped pack without rebuilding the players (it lands at the end of the
-mesh list, where `pack.py` puts it too, so a full rebuild gives the same file):
+Until they arrive (or on a card without WebGL2) the renderer falls back to a simple tube-and-ball figure.
 
 ```sh
-bl/bin/python tools/blender/append.py -- public/models/player.bin cup     # adds or replaces prop_cup
+python3 -m venv bl && bl/bin/pip install bpy scikit-image pillow   # Blender as a Python module, plus what the sculpts use
 ```
 
-What's in the file:
+## The players
 
-- `sk_hi` / `sk_lo`, `gk_hi` / `gk_lo`: one seamless body each (Skin modifier over a joint graph, then
-  Subdivision), cut with exact planes so kit seams are crisp, painted with colour zones (skin, jersey,
-  trim, shorts, socks, gloves, number panels) and weighted to 13 bones.
-- `helm`: shell, visor, stripe, chin cup, ear bolts and a wire cage, rigid on the head bone.
-- `shoes_sk` / `shoes_gk`: lofted sneakers with a sole band, side stripe and heel tab, rigid on the foot bones.
+```sh
+mkdir -p /tmp/crew && cd /tmp/crew
+B=/path/to/repo/tools/blender; PY=bl/bin/python
+$PY $B/crew.py -- sculpt work sk     # sculpt a runner and drop his jersey and shorts on him with a cloth simulation
+$PY $B/crew.py -- sculpt work gk     # the same for a goalie
+$PY $B/crew.py -- game work sk       # thin him to three detail levels, unwrap, bake folds and shade, weight to the bones
+$PY $B/crew.py -- game work gk
+$PY $B/crew.py -- extras work        # face, hair, sticks
+$PY $B/crew.py -- pack work /path/to/repo/public/models/crew.bin
+```
+
+Each step takes about a minute; `sk` and `gk` can run side by side. When only the weights, looseness or paint coordinates
+changed, `again work sk` rewrites the meshes from the last bake in a couple of seconds.
+
+| File | What it makes |
+|---|---|
+| `shape.py`, `sdf.py` | the toolbox: lofts, rounded boxes, remeshing, thinning, distance-field modelling |
+| `skater.py` | rest pose, limbs, gloves, shoes, and the cloth simulation for jersey and shorts |
+| `goalie.py` | chest and shoulder pads under a big jersey, leg boards |
+| `lids.py` | helmet and goalie mask shells, liners, wire cages |
+| `face.py`, `hair.py`, `stick.py` | the face behind the cage, flow and beards, the stick with its strung pocket |
+| `crew.py` | light meshes, unwrap, bake, bone weights, and the file format (described at `pack()` and `rec()`) |
+
+How a player is drawn (`src/game/crew3.ts`): the meshes stay on the card. Each frame a man is one row of a small float
+texture (bones, colours, how his cloth is swinging) and everyone sharing a mesh goes out in one draw. Colours, the jersey
+design (`TeamDef.cut`), numbers, names, sock stripes, tattoos and helmet paint are done in the shader from two numbers per
+vertex: a zone/part code and a pair of paint coordinates. So a new jersey design is a few lines in `jersey()` there, with no
+new model.
+
+Bones follow the same joints the sim's poses compute (`Scene3.figure()`). The jersey has four bones of its own: `cap*`, the
+shoulder, turns half as far as the arm, and `slv*`, the sleeve, turns with the arm but not its twist.
+
+## Props and fans
+
+```sh
+bl/bin/python tools/blender/append.py -- public/models/props.bin all     # everything, from scratch
+bl/bin/python tools/blender/append.py -- public/models/props.bin cup     # adds or replaces prop_cup
+```
+
 - `fanA` / `fanB` / `fanC`: crowd fans standing, arms up and clapping (`crowd.py`), baked into the stands at arena build;
   `fanAlo` / `fanBlo` / `fanClo` are lighter cuts for the back rows.
-- `helm_lo`, `shoes_sk_lo`, `shoes_gk_lo`: lighter versions for distant players.
 - `prop_bench`, `prop_stool`, `prop_crate`, `prop_table` (`props.py`): rinkside furniture, rigid, painted
-  with prop zones (metal, team colour, rubber, white, team trim, wood). Benches get seated subs posed
-  from the same body meshes (`scene3d.ts` `seated()`), which is also how a player serves time in the box.
+  with prop zones (metal, team colour, rubber, white, team trim, wood). Seated subs and a man in the
+  box are the player meshes in a sitting pose (`scene3d.ts` `sit()`).
 - `prop_lamp` (`props.py`): floodlight mast with footing, ladder, service deck and a bank of eight lamps.
   It is 49 ft tall, past the pack format's 16 ft position range, so it ships at quarter scale and is drawn at 4x.
   Zone 6 (lamp glass) is drawn unlit.
@@ -45,8 +70,6 @@ What's in the file:
   shot clock, unlit, with the dark segments faintly showing, flashing in the last five seconds.
 - `prop_glight` (`props.py`): the goal light between the clocks: base, neck, a lens and dome in a wire cage. The lens
   (zone 6) is recoloured every frame, dark red until a goal, then spinning bright red.
-- `hair_short`, `hair_long`, `hair_beard` (`hair.py`): flow out the back of the helmet (tapered locks fanned
-  round the head) and a beard behind the cage, rigid on the head bone, drawn from `look.hair` (1 flow, 2 long, 3 beard).
 - `prop_cup` (`props.py` `cup()`): the Street Cup. A lathed bowl with a rolled lip on a knotted stem, two looping
   handles, an octagonal plinth with a white name band (zone 3) and a team-trim band round the bowl. Hoisted at
   the horn of a won cup final (`scene3d.ts`, `lift`).
@@ -54,11 +77,6 @@ What's in the file:
   charred bed and logs. Set out past the corner boards in the street arenas; the flames, glow and embers are live.
 - `prop_speaker` and `prop_woofer` (`props.py`): a sound-system stack (bass bin, mid-top with a horn, crew-colour
   stripe) behind each end, and its woofer cones as a separate mesh that the game pumps on the beat, harder with the crowd.
-- `stick`: head with sidewalls, scoop, throat and a strung pocket (`stick.py`), placed rigidly on the stick frame.
-
-Bones are posed from the same joints the procedural figure computes (`scene3d.ts` `figure()` / `skin()`),
-so the sim, IK and animation code don't change. Number panels carry UVs into the jersey-number atlas and
-are painted as a decal by the shader (u >= 2).
 
 ## The app icon
 

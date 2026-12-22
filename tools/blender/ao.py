@@ -1,6 +1,6 @@
 # Bake soft contact shading (ambient occlusion) into every vertex of the pack: rays from each vertex over the
-# hemisphere against the mesh and whatever is worn with it, using Blender's BVH tree.
-#   bl/bin/python tools/blender/ao.py -- public/models/player.bin [mesh ...]
+# hemisphere against the mesh itself, using Blender's BVH tree.
+#   bl/bin/python tools/blender/ao.py -- public/models/props.bin [mesh ...]
 import math, os, sys
 import bpy  # noqa: F401  (mathutils comes with it)
 from mathutils import Vector
@@ -11,19 +11,8 @@ import clx
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 path, only = args[0], set(args[1:])
 meta, meshes = clx.read(path)
-M = {m['name']: m for m in meshes}
 
-# what sits next to what when it's worn
-WITH = {
-    'sk_hi': ['helm_lo', 'shoes_sk_lo'], 'sk_lo': ['helm_lo', 'shoes_sk_lo'],
-    'gk_hi': ['helm_gk_lo', 'shoes_gk_lo'], 'gk_lo': ['helm_gk_lo', 'shoes_gk_lo'],
-    'helm': ['sk_lo'], 'helm_lo': ['sk_lo'], 'helm_gk': ['gk_lo'], 'helm_gk_lo': ['gk_lo'],
-    'shoes_sk': ['sk_lo'], 'shoes_sk_lo': ['sk_lo'], 'shoes_gk': ['gk_lo'], 'shoes_gk_lo': ['gk_lo'],
-    'face': ['helm'], 'hair_short': ['helm_lo', 'sk_lo'], 'hair_long': ['helm_lo', 'sk_lo'], 'hair_beard': ['helm_lo', 'sk_lo'],
-}
 FLOOR = {'prop_bench', 'prop_stool', 'prop_crate', 'prop_table', 'prop_barrel', 'prop_speaker', 'fanA', 'fanB', 'fanC', 'fanAlo', 'fanBlo', 'fanClo'}
-# how far shade reaches, in feet
-REACH = {'stick': 0.3, 'face': 0.16, 'helm': 0.7, 'helm_lo': 0.7, 'helm_gk': 0.7, 'helm_gk_lo': 0.7}
 N = 96
 
 
@@ -47,17 +36,12 @@ for m in meshes:
         continue
     P, T = tris(m)
     np = len(P)
-    for w in WITH.get(n, []):
-        if w in M:
-            p2, t2 = tris(M[w], len(P))
-            P += p2
-            T += t2
     if n in FLOOR:
         b = len(P)
         P += [Vector((-60, 0, -60)), Vector((60, 0, -60)), Vector((60, 0, 60)), Vector((-60, 0, 60))]
         T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
     tree = BVHTree.FromPolygons(P, T)
-    reach = REACH.get(n, 1.5 if not n.startswith('prop_') else 1.8)
+    reach = 1.8 if n.startswith('prop_') else 1.5  # how far shade reaches, in feet
     lo = 1
     for i in range(np):
         q = m['v'][i]

@@ -3,6 +3,7 @@ import '@fontsource/permanent-marker';
 import './styles.css';
 import { applyAudioSettings, titleScreen } from './ui/menus';
 import { getModels } from './game/models';
+import { getCrew } from './game/crew3';
 import { save, takeLinkParam } from './store';
 import { setGfx } from './game/render';
 import './ui/install';
@@ -15,8 +16,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureConte
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
 
-// start the player-model download while the menus are up
+// start the player and prop downloads while the menus are up
 void getModels();
+void getCrew();
 initAds();
 
 // Safe-area insets as plain numbers for the canvas-drawn controls.

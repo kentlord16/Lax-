@@ -10,6 +10,7 @@ import { PERK_ART, RAR_COL } from '../data/perkart';
 import type { Card } from '../school';
 import type { Dare, Dares } from '../dares';
 import { GL3, sharedGL } from './gl3';
+import { getCrew, peekCrew } from './crew3';
 import { getModels, peekModels } from './models';
 import { ARENAS } from './arenas';
 import { Scene3 } from './scene3d';
@@ -2977,7 +2978,7 @@ let studio: Studio | null = null;
 let noStudio = false;
 /** Draws the Blender-built player, in kit, into a 2D canvas. False when 3D or the models aren't there. */
 function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean, face = 0.42, kit?: Kit, shadow = true): boolean {
-  if (noStudio || !peekModels()) return false;
+  if (noStudio || !peekModels() || !peekCrew()) return false;
   try {
     if (!studio) {
       const st: Studio = { gl: new GL3(document.createElement('canvas'), true), sc: null, key: '' };
@@ -3035,6 +3036,7 @@ const sprites = new Map<string, { c: HTMLCanvasElement; x: number; y: number; w:
 export function playerSprite(team: TeamDef, idx: number, kit: Kit, face: number) {
   const key = team.name + idx + JSON.stringify(kit) + JSON.stringify(team.roster[idx].look) + face;
   if (sprites.has(key)) return sprites.get(key)!;
+  if (!noStudio && (!peekModels() || !peekCrew())) return null; // still downloading: ask again later
   const c = document.createElement('canvas');
   c.width = 150;
   c.height = 200;
@@ -3066,7 +3068,8 @@ export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, with
   cv.height = Math.round(h * dpr);
   if (portrait3(cv, team, idx, w, h, dpr, bg, face)) return;
   // models still on the way: show the sprite now and swap the real thing in when they land
-  if (!peekModels() && !noStudio) getModels().then((m) => m && cv.isConnected && portrait(cv, team, idx, withBall, bg, face)).catch(() => {});
+  if (!noStudio && (!peekModels() || !peekCrew()))
+    Promise.all([getModels(), getCrew()]).then(([m, c]) => m && c && cv.isConnected && portrait(cv, team, idx, withBall, bg, face)).catch(() => {});
   const r: any = Object.create(Renderer.prototype);
   r.ctx = cv.getContext('2d');
   r.W = w;

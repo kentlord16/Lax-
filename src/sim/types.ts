@@ -81,6 +81,9 @@ export interface TeamDef {
   c3: string; // trim
   roster: PlayerDef[]; // 5 runners then the goalie (index 5)
   blurb?: string;
+  /** Jersey and helmet designs (CUTS and LIDS in game/crew3.ts). */
+  cut?: number;
+  lid?: number;
 }
 
 export interface Input {

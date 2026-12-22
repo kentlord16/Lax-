@@ -1,23 +1,19 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
 import { HEADS, Head } from '../data/gear';
-import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PH, PS, TeamDef } from '../sim/types';
+import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
 import { Fx } from './fx';
-import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKIN, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
+import { Batch, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight } from './light';
 import type { Kit, RP, RView } from './render';
+import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
+import { shortName } from '../data/teams';
 
 const SKINS = ['#f1cdb4', '#dcb193', '#c1926d', '#976a4d', '#6f4b37', '#4c3327'];
 const HAIRS = ['#1a1512', '#2a211b', '#3b2a1e', '#5a3a22', '#8a6a3a', '#c9a35a'];
 /** A player's hair colour: fixed per player, darker on darker skin. */
-/** Forearm guards: most wear them, dark unless the gloves are white; every third number goes bare-armed. */
-function armGuard(def: { num: number; look: { gloves: number } }): string | undefined {
-  if (def.num % 3 === 0) return undefined;
-  return def.look.gloves === 1 ? '#e8e7e2' : '#22242a';
-}
-
 function hairCol(num: number, skin: number): RGBA {
   const n = skin >= 3 ? 3 : 6;
   return rgba(HAIRS[(num * 7 + skin * 3) % n]);
@@ -46,6 +42,101 @@ function damp(cur: V3, to: V3, v: V3, time: number, dt: number): V3 {
 /** sim (x, y, height) -> GL (x, up, y) */
 const G = (x: number, y: number, z = 0): V3 => [x, z, y];
 
+/** Where everything on a man is this frame, in his own space (x forward, y up, z to his right; feet at 0). */
+interface Joints {
+  hipY: number;
+  waist: V3;
+  C: V3; // base of the neck
+  side: V3; // across the chest, left to right
+  neck: V3;
+  head: V3;
+  hy: number; // head turn
+  legs: [V3, V3, V3][]; // hip, knee, ankle: left then right
+  /** Which way each foot points (heel to toe, unit) and how the hips are turned. */
+  toes?: V3[];
+  hips?: number;
+  arms: [V3, V3, V3][]; // shoulder, elbow, hand
+  /** Stick: throat, along it, across the head, out of the open face. Null when he isn't holding one. */
+  st: { o: V3; Y: V3; X: V3; Z: V3; butt: V3 } | null;
+}
+
+/** A sub on the bench. */
+interface Sub {
+  x: number;
+  y: number;
+  face: number;
+  S: number;
+  lean: number;
+  h: number;
+  look: number;
+  team: number;
+  skin: number;
+  hair: number;
+  num: number;
+  /** Out of his seat, 0..1. */
+  up: number;
+}
+
+interface Rest {
+  h: V3;
+  x: V3;
+  y: V3;
+  z: V3;
+  len: number;
+}
+
+/** `v` made square to unit `y`, unit length. */
+function square(v: V3, y: V3): V3 {
+  const z = sub(v, sc(y, dot(v, y)));
+  if (len(z) > 1e-4) return norm(z);
+  return Math.abs(y[1]) < 0.9 ? norm(cross(y, [0, 1, 0])) : norm(cross(y, [1, 0, 0]));
+}
+/** Which way a limb's middle joint sticks out. */
+function bendOf([a, m, b]: [V3, V3, V3]): V3 {
+  const dd = sub(b, a);
+  return sub(m, add(a, sc(dd, dot(sub(m, a), dd) / (dot(dd, dd) || 1))));
+}
+/** Turn v the shortest way that carries direction a onto direction b. */
+function swing(v: V3, a: V3, b: V3): V3 {
+  const s = add(a, b);
+  const c = 1 + dot(a, b);
+  if (c < 1e-3) return v;
+  return add(sub(v, sc(s, dot(s, v) / c)), sc(b, 2 * dot(a, v)));
+}
+/**
+ * One foot through its stride: [ahead of the hips, ankle lift, toe-down angle] at f (0..1) of the cycle. It lands on
+ * the heel, rolls flat, leaves off the toe while the ground carries it back at an even pace (so it never skates), then
+ * the heel tucks up behind and the knee drives through.
+ */
+function stride(f: number, A: number, st: number, high: number): V3 {
+  let x: number;
+  let th: number;
+  let up = 0;
+  if (f < st) {
+    const s = f / st;
+    const off = Math.max(0, (s - 0.5) / 0.5);
+    x = A * (1 - 2 * s);
+    th = s < 0.18 ? -0.32 * (1 - s / 0.18) : off * off * 0.9;
+  } else {
+    const w = (f - st) / (1 - st);
+    x = A * (2 * w * w * (3 - 2 * w) - 1);
+    th = 0.9 * (1 - w) ** 1.3 + 0.55 * Math.sin(Math.PI * Math.min(1, w * 1.5)) - 0.32 * w ** 3;
+    up = high * Math.sin(Math.PI * w ** 0.72);
+  }
+  // standing on the toe (or the heel) lifts the ankle
+  return [x, up + (th > 0 ? 0.55 * Math.sin(th) + 0.41 * (Math.cos(th) - 1) : 0.25 * Math.sin(-th)), th];
+}
+/** Two-bone reach: where the middle joint goes between a and b. */
+function ik(a: V3, b: V3, l1: number, l2: number, bend: V3): V3 {
+  const dd = sub(b, a);
+  const L = Math.min(len(dd), l1 + l2 - 0.02);
+  const dn = norm(dd);
+  const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L || 1);
+  const hh = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const bd = norm(sub(bend, sc(dn, dot(bend, dn))));
+  return add(add(a, sc(dn, x)), sc(bd, hh));
+}
+
 interface Pose {
   b: V3;
   d: V3;
@@ -62,6 +153,14 @@ interface Pose {
   dm: number;
   /** How far the lower hand has let go of the stick, 0..1. */
   free: number;
+  /** Down on both knees, and on one, 0..1. */
+  kn: number;
+  k1: number;
+  /** Last velocity and the push behind it (ft/s², smoothed), so the body leans into starts, stops and cuts. */
+  vx: number;
+  vy: number;
+  ax: number;
+  ay: number;
 }
 
 export interface Extra {
@@ -82,21 +181,7 @@ const lum3 = (c: RGBA) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
 const GOLD = '#ffd23f';
 /** How much each kind of floor mirrors what stands on it (puddles take most of it). */
 const GLOSS: Record<Arena['surface'], number> = { asphalt: 0.5, turf: 0, concrete: 0.85, tile: 0.7, ice: 0.62 };
-/** What each colour zone of a player is made of (skin, jersey, trim, shorts, sock, shoe, sole, glove, helmet, cage, pad, dark, numbers, arm; 14-15 double as the stick head and its mesh). */
-const BODY_MAT = [SKIN, CLOTH, CLOTH, CLOTH, CLOTH, LIT, LIT, LIT, SHINY, METAL, LIT, LIT, CLOTH, CLOTH, SKIN, LIT];
-const STICK_MAT = Array(15).fill(SHINY).concat(LIT);
-const HAIR_MAT = [LIT];
-/** The close-up face: skin, eye, iris, brow, lips, eye black. */
-const FACE_MAT = [SKIN, SHINY, SHINY, LIT, SKIN, LIT];
 const IRIS = ['#3a2415', '#2b1a10', '#4a3420', '#35546e', '#4d6a45', '#20140c'];
-function faceCols(skinHex: string, hair: RGBA, num: number, skin: number): RGBA[] {
-  const s = rgba(skinHex);
-  const k = 0.62 + 0.05 * skin;
-  // lips a shade redder than the skin; half of them wear eye black
-  const lip: RGBA = [s[0] * 0.86, s[1] * k, s[2] * (k + 0.02), 1];
-  const brow: RGBA = [hair[0] * 0.8, hair[1] * 0.8, hair[2] * 0.8, 1];
-  return [s, rgba('#e8e4dc'), rgba(IRIS[skin > 2 ? (num * 5) % 3 : (num * 5 + skin) % 6]), brow, lip, num % 2 ? rgba('#1c1a1c') : s];
-}
 /** Props: metal, team paint, rubber, white, trim, wood, glass. */
 const PROP_MAT = [METAL, SHINY, LIT, LIT, SHINY, LIT, LIT];
 
@@ -153,8 +238,12 @@ export class Scene3 {
   /** Blender-built bodies; until they arrive (or if they fail) players use the procedural figure. */
   mdl: PlayerModels | null = null;
   useMdl = true;
-  private bm = new Float32Array(13 * 21);
-  private hiN = 0;
+  private bm = new Float32Array(21);
+  private subs: Sub[] = [];
+  /** Each man's cloth: where it hangs off him, and how fast it's moving. */
+  private sway: { p: V3; v: V3 }[] = [];
+  /** Head size (a street rule turns this up). */
+  headK = 1;
   private vp: M4 = new Float32Array(16);
   private eye: V3 = [-60, 34, 0];
   /** Burn barrels (their fire is drawn live) and sound-system stacks (their woofers pump with the crowd). */
@@ -193,7 +282,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4, free: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0 });
     this.li = lightFor(arena);
     this.mdl = peekModels();
     if (!bare) {
@@ -201,6 +290,8 @@ export class Scene3 {
       gl.setLightMap(lightMap(arena));
     }
     this.atlas = gl.texture(this.numbers());
+    if (peekCrew()) gl.setCrew(peekCrew());
+    else getCrew().then((c) => gl.setCrew(c));
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
     this.ghostB = gl.batch(this.gGhost, this.atlas, true);
     this.rings = gl.batch(this.gRing, null, true);
@@ -217,30 +308,44 @@ export class Scene3 {
 
   // ------------------------------------------------------------ textures
 
+  /** Everything printed on the kits: twelve numbers (4 x 3), twelve names (2 x 6), both crews' chest words. */
   private numbers(): HTMLCanvasElement {
     const c = document.createElement('canvas');
-    c.width = c.height = 512;
+    c.width = c.height = 1024;
     const g = c.getContext('2d')!;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `100px ${FONT}`;
+    g.lineJoin = 'round';
+    const inks = [0, 1].map((t) => {
+      const kit = this.kits[t];
+      const l1 = lum3(rgba(kit.c1));
+      const l2 = lum3(rgba(kit.c2));
+      // on a jersey that mixes both colours across the chest, neither reads: go black or white
+      const busy = [3, 7, 8, 10, 11].includes(this.teams[t].cut ?? 0);
+      const fill = busy ? (l1 + l2 > 1.05 ? '#111216' : '#ffffff') : l1 > 0.6 ? '#111216' : Math.abs(l1 - l2) < 0.16 ? '#ffffff' : kit.c2;
+      const dark = lum3(rgba(fill)) < 0.4;
+      return { fill, line: dark ? 'rgba(255,255,255,0.92)' : '#101114', dark };
+    });
+    const put = (txt: string, x: number, y: number, w: number, lw: number, t: number) => {
+      g.lineWidth = inks[t].dark ? lw * 0.8 : lw;
+      g.strokeStyle = inks[t].line;
+      g.fillStyle = inks[t].fill;
+      g.strokeText(txt, x, y, w);
+      g.fillText(txt, x, y, w);
+    };
     for (let id = 0; id < 12; id++) {
       const t = id < 6 ? 0 : 1;
-      const kit = this.kits[t];
-      const c1 = rgba(kit.c1);
-      const light = c1[0] * 0.299 + c1[1] * 0.587 + c1[2] * 0.114 > 0.6;
-      const x = (id % 4) * 128 + 64;
-      const y = Math.floor(id / 4) * 128 + 68;
-      const fill = light ? '#111111' : kit.c2 === kit.c1 ? '#ffffff' : kit.c2;
-      const f = rgba(fill);
-      // the outline always contrasts the fill, so a dark number on a mid jersey still reads
-      const dark = f[0] * 0.299 + f[1] * 0.587 + f[2] * 0.114 < 0.4;
-      g.lineWidth = dark ? 8 : 10;
-      g.strokeStyle = dark ? 'rgba(255,255,255,0.9)' : '#101114';
-      g.fillStyle = fill;
-      const n = String(this.teams[t].roster[id % 6].num);
-      g.strokeText(n, x, y, 116);
-      g.fillText(n, x, y, 116);
+      const p = this.teams[t].roster[id % 6];
+      g.font = `142px ${FONT}`;
+      put(String(p.num), (id % 4) * 256 + 128, Math.floor(id / 4) * 192 + 100, 230, 15, t);
+      g.font = `37px ${FONT}`;
+      g.letterSpacing = '2px';
+      put(shortName(p.name).toUpperCase(), (id % 2) * 512 + 256, 576 + (id >> 1) * 48 + 25, 300, 4.5, t);
+      g.letterSpacing = '0px';
+    }
+    for (const t of [0, 1]) {
+      g.font = `96px ${FONT}`;
+      put(this.teams[t].name.replace(/^The /, '').toUpperCase(), t * 512 + 256, 864 + 86, 480, 14, t);
     }
     return c;
   }
@@ -683,10 +788,8 @@ export class Scene3 {
         this.prop(gB(), M.m.prop_bench, bx, by, -Math.PI / 2, pc);
         this.prop(gB(), M.m.prop_crate, bx + sd * 12.4, HW + 2.1, -Math.PI / 2, pc);
         for (let i = 0; i < 4; i++) {
-          const sx = bx - 7.8 + i * 5.2 + (R() - 0.5) * 1.4;
-          const look = (R() - 0.5) * 1.1;
           const sk = Math.floor(R() * 6);
-          this.seated(gB(), M, this.kitCols(t, SKINS[sk]), sx, by, -Math.PI / 2, 1.2 * (0.95 + R() * 0.12), R() * 0.9, R() < 0.5 ? 1 : -1, look, [0, 0], true, Math.floor(R() * 4), hairCol(Math.floor(R() * 99), sk));
+          this.subs.push({ x: bx - 7.8 + i * 5.2 + (R() - 0.5) * 1.4, y: by, face: -Math.PI / 2, S: 1.2 * (0.95 + R() * 0.12), lean: R() * 0.9, h: R() < 0.5 ? 1 : -1, look: (R() - 0.5) * 1.1, team: t, skin: sk, hair: Math.floor(R() * 4), num: 2 + Math.floor(R() * 90), up: 0 });
         }
         this.prop(gB(), M.m.prop_stool, sd * 11, -HW - 3.5, Math.PI / 2, pc);
       }
@@ -1102,7 +1205,9 @@ export class Scene3 {
   /** Where the head of a player's stick is, for the held ball. */
   private pocket: V3[] = [];
 
-  private figure(g: Geo, p: RP, v: RView, dt: number) {
+  private figure(g: Geo, p: RP, v: RView, dt: number, alpha = 1) {
+    const gl3 = this.gl;
+    const cr3 = this.useMdl ? gl3.crew : null;
     const def = this.teams[p.team].roster[p.id % 6];
     const kit = this.kits[p.team];
     const h = def.hand < 0 ? -1 : 1;
@@ -1112,12 +1217,15 @@ export class Scene3 {
     const sp = Math.hypot(p.vx, p.vy);
     // laid out across a shooting lane: on his side on the floor, sliding, stick stretched past his head
     const lay = p.st === PS.HIT && p.lay;
-    const moving = sp > 2.5 && p.st !== PS.DOWN && !lay;
-    // gait phase advances with ground speed over stride length, so planted feet stay planted
-    const strideT = moving ? Math.min(1.65, 0.5 + sp * 0.058) : 0;
+    let moving = sp > 2.5 && p.st !== PS.DOWN && !lay;
+    // the stride: longer and with less time on the ground the faster he goes; how quickly he turns his feet over
+    // comes from his ground speed, so a planted foot stays planted
+    const pace = Math.max(0, Math.min(1, (sp - 3) / 19));
+    const gA = 0.5 + 0.92 * pace;
+    const gT = 0.6 - 0.24 * pace;
     let ph = this.gph[p.id] || 0;
     if (moving) {
-      ph += (sp / (strideT * S * 0.637)) * Math.max(0, Math.min(0.1, dt)) * (v.replay ? 0.6 : 1);
+      ph = (ph + ((gT * sp) / (2 * gA * S)) * Math.max(0, Math.min(0.1, dt)) * (v.replay ? 0.6 : 1)) % 1;
       this.gph[p.id] = ph;
     }
     // at a cup lift the rest of the crew celebrate round the man with the trophy
@@ -1128,23 +1236,15 @@ export class Scene3 {
     const ce = celeb ? v.t - this.celAt[p.id] : 0;
     const down = p.st === PS.DOWN;
     const grit = s.gritT[p.team] > 0;
-    const skin = rgba(SKINS[def.look.skin % 6]);
     const flash = Math.max(0, this.fx.hitT[p.id] || 0) / 0.3;
-    const wh = (c: RGBA): RGBA => (flash > 0 ? [c[0] + (1 - c[0]) * flash * 0.75, c[1] + (1 - c[1]) * flash * 0.75, c[2] + (1 - c[2]) * flash * 0.75, c[3]] : c);
-    const c1 = wh(rgba(kit.c1));
-    const c2 = wh(rgba(kit.c2));
-    const shorts = wh(rgba(kit.shorts));
-    const helmet0 = rgba(def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1);
-    const helmet = wh(helmet0);
-    const glove = rgba(def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2);
-    if (p.st === PS.BOX && this.useMdl && this.mdl) {
+    if (p.st === PS.BOX && cr3) {
       // serving time: sat on the box stool, stewing, watching the play
-      const cols = this.kitCols(p.team, SKINS[def.look.skin % 6], def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1, armGuard(def));
-      cols[7] = glove;
       const bx = v.ball.x - p.x;
       const by = v.ball.y - p.y;
       const look = Math.max(-0.9, Math.min(0.9, Math.atan2(-bx * Math.sin(p.face) + by * Math.cos(p.face), bx * Math.cos(p.face) + by * Math.sin(p.face)) * 0.6));
-      this.seated(g, this.mdl, cols, p.x, p.y, p.face, S, 0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4], false, def.look.hair | 0, hairCol(def.num, def.look.skin));
+      this.bones(cr3, p.id, p.gk, this.sit(0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look), this.yaw(p.face), S, [p.x, 0, p.y], this.bulk(def));
+      this.dress(cr3, p.id, p.team, def, { tile: p.id });
+      this.wear(cr3, p.id, p.gk, this.project(p.x, p.y, 3, this.prj)[2] > this.H / 60 ? 1 : 0, def.look.hair | 0, true);
       return;
     }
 
@@ -1154,12 +1254,16 @@ export class Scene3 {
     let lean = moving ? Math.min(0.55, sp * 0.02) : 0.05;
     let tilt = 0;
     let tw = 0;
+    let kn = 0;
+    let k1 = 0;
+    let step = 0; // how far apart front to back his feet are set, standing
     let B: V3 = [0.5, 3.55, -0.45 * h];
     // where the lower hand goes when it isn't on the stick
     let free: V3 | null = null;
     let d: V3 = [0.25, 0.8, 0.65 * h];
     const shoot = this.fx.shootT[p.id];
     let saveSide = 0;
+    let wideSave = 0;
     const foC = s.phase === PH.FACEOFF && !p.gk && Math.hypot(p.x, p.y) < 5;
     // the cup over his head, both hands on the handles, pumping it to the crowd
     const lift = this.hoist === p.id && s.phase === PH.FINAL && !down && !!this.mdl?.m.prop_cup;
@@ -1209,8 +1313,11 @@ export class Scene3 {
         // down on both knees, leaning back, stick held flat overhead
         B = [0.15, 6.45, -0.68 * h];
         d = [0, 0.05, 1 * h];
-        crouch = 0.9;
-        lean = -0.3;
+        crouch = 0;
+        kn = 1;
+        moving = false;
+        lean = -0.42 + 0.1 * Math.sin(ce * 9);
+        if (sp > 3 && Math.random() < dt * 40) this.fx.dust(p.x, p.y, 1, this.arena.dust);
       } else if (cel === 'shush') {
         // a glove up to the cage, stick hanging from the other hand
         B = [0.75, 5.1, 0.15 * h];
@@ -1248,9 +1355,11 @@ export class Scene3 {
         d = [0, 0.05, 1 * h];
       } else {
         // drop to a knee and fire the stick at the crowd
-        B = [0.9, 4.0, 0.1 * h];
-        d = [1, 0.65, 0.1 * h];
-        crouch = 0.75;
+        const kick = Math.max(0, Math.sin(v.t * 9 + p.id));
+        B = [0.9 - kick * 0.3, 4.0 + kick * 0.1, 0.1 * h];
+        d = [1, 0.65 + kick * 0.2, 0.1 * h];
+        crouch = 0;
+        k1 = 1;
         tw = 0.3 * h;
       }
     } else if (shoot > 0 && this.fx.btb[p.id]) {
@@ -1266,17 +1375,21 @@ export class Scene3 {
       B = [0.7, 4.75, 0];
       tw = 0.7 * h * (1 - 2 * k);
       lean = 0.5;
+      step = 0.75;
+      crouch = 0.2;
     } else if (p.charge > 0 && has) {
       const k = Math.min(1, p.charge);
       B = [0.1, 4.9, 0.2 * h];
       d = [-0.75, 0.55 + 0.1 * k, 0.55 * h];
       tw = 0.7 * h * k;
       crouch = 0.25;
+      step = 0.3 + 0.35 * k;
     } else if (p.st === PS.CHECK) {
       const k = Math.sin(Math.min(1, Math.max(0, (0.3 - p.stT) / 0.3)) * Math.PI);
       B = [0.6 + 1.3 * k, 4.0, -0.2 * h];
       d = [1, 0.05, 0.2 * h];
       lean = 0.5;
+      step = 0.5;
     } else if (lay) {
       if (!(this.layAt[p.id] >= 0) || this.layAt[p.id] > v.t) this.layAt[p.id] = v.t;
       const e = v.t - this.layAt[p.id];
@@ -1290,6 +1403,7 @@ export class Scene3 {
       d = [0, 0.05, 1];
       lean = 0.8;
       crouch = 0.3;
+      step = 0.7;
     } else if (has) {
       const cr = Math.sin(v.t * 11 + p.id) * 0.3;
       B = [0.55, 3.65, -0.1 * h];
@@ -1301,9 +1415,15 @@ export class Scene3 {
       const lz = -bx * Math.sin(p.face) + by * Math.cos(p.face);
       saveSide = Math.max(-1, Math.min(1, lz / 2));
       const hz = Math.max(0, Math.min(5, v.ball.z));
-      B = [0.7, 2.6 + hz * 0.45, saveSide * 1.3];
-      d = [0.35, 1, saveSide * 0.7];
-      crouch = 0.35 + (hz < 1.5 ? 0.25 : 0);
+      const low = Math.max(0, Math.min(1, (2.2 - hz) / 1.2));
+      // down low he drops into a butterfly, stick across the five-hole; up high he's on his toes, reaching
+      B = [0.7 + low * 0.3, 2.6 + hz * 0.45 - low * 0.5, saveSide * (1.3 - low * 0.5)];
+      d = norm(mix([0.35, 1, saveSide * 0.7], [0.75, -0.62, saveSide * 0.9 || 0.2], low * 0.85));
+      crouch = 0.35 - (hz > 3.5 ? 0.3 : 0);
+      kn = low;
+      moving = false;
+      // a shot out past his pads: all the way over after it
+      wideSave = Math.max(0, Math.min(1, (Math.abs(lz) - 1.7) / 1.6)) * (1 - low * 0.6);
     } else if (p.gk) {
       B = [0.5, 3.1, 0.8 * h];
       d = [0.2, 1, 0.15 * h];
@@ -1322,14 +1442,34 @@ export class Scene3 {
     if (moving && !has && !p.gk && !foC && p.st === PS.FREE && shoot <= 0) {
       // carry rhythm: hands and stick ride the stride instead of hanging still
       const amp = Math.min(1, sp / 18);
-      B = [B[0] + Math.sin(ph) * 0.14 * amp, B[1] + Math.abs(Math.cos(ph)) * 0.12 * amp, B[2]];
-      tw += Math.sin(ph) * 0.12 * amp;
+      const c = Math.cos(ph * Math.PI * 2);
+      B = [B[0] + 0.1 * amp * Math.abs(c), B[1] + 0.12 * amp * Math.abs(Math.sin(ph * Math.PI * 2)), B[2] + 0.2 * amp * c];
+      d = [d[0], d[1], d[2] + 0.12 * amp * c];
     }
+    if (moving) tw -= Math.cos(ph * Math.PI * 2) * (p.gk ? 0.08 : 0.2) * (0.4 + 0.6 * pace);
     if (p.st === PS.STAGGER) {
       tw = Math.sin(v.t * 22) * 0.5;
       lean = -0.3;
     }
     const P = this.pose[p.id];
+    {
+      // what's pushing him: he pitches into a start, sits back on a stop, drops a shoulder into a cut
+      const far = Math.abs(p.vx - P.vx) + Math.abs(p.vy - P.vy) > 40;
+      if (dt > 0 && P.init && !far) {
+        const e = Math.min(1, dt * 9);
+        const c = (q: number) => Math.max(-90, Math.min(90, q));
+        P.ax += (c((p.vx - P.vx) / dt) - P.ax) * e;
+        P.ay += (c((p.vy - P.vy) / dt) - P.ay) * e;
+      } else if (dt > 0) P.ax = P.ay = 0;
+      if (dt > 0) {
+        P.vx = p.vx;
+        P.vy = p.vy;
+      }
+    }
+    const pushF = Math.cos(p.face) * P.ax + Math.sin(p.face) * P.ay;
+    const pushS = -Math.sin(p.face) * P.ax + Math.cos(p.face) * P.ay;
+    const free3 = p.st === PS.FREE && !celeb && !down && !foC && !lift;
+    if (free3) lean += Math.max(-0.34, Math.min(0.34, pushF * 0.0068));
     // bank into turns: the faster the run and the sharper the cut, the more the body leans in
     let dF = p.face - P.pf;
     dF = Math.atan2(Math.sin(dF), Math.cos(dF));
@@ -1340,7 +1480,7 @@ export class Scene3 {
     const laySide = lay ? (-p.vx * Math.sin(p.face) + p.vy * Math.cos(p.face) < 0 ? -1 : 1) : 0;
     if (lay && !(P.ls === -1 || P.ls === 1)) P.ls = laySide;
     if (!lay) P.ls = 0;
-    const rollT = lay ? P.ls * (Math.PI / 2 - 0.12) : saveSide ? saveSide * 0.38 : Math.max(-0.32, Math.min(0.32, turn * sp * 0.006));
+    const rollT = lay ? P.ls * (Math.PI / 2 - 0.12) : saveSide ? saveSide * (0.38 + 0.55 * wideSave) : Math.max(-0.36, Math.min(0.36, turn * sp * 0.004 + (free3 ? pushS * 0.0042 : 0)));
     P.roll += (rollT - P.roll) * Math.min(1, dt * (lay ? 15 : saveSide ? 14 : 8));
     const k = P.init ? Math.min(1, dt * 16) : 1;
     P.init = true;
@@ -1357,6 +1497,10 @@ export class Scene3 {
       P.tilt += (tilt - P.tilt) * Math.min(1, dt * 11);
     }
     P.crouch += (crouch - P.crouch) * k;
+    // getting up off the floor he comes through his knees
+    if (!down) k1 = Math.max(k1, Math.min(1, Math.max(0, Math.abs(P.tilt) - 0.12) * 2.4));
+    P.kn += (kn - P.kn) * Math.min(1, dt * 11 + (dt > 0 ? 0 : 1));
+    P.k1 += (k1 - P.k1) * Math.min(1, dt * 14 + (dt > 0 ? 0 : 1));
     lean = P.lean;
     tw = P.tw;
     tilt = P.tilt;
@@ -1406,128 +1550,57 @@ export class Scene3 {
       const q = Wd(l);
       return [p.x + q[0] * S, q[1] * S + jump + Math.abs(st) * 0.5 + sideLift, p.y + q[2] * S];
     };
-    // detail by screen size: close-ups (replays, goal cams, face-offs) get rounder limbs
+    // detail by screen size
     const pr = this.project(p.x, p.y, 3, this.prj);
     const dq = pr[2] > this.H / 34 ? 1.6 : pr[2] > this.H / 70 ? 1.25 : 1;
     const nearCam = pr[2] > this.H / 16;
-    const M = this.useMdl ? this.mdl : null;
-    let mute = false;
-    const tube = (a: V3, b: V3, side: V3 | null, ru0: number, rv0: number, ru1: number, rv1: number, col: RGBA, seg = 7, col1?: RGBA) =>
-      mute ||
-      // round limbs (no side vector) always meet a joint or another piece, so they skip end caps
-      g.tube(W(a), W(b), side ? Wd(side) : null, ru0 * S, rv0 * S, ru1 * S, rv1 * S, col, Math.round(seg * dq), !!side, LIT, col1);
-    const ball = (c: V3, r: number, col: RGBA, flag = LIT) => mute || g.ball(W(c), r * S, col, Math.round(7 * dq), Math.round(5 * dq), flag);
-    const v0 = g.nv;
-    const Wside = (sy: number, cy: number): V3 => [-sy, 0, cy];
-    const ik = (a: V3, b: V3, l1: number, l2: number, bend: V3): V3 => {
-      const dd = sub(b, a);
-      const L = Math.min(len(dd), l1 + l2 - 0.02);
-      const dn = norm(dd);
-      const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L || 1);
-      const hh = Math.sqrt(Math.max(0, l1 * l1 - x * x));
-      const bd = norm(sub(bend, sc(dn, dot(bend, dn))));
-      return add(add(a, sc(dn, x)), sc(bd, hh));
-    };
 
-    // high over the planted foot, low as the legs scissor apart
-    const bob = moving ? Math.abs(Math.cos(ph)) * 0.18 : 0;
-    const hipY = 3.45 - crouch * 1.1 + bob;
+    // ---- joints
+    // sinks onto the planted leg, floats as he pushes off it; standing, he breathes and shifts his weight
+    const TAU = Math.PI * 2;
+    const idle = Math.sin(v.t * 1.9 + p.id * 2.1);
+    const bob = moving ? (0.05 + 0.07 * pace) * (1 - Math.cos(TAU * 2 * (ph - gT / 2))) - 0.03 : 0.02 * idle;
+    const knee = Math.max(P.kn, P.k1);
+    const hipY = (3.45 - crouch * 1.1 + bob) * (1 - knee) + (p.gk ? 2.3 : P.kn >= P.k1 ? 1.98 : 2.12) * knee;
+    const shift = moving || p.gk ? 0 : 0.05 * Math.sin(v.t * 0.8 + p.id * 1.7) * (1 - knee);
     const side: V3 = [Math.sin(tw), 0, Math.cos(tw)];
-    const fwd: V3 = [Math.cos(tw), 0, -Math.sin(tw)];
-    const Hc: V3 = [0, hipY, 0];
-    const C: V3 = [lean, hipY + 2.12 - lean * 0.25, 0];
-    const dark = rgba('#16171a');
-    const pad = rgba('#ecebe6');
-    const shoe = rgba(def.look.gloves === 1 ? '#f1f1f1' : '#1b1c20');
-    const sole = rgba(def.look.gloves === 1 ? '#2a2b30' : '#c9c9c4');
-    const sock = c2[0] + c2[1] + c2[2] > 1.2 ? c2 : rgba('#f1f1f1');
-
-    // legs
-    const stride = strideT;
-    const LJ: V3[][] = [];
-    mute = !!M;
+    const C: V3 = [lean, hipY + 2.12 - Math.abs(lean) * 0.25, shift * 1.3];
+    const legs: Joints['legs'] = [];
+    const toes: V3[] = [];
+    // which way he's going against the way he faces: feet step along that line (back-pedals and shuffles too)
+    const along = moving ? (Math.cos(p.face) * p.vx + Math.sin(p.face) * p.vy) / sp : 1;
+    const across = moving ? (-Math.sin(p.face) * p.vx + Math.cos(p.face) * p.vy) / sp : 0;
+    const hips = moving ? 0.17 * (0.4 + 0.6 * pace) * Math.cos(TAU * ph) * along : 0;
+    const base = cr3 ? 0.41 : 0.3;
     for (const sg of [-1, 1]) {
-      const pp = ph + (sg > 0 ? 0 : Math.PI);
-      const fz = sg * (p.gk ? 0.95 : 0.5);
-      const foot: V3 = [Math.sin(pp) * stride, Math.max(0, Math.cos(pp)) * 0.75 * Math.min(1, stride / 1.5) + 0.3, fz];
-      const hip: V3 = [0, hipY, sg * 0.36];
-      if (M) foot[1] += 0.11; // the modelled shoe sits a little deeper under the ankle
-      const knee = ik(hip, foot, 1.75, 1.75, [1, 0.2, 0]);
-      LJ.push([hip, knee, foot]);
-      const midT = mix(hip, knee, 0.62);
-      tube(hip, midT, null, 0.42, 0.42, 0.39, 0.39, shorts, 8);
-      tube(mix(hip, knee, 0.5), mix(hip, knee, 0.66), null, 0.405, 0.405, 0.4, 0.4, c2, 8);
-      if (p.gk) {
-        tube(midT, knee, null, 0.42, 0.42, 0.44, 0.44, pad, 8);
-        tube(knee, foot, [0, 0, 1], 0.5, 0.42, 0.44, 0.36, pad, 8);
-        tube(mix(knee, foot, 0.3), mix(knee, foot, 0.42), [0, 0, 1], 0.51, 0.43, 0.5, 0.42, c1, 8);
-      } else {
-        tube(midT, knee, null, 0.31, 0.31, 0.24, 0.24, skin, 8);
-        ball(knee, 0.245, skin);
-        // calf swells just below the knee, then tapers to the ankle
-        const mc = mix(knee, foot, 0.3);
-        const ms = mix(knee, foot, 0.55);
-        tube(knee, mc, null, 0.24, 0.24, 0.27, 0.27, skin, 8);
-        tube(mc, ms, null, 0.27, 0.27, 0.22, 0.22, skin, 8);
-        tube(ms, foot, null, 0.225, 0.225, 0.17, 0.17, sock, 8);
+      const wide = p.gk ? 0.95 : moving ? 0.34 + 0.12 * (1 - pace) + 0.2 * Math.abs(across) : 0.5 + crouch * 0.35;
+      let foot: V3 = [moving || p.gk ? 0 : -sg * h * Math.max(step, 0.12 * (1 + crouch)) + step * 0.15, base, sg * wide];
+      let th = 0;
+      if (moving) {
+        const q = stride((ph + (sg > 0 ? 0 : 0.5)) % 1, gA * (1 - 0.35 * Math.abs(across)), gT, (0.25 + 1.0 * pace) * (p.gk ? 0.6 : 1));
+        th = q[2] * along;
+        foot = [q[0] * along, base + q[1], sg * wide + q[0] * across];
       }
-      // shoe: a rounded upper from heel to toe sitting on a sole that just peeks out, heel tab in the kit colour
-      const fy = foot[1] - 0.1;
-      const heel: V3 = [foot[0] - 0.18, fy, foot[2]];
-      const toe: V3 = [foot[0] + 0.46, fy - 0.06, foot[2]];
-      tube(heel, toe, [0, 1, 0], 0.22, 0.2, 0.14, 0.18, shoe, 8);
-      ball(toe, 0.14, shoe);
-      tube([heel[0] - 0.01, fy - 0.16, foot[2]], [toe[0] + 0.04, fy - 0.17, foot[2]], [0, 1, 0], 0.04, 0.215, 0.04, 0.19, sole, 8);
-      tube([heel[0] - 0.06, fy + 0.02, foot[2]], [heel[0] + 0.12, fy + 0.06, foot[2]], [0, 1, 0], 0.2, 0.235, 0.22, 0.24, c2, 6);
+      const hip: V3 = [sg * 0.36 * Math.sin(hips), hipY + (moving ? 0.03 * sg * Math.cos(TAU * (ph - 0.2)) : 0), sg * 0.36 * Math.cos(hips) + shift];
+      let bend: V3 = [1, 0.2, sg * (moving ? 0.08 : 0.16)];
+      let toe: V3 = norm([0.5 * Math.cos(th) - 0.32 * Math.sin(th), -0.5 * Math.sin(th) - 0.32 * Math.cos(th), sg * (moving ? 0.03 : 0.09)]);
+      if (knee > 0.01) {
+        // on the floor: shin flat behind him (both, or just the one on his stick side)
+        const flat = P.kn >= P.k1 || sg === h;
+        // (a goalie's feet flare out wide, pads to the shooter)
+        const kf: V3 = p.gk ? [-0.55, 0.4, sg * 1.75] : flat ? [P.kn >= P.k1 ? -1.28 : -1.5, 0.36, sg * 0.5] : [1.35, base, sg * 0.52];
+        foot = mix(foot, kf, knee);
+        bend = mix(bend, p.gk ? [0.8, -1, -sg * 0.45] : flat ? [0.6, -1, sg * 0.1] : [0.7, 1, 0], knee);
+        toe = norm(mix(toe, flat ? [-0.42, -0.4, 0] : [0.84, -0.54, 0], knee));
+      }
+      legs.push([hip, ik(hip, foot, 1.75, 1.75, bend), foot]);
+      toes.push(toe);
     }
-
-    // shorts, jersey, shoulders
-    tube([0, hipY - 0.6, 0], [0, hipY + 0.3, 0], [0, 0, 1], 0.76, 0.52, 0.7, 0.46, shorts, 12);
     const rw = p.gk ? 1.18 : 0.9;
-    const waist: V3 = [Hc[0], Hc[1] + 0.12, 0];
-    const chest = mix(waist, C, 0.72);
-    tube(waist, mix(waist, C, 0.09), side, 0.7, 0.47, 0.71, 0.48, c2, 12);
-    tube(mix(waist, C, 0.09), chest, side, 0.68, 0.46, rw, p.gk ? 0.68 : 0.56, c1, 12);
-    tube(chest, C, side, rw, p.gk ? 0.68 : 0.56, rw * 0.88, 0.48, c1, 12);
-    // side panels in the second colour give the jersey a cut instead of a tube
-    for (const sd of [-1, 1]) {
-      const a0 = add(mix(waist, C, 0.12), sc(side, sd * 0.67));
-      const a1 = add(mix(waist, C, 0.8), sc(side, sd * rw * 0.97));
-      tube(a0, a1, fwd, 0.06, 0.26, 0.06, p.gk ? 0.38 : 0.31, c2, 6);
-    }
-    // collar
-    tube(add(C, [-0.02, -0.05, 0]), add(C, [0.04, 0.14, 0]), side, 0.34, 0.28, 0.29, 0.24, c2, 10);
     const shL = add(C, add(sc(side, -rw * 0.92), [0, -0.16, 0]));
     const shR = add(C, add(sc(side, rw * 0.92), [0, -0.16, 0]));
-    // shoulder pads: a yoke across the top with a cap each side
-    tube(add(shL, [0, 0.1, 0]), add(shR, [0, 0.1, 0]), [0, 1, 0], 0.28, 0.45, 0.28, 0.45, c1, 8);
-    const gp = p.gk ? 1.45 : 1;
-    for (const sh of [shL, shR]) {
-      const out = sub(sh, C);
-      tube(add(sh, sc(out, -0.12)), add(sh, sc(out, 0.3 * gp)), [0, 1, 0], 0.33 * gp, 0.42 * gp, 0.28 * gp, 0.35 * gp, c2, 8);
-    }
-    if (p.gk && !M) {
-      // goalie chest protector: a rounded slab out front, arcs riding up over the shoulders
-      g.ball(W(add(mix(waist, C, 0.62), sc(fwd, 0.26))), 0.94 * S, c1, Math.round(10 * dq), Math.round(7 * dq), LIT, 1.05);
-      for (const sh of [shL, shR]) g.ball(W(add(sh, [0, 0.38, 0])), 0.42 * S, c2, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.7);
-    }
-
-    // number, front and back
     {
-      const u0 = (p.id % 4) / 4;
-      const v0 = Math.floor(p.id / 4) / 4;
-      const mid = mix(waist, C, 0.56);
-      const up = norm(sub(C, waist));
-      const hw = M ? 0.56 : 0.6;
-      const off = M ? (p.gk ? 0.7 : 0.6) : p.gk ? 1.14 : 0.575;
-      const corner = (o: number, sx: number, sy: number): V3 => W(add(add(add(mid, sc(fwd, o)), sc(side, sx * hw)), sc(up, sy * hw)));
-      const white: RGBA = [1, 1, 1, 1];
-      if (!M) g.quad(corner(-off, -1, 1), corner(-off, 1, 1), corner(-off, 1, -1), corner(-off, -1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(sc(fwd, -1)));
-      if (!M) g.quad(corner(off, 1, 1), corner(off, -1, 1), corner(off, -1, -1), corner(off, 1, -1), white, LIT, [u0, v0, u0 + 0.25, v0 + 0.25], Wd(fwd));
-    }
-
-    // head: neck, face, helmet shell, cage. The head turns to keep an eye on the ball.
-    {
+      // the head turns to keep an eye on the ball
       const bx = v.ball.x - p.x;
       const by = v.ball.y - p.y;
       const lx = Math.cos(p.face) * bx + Math.sin(p.face) * by;
@@ -1535,170 +1608,446 @@ export class Scene3 {
       const want = down || celeb || has ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
       P.hy += (want - P.hy) * Math.min(1, dt * 6);
     }
-    const hcy = Math.cos(P.hy);
-    const hsy = Math.sin(P.hy);
     const neck: V3 = [C[0] + 0.05, C[1] + 0.1, 0];
-    const HS = 0.8; // head scale: closer to real proportions than the old big-helmet look
     const head: V3 = [C[0] + 0.14 + lean * 0.25, C[1] + 0.8 + (moving ? 0 : Math.sin(v.t * 2.3 + p.id) * 0.03), 0];
-    const hp = (dx: number, dy: number, dz: number): V3 => [head[0] + (dx * hcy - dz * hsy) * HS, head[1] + dy * HS, head[2] + (dx * hsy + dz * hcy) * HS];
-    tube(neck, head, null, 0.22, 0.22, 0.22, 0.22, skin, 6);
-    ball(hp(0.1, -0.06, 0), 0.5 * HS, skin);
-    if (!M) g.ball(W(hp(-0.06, 0.1, 0)), 0.64 * HS * S, helmet, Math.round(10 * dq), Math.round(7 * dq), LIT);
-    tube(hp(-0.62, 0.32, 0), hp(0.5, 0.56, 0), Wside(hsy, hcy), 0.17 * HS, 0.1 * HS, 0.17 * HS, 0.1 * HS, c2, 5);
-    tube(hp(0.3, 0.36, 0), hp(0.78, 0.3, 0), Wside(hsy, hcy), 0.46 * HS, 0.06 * HS, 0.36 * HS, 0.05 * HS, helmet, 6);
-    // back of the shell flares out over the neck
-    if (!M) g.ball(W(hp(-0.28, -0.2, 0)), 0.56 * HS * S, helmet, Math.round(8 * dq), Math.round(5 * dq), LIT, 0.62);
-    // ear pieces where the cage bolts on
-    if (!M) for (const sd of [-1, 1]) g.ball(W(hp(0.12, -0.12, sd * 0.6)), 0.12 * HS * S, wh(rgba('#d9dde2')), 6, 4, LIT);
-    const cage = rgba('#c9ced6');
-    for (const yy of [0.14, -0.1, -0.34]) {
-      const r = yy < -0.2 ? 0.4 : 0.52;
-      let prev: V3 | null = null;
-      for (let i = -2; i <= 2; i++) {
-        const an = (i / 2) * 1.15;
-        const q = hp(0.12 + Math.cos(an) * r, yy, Math.sin(an) * r);
-        if (prev) tube(prev, q, null, 0.035, 0.035, 0.035, 0.035, cage, 4);
-        prev = q;
-      }
-    }
-    tube(hp(0.64, 0.2, 0), hp(0.5, -0.4, 0), null, 0.035, 0.035, 0.035, 0.035, cage, 4);
-    tube(hp(0.1, -0.52, -0.3), hp(0.1, -0.52, 0.3), null, 0.08, 0.08, 0.08, 0.08, helmet, 5);
-
-    // stick and arms
-    mute = false;
-    const AJ: V3[][] = [[], []];
+    // stick, then the arms out to it
     const b0 = P.b.slice() as V3;
     b0[1] += hipY - 3.05 + crouch * 0.4;
     const dn = P.d;
+    {
+      // gloves ride on the outside of the jersey: if either would sink into his front, push the stick out
+      const fw: V3 = [Math.cos(tw), 0, -Math.sin(tw)];
+      const wide = p.gk ? 1.3 : 1.12;
+      const deep = p.gk ? 1.3 : 1.02;
+      let out = 0;
+      for (const t of [0, 1.35]) {
+        const q = add(b0, sc(dn, t));
+        const up = (q[1] - hipY) / 2.12;
+        if (up < -0.3 || up > 1.08) continue;
+        const r: V3 = [q[0] - lean * Math.max(0, up), 0, q[2]];
+        const a = dot(r, side) / wide;
+        const w = dot(r, fw);
+        if (a * a < 1 && w > -0.25) out = Math.max(out, deep * Math.sqrt(1 - a * a) * Math.min(1, (1.08 - up) * 5, (up + 0.3) * 5) - w);
+      }
+      b0[0] += fw[0] * out;
+      b0[2] += fw[2] * out;
+    }
     const top = add(b0, sc(dn, 1.35));
-    const butt = sub(b0, sc(dn, 0.55));
-    const sl = p.gk ? 3.3 : 2.95;
-    const hb = add(b0, sc(dn, sl));
+    const hb = add(b0, sc(dn, p.gk ? 3.3 : 2.95));
     const hl = p.gk ? 1.3 : 1.0;
-    const hwd = p.gk ? 0.72 : 0.4;
-    const tip = add(hb, sc(dn, hl));
-    // everybody's twig is his own: silver, black or team shaft, white or dark mesh
-    const sv = (def.num * 7 + p.team) % 5;
-    const shaft = p.gk ? rgba('#d9dde2') : sv < 2 ? rgba('#d9dde2') : sv < 4 ? rgba('#24262b') : c1;
+    const flat = norm(cross(dn, [dn[1], -dn[0], 0.3]));
+    // open face turned toward the player's front
+    let Zf = norm(cross(flat, dn));
+    let Xf = flat;
+    if (Zf[0] < 0) {
+      Zf = sc(Zf, -1);
+      Xf = sc(Xf, -1);
+    }
+    const armTo = (sh0: V3, hand: V3, sgn: number): [V3, V3, V3] => {
+      // the shoulder rides up and in as the arm goes over his head, so the sleeve doesn't crease under it
+      const up = Math.max(0, Math.min(1, (hand[1] - sh0[1] - 0.5) / 1.4));
+      const sh: V3 = up ? [sh0[0], sh0[1] + 0.13 * up, sh0[2] - 0.05 * up * Math.sign(sh0[2])] : sh0;
+      return [sh, ik(sh, hand, 1.32, 1.28, [-0.3, -1, sgn * 0.7]), hand];
+    };
+    const upper = armTo(h > 0 ? shR : shL, top, h);
+    // the lower hand lets go of the stick for some celebrations
+    let low = b0;
+    const letGo = P.free > 0.01 && this.freeAt[p.id];
+    if (letGo) {
+      const f = this.freeAt[p.id].slice() as V3;
+      f[1] += hipY - 3.05 + crouch * 0.4;
+      low = mix(b0, f, P.free);
+    }
+    const lower = armTo(h > 0 ? shL : shR, low, -h);
+    const J: Joints = {
+      hipY, C, side, neck, head, hy: P.hy, legs, toes, hips,
+      waist: [0, hipY + 0.12, shift],
+      arms: h > 0 ? [lower, upper] : [upper, lower],
+      st: lift ? null : { o: hb, Y: dn, X: Xf, Z: Zf, butt: sub(b0, sc(dn, 0.55)) },
+    };
+    const O: V3 = [p.x, jump + Math.abs(st) * 0.5 + sideLift, p.y];
     if (lift) {
       // no stick in the photo: the cup sits between his hands, handles in his gloves
       const mid = add(b0, sc(dn, 0.675));
-      const cols = [rgba('#f2c230'), c1, rgba('#1c1d21'), rgba('#ecebe4'), c1, rgba('#7a5230'), rgba('#ffffff')];
       const k = 1.15;
       // hands round the belly of the bowl, so the plinth clears his helmet
-      this.rigid(g, M!.m.prop_cup, [mid[0], mid[1] - 1.3 * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], cols);
+      this.rigid(g, this.mdl!.m.prop_cup, [mid[0], mid[1] - 1.3 * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, O, [rgba('#f2c230'), rgba(kit.c1), rgba('#1c1d21'), rgba('#ecebe4'), rgba(kit.c1), rgba('#7a5230'), rgba('#ffffff')]);
+    }
+    this.pocket[p.id] = W(add(add(hb, sc(dn, hl * 0.6)), sc(Zf, cr3 ? -0.12 : 0)));
+    const hot = !!s.P?.[p.id]?.hot;
+    if (cr3) {
+      // the cloth: pulled back by his speed, swinging on past when he stops or turns
+      const cl = (this.sway[p.id] ??= { p: [0, 0, 0], v: [0, 0, 0] });
+      const e = Math.min(0.05, Math.max(0, dt));
+      const to = [-p.vx * 0.009, moving ? Math.sin(ph * TAU * 2) * 0.03 : 0, -p.vy * 0.009];
+      for (let i = 0; i < 3; i++) {
+        cl.v[i] += ((to[i] - cl.p[i]) * 130 - cl.v[i] * 8) * e;
+        cl.p[i] = Math.max(-0.24, Math.min(0.24, cl.p[i] + cl.v[i] * e));
+      }
+      const rage = !!s.rage?.[p.team];
+      const heat: RGBA = rage ? [2.6, 0.32, 0.22, 0.75 + 0.25 * Math.sin(v.t * 14 + p.id)] : grit ? [2.2, 0.8, 0.16, 0.7 + 0.2 * Math.sin(v.t * 10 + p.id)] : hot ? [1.7, 0.75, 0.2, 0.5] : [0, 0, 0, 0];
+      this.bones(cr3, p.id, p.gk, J, Wd, S, O, this.bulk(def));
+      this.dress(cr3, p.id, p.team, def, { tile: p.id, alpha, flash, heat, sway: cl.p, rip: 0.012 + 0.05 * Math.min(1, sp / 24) });
+      if (pr[2] > 0 && pr[0] > -this.H * 0.2 - pr[2] * 9 && pr[0] < this.W + pr[2] * 9 && pr[1] > -pr[2] * 9 && pr[1] < this.H + pr[2] * 12) {
+        const tall = (pr[2] * 7.6) / this.H;
+        const lv = tall > (gl3.q > 1 ? 0.3 : 0.42) ? 2 : tall > (gl3.q > 0 ? 0.1 : 0.16) ? 1 : 0;
+        this.wear(cr3, p.id, p.gk, lv, def.look.hair | 0, !lift, alpha < 0.97);
+      }
     } else {
-    tube(butt, hb, null, 0.075, 0.075, 0.075, 0.075, shaft, 6);
-    ball(butt, 0.1, dark);
-    // head of the stick: two rails, a scoop across the top, mesh between
-    const flat = norm(cross(dn, [dn[1], -dn[0], 0.3]));
-    const gear = p.team === 0 && !p.gk && this.head.hc ? this.head : null;
-    const hc = gear ? rgba(gear.hc) : lum3(c2) < 0.25 ? rgba('#e9e9e9') : c2;
-    const tl = add(tip, sc(flat, -hwd));
-    const trr = add(tip, sc(flat, hwd));
-    const ml = add(add(hb, sc(dn, hl * 0.55)), sc(flat, -hwd * 0.85));
-    const mr = add(add(hb, sc(dn, hl * 0.55)), sc(flat, hwd * 0.85));
-    const mesh = rgba(gear ? gear.mesh : '#d6d6cf');
-    if (M) {
-      // modelled head: open face turned toward the player's front
-      let Zf = norm(cross(flat, dn));
-      let Xf = flat;
-      if (Zf[0] < 0) {
-        Zf = sc(Zf, -1);
-        Xf = sc(Xf, -1);
-      }
-      const k = p.gk ? 1.3 : 1;
-      this.rigid(g, M.m.stick, hb, sc(Xf, hwd / 0.4), sc(dn, hl), sc(Zf, k), Wd, S, [p.x, jump + st * 0.5 + sideLift, p.y], [...Array(14).fill(hc), hc, wh(gear ? mesh : rgba(!p.gk && def.num % 4 === 1 ? '#34363c' : '#ecebe4'))], -1, STICK_MAT);
-    } else {
-      for (const [a, b] of [[hb, ml], [ml, tl], [hb, mr], [mr, trr], [tl, trr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, hc, 4);
-      g.quad(W(hb), W(ml), W(tl), W(tip), mesh, LIT);
-      g.quad(W(hb), W(tip), W(trr), W(mr), mesh, LIT);
-    }
-    }
-    this.pocket[p.id] = W(add(hb, sc(dn, hl * 0.6)));
-    const arm = (sh0: V3, hand: V3, sgn: number) => {
-      // the shoulder rides up and in as the arm goes over his head, so the sleeve doesn't crease under it
-      const up = Math.max(0, Math.min(1, (hand[1] - sh0[1] - 0.5) / 1.4));
-      const sh: V3 = up ? [sh0[0], sh0[1] + 0.24 * up, sh0[2] - 0.1 * up * Math.sign(sh0[2])] : sh0;
-      const el = ik(sh, hand, 1.32, 1.28, [-0.3, -1, sgn * 0.7]);
-      if (M) {
-        AJ[sh0 === shL ? 0 : 1] = [sh, el, hand];
-        return;
-      }
-      const ar = p.gk ? 1.4 : 1;
-      tube(sh, el, null, 0.29 * ar, 0.29 * ar, 0.245 * ar, 0.245 * ar, c1, 8);
-      tube(mix(sh, el, 0.72), el, null, 0.26 * ar, 0.26 * ar, 0.255 * ar, 0.255 * ar, c2, 8);
-      ball(el, 0.255 * ar, c2);
-      if (p.gk) tube(el, mix(el, hand, 0.6), null, 0.36, 0.36, 0.32, 0.32, c1, 8);
-      const wr = mix(el, hand, 0.55);
-      tube(el, wr, null, 0.22, 0.22, 0.18, 0.18, skin, 8);
-      tube(wr, hand, null, 0.27, 0.27, 0.3, 0.3, glove, 8);
-      // padded cuff with a trim ring, then the fist
-      tube(mix(wr, hand, 0.05), mix(wr, hand, 0.22), null, 0.285, 0.285, 0.29, 0.29, c1, 8);
-      ball(hand, 0.31, glove);
-    };
-    arm(h > 0 ? shR : shL, top, h);
-    // the lower hand lets go of the stick for some celebrations
-    if (P.free > 0.01 && this.freeAt[p.id]) {
-      const f = this.freeAt[p.id].slice() as V3;
-      f[1] += hipY - 3.05 + crouch * 0.4;
-      arm(h > 0 ? shL : shR, mix(b0, f, P.free), -h);
-    } else arm(h > 0 ? shL : shR, b0, -h);
-    if (M) {
-      const sock2 = sock;
-      const cols: RGBA[] = [skin, c1, c2, shorts, sock2, shoe, sole, glove, helmet, wh(rgba('#d3d7dd')), pad, dark, c1, c1, wh(rgba(armGuard(def) || SKINS[def.look.skin % 6]))];
-      const bend = (a: V3, m: V3, b: V3): V3 => {
-        const dd = sub(b, a);
-        const t = dot(sub(m, a), dd) / (dot(dd, dd) || 1);
-        return sub(m, add(a, sc(dd, t)));
-      };
-      const Z0: V3 = [0, 0, 1];
-      const neckJ: V3 = [C[0] + 0.05, C[1] + 0.1, 0];
-      const cur: [V3, V3, V3][] = [
-        [[0, hipY, 0], [0.01, hipY + 0.15, 0], Z0],
-        [waist, C, side],
-        [neckJ, head, [-hsy, 0, hcy]],
-      ];
-      for (const k of [0, 1]) cur.push([LJ[k][0], LJ[k][1], bend(LJ[k][0], LJ[k][1], LJ[k][2])]);
-      for (const k of [0, 1]) cur.push([LJ[k][1], LJ[k][2], bend(LJ[k][0], LJ[k][1], LJ[k][2])]);
-      for (const k of [0, 1]) cur.push([LJ[k][2], add(LJ[k][2], [0.5, -0.32, 0]), Z0]);
-      for (const k of [0, 1]) cur.push([AJ[k][0], AJ[k][1], bend(AJ[k][0], AJ[k][1], AJ[k][2])]);
-      for (const k of [0, 1]) cur.push([AJ[k][1], AJ[k][2], bend(AJ[k][0], AJ[k][1], AJ[k][2])]);
-      const O: V3 = [p.x, jump + st * 0.5 + sideLift, p.y];
-      const hi = M.m[p.gk ? 'gk_hi' : 'sk_hi'];
-      const big = dq > 1.4 && this.hiN < 3 && !g.full(hi.nv + 6000, hi.ni + 16000);
-      if (big) this.hiN++;
-      const body = big ? hi : M.m[p.gk ? 'gk_lo' : 'sk_lo'];
-      const rest = p.gk ? M.restGk : M.rest;
-      this.skin(g, M, body, rest, cur, Wd, S, O, cols, [(p.id % 4) / 4, Math.floor(p.id / 4) / 4]);
-      // far players get the light helmet and shoes: the cage wires and stitching are sub-pixel up there anyway
-      const far = !big && dq < 1.2;
-      const lid = p.gk && M.m.helm_gk ? (far && M.m.helm_gk_lo) || M.m.helm_gk : (far && M.m.helm_lo) || M.m.helm;
-      this.skin(g, M, lid, M.rest, cur, Wd, S, O, cols);
-      if (big && !p.gk && M.m.face) this.skin(g, M, M.m.face, M.rest, cur, Wd, S, O, faceCols(SKINS[def.look.skin % 6], hairCol(def.num, def.look.skin), def.num, def.look.skin % 6), [0, 0], FACE_MAT);
-      const hs = def.look.hair | 0;
-      if (hs && !far) {
-        // flow out the back of the lid, and a beard behind the cage
-        const hcol = [hairCol(def.num, def.look.skin)];
-        this.skin(g, M, M.m[hs === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, hcol, [0, 0], HAIR_MAT);
-        if (hs === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, hcol, [0, 0], HAIR_MAT);
-      }
-      const sh = p.gk ? 'shoes_gk' : 'shoes_sk';
-      this.skin(g, M, (dq < 1.4 && M.m[sh + '_lo']) || M.m[sh], rest, cur, Wd, S, O, cols);
-    }
-    // oversized and self-lit from up in the stands so you never lose it; close up it's just a ball
-    if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
-    {
+      const v0 = g.nv;
+      this.tubeMan(g, p, J, W, Wd, S, dq);
       // grounding: a touch of occlusion toward the feet, so bodies don't look pasted on
       const base = S * 6.2;
       for (let i = v0; i < g.nv; i++) {
         const o = i * FL;
         const hgt = Math.max(0, Math.min(1, g.v[o + 1] / base));
         g.v[o + 13] *= 0.62 + 0.38 * Math.sqrt(hgt);
+        g.v[o + 11] *= alpha;
       }
     }
-    const hot = !!s.P?.[p.id]?.hot;
+    // oversized and self-lit from up in the stands so you never lose it; close up it's just a ball
+    if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
+  }
+
+  /** How thick a man is built: enforcers carry more, burners less. */
+  private bulk(def: { a: { tgh: number; spd: number } }): number {
+    return 1 + Math.max(-0.05, Math.min(0.12, (def.a.tgh - def.a.spd) * 0.004));
+  }
+
+  /** Lay a man's joints down as the bones of his row: each maps its rest frame onto the live one. */
+  private bones(c: Crew, row: number, gk: boolean, J: Joints, Wd: (l: V3) => V3, S: number, O: V3, bulk = 1) {
+    const rest = this.restFrames(c, gk);
+    const ax = [Wd([1, 0, 0]), Wd([0, 1, 0]), Wd([0, 0, 1])];
+    const out = c.rows;
+    const base = row * ROW_W * 4;
+    let k = 0;
+    /** Rest frame k onto origin h, axes x y z (unit), stretched by sx sy sz. */
+    const set = (h: V3, x: V3, y: V3, z: V3, sx: number, sy: number, sz: number) => {
+      const R = rest[k];
+      const wh = Wd(h);
+      const o = base + k * 12;
+      for (let i = 0; i < 3; i++) {
+        const X = (ax[0][i] * x[0] + ax[1][i] * x[1] + ax[2][i] * x[2]) * S * sx;
+        const Y = (ax[0][i] * y[0] + ax[1][i] * y[1] + ax[2][i] * y[2]) * S * sy;
+        const Z = (ax[0][i] * z[0] + ax[1][i] * z[1] + ax[2][i] * z[2]) * S * sz;
+        const a = X * R.x[0] + Y * R.y[0] + Z * R.z[0];
+        const b = X * R.x[1] + Y * R.y[1] + Z * R.z[1];
+        const d = X * R.x[2] + Y * R.y[2] + Z * R.z[2];
+        out[o + i * 4] = a;
+        out[o + i * 4 + 1] = b;
+        out[o + i * 4 + 2] = d;
+        out[o + i * 4 + 3] = wh[i] * S + O[i] - (a * R.h[0] + b * R.h[1] + d * R.h[2]);
+      }
+      k++;
+    };
+    const seg = (h: V3, t: V3, roll: V3, thick = 1) => {
+      const d = sub(t, h);
+      const L = len(d) || 1;
+      const y = sc(d, 1 / L);
+      const z = square(roll, y);
+      set(h, cross(y, z), y, z, thick, L / rest[k].len, thick);
+    };
+    const { legs, arms } = J;
+    const hp = J.hips || 0;
+    seg([0, J.hipY, 0], [0.01, J.hipY + 0.15, 0], [Math.sin(hp), 0, Math.cos(hp)], bulk);
+    seg(J.waist, J.C, J.side, bulk);
+    {
+      const y = norm(sub(J.head, J.neck));
+      const z = square([-Math.sin(J.hy), 0, Math.cos(J.hy)], y);
+      set(J.neck, cross(y, z), y, z, this.headK, this.headK, this.headK);
+    }
+    for (const l of legs) seg(l[0], l[1], bendOf(l), bulk);
+    for (const l of legs) seg(l[1], l[2], bendOf(l), bulk);
+    legs.forEach((l, i) => seg(l[2], add(l[2], J.toes ? sc(J.toes[i], 0.594) : [0.5, -0.32, 0]), [0, 0, 1]));
+    for (const a of arms) seg(a[0], a[1], bendOf(a), bulk);
+    for (const a of arms) seg(a[1], a[2], bendOf(a), bulk);
+    for (const a of arms) {
+      // gloves close round the shaft, knuckles down the line of the forearm
+      const fore = norm(sub(a[2], a[1]));
+      const on = J.st && Math.abs(dot(sub(a[2], J.st.o), J.st.X)) + Math.abs(dot(sub(a[2], J.st.o), J.st.Z)) < 0.15;
+      let x: V3 = on ? J.st!.Y : square([1, 0, 0.2], fore);
+      if (Math.abs(dot(x, fore)) > 0.94) x = norm(add(x, sc(bendOf(a), 0.4)));
+      const y = square(fore, x);
+      set(a[2], x, y, cross(x, y), 1, 1, 1);
+    }
+    // the jersey's own bones: the shoulder turns half as far as the arm, the sleeve all the way but without the
+    // arm's twist, and it slides down towards the shoulder and closes up as he reaches overhead
+    const cap: [V3, V3, V3, number][] = [];
+    const slv: [V3, V3, V3, number][] = [];
+    {
+      const up = norm(sub(J.C, J.waist));
+      const zc = square(J.side, up);
+      const xc = cross(up, zc);
+      const into = (q: V3): V3 => add(add(sc(xc, q[0]), sc(up, q[1])), sc(zc, q[2]));
+      arms.forEach((a, i) => {
+        const R = rest[9 + i];
+        const a0 = into(R.y);
+        const z0 = into(R.z);
+        const a1 = norm(sub(a[1], a[0]));
+        const mid = norm(add(add(a0, a1), sc(zc, i ? 0.35 : -0.35)));
+        const zm = swing(z0, a0, mid);
+        const lift = Math.max(0, Math.min(1, (dot(a1, up) + 0.25) / 1.1));
+        cap.push([a[0], mid, square(zm, mid), lift]);
+        slv.push([sub(a[0], sc(a1, 0.08 * lift)), a1, square(swing(zm, mid, a1), a1), lift]);
+      });
+    }
+    const s = J.st || { o: [0, -50, 0] as V3, X: [1, 0, 0] as V3, Y: [0, 1, 0] as V3, Z: [0, 0, 1] as V3 };
+    set(s.o, s.X, s.Y, s.Z, 1, 1, 1);
+    for (const [o, y, z, l] of cap) set(o, cross(y, z), y, z, bulk * (1 + 0.12 * l), 1, bulk * (1 + 0.12 * l));
+    for (const [o, y, z, l] of slv) set(o, cross(y, z), y, z, bulk * (1 - 0.24 * l), 1 - 0.08 * l, bulk * (1 - 0.24 * l));
+  }
+
+  private rests = new Map<object, Rest[]>();
+  /** Every bone's frame in the pose the meshes were built in. */
+  private restFrames(c: Crew, gk: boolean): Rest[] {
+    const src = gk ? c.pack.restGk : c.pack.rest;
+    let r = this.rests.get(src);
+    if (r) return r;
+    // (shoulder caps and sleeves share the upper arm's rest frame)
+    const limb = (n: string, sd: string): [V3, V3, V3] => (n === 'leg' ? [src['thigh' + sd][0], src['thigh' + sd][1], src['shin' + sd][1]] : [src['uarm' + sd][0], src['uarm' + sd][1], src['farm' + sd][1]]);
+    r = c.pack.order.map((n): Rest => {
+      const sd = n.slice(-1);
+      if (n === 'stick') return { h: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], len: 1 };
+      if (n.startsWith('hand')) {
+        const [, el, hd] = limb('arm', sd);
+        const y = square(sub(hd, el), [1, 0, 0]);
+        return { h: hd, x: [1, 0, 0], y, z: cross([1, 0, 0], y), len: 1 };
+      }
+      const [a, b] = src[n];
+      const y = norm(sub(b, a));
+      const roll: V3 = n.startsWith('thigh') || n.startsWith('shin') ? bendOf(limb('leg', sd)) : n.includes('arm') || n.startsWith('cap') || n.startsWith('slv') ? bendOf(limb('arm', sd)) : [0, 0, 1];
+      const z = square(roll, y);
+      return { h: a, x: cross(y, z), y, z, len: len(sub(b, a)) || 1 };
+    });
+    this.rests.set(src, r);
+    return r;
+  }
+
+  /** His colours, kit design and whatever is happening to him, into his row. */
+  private dress(c: Crew, row: number, team: number, d: { num: number; look: Look }, o: { alpha?: number; flash?: number; heat?: RGBA; sway?: V3; rip?: number; tile?: number }) {
+    const kit = this.kits[team];
+    const T = this.teams[team];
+    const L = d.look;
+    const n = d.num;
+    const R = c.rows;
+    const at = row * ROW_W * 4;
+    const pal = (i: number, col: RGBA | string) => {
+      const q = typeof col === 'string' ? rgba(col) : col;
+      const k = at + (NB * 3 + i) * 4;
+      R[k] = q[0];
+      R[k + 1] = q[1];
+      R[k + 2] = q[2];
+      R[k + 3] = 1;
+    };
+    const set = (i: number, a: number, b: number, e: number, f: number) => {
+      const k = at + (NB * 3 + 32 + i) * 4;
+      R[k] = a;
+      R[k + 1] = b;
+      R[k + 2] = e;
+      R[k + 3] = f;
+    };
+    const white = '#efeee9';
+    const black = '#212329';
+    const sk = L.skin % 6;
+    const skin = rgba(SKINS[sk]);
+    const hair = hairCol(n, sk);
+    const c1 = rgba(kit.c1);
+    const c2 = rgba(kit.c2);
+    const lid = L.helmet === 1 ? '#f1f1f1' : L.helmet === 2 ? black : L.helmet === 3 ? '#c9ced6' : kit.c1;
+    const shoes = L.gloves === 1 ? white : n % 4 === 0 ? kit.c2 : n % 4 === 2 ? kit.c3 : '#1b1c20';
+    const pale = lum3(rgba(shoes)) > 0.5;
+    pal(Z.SKIN, skin);
+    pal(Z.JER, c1);
+    pal(Z.TRIM, c2);
+    pal(Z.THIRD, kit.c3);
+    pal(Z.SHORTS, kit.shorts);
+    pal(Z.SOCK, c2[0] + c2[1] + c2[2] > 1.2 ? c2 : '#f1f1f1');
+    pal(Z.SHOE, shoes);
+    pal(Z.SOLE, pale ? '#d8d6d0' : n % 3 ? '#e6e4de' : '#8a5a3a');
+    pal(Z.LACE, pale ? black : white);
+    pal(Z.GLOVE, L.gloves === 1 ? '#f1f1f1' : L.gloves === 2 ? black : kit.c2);
+    pal(Z.PALM, '#2a2622');
+    pal(Z.HELM, lid);
+    pal(Z.CAGE, n % 5 === 0 ? '#24262b' : n % 5 === 1 ? '#f0efe9' : '#c4c9d1');
+    pal(Z.PAD, '#ecebe6');
+    pal(Z.DARK, '#1b1c20');
+    pal(Z.ARM, L.gloves === 1 ? '#e8e7e2' : '#22242a');
+    pal(Z.HAIR, hair);
+    pal(Z.EYE, '#e8e4dc');
+    pal(Z.IRIS, IRIS[sk > 2 ? (n * 5) % 3 : (n * 5 + sk) % 6]);
+    pal(Z.BROW, [hair[0] * 0.8, hair[1] * 0.8, hair[2] * 0.8, 1]);
+    // lips a shade redder than the skin; half of them wear eye black
+    const k = 0.62 + 0.05 * sk;
+    pal(Z.LIPS, [skin[0] * 0.86, skin[1] * k, skin[2] * (k + 0.02), 1]);
+    pal(Z.BLACK, n % 2 ? '#1c1a1c' : skin);
+    // everybody's twig is his own: silver, black or team shaft, white or dark mesh
+    const gk = o.tile !== undefined && o.tile % 6 === 5;
+    const gear = team === 0 && !gk && this.head.hc ? this.head : null;
+    const sv = (n * 7 + team) % 5;
+    pal(Z.HEAD, gear ? gear.hc! : lum3(c2) < 0.25 ? '#e9e9e9' : c2);
+    pal(Z.STRING, gear ? gear.mesh : !gk && n % 4 === 1 ? '#34363c' : '#ecebe4');
+    pal(Z.SHAFT, gk || sv < 2 ? '#d9dde2' : sv < 4 ? '#24262b' : c1);
+    pal(Z.TAPE, sv < 2 ? '#17181c' : white);
+    let f = 0;
+    if (n % 3) f |= WEAR.GUARD;
+    if (n % 5 === 1) f |= WEAR.KNEE_R;
+    if (n % 7 === 2) f |= WEAR.KNEE_L;
+    if (n % 3 === 0 && n % 2) f |= WEAR.INK_R;
+    if (n % 4 === 3) f |= WEAR.INK_L;
+    if (n % 4 === 2) f |= WEAR.BAND;
+    if (n % 6 === 4) f |= WEAR.TIGHTS;
+    const id = o.tile ?? 0;
+    set(0, T.cut ?? 0, (id % 4) / 4, Math.floor(id / 4) * 0.1875, f);
+    const ht = o.heat;
+    set(1, ht ? ht[0] : 0, ht ? ht[1] : 0, ht ? ht[2] : 0, ht ? ht[3] : 0);
+    const sw = o.sway;
+    set(2, sw ? sw[0] : 0, sw ? sw[1] : 0, sw ? sw[2] : 0, o.rip ?? 0.01);
+    set(3, o.alpha ?? 1, o.flash ?? 0, T.lid ?? 0, [0.72, 1.02, 0.88, 1.12][n % 4]);
+    set(4, id, team, 0, 0);
+  }
+
+  /** Put his meshes on the list: body, lid, stick, and up close his face and hair. */
+  private wear(c: Crew, row: number, gk: boolean, lv: number, hair: number, stick: boolean, fade = false, throws = true) {
+    const k = gk ? 'gk' : 'sk';
+    c.put(`${k}_body${lv}`, row, fade);
+    c.put(`${k}_lid${lv}`, row, fade);
+    if (stick) c.put(`stick_${k}${lv ? 1 : 0}`, row, fade);
+    if (lv > 1) c.put('face', row, fade);
+    if (hair && lv) {
+      // flow out the back of the lid, and a beard behind the cage
+      c.put(hair === 2 ? 'hair_long' : 'hair_short', row, fade);
+      if (hair === 3) c.put('hair_beard', row, fade);
+    }
+    if (!throws) return;
+    const lo = lv > 1 ? 1 : 0;
+    c.cast(`${k}_body${lo}`, row);
+    c.cast(`${k}_lid${lo}`, row);
+    if (stick) c.cast(`stick_${k}0`, row);
+  }
+
+  /**
+   * Sat down: on the bench or serving time in the box, elbows on the knees, stick stood up between the
+   * feet. `lean` tips him forward (0 sitting back, 1 hunched); `up` gets him on his feet, cheering.
+   */
+  private sit(lean: number, h: number, look: number, up = 0, t = 0): Joints {
+    const hop = up * Math.abs(Math.sin(t * 9)) * 0.35;
+    const hipX = up * 0.9;
+    const hipY = 1.78 + up * 1.6 + hop;
+    const ln = lean * (1 - up);
+    const C: V3 = [hipX + 0.12 + ln * 0.55, hipY + 1.95 + up * 0.15 - ln * 0.2, 0];
+    const neck: V3 = [C[0] + 0.06 + ln * 0.06, C[1] + 0.1, 0];
+    const head: V3 = [neck[0] + 0.12 + ln * 0.1, neck[1] + 0.68, Math.sin(look) * 0.08];
+    const legs: Joints['legs'] = [-1, 1].map((sd) => {
+      const hip: V3 = [hipX, hipY - 0.05, sd * 0.36];
+      const ank: V3 = [1.85 - ln * 0.15 - up * 0.8, 0.41 - 0.4 * (1 - up) + hop, sd * 0.44];
+      return [hip, ik(hip, ank, 1.75, 1.75, [1, 0.35, 0]), ank];
+    });
+    // the stick stands on its butt end; on his feet it's up over his head
+    const butt: V3 = mix([1.95, -0.05, 0.62 * h], [hipX + 0.35, hipY + 2.9 + Math.sin(t * 11) * 0.3, 0.7 * h], up);
+    const tip: V3 = mix([1.75 - ln * 0.1, 5.4, 1.35 * h], [hipX + 0.2, hipY + 6.2, 0.9 * h], up);
+    const dn = norm(sub(tip, butt));
+    const o = add(butt, sc(dn, 3.5));
+    const arms: Joints['arms'] = [-1, 1].map((sd) => {
+      const sh: V3 = [C[0] - 0.05, C[1] - 0.18, sd * 0.83];
+      const at = add(butt, sc(dn, 2.55 + (sd * h > 0 ? 0.55 : 0)));
+      const hi: V3 = sd === h ? add(butt, sc(dn, 0.6)) : [hipX + 0.4, C[1] + 1.35 + Math.sin(t * 10 + 1) * 0.4, sd * 1.25];
+      const hand = mix(at, hi, up);
+      return [sh, ik(sh, hand, 1.32, 1.28, mix([0.1, -0.6, sd * 0.6], [-0.3, -1, sd * 0.7], up)), hand];
+    });
+    let X = norm(cross(dn, [0, 0, 1]));
+    let Z = norm(cross(X, dn));
+    if (Z[0] < 0) {
+      Z = sc(Z, -1);
+      X = sc(X, -1);
+    }
+    return { hipY, waist: [hipX + 0.01, hipY + 0.15, 0], C, side: [0, 0, 1], neck, head, hy: look, legs, arms, st: { o, Y: dn, X, Z, butt } };
+  }
+
+  /** The benches: sat watching, out of their seats when their side scores. */
+  private bench(c: Crew, v: RView, dt: number) {
+    const s = v.s;
+    this.subs.forEach((b, i) => {
+      const row = 12 + i;
+      const joy = (s.phase === PH.GOAL && v.P[s.lastScorer]?.team === b.team) || (s.phase === PH.FINAL && s.score[b.team] > s.score[1 - b.team]);
+      b.up += ((joy ? 1 : 0) - b.up) * Math.min(1, dt * (joy ? 5 + (i % 4) : 2.5));
+      const q = this.project(b.x, b.y, 3, this.prj);
+      if (q[2] <= 0 || q[0] < -q[2] * 6 || q[0] > this.W + q[2] * 6 || q[1] < -q[2] * 6 || q[1] > this.H + q[2] * 8) return;
+      // they follow the ball up and down the floor
+      const bx = v.ball.x - b.x;
+      const by = v.ball.y - b.y;
+      const want = Math.max(-0.95, Math.min(0.95, Math.atan2(-bx * Math.sin(b.face) + by * Math.cos(b.face), bx * Math.cos(b.face) + by * Math.sin(b.face)) * 0.7 + Math.sin(v.t * 0.6 + i * 2) * 0.12));
+      b.look += (want - b.look) * Math.min(1, dt * 3);
+      const J = this.sit(b.lean + 0.06 * Math.sin(v.t * 0.9 + i), b.h, b.look, b.up, v.t + i * 0.7);
+      this.bones(c, row, false, J, this.yaw(b.face), b.S, [b.x, 0, b.y]);
+      this.dress(c, row, b.team, { num: b.num, look: { skin: b.skin, build: 1, helmet: 0, gloves: b.num % 3, hair: b.hair } }, { rip: 0.02 * b.up });
+      this.wear(c, row, false, (q[2] * 7.6) / this.H > 0.12 ? 1 : 0, b.hair, true, false, false);
+    });
+  }
+
+  /** The stand-in figure of tubes and balls: WebGL1 devices, and the moment before the models arrive. */
+  private tubeMan(g: Geo, p: RP, J: Joints, W: (l: V3) => V3, Wd: (l: V3) => V3, S: number, dq: number) {
+    const def = this.teams[p.team].roster[p.id % 6];
+    const kit = this.kits[p.team];
+    const c1 = rgba(kit.c1);
+    const c2 = rgba(kit.c2);
+    const shorts = rgba(kit.shorts);
+    const skin = rgba(SKINS[def.look.skin % 6]);
+    const helmet = rgba(def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1);
+    const glove = rgba(def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2);
+    const pad = rgba('#ecebe6');
+    const shoe = rgba('#1b1c20');
+    const tube = (a: V3, b: V3, side: V3 | null, ru0: number, rv0: number, ru1: number, rv1: number, col: RGBA, seg = 7) => g.tube(W(a), W(b), side ? Wd(side) : null, ru0 * S, rv0 * S, ru1 * S, rv1 * S, col, Math.round(seg * dq), !!side, LIT);
+    const ball = (c: V3, r: number, col: RGBA) => g.ball(W(c), r * S, col, Math.round(7 * dq), Math.round(5 * dq), LIT);
+    for (const [hip, knee, foot] of J.legs) {
+      const mid = mix(hip, knee, 0.62);
+      tube(hip, mid, null, 0.42, 0.42, 0.39, 0.39, shorts, 8);
+      if (p.gk) {
+        tube(mid, knee, null, 0.42, 0.42, 0.44, 0.44, pad, 8);
+        tube(knee, foot, [0, 0, 1], 0.5, 0.42, 0.44, 0.36, pad, 8);
+      } else {
+        tube(mid, knee, null, 0.31, 0.31, 0.24, 0.24, skin, 8);
+        ball(knee, 0.245, skin);
+        tube(knee, foot, null, 0.26, 0.26, 0.17, 0.17, skin, 8);
+      }
+      tube([foot[0] - 0.18, foot[1] - 0.1, foot[2]], [foot[0] + 0.46, foot[1] - 0.16, foot[2]], [0, 1, 0], 0.22, 0.2, 0.14, 0.18, shoe, 8);
+    }
+    const { waist, C, side } = J;
+    const deep = p.gk ? 0.68 : 0.56;
+    const rw = p.gk ? 1.18 : 0.9;
+    const chest = mix(waist, C, 0.72);
+    tube([0, J.hipY - 0.6, 0], [0, J.hipY + 0.3, 0], [0, 0, 1], 0.76, 0.52, 0.7, 0.46, shorts, 12);
+    tube(waist, chest, side, 0.68, 0.46, rw, deep, c1, 12);
+    tube(chest, C, side, rw, deep, rw * 0.88, 0.48, c1, 12);
+    tube(add(C, sc(side, -rw)), add(C, sc(side, rw)), [0, 1, 0], 0.28, 0.45, 0.28, 0.45, c2, 8);
+    const fwd: V3 = [side[2], 0, -side[0]];
+    const mid = mix(waist, C, 0.56);
+    const up = norm(sub(C, waist));
+    const u0 = (p.id % 4) / 4;
+    const v0 = Math.floor(p.id / 4) * 0.1875;
+    const at = (o: number, sx: number, sy: number): V3 => W(add(add(add(mid, sc(fwd, o)), sc(side, sx * 0.6)), sc(up, sy * 0.5)));
+    for (const f of [-1, 1]) g.quad(at(f * (deep + 0.03), f, 1), at(f * (deep + 0.03), -f, 1), at(f * (deep + 0.03), -f, -1), at(f * (deep + 0.03), f, -1), [1, 1, 1, 1], LIT, [u0, v0, u0 + 0.25, v0 + 0.1875], Wd(sc(fwd, f)));
+    tube(J.neck, J.head, null, 0.22, 0.22, 0.22, 0.22, skin, 6);
+    ball(add(J.head, [0.08, -0.05, 0]), 0.4 * this.headK, skin);
+    g.ball(W(add(J.head, [-0.05, 0.08, 0])), 0.51 * S * this.headK, helmet, Math.round(10 * dq), Math.round(7 * dq), LIT);
+    for (const [sh, el, hand] of J.arms) {
+      tube(sh, el, null, 0.29, 0.29, 0.25, 0.25, c1, 8);
+      ball(el, 0.24, skin);
+      tube(el, hand, null, 0.22, 0.22, 0.24, 0.24, skin, 8);
+      ball(hand, 0.31, glove);
+    }
+    if (J.st) {
+      const { o, X, Y, butt } = J.st;
+      const hl = p.gk ? 1.3 : 1;
+      const w = p.gk ? 0.72 : 0.4;
+      tube(butt, o, null, 0.075, 0.075, 0.075, 0.075, rgba('#d9dde2'), 6);
+      const tip = add(o, sc(Y, hl));
+      const [ml, mr] = [-1, 1].map((k) => add(add(o, sc(Y, hl * 0.55)), sc(X, k * w * 0.85)));
+      const [tl, tr] = [-1, 1].map((k) => add(tip, sc(X, k * w)));
+      for (const [a, b] of [[o, ml], [ml, tl], [o, mr], [mr, tr], [tl, tr]] as [V3, V3][]) tube(a, b, null, 0.065, 0.065, 0.065, 0.065, c2, 4);
+      g.quad(W(o), W(ml), W(tl), W(tip), pad, LIT);
+      g.quad(W(o), W(tip), W(tr), W(mr), pad, LIT);
+    }
   }
 
   /** Rotation about the vertical for a player or prop facing `face` (sim radians). */
@@ -1706,84 +2055,6 @@ export class Scene3 {
     const cf = Math.cos(face);
     const sf = Math.sin(face);
     return (l: V3): V3 => [l[0] * cf - l[2] * sf, l[1], l[0] * sf + l[2] * cf];
-  }
-
-  /** Kit colours in the skinned meshes' zone order. */
-  private kitCols(team: number, skinHex: string, helmetHex?: string, armHex?: string): RGBA[] {
-    const kit = this.kits[team];
-    const c1 = rgba(kit.c1);
-    const c2 = rgba(kit.c2);
-    const sock = c2[0] + c2[1] + c2[2] > 1.2 ? c2 : rgba('#f1f1f1');
-    return [rgba(skinHex), c1, c2, rgba(kit.shorts), sock, rgba('#1b1c20'), rgba('#c9c9c4'), c2, rgba(helmetHex || kit.c1), rgba('#d3d7dd'), rgba('#ecebe6'), rgba('#16171a'), c1, c1, rgba(armHex || skinHex)];
-  }
-
-  /**
-   * A player sat down: on the bench or serving time in the box. Elbows on the knees, stick stood up
-   * between the feet. `lean` tips him forward (0 sitting back, 1 hunched).
-   */
-  private seated(g: Geo, M: PlayerModels, cols: RGBA[], x: number, y: number, face: number, S: number, lean: number, h: number, look: number, tile: [number, number], lo: boolean, hair = 0, hcol: RGBA = rgba(HAIRS[0])) {
-    const Wd = this.yaw(face);
-    const O: V3 = [x, 0, y];
-    const bend = (a: V3, m: V3, b: V3): V3 => {
-      const dd = sub(b, a);
-      const t = dot(sub(m, a), dd) / (dot(dd, dd) || 1);
-      return sub(m, add(a, sc(dd, t)));
-    };
-    const hipY = 1.78;
-    const Z0: V3 = [0, 0, 1];
-    const C: V3 = [0.12 + lean * 0.55, hipY + 1.95 - lean * 0.2, 0];
-    const waist: V3 = [0.01, hipY + 0.15, 0];
-    const neck: V3 = [C[0] + 0.06 + lean * 0.06, C[1] + 0.1, 0];
-    const head: V3 = [neck[0] + 0.12 + lean * 0.1, neck[1] + 0.68, Math.sin(look) * 0.08];
-    const cur: [V3, V3, V3][] = [
-      [[0, hipY, 0], [0.01, hipY + 0.15, 0], Z0],
-      [waist, C, [0, 0, 1]],
-      [neck, head, [-Math.sin(look), 0, Math.cos(look)]],
-    ];
-    const L: V3[][] = [];
-    for (const sd of [-1, 1]) {
-      const hip: V3 = [0, hipY - 0.05, sd * 0.36];
-      const knee: V3 = [1.7, hipY + 0.05, sd * 0.46];
-      const ank: V3 = [1.85 - lean * 0.15, -0.1 + 0.11, sd * 0.44];
-      L.push([hip, knee, ank]);
-    }
-    for (const k of [0, 1]) cur.push([L[k][0], L[k][1], bend(L[k][0], L[k][1], L[k][2])]);
-    for (const k of [0, 1]) cur.push([L[k][1], L[k][2], bend(L[k][0], L[k][1], L[k][2])]);
-    for (const k of [0, 1]) cur.push([L[k][2], add(L[k][2], [0.5, -0.32, 0]), Z0]);
-    // stick stood on its butt end between the feet, both gloves on the shaft
-    const butt: V3 = [2.0, -0.05, 0.05 * h];
-    const hb: V3 = [1.55 - lean * 0.1, 5.4, -0.1 * h];
-    const dn = norm(sub(hb, butt));
-    const A: V3[][] = [];
-    for (const sd of [-1, 1]) {
-      const sh: V3 = [C[0] - 0.05, C[1] - 0.18, sd * 0.83];
-      const hand = add(butt, sc(dn, 2.55 + (sd * h > 0 ? 0.55 : 0)));
-      hand[2] += sd * 0.16;
-      const el: V3 = [0.95 + lean * 0.25, hipY + 0.55 + lean * 0.1, sd * 0.88];
-      A.push([sh, el, hand]);
-    }
-    for (const k of [0, 1]) cur.push([A[k][0], A[k][1], bend(A[k][0], A[k][1], A[k][2])]);
-    for (const k of [0, 1]) cur.push([A[k][1], A[k][2], bend(A[k][0], A[k][1], A[k][2])]);
-    this.skin(g, M, M.m[lo ? 'sk_lo' : 'sk_lo'], M.rest, cur, Wd, S, O, cols, tile);
-    this.skin(g, M, (lo && M.m.helm_lo) || M.m.helm, M.rest, cur, Wd, S, O, cols);
-    this.skin(g, M, M.m.shoes_sk_lo || M.m.shoes_sk, M.rest, cur, Wd, S, O, cols);
-    if (hair) {
-      this.skin(g, M, M.m[hair === 2 ? 'hair_long' : 'hair_short'], M.rest, cur, Wd, S, O, [hcol], [0, 0], HAIR_MAT);
-      if (hair === 3) this.skin(g, M, M.m.hair_beard, M.rest, cur, Wd, S, O, [hcol], [0, 0], HAIR_MAT);
-    }
-    const W = (l: V3): V3 => {
-      const q = Wd(l);
-      return [x + q[0] * S, q[1] * S, y + q[2] * S];
-    };
-    g.tube(W(butt), W(hb), null, 0.075 * S, 0.075 * S, 0.075 * S, 0.075 * S, rgba('#d9dde2'), 6, false, LIT);
-    let X = norm(cross(dn, [0, 0, 1]));
-    let Z = norm(cross(X, dn));
-    if (Z[0] < 0) {
-      Z = sc(Z, -1);
-      X = sc(X, -1);
-    }
-    const hc = cols[2][0] + cols[2][1] + cols[2][2] < 0.75 ? rgba('#e9e9e9') : cols[2];
-    this.rigid(g, M.m.stick, hb, X, dn, Z, Wd, S, O, [...Array(14).fill(hc), hc, rgba('#ecebe4')], -1, STICK_MAT);
   }
 
   /** A rigid prop on the floor at (x, y), its local x pointing along `face`. */
@@ -1827,69 +2098,8 @@ export class Scene3 {
     }
   }
 
-  private restRef = new Map<object, V3[]>();
-  /** Pose a Blender mesh on the figure's joints: each bone maps its rest frame onto the live one. */
-  private skin(g: Geo, M: PlayerModels, mesh: SkinMesh, rest: Record<string, [V3, V3]>, cur: [V3, V3, V3][], Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], tile: [number, number] = [0, 0], mat: number[] = BODY_MAT) {
-    if (!mesh || g.full(mesh.nv, mesh.ni)) return;
-    const order = M.order;
-    let rr = this.restRef.get(rest);
-    if (!rr) {
-      const bend = (a: V3, m: V3, b: V3): V3 => {
-        const dd = sub(b, a);
-        const t = dot(sub(m, a), dd) / (dot(dd, dd) || 1);
-        return sub(m, add(a, sc(dd, t)));
-      };
-      rr = order.map((n) => {
-        const sd = n.slice(-1);
-        if (n.startsWith('thigh') || n.startsWith('shin')) return bend(rest['thigh' + sd][0], rest['thigh' + sd][1], rest['shin' + sd][1]);
-        if (n.startsWith('uarm') || n.startsWith('farm')) return bend(rest['uarm' + sd][0], rest['uarm' + sd][1], rest['farm' + sd][1]);
-        return [0, 0, 1] as V3;
-      });
-      this.restRef.set(rest, rr);
-    }
-    const perp = (y: V3): V3 => (Math.abs(y[1]) < 0.9 ? norm(cross(y, [0, 1, 0])) : norm(cross(y, [1, 0, 0])));
-    const rx = Wd([1, 0, 0]);
-    const ry = Wd([0, 1, 0]);
-    const rz = Wd([0, 0, 1]);
-    const bm = this.bm;
-    for (let k = 0; k < order.length; k++) {
-      const [h0, t0] = rest[order[k]];
-      const [h1, t1, r1] = cur[k];
-      const d0 = sub(t0, h0);
-      const d1 = sub(t1, h1);
-      const L0 = len(d0) || 1;
-      const L1 = len(d1) || 1;
-      const y0 = sc(d0, 1 / L0);
-      const y1 = sc(d1, 1 / L1);
-      const r0 = rr[k];
-      let z0 = sub(r0, sc(y0, dot(r0, y0)));
-      z0 = len(z0) > 1e-4 ? norm(z0) : perp(y0);
-      let z1 = sub(r1, sc(y1, dot(r1, y1)));
-      z1 = len(z1) > 1e-4 ? norm(z1) : perp(y1);
-      const x0 = cross(y0, z0);
-      const x1 = cross(y1, z1);
-      const s = L1 / L0;
-      const o = k * 21;
-      for (let j = 0; j < 3; j++) {
-        const l0 = x1[0] * x0[j] + y1[0] * y0[j] * s + z1[0] * z0[j];
-        const l1 = x1[1] * x0[j] + y1[1] * y0[j] * s + z1[1] * z0[j];
-        const l2 = x1[2] * x0[j] + y1[2] * y0[j] * s + z1[2] * z0[j];
-        const n0 = x1[0] * x0[j] + y1[0] * y0[j] + z1[0] * z0[j];
-        const n1 = x1[1] * x0[j] + y1[1] * y0[j] + z1[1] * z0[j];
-        const n2 = x1[2] * x0[j] + y1[2] * y0[j] + z1[2] * z0[j];
-        for (let i = 0; i < 3; i++) {
-          bm[o + i * 3 + j] = S * (rx[i] * l0 + ry[i] * l1 + rz[i] * l2);
-          bm[o + 12 + i * 3 + j] = rx[i] * n0 + ry[i] * n1 + rz[i] * n2;
-        }
-      }
-      const wh1 = Wd(h1);
-      for (let i = 0; i < 3; i++) bm[o + 9 + i] = S * wh1[i] + O[i] - (bm[o + i * 3] * h0[0] + bm[o + i * 3 + 1] * h0[1] + bm[o + i * 3 + 2] * h0[2]);
-    }
-    this.emit(g, mesh, cols, tile, -1, mat);
-  }
-
-  /** A rigid model placed by a frame in player-local space: o + X*x + Y*y + Z*z. */
-  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], glow = -1, mat: number[] = PROP_MAT) {
+  /** A model placed by a frame in local space: o + X*x + Y*y + Z*z. `glow`: a zone that gives off light (lamp glass). */
+  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], glow = -1) {
     if (g.full(mesh.nv, mesh.ni)) return;
     const bm = this.bm;
     const ax = [Wd(X), Wd(Y), Wd(Z)];
@@ -1901,15 +2111,9 @@ export class Scene3 {
       }
     const wo = Wd(o);
     for (let i = 0; i < 3; i++) bm[9 + i] = S * wo[i] + O[i];
-    this.emit(g, mesh, cols, [0, 0], glow, mat);
-  }
-
-  /** `glow`: a zone that gives off light (lamp glass). `mat`: what each zone is made of. */
-  private emit(g: Geo, mesh: SkinMesh, cols: RGBA[], tile: [number, number], glow: number, mat: number[]) {
-    const bm = this.bm;
     const base = g.nv;
     const V = g.v;
-    const { pos, nrm, b0, b1, w, zone, ao } = mesh;
+    const { pos, nrm, zone, ao } = mesh;
     for (let i = 0; i < mesh.nv; i++) {
       const px = pos[i * 3];
       const py = pos[i * 3 + 1];
@@ -1917,51 +2121,28 @@ export class Scene3 {
       const nx = nrm[i * 3];
       const ny = nrm[i * 3 + 1];
       const nz = nrm[i * 3 + 2];
-      const a = b0[i] * 21;
-      const wa = w[i];
-      let X = bm[a] * px + bm[a + 1] * py + bm[a + 2] * pz + bm[a + 9];
-      let Y = bm[a + 3] * px + bm[a + 4] * py + bm[a + 5] * pz + bm[a + 10];
-      let Zz = bm[a + 6] * px + bm[a + 7] * py + bm[a + 8] * pz + bm[a + 11];
-      let NX = bm[a + 12] * nx + bm[a + 13] * ny + bm[a + 14] * nz;
-      let NY = bm[a + 15] * nx + bm[a + 16] * ny + bm[a + 17] * nz;
-      let NZ = bm[a + 18] * nx + bm[a + 19] * ny + bm[a + 20] * nz;
-      if (wa < 0.999) {
-        const c = b1[i] * 21;
-        const wb = 1 - wa;
-        X = X * wa + (bm[c] * px + bm[c + 1] * py + bm[c + 2] * pz + bm[c + 9]) * wb;
-        Y = Y * wa + (bm[c + 3] * px + bm[c + 4] * py + bm[c + 5] * pz + bm[c + 10]) * wb;
-        Zz = Zz * wa + (bm[c + 6] * px + bm[c + 7] * py + bm[c + 8] * pz + bm[c + 11]) * wb;
-        NX = NX * wa + (bm[c + 12] * nx + bm[c + 13] * ny + bm[c + 14] * nz) * wb;
-        NY = NY * wa + (bm[c + 15] * nx + bm[c + 16] * ny + bm[c + 17] * nz) * wb;
-        NZ = NZ * wa + (bm[c + 18] * nx + bm[c + 19] * ny + bm[c + 20] * nz) * wb;
-      }
+      const NX = bm[12] * nx + bm[13] * ny + bm[14] * nz;
+      const NY = bm[15] * nx + bm[16] * ny + bm[17] * nz;
+      const NZ = bm[18] * nx + bm[19] * ny + bm[20] * nz;
       const nl = 1 / (Math.sqrt(NX * NX + NY * NY + NZ * NZ) || 1);
       const zi = zone[i];
       const col = cols[zi];
       const o = (base + i) * FL;
-      V[o] = X;
-      V[o + 1] = Y;
-      V[o + 2] = Zz;
+      V[o] = bm[0] * px + bm[1] * py + bm[2] * pz + bm[9];
+      V[o + 1] = bm[3] * px + bm[4] * py + bm[5] * pz + bm[10];
+      V[o + 2] = bm[6] * px + bm[7] * py + bm[8] * pz + bm[11];
       V[o + 3] = NX * nl;
       V[o + 4] = NY * nl;
       V[o + 5] = NZ * nl;
-      if (zi === 12 || zi === 13) {
-        // number decal: shader reads u >= 2 as "paint the atlas over the colour"
-        V[o + 6] = 2 + tile[0] + mesh.uv[i * 2] * 0.25;
-        V[o + 7] = tile[1] + mesh.uv[i * 2 + 1] * 0.25;
-      } else {
-        V[o + 6] = -1;
-        V[o + 7] = -1;
-      }
+      V[o + 6] = -1;
+      V[o + 7] = -1;
       V[o + 8] = col[0];
       V[o + 9] = col[1];
       V[o + 10] = col[2];
       V[o + 11] = col[3];
-      V[o + 12] = zi === glow ? GLOW : mat[zi] ?? LIT;
+      V[o + 12] = zi === glow ? GLOW : PROP_MAT[zi] ?? LIT;
       V[o + 13] = ao[i];
-      // rest-pose position, for folds that stay put on the cloth as he moves
-      V[o + 14] = pz + px * 0.7;
-      V[o + 15] = py;
+
     }
     g.nv += mesh.nv;
     const I = g.i;
@@ -2005,23 +2186,28 @@ export class Scene3 {
     const gl = this.gl;
     const g = this.gDyn;
     g.reset();
-    this.hiN = 0;
+    gl.crew?.clear();
     this.W = w;
     this.H = h;
     const def = this.teams[p.team].roster[p.id % 6];
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
-    const ty = close ? 5.0 * S : 4.0 * S;
-    const dist = close ? 16 : 23;
+    const ty = close ? 5.0 * S : 3.86 * S;
+    const dist = (close ? 13.3 : 20) * S * (p.gk ? 1.08 : 1);
     this.look = [0, ty, 0];
     this.eye = [Math.cos(0.15) * dist, ty + (close ? 0.6 : 1.6), Math.sin(0.15) * dist];
     this.vp = mmul(perspective(0.42, w / h, 1, 200), lookAt(this.eye, this.look, [0, 1, 0]));
     this.figure(g, p, v, 0);
     gl.upload(this.dyn, g);
+    if (gl.crew) {
+      gl.crew.ink = this.atlas;
+      gl.crew.upload(p.id + 1);
+    }
     const k1 = rgba(this.kits[p.team].c1);
     gl.begin(this.vp, studioLight([k1[0] ** 2.2, k1[1] ** 2.2, k1[2] ** 2.2]), { t: v.t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
     gl.rim(1);
     gl.draw(this.dyn);
     gl.rim(0);
+    gl.men();
   }
 
   draw(v: RView, dt: number, ex: Extra) {
@@ -2029,7 +2215,7 @@ export class Scene3 {
     if (gl.lost) return;
     const g = this.gDyn;
     g.reset();
-    this.hiN = 0;
+    gl.crew?.clear();
     const gh = this.gGhost;
     gh.reset();
     // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
@@ -2065,16 +2251,19 @@ export class Scene3 {
       }
       const a = (this.ghA[p.id] ??= 1);
       this.ghA[p.id] = a + (want - a) * Math.min(1, dt * 8);
-      if (this.ghA[p.id] < 0.97 && !gh.full(6000, 18000)) {
-        const v0 = gh.nv;
-        this.figure(gh, p, v, dt);
-        const al = this.ghA[p.id];
-        for (let i = v0; i < gh.nv; i++) gh.v[i * FL + 11] *= al;
-      } else this.figure(g, p, v, dt);
+      const al = this.ghA[p.id];
+      this.figure(al < 0.97 && !gh.full(6000, 18000) ? gh : g, p, v, dt, al < 0.97 ? al : 1);
+    }
+    if (gl.crew && this.useMdl) {
+      this.bench(gl.crew, v, dt);
+      gl.crew.ink = this.atlas;
+      gl.crew.upload(12 + this.subs.length);
     }
     gl.upload(this.ghostB, gh);
     const b = v.ball;
-    if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(0.42, b.z)), 0.5, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
+    // from the stands the ball is drawn oversized so you never lose it; down at floor level it's its real size
+    const bs = Math.max(0.27, Math.min(0.5, 0.62 - (this.project(b.x, b.y, b.z, this.prj)[2] / this.H) * 5.5));
+    if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(bs * 0.84, b.z)), bs, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
     gl.upload(this.dyn, g);
 
     const r = this.gRing;
@@ -2236,7 +2425,7 @@ export class Scene3 {
       lo[0] = lo[2] = -10;
       hi[0] = hi[2] = 10;
     }
-    const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB]);
+    const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB], v.t);
     // close cameras get a shallow focus, like a long lens at floor level
     gl.dof = close ? { at: Math.max(12, Math.hypot(this.look[0] - this.eye[0], this.look[1] - this.eye[1], this.look[2] - this.eye[2])), k: v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
@@ -2257,6 +2446,7 @@ export class Scene3 {
     gl.draw(this.topB);
     gl.rim(1);
     gl.draw(this.dyn);
+    gl.men();
     if (this.ghostB.n) gl.ghost(this.ghostB);
     gl.rim(0);
     gl.draw(this.signB);

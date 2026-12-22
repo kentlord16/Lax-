@@ -3,10 +3,12 @@
 // WebGL2 gets all of it; a WebGL1-only device falls back to the same shader drawn straight to the
 // canvas with flat shadows on the floor.
 
+import { CREW_ATTR, CREW_DVS, CREW_FS, CREW_UNI, CREW_VS, Crew, type CrewPack } from './crew3';
+
 export type V3 = [number, number, number];
 export type RGBA = [number, number, number, number];
 
-export const FL = 16; // floats per vertex: pos3 normal3 uv2 colour4 flag1 occlusion1 detail2
+export const FL = 14; // floats per vertex: pos3 normal3 uv2 colour4 flag1 occlusion1
 
 // flags: what a surface is made of. 10+ is a fan (lit, bobbing with the crowd).
 export const LIT = 0; // matte
@@ -85,8 +87,6 @@ export class Geo {
     v[o + 11] = c[3];
     v[o + 12] = flag;
     v[o + 13] = ao;
-    v[o + 14] = 0;
-    v[o + 15] = 0;
     return this.nv++;
   }
   tri(a: number, b: number, c: number) {
@@ -253,16 +253,16 @@ const head2 = (frag: boolean) =>
 const head1 = (frag: boolean) => (frag ? '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' : '');
 
 const VS = `
-attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute vec4 aC; attribute float aF; attribute float aO; attribute vec2 aD;
+attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute vec4 aC; attribute float aF; attribute float aO;
 uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow; uniform float uT; uniform float uHype;
-varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO; varying vec2 vDt;
+varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO;
 void main(){
   vec3 p = aP;
   if (aF >= 10.0) p.y += abs(sin(uT * 9.0 + aF * 7.3)) * uHype * 0.9;
   vec4 w = vec4(p, 1.0);
   if (uShadow > 0.5) w = uSh * w;
   gl_Position = uVP * w;
-  vN = aN; vU = aU; vF = aF; vD = gl_Position.w; vW = w.xyz; vO = aO; vDt = aD;
+  vN = aN; vU = aU; vF = aF; vD = gl_Position.w; vW = w.xyz; vO = aO;
   // colours are authored in sRGB; light them in linear
   vC = vec4(pow(aC.rgb, vec3(2.2)), aC.a);
 }`;
@@ -301,7 +301,10 @@ uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGai
 #ifdef GL2
 uniform sampler2DShadow uSM; uniform mat4 uSMm; uniform float uSMt;
 #endif
-varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO; varying vec2 vDt;
+varying vec3 vN; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO;
+#ifndef CREW
+varying vec2 vU;
+#endif
 ${TONE}
 vec4 tx(vec2 uv){
   vec4 t = texture2D(uTex, uv);
@@ -327,16 +330,25 @@ float shade(vec3 w, vec3 n){
   return a / 9.0;
 }
 #endif
+//CREW
 void main(){
   if (uShF > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uShA); return; }
   vec4 c = vC;
+  float fl = vF;
+  float oc = vO;
+  vec3 nn = normalize(vN);
+#ifdef CREW
+  vec4 heat = vec4(0.0);
+  crew(c, fl, oc, nn, heat);
+#else
   if (uUseTex > 0.5 && vU.x > 1.5) { vec4 t = tx(vU - vec2(2.0, 0.0)); c.rgb = mix(c.rgb, t.rgb, t.a); }
   else if (uUseTex > 0.5 && vU.x > -0.5) { vec4 t = tx(vU); if (t.a < 0.08) discard; c *= t; }
+#endif
   vec3 col = c.rgb;
   float al = c.a;
-  bool crowd = vF >= 10.0;
-  bool skyF = vF > 1.5 && vF < 2.5;
-  if (vF > 7.5 && vF < 8.5) col *= uGlow;
+  bool crowd = fl >= 10.0;
+  bool skyF = fl > 1.5 && fl < 2.5;
+  if (fl > 7.5 && fl < 8.5) col *= uGlow;
   else if (skyF) {
     vec3 d = normalize(vW - uEye);
     float h = clamp(d.y * 2.6 + 0.12, 0.0, 1.0);
@@ -345,14 +357,14 @@ void main(){
     float cl = texture2D(uNz, p * 0.07 + uT * 0.0012).b * 0.65 + texture2D(uNz, p * 0.19 - uT * 0.002).b * 0.35;
     cl = smoothstep(0.42, 0.78, cl) * smoothstep(0.0, 0.18, d.y);
     col = mix(col, mix(uFog * 1.25, uTop * 1.6, h) + uSun * 0.02, cl * 0.55);
-  } else if (vF < 0.5 || vF > 2.5) {
-    vec3 n = normalize(vN);
+  } else if (fl < 0.5 || fl > 2.5) {
+    vec3 n = nn;
     vec3 v = normalize(uEye - vW);
-    float ao = 0.08 + 0.92 * vO;
+    float ao = 0.08 + 0.92 * oc;
     float shin = 10.0; float ks = 0.02; float env = 0.0; float wrap = 0.0;
     vec3 alb = col;
     float wet = 0.0;
-    bool cloth = vF > 5.5 && vF < 6.5;
+    bool cloth = fl > 5.5 && fl < 6.5;
     if (uFloor > 0.5) {
       vec4 nz = texture2D(uNz, vW.xz * 0.13);
       float fade = clamp(1.0 - vD / 150.0, 0.0, 1.0);
@@ -371,23 +383,11 @@ void main(){
       }
       shin = mix(uFl.y, 260.0, wet); ks = mix(uFl.z, 0.05, wet); env = 0.25 * uFl.z / 0.04 + wet * 0.9;
     }
-    else if (vF > 2.5 && vF < 3.5) { shin = 60.0; ks = 0.55; env = 0.7; alb *= 0.55; }
-    else if (vF > 3.5 && vF < 4.5) { shin = 130.0; ks = 0.05; env = 1.0; }
-    else if (vF > 4.5 && vF < 5.5) { shin = 22.0; ks = 0.035; wrap = 0.3; ao = 0.42 + 0.58 * ao; }
+    else if (fl > 2.5 && fl < 3.5) { shin = 60.0; ks = 0.55; env = 0.7; alb *= 0.55; }
+    else if (fl > 3.5 && fl < 4.5) { shin = 130.0; ks = 0.05; env = 1.0; }
+    else if (fl > 4.5 && fl < 5.5) { shin = 22.0; ks = 0.035; wrap = 0.3; ao = 0.42 + 0.58 * ao; }
     else if (cloth) {
       shin = 9.0; ks = 0.025; wrap = 0.12;
-#ifdef GL2
-      if (uQ > 0.5 && vD < 95.0) {
-        // cloth folds: a height field in rest-pose space, turned into a bump by screen derivatives
-        float hh = texture2D(uNz, vec2(vDt.x * 0.17, vDt.y * 0.075)).b * 0.75 + texture2D(uNz, vec2(vDt.x * 0.33 + vDt.y * 0.1, vDt.y * 0.13)).b * 0.3;
-        vec3 px = dFdx(vW); vec3 py = dFdy(vW);
-        vec3 r1 = cross(py, n); vec3 r2 = cross(n, px);
-        float dt = dot(px, r1);
-        vec3 gr = sign(dt) * (dFdx(hh) * r1 + dFdy(hh) * r2);
-        n = normalize(abs(dt) * n - 0.55 * clamp(1.4 - vD / 70.0, 0.0, 1.0) * gr);
-        ao *= 0.82 + 0.36 * hh;
-      }
-#endif
     }
     float nl = dot(n, uL);
     float sh = 1.0;
@@ -399,7 +399,7 @@ void main(){
     float d = max((nl + wrap) / (1.0 + wrap), 0.0);
     vec3 hemi = mix(uGnd, uSky, n.y * 0.5 + 0.5) * (0.35 + 0.65 * dot(lm, vec3(0.333)));
     vec3 lit = hemi * ao + key * d * sh * (0.6 + 0.4 * ao);
-    if (vF > 4.5 && vF < 5.5) lit += key * vec3(0.07, 0.022, 0.012) * max(0.0, 1.0 - abs(nl) * 2.0) * sh;
+    if (fl > 4.5 && fl < 5.5) lit += key * vec3(0.07, 0.022, 0.012) * max(0.0, 1.0 - abs(nl) * 2.0) * sh;
     float nv = max(dot(n, v), 0.0);
     float f5 = pow(1.0 - nv, 5.0);
     // a soft fill from the camera side when he's close, so faces read behind the cage
@@ -413,7 +413,7 @@ void main(){
     lit += back * (0.25 + 0.75 * uRim) * ao;
     col = alb * lit;
     // highlights
-    vec3 F = (vF > 2.5 && vF < 3.5) ? c.rgb * 0.9 : vec3(ks + (1.0 - ks) * f5 * (shin > 40.0 ? 0.6 : 0.12));
+    vec3 F = (fl > 2.5 && fl < 3.5) ? c.rgb * 0.9 : vec3(ks + (1.0 - ks) * f5 * (shin > 40.0 ? 0.6 : 0.12));
     float nh = max(dot(n, normalize(v + uL)), 0.0);
     col += key * sh * F * pow(nh, shin) * (shin + 6.0) * 0.045 * max(nl, 0.0);
     col += uRim * 0.05 * edge * (uSky + key * 0.3) * (cloth ? 1.0 : 0.5);
@@ -433,19 +433,22 @@ void main(){
       } else for (int i = 0; i < 6; i++) sp += pow(max(dot(r, normalize(uLamp[i] - vW)), 0.0), 240.0) * 14.0;
       col += F * env * ao * (ev + uLampC * sp);
     }
+#ifdef CREW
+    col += heat.rgb * heat.a * (0.05 + 1.3 * edge);
+#endif
     if (uFloor > 0.5 && uK > 0.0) al = 1.0 - uK * (0.3 + 0.7 * wet) * clamp(0.35 + f5 * 2.0, 0.0, 1.0);
     if (uFloor > 0.5 && uK < 0.0) al = 1.0;
   }
   if (!skyF) {
     float fg = clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
-    fg = max(fg, (1.0 - exp(-max(vD - 40.0, 0.0) * uFogR.z)) * (vF > 0.5 && vF < 1.5 ? 0.0 : 1.0));
+    fg = max(fg, (1.0 - exp(-max(vD - 40.0, 0.0) * uFogR.z)) * (fl > 0.5 && fl < 1.5 ? 0.0 : 1.0));
     col = mix(col, uFog, fg);
   }
   if (uRef > 0.5) {
     // mirrored under the floor: strongest at the feet, fading as it goes down
     float f = clamp(1.0 + vW.y / uRef, 0.0, 1.0);
     if (f < 0.02) discard;
-    al = f;
+    al *= f;
   }
   if (uDirect > 0.5) col = grade(tone(col * uExp), uLift, uGain, uCS.x, uCS.y);
   else col = min(col, vec3(24.0));
@@ -581,6 +584,8 @@ interface Tgt {
 
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a: number[] };
 
+const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt'];
+
 const LMX = 150; // the light map covers this far each way from centre floor
 const LMY = 92;
 export const LM_HALF: [number, number] = [LMX, LMY];
@@ -641,6 +646,10 @@ export class GL3 {
   q = 2;
   private main!: Prog;
   private sprog!: Prog;
+  private cmain: Prog | null = null;
+  private cdepth: Prog | null = null;
+  /** The players' own meshes and shader, once they have arrived (WebGL2 only). */
+  crew: Crew | null = null;
   private down!: Prog;
   private up!: Prog;
   private outf!: Prog;
@@ -701,6 +710,19 @@ export class GL3 {
     });
   }
 
+  /** Take in the players' meshes. Safe to call again with the same pack. */
+  setCrew(pack: CrewPack | null) {
+    if (!pack || !this.g2 || this.crew?.pack === pack) return;
+    try {
+      this.cmain = this.prog(CREW_VS, '#define CREW 1\n' + FS.replace('//CREW', () => CREW_FS), [...UNI, ...CREW_UNI], CREW_ATTR);
+      if (!this.direct) this.cdepth = this.prog(CREW_DVS, SFS, ['uVP', 'uPl', 'uRw', 'uT'], CREW_ATTR);
+      this.crew = new Crew(this.g2, pack);
+    } catch (e) {
+      if (import.meta.env?.DEV) console.error(e);
+      this.crew = null;
+    }
+  }
+
   private prog(vs: string, fs: string, un: string[], at: string[]): Prog {
     const gl = this.gl;
     const v2 = !!this.g2;
@@ -729,9 +751,15 @@ export class GL3 {
     this.main = this.prog(
       VS,
       FS,
-      ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt'],
-      ['aP', 'aN', 'aU', 'aC', 'aF', 'aO', 'aD'],
+      UNI,
+      ['aP', 'aN', 'aU', 'aC', 'aF', 'aO'],
     );
+    const pk = this.crew?.pack;
+    if (pk) {
+      // after a lost context: everything goes up to the card again
+      this.crew = null;
+      this.setCrew(pk);
+    }
     if (g2 && !this.direct) {
       this.sprog = this.prog(SVS, SFS, ['uVP'], ['aP']);
       this.down = this.prog(PVS, DOWN, ['uA', 'uPx', 'uKn'], ['aP']);
@@ -912,7 +940,7 @@ export class GL3 {
    * Draw what blocks the key light into the shadow map. `lo`/`hi` bound the casters (GL coords).
    * Returns false when this device draws flat shadows instead (see `shadow`).
    */
-  castShadows(L: V3, lo: V3, hi: V3, list: Batch[]): boolean {
+  castShadows(L: V3, lo: V3, hi: V3, list: Batch[], t = 0): boolean {
     this.smOn = false;
     const g = this.g2;
     if (!g || this.direct) return false;
@@ -979,7 +1007,7 @@ export class GL3 {
     g.uniformMatrix4fv(this.sprog.u.uVP, false, this.smM);
     g.enable(g.POLYGON_OFFSET_FILL);
     g.polygonOffset(1.5, 3);
-    for (let i = 1; i < 7; i++) g.disableVertexAttribArray(i);
+    for (let i = 1; i < 6; i++) g.disableVertexAttribArray(i);
     g.enableVertexAttribArray(0);
     for (const b of list) {
       if (!b.n) continue;
@@ -987,6 +1015,14 @@ export class GL3 {
       g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, b.ib);
       g.vertexAttribPointer(0, 3, g.FLOAT, false, FL * 4, 0);
       g.drawElements(g.TRIANGLES, b.n, g.UNSIGNED_SHORT, 0);
+    }
+    if (this.crew && this.cdepth) {
+      const { p, u } = this.cdepth;
+      g.useProgram(p);
+      g.uniformMatrix4fv(u.uVP, false, this.smM);
+      g.uniform1f(u.uT, t);
+      this.crew.bind(u);
+      this.crew.drawCast(u);
     }
     g.disable(g.POLYGON_OFFSET_FILL);
     this.smOn = true;
@@ -996,7 +1032,6 @@ export class GL3 {
   begin(vp: M4, li: Light, o: Frame) {
     const gl = this.gl;
     const g2 = this.g2;
-    const u = this.main.u;
     this.li = li;
     this.fr = o;
     if (!this.direct && g2) {
@@ -1011,10 +1046,35 @@ export class GL3 {
     gl.disable(gl.BLEND);
     gl.disable(gl.STENCIL_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-    gl.useProgram(this.main.p);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.CULL_FACE);
+    // flatten along the light onto the floor
+    const h = 0.04;
+    const L = li.L;
+    this.shM = new Float32Array([1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, (L[0] / L[1]) * h, h, (L[2] / L[1]) * h, 1]);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.lm || this.grey);
+    if (g2) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.smOn ? this.sm!.tex : this.noSm());
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    if (this.crew && this.cmain) {
+      this.light(this.cmain, vp, li, o);
+      gl.uniform1f(this.cmain.u.uRim, 1);
+      this.crew.bind(this.cmain.u);
+    }
+    this.light(this.main, vp, li, o);
+  }
+
+  /** The place's light, haze and eye for one of the two lit shaders, which is left in use. */
+  private light(pr: Prog, vp: M4, li: Light, o: Frame) {
+    const gl = this.gl;
+    const u = pr.u;
+    gl.useProgram(pr.p);
     gl.uniformMatrix4fv(u.uVP, false, vp);
     gl.uniform3fv(u.uL, li.L);
     gl.uniform3fv(u.uSun, li.sun);
@@ -1052,24 +1112,12 @@ export class GL3 {
     gl.uniform1i(u.uTex, 0);
     gl.uniform1i(u.uNz, 1);
     gl.uniform1i(u.uLM, 2);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.noise);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, this.lm || this.grey);
-    if (g2) {
+    if (this.g2) {
       gl.uniform1i(u.uSM, 3);
-      gl.activeTexture(gl.TEXTURE3);
-      gl.bindTexture(gl.TEXTURE_2D, this.smOn ? this.sm!.tex : this.noSm());
       gl.uniform1f(u.uSMt, this.smOn ? 1 / this.sm!.size : 0);
       gl.uniformMatrix4fv(u.uSMm, false, this.smM);
     }
-    gl.activeTexture(gl.TEXTURE0);
-    // flatten along the light onto the floor
-    const h = 0.04;
-    const L = li.L;
-    const m = new Float32Array([1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, (L[0] / L[1]) * h, h, (L[2] / L[1]) * h, 1]);
-    this.shM = m;
-    gl.uniformMatrix4fv(u.uSh, false, m);
+    gl.uniformMatrix4fv(u.uSh, false, this.shM);
   }
 
   private smNone: WebGLTexture | null = null;
@@ -1114,7 +1162,7 @@ export class GL3 {
     g.disable(g.CULL_FACE);
     g.disable(g.BLEND);
     g.depthMask(false);
-    for (let i = 1; i < 7; i++) g.disableVertexAttribArray(i);
+    for (let i = 1; i < 6; i++) g.disableVertexAttribArray(i);
     g.enableVertexAttribArray(0);
     g.bindBuffer(g.ARRAY_BUFFER, this.tri);
     g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
@@ -1195,7 +1243,7 @@ export class GL3 {
    * over that, thinner where it is wet or seen edge-on. Each object carries how deep its mirror image
    * runs before it fades (a lit sign goes all the way down, a player only to the knees).
    */
-  glossFloor(floor: Batch, objs: [Batch, number][], k: number) {
+  glossFloor(floor: Batch, objs: [Batch, number][], k: number, men = 7.5) {
     const gl = this.gl;
     const u = this.main.u;
     // 1: the floor as usual, marking where it shows
@@ -1217,7 +1265,8 @@ export class GL3 {
     gl.colorMask(true, true, true, true);
     gl.uniform1f(u.uFloor, 0);
     // 3: the mirror images
-    gl.uniformMatrix4fv(u.uSh, false, new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+    const flip = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    gl.uniformMatrix4fv(u.uSh, false, flip);
     gl.uniform1f(u.uShadow, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1230,6 +1279,18 @@ export class GL3 {
     gl.uniform1f(u.uRef, 0);
     gl.uniform1f(u.uShadow, 0);
     gl.uniformMatrix4fv(u.uSh, false, this.shM);
+    if (this.crew && this.cmain) {
+      const c = this.cmain.u;
+      gl.useProgram(this.cmain.p);
+      gl.uniformMatrix4fv(c.uSh, false, flip);
+      gl.uniform1f(c.uShadow, 1);
+      gl.uniform1f(c.uRef, men);
+      this.crew.drawCast(c);
+      gl.uniform1f(c.uRef, 0);
+      gl.uniform1f(c.uShadow, 0);
+      gl.uniformMatrix4fv(c.uSh, false, this.shM);
+      gl.useProgram(this.main.p);
+    }
     gl.disable(gl.STENCIL_TEST);
     // 4: the floor over them, mostly solid, putting its depth back
     this.bind(floor);
@@ -1239,6 +1300,15 @@ export class GL3 {
     gl.uniform1f(u.uK, 0);
     gl.uniform1f(u.uFloor, 0);
     gl.disable(gl.BLEND);
+  }
+
+  /** Every player whose turn it is this frame (see Crew.put). */
+  men() {
+    if (!this.crew || !this.cmain) return;
+    this.gl.useProgram(this.cmain.p);
+    this.crew.drawSolid(this.cmain.u);
+    this.crew.drawFaded(this.cmain.u);
+    this.gl.useProgram(this.main.p);
   }
 
   /** Stronger back lights, for the players. */
@@ -1252,7 +1322,7 @@ export class GL3 {
     gl.bindBuffer(gl.ARRAY_BUFFER, b.vb);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.ib);
     const st = FL * 4;
-    const sizes = [3, 3, 2, 4, 1, 1, 2];
+    const sizes = [3, 3, 2, 4, 1, 1];
     let off = 0;
     for (let i = 0; i < sizes.length; i++) {
       if (a[i] >= 0) {

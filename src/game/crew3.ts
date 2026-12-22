@@ -1,0 +1,519 @@
+// The players on the GPU. Their meshes (public/models/crew.bin, built by tools/blender/crew.py) never leave the
+// card: each frame every man is one row of a small float texture (bones, colours, how his cloth is swinging)
+// and all the men who share a mesh go out in one instanced draw. WebGL2 only; without it the scene falls
+// back to the procedural tube figure.
+
+import type { V3 } from './gl3';
+
+/** Bones in a row, in the order the pack is weighted to. */
+export const BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick', 'capL', 'capR', 'slvL', 'slvR'] as const;
+/** Colour slots in a row (tools/blender/crew.py paints the meshes with these numbers). */
+export const C = {
+  SKIN: 0, JER: 1, TRIM: 2, SHORTS: 3, SOCK: 4, SHOE: 5, SOLE: 6, GLOVE: 7, HELM: 8, CAGE: 9, PAD: 10, DARK: 11, LACE: 12, PALM: 13,
+  ARM: 14, THIRD: 15, HAIR: 16, EYE: 17, IRIS: 18, BROW: 19, LIPS: 20, BLACK: 21, HEAD: 22, STRING: 23, SHAFT: 24, TAPE: 25,
+} as const;
+export const NB = BONES.length;
+const PAL = NB * 3; // first colour texel
+const KIT = PAL + 32; // first settings texel
+export const ROW_W = 100;
+export const ROW_N = 32;
+const MAXI = 24;
+
+/** Jersey designs, in the order the shader knows them. */
+export const CUTS = ['Classic', 'Hoops', 'Sash', 'Halves', 'Chevron', 'Pins', 'Yoke', 'Fade', 'Camo', 'Bolt', 'Splat', 'Checks'] as const;
+
+/** What a man has on, past the colours. */
+export const F = { GUARD: 1, KNEE_R: 2, KNEE_L: 4, INK_R: 8, INK_L: 16, BAND: 32, TIGHTS: 64 } as const;
+
+export interface Rig {
+  order: string[];
+  rest: Record<string, [V3, V3]>;
+  restGk: Record<string, [V3, V3]>;
+}
+
+export interface CrewPack extends Rig {
+  /** 32 bytes a vertex, laid out as the attributes below read them. */
+  meshes: Record<string, { nv: number; ni: number; v: Uint8Array; i: Uint16Array }>;
+  /** Normal + shade maps, RGBA. */
+  px: Record<string, { s: number; d: Uint8Array }>;
+}
+
+/** Pull the three grey panels (normal x, normal y, shade) out of the packed picture into one RGBA map. */
+async function decode(pic: Uint8Array<ArrayBuffer>, s: number): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(new Blob([pic], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s * 3;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  const q = g.getImageData(0, 0, s, s * 3).data;
+  const d = new Uint8Array(s * s * 4);
+  const N = s * s;
+  for (let i = 0; i < N; i++) {
+    d[i * 4] = q[i * 4];
+    d[i * 4 + 1] = q[(N + i) * 4];
+    d[i * 4 + 2] = q[(2 * N + i) * 4];
+    d[i * 4 + 3] = 255;
+  }
+  return d;
+}
+
+export async function loadCrew(url = 'models/crew.bin'): Promise<CrewPack | null> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const buf = await r.arrayBuffer();
+    const dv = new DataView(buf);
+    if (dv.getUint32(0, false) !== 0x43524557) return null; // 'CREW'
+    const ml = dv.getUint32(4, true);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, ml)));
+    const zn = dv.getUint32(8 + ml, true);
+    const z = new Blob([new Uint8Array(buf, 12 + ml, zn)]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const raw = new Uint8Array(await new Response(z).arrayBuffer());
+    const p: CrewPack = { order: meta.order, rest: meta.bones, restGk: meta.bonesGk, meshes: {}, px: {} };
+    for (const { name, nv, ni, o } of meta.meshes as { name: string; nv: number; ni: number; o: number }[]) {
+      // packed as byte planes, which squeeze far better than whole records
+      const v = new Uint8Array(nv * 32);
+      for (let c = 0; c < 32; c++) for (let k = 0, q = o + c * nv; k < nv; k++) v[k * 32 + c] = raw[q + k];
+      const i = new Uint16Array(ni);
+      const b = o + nv * 32;
+      for (let k = 0, at = 0; k < ni; k++) i[k] = at = (at + raw[b + k] + (raw[b + ni + k] << 8)) & 65535;
+      p.meshes[name] = { nv, ni, v, i };
+    }
+    const pics = 12 + ml + zn;
+    await Promise.all((meta.maps as { name: string; o: number; n: number; s: number }[]).map(async (m) => (p.px[m.name] = { s: m.s, d: await decode(new Uint8Array(buf, pics + m.o, m.n), m.s) })));
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+let cache: Promise<CrewPack | null> | null = null;
+let ready: CrewPack | null = null;
+/** One shared download for every match and portrait. */
+export function getCrew(): Promise<CrewPack | null> {
+  return (cache ??= loadCrew().then((p) => (ready = p)));
+}
+export const peekCrew = () => ready;
+
+// ---------------------------------------------------------------- shaders
+
+const MAT = [5, 6, 6, 6, 6, 0, 0, 0, 4, 3, 0, 0, 6, 0, 6, 6, 0, 4, 4, 0, 5, 0, 4, 0, 4, 0];
+
+const SKINNING = `
+uniform highp sampler2D uPl; uniform float uRw[${MAXI}]; uniform float uT;
+vec4 m0, m1, m2;
+void bones(int r, vec4 b, vec4 w){
+  ivec4 i = ivec4(b + 0.5) * 3;
+  m0 = texelFetch(uPl, ivec2(i.x, r), 0) * w.x; m1 = texelFetch(uPl, ivec2(i.x + 1, r), 0) * w.x; m2 = texelFetch(uPl, ivec2(i.x + 2, r), 0) * w.x;
+  if (w.y > 0.0) { m0 += texelFetch(uPl, ivec2(i.y, r), 0) * w.y; m1 += texelFetch(uPl, ivec2(i.y + 1, r), 0) * w.y; m2 += texelFetch(uPl, ivec2(i.y + 2, r), 0) * w.y; }
+  if (w.z > 0.0) { m0 += texelFetch(uPl, ivec2(i.z, r), 0) * w.z; m1 += texelFetch(uPl, ivec2(i.z + 1, r), 0) * w.z; m2 += texelFetch(uPl, ivec2(i.z + 2, r), 0) * w.z; }
+  if (w.w > 0.0) { m0 += texelFetch(uPl, ivec2(i.w, r), 0) * w.w; m1 += texelFetch(uPl, ivec2(i.w + 1, r), 0) * w.w; m2 += texelFetch(uPl, ivec2(i.w + 2, r), 0) * w.w; }
+}
+vec3 posed(int r, vec3 q, float loose){
+  vec4 p = vec4(q, 1.0);
+  vec3 w = vec3(dot(m0, p), dot(m1, p), dot(m2, p));
+  if (loose > 0.0) {
+    // hems and cuffs trail the body and ripple as he runs
+    vec4 s = texelFetch(uPl, ivec2(${KIT + 2}, r), 0);
+    w += (s.xyz + s.w * vec3(sin(uT * 12.0 + q.y * 6.0 + q.z * 3.0 + float(r)), 0.3 * sin(uT * 15.0 + q.z * 7.0), cos(uT * 10.0 + q.x * 7.0 + q.y * 4.0))) * loose;
+  }
+  return w;
+}`;
+
+export const CREW_VS = `
+in vec3 aP; in vec2 aLO; in vec3 aN; in float aCd; in vec4 aT; in vec4 aB; in vec4 aW; in vec2 aM; in vec2 aAB;
+uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow;
+const float ALB = 0.84;
+const float MAT[26] = float[26](${MAT.map((m) => m.toFixed(1)).join(', ')});
+out vec3 vN; out vec4 vC; out float vF; out float vD; out vec3 vW; out float vO; out vec2 vMU; out vec2 vAB; out vec4 vTg; flat out int vRow; flat out int vCd;
+${SKINNING}
+void main(){
+  int r = int(uRw[gl_InstanceID] + 0.5);
+  bones(r, aB, aW);
+  vec3 w = posed(r, aP / 2048.0, aLO.x);
+  int cd = int(aCd + 0.5);
+  int z = cd & 31;
+  vN = vec3(dot(m0.xyz, aN), dot(m1.xyz, aN), dot(m2.xyz, aN));
+  vTg = vec4(dot(m0.xyz, aT.xyz), dot(m1.xyz, aT.xyz), dot(m2.xyz, aT.xyz), abs(aT.w) < 0.5 ? 0.0 : sign(aT.w));
+  vec4 c = texelFetch(uPl, ivec2(${PAL} + z, r), 0);
+  vC = vec4(pow(c.rgb, vec3(2.2)) * ALB, texelFetch(uPl, ivec2(${KIT + 3}, r), 0).x);
+  vF = MAT[z];
+  // a touch of shade toward the feet, so bodies don't look pasted on
+  vO = aLO.y * (0.62 + 0.38 * sqrt(clamp(w.y / 7.4, 0.0, 1.0)));
+  vMU = aM; vAB = aAB / 4096.0; vRow = r; vCd = cd;
+  vec4 ww = vec4(w, 1.0);
+  if (uShadow > 0.5) ww = uSh * ww;
+  gl_Position = uVP * ww;
+  vD = gl_Position.w; vW = ww.xyz;
+}`;
+
+export const CREW_DVS = `
+in vec3 aP; in vec2 aLO; in vec3 aN; in float aCd; in vec4 aT; in vec4 aB; in vec4 aW;
+uniform mat4 uVP;
+${SKINNING}
+void main(){
+  int r = int(uRw[gl_InstanceID] + 0.5);
+  bones(r, aB, aW);
+  gl_Position = uVP * vec4(posed(r, aP / 2048.0, aLO.x), 1.0);
+}`;
+
+/** Goes in front of the main fragment shader's body: kit designs drawn from where on the cloth a point is. */
+export const CREW_FS = `
+uniform highp sampler2D uPl; uniform sampler2D uMap; uniform sampler2D uInk; uniform float uGk;
+in vec2 vMU; in vec2 vAB; in vec4 vTg; flat in int vRow; flat in int vCd;
+vec3 pal(int i){ return pow(texelFetch(uPl, ivec2(${PAL} + i, vRow), 0).rgb, vec3(2.2)) * 0.84; }
+vec4 kit(int i){ return texelFetch(uPl, ivec2(${KIT} + i, vRow), 0); }
+/** 1 inside (d under zero), 0 outside, one pixel of blend. */
+float aa(float d){ return clamp(0.5 - d / max(fwidth(d), 1e-4), 0.0, 1.0); }
+float band(float x, float c, float h){ return aa(abs(x - c) - h); }
+vec3 camo(vec2 q, vec3 a, vec3 b){
+  float n1 = texture(uNz, q * 0.12).b; float n2 = texture(uNz, q.yx * 0.17 + 0.31).b; float n3 = texture(uNz, q * 0.23 + 0.7).b;
+  vec3 c = mix(a, mix(a, b, 0.55), aa(0.56 - n1));
+  c = mix(c, a * 0.32, aa(0.60 - n2));
+  return mix(c, b, aa(0.66 - n3));
+}
+vec4 stamp(vec2 p, vec4 r){
+  // p runs 0..1 over the tile r (x, y, w, h)
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return vec4(0.0);
+  return texture(uInk, r.xy + p * r.zw);
+}
+void jersey(int part, vec2 q, inout vec3 c){
+  vec4 K = kit(0);
+  int d = int(K.x + 0.5);
+  vec3 c1 = c, c2 = pal(${C.TRIM}), c3 = pal(${C.THIRD});
+  float hem = mix(3.22, 3.12, uGk);
+  float wid = mix(1.0, 1.16, uGk);
+  bool slv = part == 3;
+  float left = vTg.w < 0.0 ? 1.0 : 0.0;
+  float az = abs(q.x);
+  float cuff = mix(0.90, 1.74, uGk);
+  // the top of the body where the sleeve is sewn on: its seam is drawn, not left to the triangles
+  float cap = slv ? 1.0 : aa(0.775 * wid - az + 0.10 * (5.2 - q.y)) * aa(4.66 - q.y);
+  if (d == 0) {
+    if (slv) c = mix(c, c2, max(aa(cuff - q.y), band(q.y, cuff - 0.14, 0.035)));
+    else { c = mix(c, c2, max(aa((0.66 + 0.30 * smoothstep(4.1, 4.8, q.y)) * wid - az) * (1.0 - cap), aa(q.y - hem - 0.13))); }
+  } else if (d == 1) {
+    if (slv) c = mix(c, c2, max(band(q.y, cuff - 0.34, 0.065), band(q.y, cuff - 0.10, 0.065)));
+    else c = mix(c, c2, max(band(q.y, 3.98, 0.105), band(q.y, 3.60, 0.105)));
+  } else if (d == 2) {
+    if (slv) c = mix(c, c2, aa(cuff - q.y));
+    else { float e = (q.y - 4.36 - q.x * 1.12) / 1.5; c = mix(c, c3, band(e, 0.0, 0.225)); c = mix(c, c2, band(e, 0.0, 0.18)); }
+  } else if (d == 3) {
+    c = slv ? (left > 0.5 ? c1 : c2) : mix(c1, c2, aa(-q.x));
+    if (slv) c = mix(c, left > 0.5 ? c2 : c1, aa(cuff - q.y));
+  } else if (d == 4) {
+    if (slv) c = mix(c, c2, aa(cuff - q.y));
+    else { float v = q.y + az * 0.62; c = mix(c, c2, max(band(v, 5.18, 0.10), band(v, 4.94, 0.045))); }
+  } else if (d == 5) {
+    c = mix(c, mix(c1, c2, 0.8), aa(abs(fract(q.x * (slv ? 7.0 : 5.5) + 0.5) - 0.5) - 0.055));
+    if (slv) c = mix(c, c2, aa(cuff - q.y));
+  } else if (d == 6) {
+    if (slv) { c = c2; c = mix(c, c1, aa(cuff - q.y)); }
+    else { float v = 5.02 - 0.16 * cos(q.x * 2.6) - q.y; c = mix(c, c3, aa(v - 0.05)); c = mix(c, c2, max(aa(v), cap)); }
+  } else if (d == 7) {
+    float f = slv ? smoothstep(0.25, cuff + 0.1, q.y) : smoothstep(4.75, hem, q.y);
+    vec2 g = q * 11.0; g.x += 0.5 * mod(floor(g.y), 2.0);
+    float dots = aa(length(fract(g) - 0.5) - f * 0.78);
+    c = mix(c, c2, mix(dots, smoothstep(0.0, 1.0, f), smoothstep(0.25, 0.6, fwidth(g.x))));
+  } else if (d == 8) {
+    c = camo(q + (slv ? 3.0 + left * 2.0 : 0.0), c1, c2);
+  } else if (d == 9) {
+    if (slv) c = mix(c, c2, aa(cuff - q.y));
+    else { float t = abs(fract(q.x * 1.5 + 0.25) - 0.5) * 2.0; float e = q.y + t * 0.30; c = mix(c, c3, band(e, 3.98, 0.135)); c = mix(c, c2, band(e, 3.98, 0.09)); }
+  } else if (d == 10) {
+    float n = texture(uNz, q * 0.15 + 0.13).b * 0.62 + texture(uNz, q * 0.55).b * 0.38;
+    float k = slv ? 0.60 - 0.16 * q.y / cuff : 0.66 - 0.20 * smoothstep(hem + 0.9, hem, q.y) - 0.10 * smoothstep(5.0, 5.6, q.y);
+    c = mix(c, c3, aa(k - 0.02 - n)); c = mix(c, c2, aa(k - n));
+  } else {
+    vec2 g = q * 6.4; float ck = mod(floor(g.x) + floor(g.y), 2.0);
+    float zone = slv ? aa(cuff - 0.04 - q.y) : aa(q.y - hem - 0.46);
+    c = mix(c, mix(c2, ck > 0.5 ? c1 : c2, 1.0 - smoothstep(0.4, 1.0, fwidth(g.x))), zone);
+  }
+  // hem stitching
+  float st = slv ? cuff + 0.085 - q.y : q.y - hem - 0.05;
+  if (fwidth(st) < 0.02) c *= 1.0 - 0.35 * band(st, 0.0, 0.006);
+  // names and numbers
+  vec4 ink = vec4(0.0);
+  vec4 num = vec4(K.y, K.z, 0.25, 0.1875);
+  vec4 I = kit(4);
+  if (slv) ink = stamp(vec2(0.5 + q.x / 0.56, 0.5 + (q.y - mix(0.44, 0.50, uGk)) / 0.42), num);
+  else if (part == 1) {
+    ink = stamp(vec2(0.5 - q.x / (1.20 * wid), 0.5 - (q.y - mix(4.29, 4.22, uGk)) / (0.90 * wid)), num);
+    if (ink.a < 0.01) ink = stamp(vec2(0.5 - q.x / (1.40 * wid), 0.5 - (q.y - 4.98) / (0.4375 * wid)), vec4(I.y * 0.5, 0.84375, 0.5, 0.15625));
+  } else {
+    ink = stamp(vec2(0.5 + q.x / (1.58 * wid), 0.5 - (q.y - mix(4.16, 4.12, uGk)) / (1.185 * wid)), num);
+    if (ink.a < 0.01) ink = stamp(vec2(0.5 + q.x / (2.80 * wid), 0.5 - (q.y - mix(5.01, 5.04, uGk)) / (0.2625 * wid)), vec4(mod(I.x, 2.0) * 0.5, 0.5625 + floor(I.x * 0.5) * 0.046875, 0.5, 0.046875));
+  }
+  c = mix(c, ink.rgb, ink.a);
+}
+void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 heat){
+  int part = vCd >> 5, z = vCd & 31;
+  vec2 q = vAB;
+  bool front = gl_FrontFacing != (uRef > 0.5);
+  if (part == 1 || part == 2 || part == 3) {
+    jersey(part, q, c.rgb);
+    float w = fwidth(q.y) * 150.0;
+    if (w < 2.4) c.rgb *= 1.0 - 0.13 * (1.0 - w / 2.4) * smoothstep(0.35, 0.75, sin(q.x * 150.0) * sin(q.y * 150.0));   // open knit, up close
+  } else if (part == 4) {
+    vec3 c2 = pal(${C.TRIM});
+    float d = kit(0).x, hem = mix(1.93, 2.12, uGk);
+    if (d > 7.5 && d < 8.5) c.rgb = camo(q + 9.0, c.rgb, pal(${C.JER}));
+    float w = mix(0.15, 0.17, uGk) + 0.03 * (3.4 - q.y);
+    c.rgb = mix(c.rgb, pal(${C.THIRD}), aa(abs(q.x) - w - 0.045)); c.rgb = mix(c.rgb, c2, aa(abs(q.x) - w));
+    c.rgb = mix(c.rgb, c2, aa(q.y - hem - 0.11));
+  } else if (part == 5) {
+    vec4 S = kit(3); int fg = int(kit(0).w + 0.5);
+    float left = q.x > 2.0 ? 1.0 : 0.0; q.x -= 4.0 * left;
+    float top = S.w;
+    bool sleeve = q.y > 1.22 && q.y < 2.16 && (fg & (left > 0.5 ? ${F.KNEE_L} : ${F.KNEE_R})) != 0;
+    if ((fg & ${F.TIGHTS}) != 0 || sleeve) { c.rgb = mix(pal(${C.DARK}), pal(${C.TRIM}), sleeve ? max(band(q.y, 1.28, 0.022), band(q.y, 2.10, 0.022)) : 0.0); fl = 6.0; }
+    if (q.y < top) {
+      c.rgb = pal(${C.SOCK}); fl = 6.0;
+      c.rgb = mix(c.rgb, pal(${C.JER}), max(band(q.y, top - 0.12, 0.032), band(q.y, top - 0.22, 0.032)));
+      float w = fwidth(q.x) * 90.0;
+      if (w < 2.0) c.rgb *= 1.0 - 0.10 * (1.0 - w / 2.0) * (0.5 + 0.5 * sin(q.x * 90.0));    // ribbing
+      ao *= 0.8 + 0.2 * smoothstep(0.0, 0.06, top - q.y);
+    } else ao *= 0.72 + 0.28 * smoothstep(0.0, 0.10, q.y - top);
+  } else if (part == 6) {
+    vec3 c2 = pal(${C.TRIM});
+    float az = abs(q.x);
+    if (z == ${C.PAD}) {
+      // leg boards: a stripe down the face, capped top and bottom, the outer roll in the crew's colour
+      vec3 c1 = pal(${C.JER});
+      c.rgb = mix(c.rgb, c1, max(aa(0.275 - q.x), band(q.x, -0.06, 0.085)));
+      c.rgb = mix(c.rgb, c2, max(aa(2.40 - q.y), aa(q.y - 0.04)));
+    } else {
+      int d = int(kit(3).z + 0.5);
+      float up = aa(0.055 - q.y);
+      if (d == 0) c.rgb = mix(c.rgb, c2, up * aa(az - 0.135));
+      else if (d == 1) c.rgb = mix(c.rgb, c2, up * band(az, 0.10, 0.034));
+      else if (d == 3) c.rgb = mix(c.rgb, c2, aa(-q.x));
+      else if (d == 4) c.rgb = mix(c.rgb, c2, up * aa(0.30 + 0.05 * sin(q.y * 26.0) - az));
+      c.rgb = mix(c.rgb, c2, aa(q.y + mix(0.43, 0.52, uGk) - 0.04 * az));
+    }
+  } else if (part == 7) {
+    int fg = int(kit(0).w + 0.5);
+    float left = q.x > 2.0 ? 1.0 : 0.0; q.x -= 4.0 * left;
+    if ((fg & ${F.GUARD}) != 0 && q.y > 0.66 && q.y < 1.84) {
+      c.rgb = pal(${C.ARM}); fl = 6.0;
+      c.rgb = mix(c.rgb, pal(${C.TRIM}), max(band(q.y, 0.71, 0.02), band(q.y, 1.79, 0.02)));
+    } else if ((fg & (left > 0.5 ? ${F.INK_L} : ${F.INK_R})) != 0 && q.y < 1.95) {
+      // a sleeve of tattoos
+      float n1 = texture(uNz, vec2(q.x * 0.32 + q.y * 0.08, q.y * 0.22) + left * 0.4).b;
+      float t = aa(abs(sin(q.y * 9.0 + sin(q.x * 13.0) * 1.3 + n1 * 5.0)) - 0.42) * smoothstep(0.40, 0.52, n1);
+      c.rgb = mix(c.rgb, c.rgb * vec3(0.22, 0.27, 0.32), 0.85 * t);
+    }
+    if ((fg & ${F.BAND}) != 0 && q.y > 1.66 && q.y < 1.86) { c.rgb = pal(${C.TRIM}); fl = 6.0; }
+  } else if (z == ${C.STRING}) {
+    // the pocket: diamonds of string with nothing between
+    vec2 g = vec2(q.x + q.y, q.x - q.y) * 7.5;
+    vec2 e = abs(fract(g) - 0.5);
+    float w = max(fwidth(g.x), fwidth(g.y));
+    if (w < 0.55 && min(e.x, e.y) > 0.13 + w * 0.35) discard;
+  }
+  float cav = 1.0;
+  if (abs(vTg.w) > 0.5) {
+    vec3 m = texture(uMap, vMU).rgb;
+    cav = m.b;
+    vec2 b = (m.rg * 2.0 - 1.0) * (fl > 5.5 && fl < 6.5 ? 1.8 : 1.0);
+    vec3 t = normalize(vTg.xyz - n * dot(n, vTg.xyz));
+    n = normalize(n * sqrt(max(0.06, 1.0 - dot(b, b))) + t * b.x + cross(n, t) * vTg.w * b.y);
+    ao *= 0.12 + 0.88 * cav * sqrt(cav);
+    // the seams between hard pads are dark cloth
+    if (z == ${C.GLOVE} || z == ${C.HELM} || z == ${C.PAD}) c.rgb *= 0.22 + 0.78 * smoothstep(0.12, 0.50, cav);
+  }
+  if (!front) { n = -n; ao *= 0.3; }
+  heat = kit(1);
+  c.rgb = mix(c.rgb, vec3(1.0), kit(3).y * 0.75);
+}`;
+
+export const CREW_ATTR = ['aP', 'aLO', 'aN', 'aCd', 'aT', 'aB', 'aW', 'aM', 'aAB'];
+export const CREW_UNI = ['uPl', 'uRw', 'uMap', 'uInk', 'uGk'];
+
+type Uni = Record<string, WebGLUniformLocation | null>;
+
+// ---------------------------------------------------------------- buffers
+
+interface Mesh {
+  vao: WebGLVertexArrayObject;
+  ni: number;
+  gk: boolean;
+}
+
+/** One WebGL context's copy of the players' meshes and maps, and the rows for this frame. */
+export class Crew {
+  rows = new Float32Array(ROW_W * ROW_N * 4);
+  private pl: WebGLTexture;
+  private maps: Record<string, WebGLTexture> = {};
+  private mesh: Record<string, Mesh> = {};
+  private solid = new Map<string, number[]>();
+  private thrown = new Map<string, number[]>();
+  private faded: [string, number][] = [];
+  private buf = new Float32Array(MAXI);
+  /** Names and numbers for the teams on the floor. */
+  ink: WebGLTexture | null = null;
+
+  constructor(
+    private g: WebGL2RenderingContext,
+    public pack: CrewPack,
+  ) {
+    this.pl = g.createTexture()!;
+    g.bindTexture(g.TEXTURE_2D, this.pl);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, ROW_W, ROW_N, 0, g.RGBA, g.FLOAT, null);
+    for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST);
+    for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
+    const an = g.getExtension('EXT_texture_filter_anisotropic');
+    for (const k in pack.px) {
+      const { s, d } = pack.px[k];
+      const t = (this.maps[k] = g.createTexture()!);
+      g.bindTexture(g.TEXTURE_2D, t);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, s, s, 0, g.RGBA, g.UNSIGNED_BYTE, d);
+      g.generateMipmap(g.TEXTURE_2D);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+      if (an) g.texParameterf(g.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    }
+    for (const k in pack.meshes) {
+      const m = pack.meshes[k];
+      const vao = g.createVertexArray()!;
+      g.bindVertexArray(vao);
+      const vb = g.createBuffer()!;
+      g.bindBuffer(g.ARRAY_BUFFER, vb);
+      g.bufferData(g.ARRAY_BUFFER, m.v, g.STATIC_DRAW);
+      const at = (i: number, n: number, type: number, norm: boolean, off: number) => {
+        g.enableVertexAttribArray(i);
+        g.vertexAttribPointer(i, n, type, norm, 32, off);
+      };
+      at(0, 3, g.SHORT, false, 0);
+      at(1, 2, g.UNSIGNED_BYTE, true, 6);
+      at(2, 3, g.BYTE, true, 8);
+      at(3, 1, g.UNSIGNED_BYTE, false, 11);
+      at(4, 4, g.BYTE, true, 12);
+      at(5, 4, g.UNSIGNED_BYTE, false, 16);
+      at(6, 4, g.UNSIGNED_BYTE, true, 20);
+      at(7, 2, g.UNSIGNED_SHORT, true, 24);
+      at(8, 2, g.SHORT, false, 28);
+      const ib = g.createBuffer()!;
+      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, ib);
+      g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.i, g.STATIC_DRAW);
+      this.mesh[k] = { vao, ni: m.ni, gk: k.startsWith('gk') };
+    }
+    g.bindVertexArray(null);
+  }
+
+  clear() {
+    this.solid.clear();
+    this.thrown.clear();
+    this.faded.length = 0;
+  }
+
+  /** Wear a mesh on a row's bones this frame. `fade` draws it see-through, after everyone else. */
+  put(name: string, row: number, fade = false) {
+    if (!this.mesh[name]) return;
+    if (fade) this.faded.push([name, row]);
+    else this.add(this.solid, name, row);
+  }
+
+  /** The (lighter) mesh that throws his shadow and shows in a wet floor. */
+  cast(name: string, row: number) {
+    if (this.mesh[name]) this.add(this.thrown, name, row);
+  }
+
+  private add(to: Map<string, number[]>, name: string, row: number) {
+    const l = to.get(name);
+    if (l) l.push(row);
+    else to.set(name, [row]);
+  }
+
+  /** Send the first `n` rows to the card. */
+  upload(n = ROW_N) {
+    const g = this.g;
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, this.pl);
+    g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, ROW_W, n, g.RGBA, g.FLOAT, this.rows);
+  }
+
+  private go(u: Uni, m: Mesh, list: number[]) {
+    const g = this.g;
+    g.bindVertexArray(m.vao);
+    for (let o = 0; o < list.length; o += MAXI) {
+      const k = Math.min(MAXI, list.length - o);
+      for (let i = 0; i < k; i++) this.buf[i] = list[o + i];
+      g.uniform1fv(u.uRw, this.buf);
+      g.drawElementsInstanced(g.TRIANGLES, m.ni, g.UNSIGNED_SHORT, 0, k);
+    }
+  }
+
+  /** Bind what every draw needs. Texture units 4 to 6 are ours. */
+  bind(u: Uni) {
+    const g = this.g;
+    g.activeTexture(g.TEXTURE4);
+    g.bindTexture(g.TEXTURE_2D, this.pl);
+    g.uniform1i(u.uPl, 4);
+    if (u.uInk) {
+      g.activeTexture(g.TEXTURE6);
+      g.bindTexture(g.TEXTURE_2D, this.ink);
+      g.uniform1i(u.uInk, 6);
+      g.uniform1i(u.uMap, 5);
+    }
+    g.activeTexture(g.TEXTURE0);
+  }
+
+  private kind(u: Uni, gk: boolean) {
+    if (!u.uMap) return;
+    const g = this.g;
+    g.activeTexture(g.TEXTURE5);
+    g.bindTexture(g.TEXTURE_2D, this.maps[gk ? 'gk' : 'sk'] || this.maps.sk);
+    g.activeTexture(g.TEXTURE0);
+    g.uniform1f(u.uGk, gk ? 1 : 0);
+  }
+
+  drawSolid(u: Uni) {
+    this.all(u, this.solid);
+  }
+
+  drawCast(u: Uni) {
+    this.all(u, this.thrown);
+  }
+
+  private all(u: Uni, what: Map<string, number[]>) {
+    for (const gk of [false, true]) {
+      let first = true;
+      for (const [k, l] of what) {
+        const m = this.mesh[k];
+        if (m.gk !== gk) continue;
+        if (first) this.kind(u, gk);
+        first = false;
+        this.go(u, m, l);
+      }
+    }
+    this.g.bindVertexArray(null);
+  }
+
+  /** Every faded man, one at a time: his depth first, then his colour, so no limbs show through him. */
+  drawFaded(u: Uni) {
+    if (!this.faded.length) return;
+    const g = this.g;
+    const men = new Map<number, string[]>();
+    for (const [k, r] of this.faded) (men.get(r) || men.set(r, []).get(r)!).push(k);
+    for (const [r, ks] of men) {
+      for (const pass of [0, 1]) {
+        g.colorMask(!!pass, !!pass, !!pass, !!pass);
+        if (pass) {
+          g.enable(g.BLEND);
+          g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+          g.depthMask(false);
+        }
+        for (const k of ks) {
+          this.kind(u, this.mesh[k].gk);
+          this.go(u, this.mesh[k], [r]);
+        }
+      }
+      g.disable(g.BLEND);
+      g.depthMask(true);
+    }
+    g.bindVertexArray(null);
+  }
+}

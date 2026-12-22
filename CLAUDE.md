@@ -1,7 +1,7 @@
 # Notes for the next session (Opus or anyone)
 
 Concrete Lax is an arcade box lacrosse game: TypeScript + Vite, a small hand-rolled WebGL layer with a Canvas 2D
-HUD on top, no framework. The only asset is the player model (`public/models/player.bin`, built by a Blender script).
+HUD on top, no framework. The only assets are the player and prop packs (`public/models/`, built by Blender scripts).
 Read `README.md` first for what exists. This file is how to work on it without breaking the feel.
 
 ## Ground rules
@@ -13,8 +13,8 @@ Read `README.md` first for what exists. This file is how to work on it without b
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
 - Units are feet and seconds. The floor is 200 x 85.
 - Any new sim state the guest needs to *see* must be added to `pack`/`unpack` in `codec.ts`.
-- Everything visual except the player model is drawn in code (`src/game/render.ts`, `scene3d.ts`, `arenas.ts`).
-  No images. The model is rebuilt from `tools/blender/build_player.py` (see that folder's README).
+- Everything visual except the Blender packs is drawn in code (`src/game/render.ts`, `scene3d.ts`, `arenas.ts`).
+  No images. The packs are rebuilt from `tools/blender/` (see that folder's README).
 - The owner asked for: EA NHL/FIFA-style play adapted to box lacrosse, the gritty feel of the old
   street-sports games, mobile first, fun and moreish. Original names and art only: do not copy real
   leagues, teams, players, or another game's characters/branding.
@@ -173,14 +173,14 @@ the first thing worth doing is playing ten games on a real device and adjusting.
 
 - `src/game/light.ts` holds a rig per arena: key light, two coloured back lights, sky/ground fill, fog, exposure, grade,
   bloom, wetness. Keep the key near white: coloured keys make the kits hard to tell apart; put the colour in `r1c` / `r2c`.
-- Vertices are 16 floats (`FL` in gl3.ts: position, normal, uv, colour, material flag, occlusion, detail). Materials are the
-  constants LIT / UNLIT / SHINY / METAL / SKIN / CLOTH...; per-zone tables are `BODY_MAT`, `FACE_MAT`... in scene3d.ts.
-  Occlusion comes from the model pack (`tools/blender/ao.py`).
+- Vertices are 14 floats (`FL` in gl3.ts: position, normal, uv, colour, material flag, occlusion). Materials are the
+  constants LIT / UNLIT / SHINY / METAL / SKIN / CLOTH...; the players' per-zone table is `MAT` in crew3.ts.
+  Prop occlusion comes from the pack (`tools/blender/ao.py`); the players' is baked into their map.
 - Frame: shadow map, scene into a float target (MSAA), then bloom, depth of field (goal cam, replays, hero stage: `OUTF` keeps
   in-focus pixels out of the blur so nobody gets a halo), then `COMP` (tone map, grade, vignette). `gl.q` is 2 / 1 / 0
   (Settings > Graphics: best / auto steps / smooth): 1 lightens the shadows and drops the close-up blur, 0 drops bloom and
   shrinks the shadow map. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
-- The sculpted face (`face` mesh) is only drawn on close players. The held ball is oversized and unlit from the stands,
+- The sculpted face (`face` mesh) is only drawn at the top detail level. The held ball is oversized and unlit from the stands,
   real size and lit close up (`nearCam`).
 - Judging a still: the follow camera is a spring. If you jump the sim ahead, let it settle before you decide it frames badly.
 
@@ -231,11 +231,12 @@ set distance, height and how tall things stand. Portraits and the old overhead l
 - The match loop runs at most 6 sim ticks per rendered frame: on a very slow device the game slows down
   rather than skipping.
 - GitHub Pages must be switched on by the repo owner once (Settings → Pages → GitHub Actions).
-- Player bodies, helmets and shoes come from `public/models/player.bin`, built in Blender by
-  `tools/blender/` (see its README). `scene3d.ts` `skin()` poses them on the figure's joints each frame
-  (CPU skinning into `gDyn`); `useMdl = false` or a failed fetch falls back to the procedural figure.
-  High-detail bodies are used for at most 3 close players a frame (`hiN`); distant players use `helm_lo` and
-  `shoes_*_lo`.
+- Players are drawn on the GPU (`src/game/crew3.ts`, WebGL2): `figure()` works out joints, `bones()` turns them into a row
+  of a float texture, `dress()` fills in colours and kit, `wear()` lists his meshes at the right detail level. Without the
+  pack or WebGL2 the same joints go to `tubeMan()`. Everything else (props, cup, ball, rings) still goes through `Geo`.
+- Jersey and helmet designs are painted by the shader (`CUTS` and `jersey()` in crew3.ts; `cut` / `lid` in `TeamDef`).
+- The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into
+  starts, stops and cuts. New poses: set `B` (lower hand), `d` (stick direction), `lean`, `crouch`, `kn` / `k1` (knees).
 - `Match.render` blends players and ball between the last two sim ticks (`prev`, `snap()`), so drawing runs
   up to one tick behind the sim; replays and the online guest skip this.
 - Menu portraits (`portrait()` in render.ts: crew, circuit, versus, recruit, three stars) render the same models through a
