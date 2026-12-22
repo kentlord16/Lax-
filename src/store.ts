@@ -72,6 +72,10 @@ export interface Save {
   cellys?: string[];
   /** Trophy case: id -> when it was won. */
   trophies?: Record<string, number>;
+  /** Losses in a row against the computer: it goes a little easier until you get one back. */
+  skid?: number;
+  /** Best ever in one game: goals, one player's goals, hits, saves, winning margin. */
+  pb?: Record<PbKey, number>;
   /** A win streak a loss just broke (n games), saveable until another game is played (g = games then). */
   broke?: { n: number; g: number };
   /** This month's Street Pass: XP, games left on a 2X boost, the day the boost was last taken, last day played. */
@@ -280,6 +284,12 @@ export interface RepChange {
   tierUp?: Tier;
 }
 
+export interface Pb {
+  k: PbKey;
+  now: number;
+  was: number;
+}
+
 export interface Payout {
   lines: [string, number][];
   total: number;
@@ -287,6 +297,8 @@ export interface Payout {
   rep?: RepChange;
   trophies?: Trophy[];
   pass?: PassGain;
+  /** Personal bests beaten. */
+  pbs?: Pb[];
 }
 
 export interface PassGain {
@@ -571,6 +583,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   if (x.cup) cupLines(lines, r);
   if (r.score[0] > 0 && !x.so && !x.run) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
   if (r.ts[0].hits >= 10) lines.push(['HEAVY HITTER', 20]);
+  if (r.dares) lines.push([r.dares.n > 1 ? `${r.dares.n} DARES` : 'A DARE', r.dares.cash]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
   if (won && r.score[1] <= (x.run ? 0 : 3) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
@@ -591,6 +604,9 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     st.streak = 0;
     if (kind === 'online') st.onL++;
   }
+  if (kind !== 'online') save.skid = won ? 0 : (save.skid || 0) + 1;
+  // runs are first to five and shootouts are pocket games: neither is a fair fight for a full game's marks
+  const pbs = x.so || x.run ? [] : records(r);
   refreshBounties();
   const doneNow: Bounty[] = [];
   for (const b of save.bounties.list) {
@@ -619,7 +635,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
   persist();
-  return { lines, total, bounties: doneNow, rep, trophies, pass };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs };
 }
 
 // ---------------------------------------------------------------- winner stays
@@ -864,6 +880,34 @@ export function bonusCash(amt: number) {
 }
 
 /** The win streak the last game broke, if it can still be saved. */
+export type PbKey = 'g' | 'one' | 'hit' | 'sv' | 'm';
+export const PB_NAME: Record<PbKey, string> = { g: 'GOALS IN A GAME', one: 'GOALS BY ONE PLAYER', hit: 'HITS IN A GAME', sv: 'SAVES IN A GAME', m: 'BIGGEST WIN' };
+
+/** Marks this game beat. The first few games only set them: everything is a record then. */
+function records(r: MatchResult): Pb[] {
+  const now: Record<PbKey, number> = { g: r.score[0], one: Math.max(...r.stats.slice(0, 6).map((s) => s.g)), hit: r.ts[0].hits, sv: r.ts[0].saves, m: Math.max(0, r.score[0] - r.score[1]) };
+  const was = save.pb;
+  const out: Pb[] = [];
+  save.pb = { ...now };
+  if (!was) return out;
+  for (const k of Object.keys(now) as PbKey[]) {
+    const old = was[k] || 0;
+    save.pb[k] = Math.max(old, now[k]);
+    if (now[k] > old && save.stats.games > 3) out.push({ k, now: now[k], was: old });
+  }
+  return out;
+}
+
+/** The unfinished bounty you're closest to, if it's worth one more game. */
+export function closest(): Bounty | null {
+  let best: Bounty | null = null;
+  for (const b of save.bounties.list) {
+    const d = BOUNTY_POOL.find((x) => x.id === b.id);
+    if (!b.done && d?.sum && b.prog / b.goal >= 0.4 && (!best || b.prog / b.goal > best.prog / best.goal)) best = b;
+  }
+  return best;
+}
+
 export function brokenStreak(): number {
   const b = save.broke;
   return b && b.g === save.stats.games ? b.n : 0;

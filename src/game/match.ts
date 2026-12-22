@@ -2,9 +2,10 @@
 // guest), and turning sim events into sound, effects and banners.
 import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
-import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, setOwner, soTally, stageMoment, step } from '../sim/sim';
+import { Stage, addGrit, clearChance, createState, fightResult, passTarget, rattleBonus, setOwner, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import type { School } from '../school';
+import type { DareNews, Dares } from '../dares';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
@@ -40,6 +41,8 @@ export interface MatchResult {
   clutch?: Verdict;
   /** Level at the horn under cup rules: the shootout tally that settled it. */
   so?: [number, number];
+  /** Dares pulled off, and what they paid. */
+  dares?: { n: number; cash: number };
 }
 
 export interface MatchOpts {
@@ -76,6 +79,8 @@ export interface MatchOpts {
   run?: { mine: Badge[]; theirs: Badge[]; title: string; sub: string };
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
   hero?: { id: number; mood: 'home' | 'win' | 'loss' };
+  /** Bets from the stands, one at a time. */
+  dares?: Dares;
   /** The first-minute drills instead of a game. */
   school?: School;
   /** A cup final: win it and your top scorer lifts the trophy at the horn. */
@@ -209,6 +214,7 @@ export class Match {
       this.r.gl.hoist = -1;
     }
     this.r.tips = !!o.tips;
+    this.r.dares = o.dares || null;
     if (o.run) {
       this.r.badges = [o.run.mine, o.run.theirs];
       this.r.foCard = [o.run.title, o.run.sub];
@@ -309,7 +315,7 @@ export class Match {
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, clutch: this.verdict ?? undefined, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, clutch: this.verdict ?? undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -479,6 +485,30 @@ export class Match {
     const cx = Math.cos(a);
     const off = 0.55;
     gl.camOverride = { e: [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off], c: [p.x + sx * off, 4.2, p.y - cx * off] };
+  }
+
+  /** A dare called, moved along, pulled off or let go. */
+  private dared(n: DareNews | null) {
+    if (!n) return;
+    const a = this.o.audio;
+    const r = this.r;
+    if (n.k === 'new') {
+      r.dareAt = { t: this.t, k: 'new', d: n.d };
+      a.play('ready', { vol: 0.8 });
+      a.say(n.d.say, true);
+    } else if (n.k === 'up') {
+      r.dareAt = { t: this.t, k: 'up', d: n.d };
+      a.play('tick', { vol: 0.9 });
+    } else {
+      r.dareAt = { t: this.t, k: n.k, d: n.d };
+      if (n.k === 'won') {
+        addGrit(this.s, 0, 0.3);
+        a.play('cash');
+        a.play('cheer', { vol: 0.6 });
+        this.fx.hype = Math.min(1, this.fx.hype + 0.4);
+        if (this.o.vibrate !== false) a.buzz([25, 30, 50]);
+      }
+    }
   }
 
   /** School: what the last tick earned, out loud, and the bell when it's over. */
@@ -660,6 +690,7 @@ export class Match {
           }
           if (o.judge && !this.verdict) this.callIt(o.judge(s, s.ev));
           if (sch) this.lesson(sch);
+          if (o.dares) this.dared(o.dares.see(s));
           if ((s.tick & 1) === 0) {
             this.record();
             if (o.mode === 'host') {

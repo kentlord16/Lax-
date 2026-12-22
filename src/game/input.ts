@@ -1,4 +1,5 @@
 // Touch (floating stick + contextual buttons), keyboard and gamepad.
+import { thump } from './haptics';
 import { Input, noInput } from '../sim/types';
 import { FONT } from './render';
 
@@ -143,7 +144,7 @@ export class Controls {
   }
 
   private tick() {
-    if (this.haptic) navigator.vibrate?.(8);
+    if (this.haptic) thump(8);
   }
 
   private pm(e: PointerEvent) {

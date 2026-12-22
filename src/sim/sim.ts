@@ -75,6 +75,15 @@ export function defaultCfg(): Cfg {
 }
 
 /** Difficulty 0..3 (Rookie, Pro, All-Star, Legend) for a human on team 0 against the CPU. */
+/** On a losing skid the other crew comes down half a step a loss after the first, up to three. Never turns a level into the one below. */
+export function ease(c: Cfg, skid: number): Cfg {
+  const k = Math.max(0, Math.min(3, skid - 1));
+  c.shotBias = [c.shotBias[0] + k * 0.005, c.shotBias[1] - k * 0.004];
+  c.checkBias = [c.checkBias[0] + k * 0.004, c.checkBias[1] - k * 0.005];
+  c.spdMul = [c.spdMul[0], c.spdMul[1] - k * 0.004];
+  return c;
+}
+
 export function cfgForDifficulty(diff: number, qLen: number, street: boolean): Cfg {
   const c = defaultCfg();
   c.qLen = qLen;
@@ -261,7 +270,7 @@ function style(s: S, t: number, bit: number, pid: number) {
   ev(s, { k: 'style', t, p: pid, v: n, s: String(bit) });
 }
 
-function addGrit(s: S, t: number, v: number) {
+export function addGrit(s: S, t: number, v: number) {
   if (s.gritT[t] > 0) return;
   v *= mod(s, t).grit;
   const was = s.grit[t];

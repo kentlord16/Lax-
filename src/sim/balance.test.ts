@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
-import { cfgForDifficulty, createState, defaultCfg, step } from './sim';
+import { cfgForDifficulty, createState, defaultCfg, ease, step } from './sim';
 import { PH, noInput } from './types';
 
 function play(a: number, b: number, seed: number, lvl: [number, number] = [2, 2]) {
@@ -53,5 +53,19 @@ describe('balance', () => {
   });
   it('difficulty config builds', () => {
     expect(cfgForDifficulty(3, 120, false).lvl[1]).toBe(3);
+  });
+
+  it('goes easier on a losing skid, but never as easy as the level below', () => {
+    for (const d of [1, 2]) {
+      const base = cfgForDifficulty(d, 120, false);
+      const one = ease(cfgForDifficulty(d, 120, false), 1);
+      const deep = ease(cfgForDifficulty(d, 120, false), 40);
+      const below = cfgForDifficulty(d - 1, 120, false);
+      expect(one).toEqual(base);
+      expect(deep.spdMul[1]).toBeLessThan(base.spdMul[1]);
+      expect(deep.spdMul[1]).toBeGreaterThan(below.spdMul[1]);
+      expect(deep.shotBias[1]).toBeGreaterThan(below.shotBias[1]);
+      expect(deep.checkBias[1]).toBeGreaterThan(below.checkBias[1]);
+    }
   });
 });

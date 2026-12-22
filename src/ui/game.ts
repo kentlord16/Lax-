@@ -7,6 +7,7 @@ import { clutchResult, clutchScreen } from './clutch';
 import { Foe, TWISTS, cfgForRun, perkById } from '../run';
 import { runResult } from './run';
 import { School } from '../school';
+import { Dares } from '../dares';
 import { passPanel } from './pass';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
@@ -14,11 +15,11 @@ import { audio } from '../game/audio';
 import { Match, MatchResult, NetLink } from '../game/match';
 import { Peer, net } from '../game/net';
 import { lum, portrait } from '../game/render';
-import { cfgForDifficulty, defaultCfg, step } from '../sim/sim';
+import { cfgForDifficulty, defaultCfg, ease, step } from '../sim/sim';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { DIVS, ordinal, rankOf, standings } from '../league';
-import { Challenge, bonusCash, brokenStreak, chPrize, challengeLink, dropEscrow, mendStreak, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
+import { Challenge, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, mendStreak, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, root, scr, seg, toast } from './dom';
@@ -308,6 +309,8 @@ export function begin(spec: Spec) {
     cfg.street = !!spec.street;
   } else if (spec.foe) cfg = cfgForRun(save.run!.cur!, spec.foe);
   else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
+  // no soft touch when there's money down, on Legend, or in a run everybody plays the same
+  if (!spec.online && !spec.foe && !spec.moment && !spec.bet && !spec.challenge && spec.diff < 3) ease(cfg, save.skid || 0);
   if (spec.three) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
   if (spec.kind === 'cup') cfg.soTie = true;
@@ -326,6 +329,8 @@ export function begin(spec: Spec) {
     replays: st.replays && !spec.moment,
     stage: spec.moment?.stage,
     run: spec.foe ? runCard(spec.foe) : undefined,
+    // bets from the stands, once somebody knows their way round
+    dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe ? 2 : 4, spec.foe ? 14 : 22),
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
     trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? CUP_LEVELS[save.cup.lvl].name : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
@@ -615,6 +620,9 @@ function postGame(r: MatchResult, spec: Spec) {
     else if (spec.kind === 'cup') cupScreen();
     else playSetup();
   };
+  const close = r.forfeit ? null : closest();
+  // one more game is the first thing to hand when there's nothing waiting to be collected
+  const again = (spec.kind === 'quick' && !spec.warm) || (spec.kind === 'circuit' && !won);
   const mode = spec.kind === 'league' ? 'LEAGUE' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
   const el = scr(
     'result' + (won ? ' won' : ' lost'),
@@ -639,6 +647,17 @@ function postGame(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'rr' },
+          pay.pbs?.length
+            ? h(
+                'div',
+                { class: 'panel pbs' },
+                h('h3', null, pay.pbs.length > 1 ? 'PERSONAL BESTS' : 'PERSONAL BEST'),
+                pay.pbs.slice(0, 3).map((p) => h('div', { class: 'pb' }, h('b', null, p.now), h('span', null, PB_NAME[p.k]), h('small', null, `was ${p.was}`))),
+              )
+            : null,
+          close
+            ? h('div', { class: 'panel near' }, h('h3', null, 'SO CLOSE', h('em', null, `$${close.reward}`)), h('div', { class: 'bounty' }, h('em', null, `${close.goal - close.prog} TO GO`), close.text, h('div', { class: 'bar' }, h('i', { style: `width:${(close.prog / close.goal) * 100}%` }))))
+            : null,
           pay.pass ? passPanel(pay.pass) : null,
           ch
             ? h(
@@ -701,8 +720,8 @@ function postGame(r: MatchResult, spec: Spec) {
         between('results', mainMenu);
       }, 'ghost'),
       r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
-      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : btn(won ? 'RUN IT BACK' : 'REMATCH', brk(() => play(spec))),
-      btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
+      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : again ? btn(spec.kind === 'circuit' ? 'CIRCUIT' : 'NEW GAME', brk(next)) : btn('RUN IT BACK', brk(() => play(spec))),
+      again ? btn(won ? 'RUN IT BACK ▶' : 'REMATCH ▶', brk(() => play(spec)), 'pri') : btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
     ),
   );
   mount(el);

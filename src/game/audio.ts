@@ -2,6 +2,8 @@
 // files. Drop real recordings in public/audio and list them in
 // public/audio/manifest.json to override any of these by name (see AUDIO.md).
 
+import { thump } from './haptics';
+
 type Opt = { vol?: number; rate?: number };
 
 interface Manifest {
@@ -492,11 +494,7 @@ export class AudioSys {
   }
 
   buzz(ms: number | number[]) {
-    try {
-      if (navigator.vibrate) navigator.vibrate(ms);
-    } catch {
-      /* unsupported */
-    }
+    thump(ms);
   }
 }
 

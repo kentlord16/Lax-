@@ -8,6 +8,7 @@ import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } 
 import { Fx } from './fx';
 import { PERK_ART, RAR_COL } from '../data/perkart';
 import type { Card } from '../school';
+import type { Dare, Dares } from '../dares';
 import { GL3, sharedGL } from './gl3';
 import { getModels, peekModels } from './models';
 import { ARENAS } from './arenas';
@@ -200,6 +201,9 @@ export class Renderer {
   badges: [Badge[], Badge[]] | null = null;
   /** What the first draw says instead of FACE-OFF: a title and a line. */
   foCard: [string, string] | null = null;
+  /** The dare on now, and what last happened with one. */
+  dares: Dares | null = null;
+  dareAt: { t: number; k: 'new' | 'up' | 'won' | 'lost'; d: Dare } | null = null;
   /** School: no scoreboard, map or clocks; the lesson card instead. */
   lesson: Card | null = null;
   private cardAt = { key: '', t: 0 };
@@ -1904,6 +1908,67 @@ export class Renderer {
     g.restore();
   }
 
+  /** The dare on the go: what, how much, how long. It lands with a thump, ticks down, and pays out or slides away. */
+  private dareChip(v: RView) {
+    const at = this.dareAt;
+    const D = this.dares;
+    if (!at || !D || v.replay) return;
+    const age = v.t - at.t;
+    const over = at.k === 'won' || at.k === 'lost';
+    if (over && age > (at.k === 'won' ? 2.6 : 0.5)) return;
+    const g = this.ctx;
+    const ui = this.ui;
+    const d = at.d;
+    const w = 158 * ui;
+    const h = 36 * ui;
+    // slides in from the side, slides back out
+    let k = 1;
+    if (at.k === 'new') k = Math.min(1, age * 4);
+    if (at.k === 'won') k = Math.min(1, (2.6 - age) * 4);
+    if (at.k === 'lost') k = 1 - age * 2;
+    const e = 1 - (1 - k) * (1 - k);
+    const y = (this.badges ? 46 : 12) * ui + (this.badges && this.badges[0].length > 5 ? 22 * ui : 0);
+    const x0 = 64 * ui;
+    const x = this.lefty ? this.W - x0 - w * 1 + (1 - e) * (w + 80 * ui) : x0 - (1 - e) * (w + 80 * ui);
+    const won = at.k === 'won';
+    const pop = at.k === 'up' || won ? Math.max(0, 1 - age * 3) : 0;
+    g.save();
+    g.globalAlpha = at.k === 'lost' ? e * 0.8 : 1;
+    g.translate(x + w / 2, y + h / 2);
+    g.scale(1 + pop * 0.14, 1 + pop * 0.14);
+    g.transform(1, 0, -0.14, 1, 0, 0);
+    g.fillStyle = won ? '#2bd65b' : 'rgba(12,13,16,0.86)';
+    g.fillRect(-w / 2, -h / 2, w, h);
+    g.fillStyle = won ? '#fff' : '#ff3fa4';
+    g.fillRect(-w / 2, -h / 2, 4 * ui, h);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
+    g.fillStyle = won ? '#0b3517' : '#ff8cc8';
+    g.fillText(won ? 'DARE DONE' : 'I DARE YOU', -w / 2 + 11 * ui, -h / 2 + 10 * ui);
+    g.textAlign = 'right';
+    g.font = `${Math.round(13 * ui)}px ${FONT}`;
+    g.fillStyle = won ? '#fff' : '#2bd65b';
+    g.fillText(`${won ? '+' : ''}$${d.pay}`, w / 2 - 9 * ui, -h / 2 + 10 * ui);
+    g.textAlign = 'left';
+    let fs = 14;
+    const txt = d.text + (d.need > 1 && !won ? `  ${D.on === d ? D.n : 0}/${d.need}` : '');
+    g.font = `${Math.round(fs * ui)}px ${FONT}`;
+    const tw = g.measureText(txt).width;
+    if (tw > w - 22 * ui) g.font = `${Math.round((fs *= (w - 22 * ui) / tw) * ui)}px ${FONT}`;
+    g.fillStyle = won ? '#0b1a10' : '#fff';
+    g.fillText(txt, -w / 2 + 11 * ui, -h / 2 + 24.5 * ui);
+    if (!over && D.on === d) {
+      const f = Math.max(0, D.left / d.secs);
+      const hot = D.left < 8;
+      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.fillRect(-w / 2 + 4 * ui, h / 2 - 3 * ui, w - 4 * ui, 3 * ui);
+      g.fillStyle = hot && Math.sin(v.t * 12) > 0 ? '#ff4a3a' : '#ff3fa4';
+      g.fillRect(-w / 2 + 4 * ui, h / 2 - 3 * ui, (w - 4 * ui) * f, 3 * ui);
+    }
+    g.restore();
+  }
+
   /** Perk badges: yours beside the map, theirs by the pause button. A badge jumps and says its name when it does something. */
   private perkRow(v: RView) {
     if (!this.badges || v.replay) return;
@@ -2600,6 +2665,7 @@ export class Renderer {
     else if (!v.demo && !v.replay) {
       this.hud(v);
       this.perkRow(v);
+      this.dareChip(v);
       this.radar(v);
     }
     if (look) this.shotUI(v, me!, look);
@@ -2872,6 +2938,7 @@ export class Renderer {
     else if (!v.demo) {
       this.hud(v);
       this.perkRow(v);
+      this.dareChip(v);
       if (!v.replay) this.radar(v);
     }
     this.banners(v);

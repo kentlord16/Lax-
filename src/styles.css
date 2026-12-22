@@ -4726,3 +4726,33 @@ input.codein {
     grid-template-columns: minmax(230px, 40%) 1fr minmax(210px, 33%);
   }
 }
+
+.pb {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+.pb b {
+  font: italic 400 24px/1 var(--head);
+  color: var(--y);
+  min-width: 26px;
+}
+.pb span {
+  flex: 1;
+  font: 400 12px var(--head);
+  letter-spacing: 0.5px;
+}
+.pb small {
+  color: #8e929c;
+}
+.rr .pbs {
+  border-color: var(--y);
+}
+.near h3 em {
+  color: #2bd65b;
+}
+.near h3 {
+  display: flex;
+  justify-content: space-between;
+}
