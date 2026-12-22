@@ -970,6 +970,7 @@ export class Match {
               fx.pop(p.x, p.y, 'LASER!', '#2bd65b', 1);
               sfx('rip');
             } else if (p.team === 0 && this.me >= 0 && (e.v || 0) > perfectWin(p)[1] + 0.02) fx.pop(p.x, p.y, 'HELD TOO LONG', '#ff7a5a', 0.75);
+            else if (p.team === 0 && this.me >= 0 && p.id === s.ctrl[0] && !e.s?.includes('btb') && (e.v || 0) > 0.4 && (e.v || 0) < perfectWin(p)[0] - 0.03) fx.pop(p.x, p.y, 'A BIT EARLY', '#c8cdd6', 0.6);
           }
           break;
         case 'goal': {

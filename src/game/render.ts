@@ -2067,6 +2067,38 @@ export class Renderer {
     g.font = `${Math.round(7.5 * ui)}px ${FONT}`;
     g.textAlign = 'center';
     g.fillText('GREEN', gx0 + gw / 2, by + bh / 2 + 1, gw);
+    // ---- the same meter standing beside the shooter, where the eye already is
+    {
+      const q = this.pt(p.x, p.y, 3.2);
+      if (q[2]) {
+        const mh = Math.max(42 * ui, Math.min(68 * ui, q[2] * 5.5));
+        const mw = 8 * ui;
+        const mx = q[0] + Math.max(14 * ui, q[2] * 1.9);
+        const my = q[1] - mh / 2;
+        const yAt = (k: number) => my + mh - (mh * k) / full;
+        g.fillStyle = 'rgba(12,13,16,0.85)';
+        g.beginPath();
+        g.roundRect(mx - 2.5 * ui, my - 2.5 * ui, mw + 5 * ui, mh + 5 * ui, 4 * ui);
+        g.fill();
+        if (good) {
+          g.strokeStyle = Math.sin(v.t * 30) > 0 ? '#8dffb0' : '#2bd65b';
+          g.lineWidth = 2 * ui;
+          g.stroke();
+        }
+        g.fillStyle = '#2a2c31';
+        g.fillRect(mx, my, mw, mh);
+        g.fillStyle = 'rgba(255,60,40,0.75)';
+        g.fillRect(mx, my, mw, yAt(hi) - my);
+        g.fillStyle = good ? '#8dffb0' : '#2bd65b';
+        g.fillRect(mx, yAt(hi), mw, yAt(lo) - yAt(hi));
+        g.fillStyle = late ? '#ff5a3a' : good ? '#2bd65b' : '#ffffff';
+        g.globalAlpha = 0.95;
+        g.fillRect(mx + 1.5 * ui, yAt(c), mw - 3 * ui, my + mh - yAt(c));
+        g.globalAlpha = 1;
+        g.fillStyle = '#fff';
+        g.fillRect(mx - 3 * ui, yAt(c) - 1.5 * ui, mw + 6 * ui, 3 * ui);
+      }
+    }
     g.restore();
   }
 
