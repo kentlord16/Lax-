@@ -551,7 +551,8 @@ export class Match {
         if (n >= 6) this.acc = 0;
         this.prev.a = this.freeze > 0 || this.slow > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
         if (s.phase === PH.FINAL && this.endAt < 0) {
-          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : 2.6);
+          // a win gets a moment longer for the pile-on
+          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : s.winner === 0 && this.me >= 0 ? 3.2 : 2.6);
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
         }
       }

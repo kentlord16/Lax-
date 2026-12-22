@@ -15,6 +15,7 @@ import {
   GOAL_HALF,
   aimHeight,
   GOAL_X,
+  HL,
   HW,
   Input,
   Intent,
@@ -2202,6 +2203,9 @@ export function step(s: S, inp: [Input, Input]) {
       }
       break;
     }
+    case PH.FINAL:
+      finalTick(s);
+      break;
     case PH.QEND: {
       s.pt -= DT;
       for (const p of s.P) {
@@ -2227,6 +2231,74 @@ export function step(s: S, inp: [Input, Input]) {
   }
   Object.assign(s.prev[0], inp[0]);
   Object.assign(s.prev[1], inp[1]);
+}
+
+/** Ease a man toward a spot at up to vmax, legs going. */
+function steerTo(p: P, tx: number, ty: number, vmax: number) {
+  const dx = tx - p.x;
+  const dy = ty - p.y;
+  const d = Math.hypot(dx, dy);
+  const sp = Math.min(vmax, d * 2.5);
+  const vx = d > 0.05 ? (dx / d) * sp : 0;
+  const vy = d > 0.05 ? (dy / d) * sp : 0;
+  const k = Math.min(1, DT * 5);
+  p.vx += (vx - p.vx) * k;
+  p.vy += (vy - p.vy) * k;
+  p.x += p.vx * DT;
+  p.y += p.vy * DT;
+  const v = Math.hypot(p.vx, p.vy);
+  if (v > 1.5) p.face = Math.atan2(p.vy, p.vx);
+  p.run += v * DT;
+}
+
+/** After the final horn: the winners pile in on whoever scored last (or wherever they are), their goalie throws his
+ *  arms up; the losers coast off toward their bench. */
+function finalTick(s: S) {
+  s.pt += DT;
+  const w = s.winner;
+  if (w < 0 || s.cfg.shootout) return;
+  const mob = s.P.filter((p) => p.team === w && !p.gk && p.st !== PS.BOX);
+  if (!mob.length) return;
+  const ls = s.P[s.lastScorer];
+  let cx = 0;
+  let cy = 0;
+  if (ls && ls.team === w && !ls.gk && ls.st !== PS.BOX) {
+    cx = ls.x;
+    cy = ls.y;
+  } else {
+    for (const p of mob) {
+      cx += p.x / mob.length;
+      cy += p.y / mob.length;
+    }
+  }
+  cx = clamp(cx, -HL + 12, HL - 12);
+  cy = clamp(cy, -HW + 8, HW - 8);
+  mob.forEach((p, i) => {
+    if (p.st === PS.DOWN) {
+      p.stT -= DT;
+      if (p.stT <= 0) p.st = PS.FREE;
+      return;
+    }
+    const centre = ls && p.id === ls.id && ls.team === w;
+    const a = (i / mob.length) * Math.PI * 2 + 0.7;
+    const r = centre ? 0 : 3.6;
+    steerTo(p, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 21);
+    if (centre || Math.hypot(p.x - (cx + Math.cos(a) * r), p.y - (cy + Math.sin(a) * r)) < 3) p.st = PS.CELEB;
+  });
+  const g = goalieOf(s, w);
+  if (g.st !== PS.BOX && s.pt > 0.25) g.st = PS.CELEB;
+  // the losers: heads down, off toward their bench
+  const bx = (1 - w === 0 ? -1 : 1) * 24;
+  s.P.forEach((p, i) => {
+    if (p.team === w || p.gk || p.st === PS.BOX) return;
+    if (p.st === PS.DOWN) {
+      p.stT -= DT;
+      if (p.stT <= 0) p.st = PS.FREE;
+      return;
+    }
+    if (p.st === PS.CELEB) p.st = PS.FREE;
+    steerTo(p, bx + ((i % 6) - 2) * 4, HW - 6, 6);
+  });
 }
 
 /** Shootout: the next shooter walks out. Each side goes down its runners, best shot first. */
@@ -2271,6 +2343,7 @@ function shootoutNext(s: S, scored: number) {
 
 function finish(s: S) {
   s.phase = PH.FINAL;
+  s.pt = 0;
   const so = s.so && !s.cfg.shootout ? soTally(s) : null;
   s.winner = so ? (so[0] > so[1] ? 0 : 1) : s.score[0] > s.score[1] ? 0 : 1;
   ev(s, { k: 'final', t: s.winner });
