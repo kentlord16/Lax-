@@ -137,6 +137,19 @@ the first thing worth doing is playing ten games on a real device and adjusting.
   `Match.toSim` picks the teammate nearest it on screen (`Renderer.pt`) and sets `Input.to` for a few frames.
   `humanIntent` passes to `inp.to` when it names a teammate. `to` rides in `packInput` (mirrored for the guest).
 - **First launch**: the welcome card's button starts `firstGame()` (menus.ts): Rookie, 90 s quarters, the easiest crew.
+- **Style chain**: `s.sty[t]` is a bit mask of `STY` kinds (types.ts) strung together this possession; `style()` in
+  sim adds one (once per kind) from ankles, wall spin, a fake that bit, BTB, quick stick, dime, takeaway.
+  `setOwner` clears the other side's; `setupFaceoff` and `goal()` clear both. A goal off x2+ fills extra grit and
+  its event `s` gets ` styN`; x3+ is called SHOWTIME!. Codec packs both masks into the rage number (bits 2-17).
+  HUD chip beside the score (`Renderer` `styN`/`styAt`/`styGone`).
+- **Goal flares**: `Fx.flare(pts, cols)` emits team-colour smoke (particle kind 5, a cached soft sprite per colour)
+  and spark fountains. `Match.flarePend` places them 0.4 s after a goal on the wall behind the scorer as the goal
+  camera will frame him (`Scene3.viewDir(f, t)`).
+- **Final horn**: `finalTick` (sim) runs in `PH.FINAL`: winners converge on the last scorer and go `CELEB`, their
+  goalie celebrates, losers coast to their bench.
+- **Street props**: `prop_barrel` (live flames/glow/embers in `draw`) and `prop_speaker` + `prop_woofer` (cones
+  pumped in the `top` batch with `fx.hype`); positions in `Scene3.barrels` / `speakers`, set in `build`.
+- **Shot meter**: `Renderer.shotUI` draws the release bar at the bottom and a second, vertical one beside the shooter.
 
 ## Camera
 

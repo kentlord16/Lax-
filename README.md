@@ -23,11 +23,11 @@ loud, and a little mean.
   No server needed.
 - **Friend challenges**: after any game against the CPU, send a link with that exact game and your
   margin; they play it with their crew and try to beat it
-- **Trophy case**: 25 feats and career marks, each paying once
+- **Trophy case**: 26 feats and career marks, each paying once
 - Penalty shots, behind-the-back shots, lay-out shot blocks, lob passes over a man in the lane, power plays,
   fights (a first-person boxing bout after a big hit), goal replays and a play of the game, a GRIT meter
   (save two bars for a RAMPAGE), wall spins off the boards, signature traits that light up when they kick in,
-  daily bounties
+  style chains (string different moves together for a SHOWTIME goal), goal flares, daily bounties
 - Player models are built in Blender from a script (`tools/blender/`); the floors, crowds, sounds and
   everything else are generated in code. There are no art or audio files to license.
 
