@@ -5,7 +5,7 @@ import { shortName } from '../data/teams';
 import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import { Feats, noFeats } from '../trophies';
-import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, blockLane, shotProb } from '../sim/util';
 import { Arena } from './arenas';
@@ -1227,6 +1227,7 @@ export class Match {
           break;
         case 'style':
           // a new kind of move added to the chain: the chip on the scoreboard does the talking, plus a ping from x2 up
+          if (e.t === 0 && this.me >= 0) this.r.styTag = { txt: STY_NAME[+(e.s || 0)] || '', at: this.t };
           if ((e.v || 0) >= 2 && e.t === 0 && this.me >= 0) {
             sfx('tick', 0.5 + Math.min(3, e.v!) * 0.15);
             if ((e.v || 0) >= 3) fx.hype = Math.min(1, fx.hype + 0.15);

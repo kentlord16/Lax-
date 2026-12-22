@@ -129,6 +129,8 @@ export class Renderer {
   private styN = [0, 0];
   private styAt = [-9, -9];
   private styGone = [Infinity, Infinity];
+  /** The move that last joined your chain, named under the chip for a moment. */
+  styTag = { txt: '', at: -9 };
   ctx: CanvasRenderingContext2D;
   W = 0;
   H = 0;
@@ -1640,6 +1642,13 @@ export class Renderer {
           g.font = `${Math.round(15 * ui)}px ${FONT}`;
           g.fillStyle = '#fff';
           g.fillText(`x${shown}`, 0, ch / 2 - 5.5 * ui);
+          const ta = v.t - this.styTag.at;
+          if (t === 0 && n >= 2 && this.styTag.txt && ta < 1.3) {
+            g.globalAlpha = fade * Math.min(1, (1.3 - ta) * 3);
+            g.font = `${Math.round(8 * ui)}px ${FONT}`;
+            g.fillStyle = col;
+            g.fillText(`+ ${this.styTag.txt}`, 0, ch / 2 + 10 * ui);
+          }
           g.restore();
         }
       }
