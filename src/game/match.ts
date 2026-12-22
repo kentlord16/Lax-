@@ -1,6 +1,6 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
-import { HEADS, TRAILS, headById, trailById } from '../data/gear';
+import { GearKind, HEADS, TRAILS, ballById, blastById, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
 import { leapOk, leapProb, leapU } from '../sim/air';
 import type { Rule } from '../party';
@@ -15,8 +15,11 @@ import { ballTeam, bestAim, blockLane, partySpot, shotProb } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
+import { BagShow } from './bagshow';
 import { Fight } from './fight';
 import { Fx } from './fx';
+import { blastAt, blastShow } from './gearfx';
+import type { V3 } from './gl3';
 import { Controls, Labels } from './input';
 import { Badge, FONT, RB, RP, RView, Renderer } from './render';
 import { RAR_COL } from '../data/perkart';
@@ -82,7 +85,12 @@ export interface MatchOpts {
   /** BLOCK PARTY: tonight's two rules. */
   party?: Rule[];
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
-  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number };
+  /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold. `left` stands him that much of the screen's
+   *  width left of the middle; `solo` puts the lights down on everything else. */
+  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean };
+  /** The ball you play with and what goes off when you score (data/gear). */
+  ball?: string;
+  blast?: string;
   /** Bets from the stands, one at a time. */
   dares?: Dares;
   /** The first-minute drills instead of a game. */
@@ -194,7 +202,7 @@ export class Match {
   private fw = 0;
   private feats = noFeats();
   /** Goal flares waiting for the goal camera to settle: when, colours, and which end (flat view). */
-  private flarePend: { at: number; cols: string[]; end: number } | null = null;
+  private flarePend: { at: number; cols: string[]; end: number; blast?: string } | null = null;
   /** A tap-to-pass in flight: who it's for, and frames left. */
   private tapPass: { id: number; n: number; from: number } | null = null;
   /** Hero shot: seconds since he last did his celebration. */
@@ -248,7 +256,16 @@ export class Match {
       this.r.badges = [o.party.map((q) => ({ id: q.id, name: q.name, n: 1, rar: 1, at: -9, col: q.color })), []];
       this.r.foCard = ['BLOCK PARTY', `FIRST TO ${o.cfg.first}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`];
     }
-    this.r.trail = o.mode === 'demo' ? TRAILS[0] : trailById(o.trail);
+    this.r.trail = o.mode === 'demo' && !o.hero ? TRAILS[0] : trailById(o.trail);
+    if (this.r.gl && (o.mode !== 'demo' || o.hero)) this.r.gl.ball = ballById(o.ball);
+    this.fx.sound = (n, vol, rate) => {
+      if (!this.quiet || o.hero) o.audio.play(n as Parameters<AudioSys['play']>[0], { vol, rate });
+    };
+    if (this.r.gl) this.r.gl.solo = !!o.hero?.solo;
+    if (o.hero?.bag !== undefined && this.r.gl) {
+      this.bag = this.r.gl.bag = new BagShow(this.fx, o.hero.bag);
+      this.camK = this.camTo = 0;
+    }
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;
@@ -477,8 +494,11 @@ export class Match {
     for (const p of s.P) {
       const a = at[p.id];
       p.vx = p.vy = 0;
-      if (a) [p.x, p.y, p.face] = a;
-      else {
+      if (a) {
+        [p.x, p.y, p.face] = a;
+        p.st = PS.FREE;
+        p.box = 0;
+      } else {
         p.st = PS.BOX;
         p.box = 1e9;
         p.x = (p.team ? 14 : -14) + (p.team ? 1 : -1) * (p.id % 6) * 4;
@@ -499,6 +519,65 @@ export class Match {
     s.phase = PH.PLAY;
     s.lastScorer = id;
     s.ev.length = 0;
+  }
+
+  /** The gear bag, and where the camera is between it (0) and him (1). */
+  bag: BagShow | null = null;
+  private camK = 1;
+  private camTo = 1;
+  /** Look at the bag, or at him. */
+  lookAt(him: boolean) {
+    this.camTo = him ? 1 : 0;
+  }
+  /** Another one. */
+  nextBag(tier: number) {
+    if (!this.r.gl) return;
+    this.bag = this.r.gl.bag = new BagShow(this.fx, tier);
+    this.r.gl.float = null;
+    this.orbit = false;
+    this.lookAt(false);
+  }
+  /** Dress him in all of it, quietly. */
+  wears(w: { cut: number; lid: number; head?: string; ball?: string; trail?: string }) {
+    const gl = this.r.gl;
+    this.orbit = false;
+    this.o.teams[0].cut = w.cut;
+    this.o.teams[0].lid = w.lid;
+    if (!gl) return;
+    gl.float = null;
+    gl.head = headById(w.head);
+    gl.ball = ballById(w.ball);
+    gl.trail = trailById(w.trail);
+  }
+  /** Show him in something: put it on him, or set it going. */
+  private orbit = false;
+  private orbitT = 0;
+  tryOn(k: GearKind, id: string) {
+    const gl = this.r.gl;
+    const T = this.o.teams[0];
+    const h = this.o.hero;
+    this.orbit = false;
+    if (!gl || !h) return;
+    gl.float = null;
+    if (k === 'cut') T.cut = +id;
+    else if (k === 'lid') T.lid = +id;
+    else if (k === 'head') gl.head = headById(id);
+    else if (k === 'ball') {
+      gl.ball = ballById(id);
+      gl.float = { x: 3.6, y: -2.1, z: 5.2, r: 0.85 };
+    } else if (k === 'trail') {
+      gl.trail = trailById(id);
+      this.orbit = true;
+    } else {
+      const f = this.s.P[h.id];
+      const v = gl.viewDir();
+      this.fx.hype = 0.8;
+      if (id === 'std') this.fx.confetti(f.x - 4, f.y, [T.c1, T.c2, '#ffffff', '#ffe14a'], 80);
+      else {
+        blastAt(this.fx, id, f.x - 13, f.y, 1, [T.c1, T.c2]);
+        this.fx.later(0.35, () => blastShow(this.fx, id, f.x, f.y, v[0], v[1], [T.c1, T.c2]));
+      }
+    }
   }
 
   /** Him doing his celebration (a tap on the home screen, or every so often on his own). */
@@ -522,8 +601,57 @@ export class Match {
     const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5;
     const sx = Math.sin(a);
     const cx = Math.cos(a);
-    const off = this.o.hero!.off ?? 0.55;
-    gl.camOverride = { e: [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off], c: [p.x + sx * off, 4.2, p.y - cx * off] };
+    const L = this.o.hero!.left;
+    const off = L !== undefined ? L * (this.r.W / this.r.H) * 0.65 * d : this.o.hero!.off ?? 0.55;
+    const e: V3 = [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off];
+    // (dressing him up: he stands a little lower, clear of the title)
+    const c: V3 = [p.x + sx * off, this.o.hero!.solo ? 4.75 : 4.2, p.y - cx * off];
+    if (gl.float) {
+      gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
+      gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;
+    }
+    const b = this.bag;
+    if (b) {
+      b.tick(dt);
+      this.camK += Math.sign(this.camTo - this.camK) * Math.min(Math.abs(this.camTo - this.camK), dt * 1.9);
+      const k = this.camK * this.camK * (3 - 2 * this.camK);
+      // down low in front of it, a touch closer every time it's thumped
+      const q = 13.2 - Math.min(1.6, Math.abs(b.sq) * 2.4 + b.heat * 1.2);
+      const w = 0.24 + Math.sin(this.t * 0.4) * 0.05;
+      const be: V3 = [b.x + Math.cos(w) * q, 3.1, b.y + Math.sin(w) * q];
+      const bc: V3 = [b.x, 2.75 + b.z * 0.1, b.y];
+      for (let i = 0; i < 3; i++) {
+        e[i] = be[i] + (e[i] - be[i]) * k;
+        c[i] = bc[i] + (c[i] - bc[i]) * k;
+      }
+    }
+    gl.camOverride = { e, c };
+    gl.focus = b && this.camK < 0.5 ? [b.x, 1.2, b.y] : null;
+  }
+  /** His celebration, right now. */
+  celly(id: string) {
+    if (this.r.gl) {
+      this.r.gl.celly = id;
+      this.r.gl.float = null;
+    }
+    this.orbit = false;
+    this.showT = 0;
+  }
+  /** Somebody else's turn in front of the camera. */
+  swapHero(id: number) {
+    this.o.hero!.id = id;
+    this.pose(id, this.o.hero!.mood);
+    this.showT = 0;
+  }
+
+  /** A ball going round and round him, so you can see what it leaves behind it. */
+  private flyRound(v: RView, dt: number) {
+    const p = this.s.P[this.o.hero!.id];
+    this.orbitT += dt;
+    const at = (t: number) => ({ x: p.x + Math.cos(t * 4.6) * 5.4, y: p.y + Math.sin(t * 4.6) * 5.4, z: 4.3 + Math.sin(t * 2.9) * 2.1, hot: false });
+    const T = this.orbitT;
+    v.ball = { ...v.ball, ...at(T), mode: BM.SHOT, owner: -1, fromTeam: 0 } as RView['ball'];
+    v.tail = Array.from({ length: 16 }, (_, i) => at(T - (16 - i) * 0.036));
   }
 
   /** A dare called, moved along, pulled off or let go. */
@@ -961,7 +1089,8 @@ export class Match {
       const f = P[s.lastScorer];
       // where the swing round the scorer will be pointing once the smoke is up
       const vd = f ? r.gl?.viewDir(f, 1.6) : undefined;
-      if (vd && f) {
+      if (vd && f && fp.blast && fp.blast !== 'std') blastShow(this.fx, fp.blast, f.x, f.y, vd[0], vd[1], fp.cols);
+      else if (vd && f) {
         const [dx, dy] = vd;
         let k = 1e9;
         if (Math.abs(dx) > 1e-3) k = Math.min(k, ((Math.sign(dx) * (HL - 1)) - f.x) / dx);
@@ -983,7 +1112,8 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, tail: this.replay ? this.tailOf(this.replay.f, this.replay.pos) : undefined };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, tail: this.replay ? this.tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0 };
+    if (this.orbit) this.flyRound(v, dt);
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
@@ -1060,7 +1190,7 @@ export class Match {
       }
       r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
       // controls step back while the play is dead so the celebration owns the screen
-      const quiet = s.phase === PH.GOAL || s.phase === PH.QEND || s.phase === PH.FINAL ? 0.3 : 1;
+      const quiet = s.phase === PH.GOAL || s.phase === PH.FINAL ? 0 : s.phase === PH.QEND ? 0.25 : 1;
       this.ctlA += (quiet - this.ctlA) * Math.min(1, DT * 8);
       r.ctx.globalAlpha = this.ctlA;
       {
@@ -1312,9 +1442,12 @@ export class Match {
           fx.kick(1);
           fx.hype = 1;
           fx.net[t === 0 ? 1 : 0] = 1;
-          fx.confetti(gx - dirOf(t) * 3, 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a']);
+          // your own way of celebrating, if you've earned one; paper and flares otherwise
+          const bl = t === 0 && this.me >= 0 && this.r.gl ? blastById(this.o.blast).id : 'std';
+          if (bl === 'std') fx.confetti(gx - dirOf(t) * 3, 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a']);
+          else blastAt(fx, bl, gx, 0, -dirOf(t), [kit.c1, kit.c2]);
           // flares off the end wall behind their net, in the scorers' colours
-          if (!s.so || s.cfg.shootout) this.flarePend = { at: this.t + 0.4, cols: [kit.c1, kit.c2], end: dirOf(t) };
+          if (!s.so || s.cfg.shootout) this.flarePend = { at: this.t + 0.4, cols: [kit.c1, kit.c2], end: dirOf(t), blast: bl };
           fx.zoomKick = 1;
           const g = s.stats[e.p!]?.g ?? 0;
           this.psOn = -1;

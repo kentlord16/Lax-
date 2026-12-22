@@ -71,6 +71,10 @@ export interface PlayerDef {
   custom?: boolean;
   /** Signature trait, if he has one. */
   trait?: Trait;
+  /** Your own players: his level, experience toward the next, and level-ups waiting for you to choose. */
+  lv?: number;
+  xp?: number;
+  up?: number;
 }
 
 export interface TeamDef {

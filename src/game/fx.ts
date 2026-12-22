@@ -11,7 +11,7 @@ export interface Particle {
   max: number;
   size: number;
   color: string;
-  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire
+  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire, 7 paint
   grav: number;
 }
 
@@ -74,11 +74,80 @@ export class Fx {
     if (this.waves.length > 8) this.waves.shift();
   }
 
+  /** Things that happen a moment from now. */
+  private due: { t: number; f: () => void }[] = [];
+  later(t: number, f: () => void) {
+    this.due.push({ t, f });
+  }
+  /** So a firework can be heard as well (the match hooks this up). */
+  sound: ((name: string, vol: number, rate: number) => void) | null = null;
+  /** Lightning: jagged lines down out of the sky, gone in a blink. */
+  bolts: { p: [number, number, number][]; w: number; t: number; max: number }[] = [];
+  bolt(x: number, y: number) {
+    const line = (a: [number, number, number], b: [number, number, number], n: number, j: number, w: number, t: number) => {
+      const p: [number, number, number][] = [];
+      for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        const k = i && i < n ? j * (0.4 + 0.6 * (1 - u)) : 0;
+        p.push([a[0] + (b[0] - a[0]) * u + (this.r() - 0.5) * k, a[1] + (b[1] - a[1]) * u + (this.r() - 0.5) * k, a[2] + (b[2] - a[2]) * u]);
+      }
+      this.bolts.push({ p, w, t, max: t });
+      return p;
+    };
+    const m = line([x + (this.r() - 0.5) * 24, y + (this.r() - 0.5) * 24, 74], [x, y, 0.1], 13, 9, 1, 0.34);
+    for (let k = 0; k < 3; k++) {
+      const s = m[3 + k * 2 + Math.floor(this.r() * 2)];
+      line(s, [s[0] + (this.r() - 0.5) * 30, s[1] + (this.r() - 0.5) * 30, Math.max(2, s[2] - 16 - this.r() * 14)], 6, 6, 0.45, 0.2);
+    }
+  }
+  /** A ball of light: swells and goes, or (`suck`) shrinks down to nothing first. */
+  orbs: { x: number; y: number; z: number; r: number; color: string; t: number; max: number; suck: boolean }[] = [];
+  orb(x: number, y: number, z: number, r: number, color: string, t: number, suck = false) {
+    this.orbs.push({ x, y, z, r, color, t, max: t, suck });
+  }
+  /** Fire coming up through the floor. */
+  jets: { x: number; y: number; t: number; wait: number; on?: number }[] = [];
+  /** No air in the scene (flat view, old phones): fire is made of puffs. */
+  flat = true;
+  jet(x: number, y: number, t: number, wait = 0) {
+    this.jets.push({ x, y, t, wait });
+  }
+  /** Paint on the floor. */
+  splats: { x: number; y: number; r: number; color: string; seed: number; t: number }[] = [];
+  splat(x: number, y: number, r: number, color: string) {
+    this.splats.push({ x, y, r, color, seed: this.r() * 9, t: 0 });
+    if (this.splats.length > 70) this.splats.shift();
+  }
+
   private r() {
     return Math.random();
   }
 
   update(dt: number) {
+    for (const q of this.due) q.t -= dt;
+    if (this.due.some((q) => q.t <= 0)) {
+      const now = this.due.filter((q) => q.t <= 0);
+      this.due = this.due.filter((q) => q.t > 0);
+      for (const q of now) q.f();
+    }
+    for (let i = this.bolts.length - 1; i >= 0; i--) if ((this.bolts[i].t -= dt) <= 0) this.bolts.splice(i, 1);
+    for (let i = this.orbs.length - 1; i >= 0; i--) if ((this.orbs[i].t -= dt) <= 0) this.orbs.splice(i, 1);
+    for (let i = this.splats.length - 1; i >= 0; i--) if ((this.splats[i].t += dt) > 16) this.splats.splice(i, 1);
+    for (let i = this.jets.length - 1; i >= 0; i--) {
+      const q = this.jets[i];
+      if ((q.wait -= dt) > 0) continue;
+      if ((q.t -= dt) <= 0) {
+        this.jets.splice(i, 1);
+        continue;
+      }
+      q.on = (q.on || 0) + dt;
+      if (this.flat)
+        for (let n = dt * 40 * Math.min(1, q.t / 0.35); n > 0; n--) {
+          if (n < 1 && this.r() > n) break;
+          this.add({ x: q.x + (this.r() - 0.5) * 0.7, y: q.y + (this.r() - 0.5) * 0.7, z: 0.2, vx: (this.r() - 0.5) * 3, vy: (this.r() - 0.5) * 3, vz: 9 + this.r() * 17, life: 0.42 + this.r() * 0.3, size: 0.95 + this.r() * 0.6, color: '#ff9a2a', kind: 6, grav: -2 });
+        }
+      if (this.r() < dt * 34) this.ember(q.x, q.y, 2 + this.r() * 5);
+    }
     for (let i = this.flares.length - 1; i >= 0; i--) {
       const f = this.flares[i];
       f.t -= dt;
@@ -123,12 +192,17 @@ export class Fx {
       p.z += p.vz * dt;
       p.vz -= p.grav * dt;
       if (p.z < 0) {
+        if (p.kind === 7) {
+          this.splat(p.x, p.y, p.size * (2 + this.r() * 1.4), p.color);
+          p.life = 0;
+          continue;
+        }
         p.z = 0;
         p.vz = -p.vz * 0.35;
         p.vx *= 0.6;
         p.vy *= 0.6;
       }
-      if (p.kind === 2 || p.kind >= 5) {
+      if (p.kind === 2 || p.kind === 5 || p.kind === 6) {
         p.vx *= 0.96;
         p.vy *= 0.96;
       }
@@ -160,7 +234,7 @@ export class Fx {
       if (this.shootT[i] > 0) this.shootT[i] -= dt;
       if (this.hitT[i] > 0) this.hitT[i] -= dt;
     }
-    if (this.parts.length > 500) this.parts.splice(0, this.parts.length - 500);
+    if (this.parts.length > 620) this.parts.splice(0, this.parts.length - 620);
   }
 
   add(p: Partial<Particle> & { x: number; y: number }) {

@@ -1,14 +1,16 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
-import { HEADS, Head, TRAILS, Trail } from '../data/gear';
+import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
 import { Fx } from './fx';
-import { Batch, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
+import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight } from './light';
 import { Fall, Motes, glow } from './motes3';
-import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, tubeMan } from './partyfx';
+import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, splat, tubeMan } from './partyfx';
+import { paintBall } from './gearfx';
+import { BAG_LOOK, BagShow } from './bagshow';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
@@ -24,6 +26,8 @@ function hairCol(num: number, skin: number): RGBA {
 const FONT = '"Anton", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
+/** What a menu picture is of: all of him, head and shoulders, the shirt, or just the helmet. */
+export type Shot = 'body' | 'bust' | 'shirt' | 'lid';
 /** How far off the scorer the goal camera starts; it creeps in from there. */
 const GOAL_DIST = 30;
 
@@ -183,6 +187,7 @@ const CLOCK_FACE = 0.5;
 /** Seven-segment masks, bit 0 = a (top) through bit 6 = g (middle). */
 const SEG = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
+const mix3 = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const lum3 = (c: RGBA) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
 const GOLD = '#ffd23f';
 /** How much each kind of floor mirrors what stands on it (puddles take most of it). */
@@ -224,7 +229,7 @@ export class Scene3 {
   private gGhost = new Geo(16000, 48000);
   private ghA: number[] = [];
   private prj = [0, 0, 0];
-  private gRing = new Geo(6000, 18000);
+  private gRing = new Geo(9000, 27000);
   private gNet = new Geo(800, 2400);
   private orbit = 0;
   private orbitA = 0;
@@ -254,7 +259,7 @@ export class Scene3 {
   private posts: V3[] = [];
   private tubes: { x: number; y: number; face: number; ph: number }[] = [];
   private bunch: { x: number; y: number; z: number; n: number; ph: number }[] = [];
-  private spin = new Spin();
+  spin = new Spin();
   private ballWas = [0, 0];
   /** Tonight's rules by name, for what each one looks like. */
   private rules: string[] = [];
@@ -1319,6 +1324,58 @@ export class Scene3 {
     beachBall(g, [c[0], Math.max(r, c[1] + r * 0.35), c[2]], r, this.spin, !!v.s.gold, near ? 2 : 1);
   }
 
+  /** The gear bag, when there's one being opened, and something floating in front of him to have a look at. */
+  bag: BagShow | null = null;
+  float: { x: number; y: number; z: number; r: number } | null = null;
+  /** One man under one light, for the locker. */
+  solo = false;
+  /** What the lens is sharp on, when it isn't the man himself. */
+  focus: V3 | null = null;
+  private gBag: Geo | null = null;
+  private bagB: Batch | null = null;
+  /** Its points at the moment, somewhere between zipped and open. */
+  private bagM: SkinMesh | null = null;
+  private bagAt = -1;
+  private bagDraw() {
+    const b = this.bag;
+    if (!b?.shut || !b.wide || b.gone >= 1) {
+      if (this.bagB) this.bagB.n = 0;
+      return;
+    }
+    const g = (this.gBag ||= new Geo(b.shut.nv + 8, b.shut.ni + 24));
+    g.reset();
+    const m = (this.bagM ||= { ...b.shut, pos: new Float32Array(b.shut.pos), nrm: new Float32Array(b.shut.nrm), ao: new Float32Array(b.shut.ao) });
+    if (Math.abs(b.open - this.bagAt) > 0.002) {
+      const k = (this.bagAt = b.open);
+      for (let i = 0; i < m.pos.length; i++) {
+        m.pos[i] = b.shut.pos[i] + (b.wide.pos[i] - b.shut.pos[i]) * k;
+        m.nrm[i] = b.shut.nrm[i] + (b.wide.nrm[i] - b.shut.nrm[i]) * k;
+      }
+      for (let i = 0; i < m.nv; i++) m.ao[i] = b.shut.ao[i] + (b.wide.ao[i] - b.shut.ao[i]) * k;
+    }
+    const L = BAG_LOOK[b.tier];
+    const h = b.heat * b.heat;
+    const hot = (c: string): RGBA => {
+      const q = rgba(c);
+      return [q[0] + (1.6 - q[0]) * h, q[1] + (1.6 - q[1]) * h, q[2] + (1.6 - q[2]) * h, 1];
+    };
+    const lit = rgba(L.glow);
+    const mouth = 0.2 + b.open * 1.5;
+    const cols: RGBA[] = [b.tier === 3 ? hot('#fff0b0') : hot('#c3c8d0'), hot(L.body), hot(L.web), hot('#f4f3ee'), hot(L.trim), hot(L.trim), [lit[0] * mouth + 0.25 * b.open, lit[1] * mouth + 0.25 * b.open, lit[2] * mouth + 0.25 * b.open, 1]];
+    const yaw = this.yaw(0.32 + b.yaw);
+    const cr = Math.cos(b.roll);
+    const sr = Math.sin(b.roll);
+    // rocked about the edge it's sat on, along its own length
+    const Wd = (l: V3): V3 => yaw([l[0] * cr - l[1] * sr, l[0] * sr + l[1] * cr, l[2]]);
+    const k = 1.28 * (1 - b.gone * b.gone);
+    const w = 1 + b.sq * 0.55;
+    this.rigid(g, m, [0, 0, 0], [w, 0, 0], [0, 1 - b.sq, 0], [0, 0, w], Wd, k, [b.x, b.z + Math.abs(sr) * 0.7, b.y], cols, 6);
+    // canvas doesn't shine like paint does; a gold one's another matter
+    if (b.tier < 3) for (let i = 0; i < g.nv; i++) if (g.v[i * FL + 12] === SHINY) g.v[i * FL + 12] = CLOTH;
+    if (this.bagB) this.gl.upload(this.bagB, g);
+    else this.bagB = this.gl.batch(g, null, true);
+  }
+
   /** What's been brought along for the party, and what the lights are doing. */
   private dressing(top: Geo, v: RView, ex: Extra) {
     const t = v.t;
@@ -1960,6 +2017,7 @@ export class Scene3 {
     if (this.rules.includes('bump')) rubberRing(g, W, Wd, hipY + 0.05, rgba(kit.c1), rgba(kit.c2 === kit.c1 ? '#ffffff' : kit.c2), Math.max(0, Math.min(1, this.fx.hitT[p.id] / 0.3)), nearCam);
     // oversized and self-lit from up in the stands so you never lose it; close up it's just a ball
     if (has && (H?.fuse || (H?.ball ?? 1) > 1.5)) this.sillyBall(g, this.pocket[p.id], v, 0.42, nearCam);
+    else if (has && this.ball.id !== 'std' && !v.s.gold && !grit) paintBall(g, this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, this.ball, this.spin, v.t, nearCam ? 2 : 1, nearCam ? 1 : 1.35);
     else if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }
@@ -2442,7 +2500,7 @@ export class Scene3 {
   // ------------------------------------------------------------ frame
 
   /** One player alone on a clear background, framed head to toe (or from the chest up): the crew screen's portraits. */
-  studio(p: RP, v: RView, w: number, h: number, close: boolean) {
+  studio(p: RP, v: RView, w: number, h: number, shot: Shot) {
     const gl = this.gl;
     const g = this.gDyn;
     g.reset();
@@ -2451,10 +2509,12 @@ export class Scene3 {
     this.H = h;
     const def = this.teams[p.team].roster[p.id % 6];
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
-    const ty = close ? 5.0 * S : 3.86 * S;
-    const dist = (close ? 13.3 : 20) * S * (p.gk ? 1.08 : 1);
+    // how high up him it looks, how far back it stands, how far above that the camera is
+    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9] }[shot];
+    const ty = at * S;
+    const dist = far * S * (p.gk ? 1.08 : 1);
     this.look = [0, ty, 0];
-    this.eye = [Math.cos(0.15) * dist, ty + (close ? 0.6 : 1.6), Math.sin(0.15) * dist];
+    this.eye = [Math.cos(0.15) * dist, ty + up, Math.sin(0.15) * dist];
     this.vp = mmul(perspective(0.42, w / h, 1, 200), lookAt(this.eye, this.look, [0, 1, 0]));
     this.figure(g, p, v, 0);
     gl.upload(this.dyn, g);
@@ -2536,7 +2596,17 @@ export class Scene3 {
       if (dt > 0 && Math.hypot(dx, dy) < 6) this.spin.roll(dx / dt, dy / dt, bs * (hB.ball ?? 1), dt);
       this.ballWas = [b.x, b.y];
       this.sillyBall(g, G(b.x, b.y, Math.max(bs * (hB.ball ?? 1.7) * 0.95, b.z)), v, bs, close);
-    } else if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(bs * 0.84, b.z)), bs, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
+    } else if (b.mode !== BM.HELD) {
+      const at = G(b.x, b.y, Math.max(bs * 0.84, b.z));
+      if (this.ball.id === 'std' || v.s.gold || b.hot) g.ball(at, bs, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
+      else {
+        const w = this.ballWas;
+        if (dt > 0 && Math.hypot(b.x - w[0], b.y - w[1]) < 6) this.spin.roll((b.x - w[0]) / dt, (b.y - w[1]) / dt, bs * 2, dt);
+        this.ballWas = [b.x, b.y];
+        paintBall(g, at, bs, this.ball, this.spin, v.t, close ? 2 : 1, 1.15);
+      }
+    }
+    if (this.float) paintBall(g, G(this.float.x, this.float.y, this.float.z), this.float.r, this.ball, this.spin, v.t, this.ball.id === 'star' ? 7 : 4);
     gl.upload(this.dyn, g);
 
     const r = this.gRing;
@@ -2555,6 +2625,7 @@ export class Scene3 {
       }
     }
     for (const q of this.slicks) slick(r, q, v.t, this.eye, 1 - this.arena.dark * 0.4);
+    for (const q of this.fx.splats) splat(r, q);
     // where hot potatoes have gone off
     for (const q of this.scorch) {
       const k = Math.max(0, Math.min(1, (26 - (this.time - q.t)) / 6));
@@ -2575,6 +2646,7 @@ export class Scene3 {
       this.ring(r, at.x, at.y, 3.7, 4.5 + pu * 0.5, [0.05, 0.05, 0.06, 0.55]);
       this.ring(r, at.x, at.y, 3.75, 4.45 + pu * 0.5, hot ? [1, 0.25 + pu * 0.5, 0.12, 1] : [1, 0.68, 0.16, 0.95], -Math.PI * f, Math.PI * f);
     }
+    const calm = v.calm || 0;
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
       this.blob(r, p.x, p.y, 2.6, 0.42);
@@ -2584,7 +2656,7 @@ export class Scene3 {
         this.ring(r, p.x, p.y, 2.0, 3.2 + pu * 0.6, rgba(rg ? '#ff1e3c' : '#ff7a1a', 0.35 + pu * 0.25));
         if (rg) this.ring(r, p.x, p.y, 3.6 + pu * 0.8, 4.0 + pu * 0.9, rgba('#ffe14a', 0.25 + pu * 0.3));
       }
-      const c = rgba(this.kits[p.team].c1, 0.75);
+      const c = rgba(this.kits[p.team].c1, 0.75 * (1 - 0.75 * calm));
       this.ring(r, p.x, p.y, 1.75, 2.1, c);
       // signature trait at work: a ring in its colour, like a badge lighting up
       const sp = v.replay ? null : v.s.P[p.id];
@@ -2593,11 +2665,11 @@ export class Scene3 {
         this.ring(r, p.x, p.y, 2.2, 2.55 + pu * 0.25, rgba(TRAITS[sp.tr].color, 0.6 + pu * 0.35));
       }
     }
-    if (ex.ctrl >= 0 && v.P[ex.ctrl]) {
+    if (ex.ctrl >= 0 && v.P[ex.ctrl] && calm < 0.95) {
       const p = v.P[ex.ctrl];
       const pulse = 1 + Math.sin(v.t * 8) * 0.05;
-      this.ring(r, p.x, p.y, 2.35 * pulse, 2.95 * pulse, [1, 1, 1, 0.95]);
-      this.ring(r, p.x, p.y, 3.05 * pulse, 3.4 * pulse, rgba(p.stam > 0.25 ? '#ffe14a' : '#ff4a3a', 0.95), -Math.PI * p.stam, Math.PI * p.stam);
+      this.ring(r, p.x, p.y, 2.35 * pulse, 2.95 * pulse, [1, 1, 1, 0.95 * (1 - calm)]);
+      this.ring(r, p.x, p.y, 3.05 * pulse, 3.4 * pulse, rgba(p.stam > 0.25 ? '#ffe14a' : '#ff4a3a', 0.95 * (1 - calm)), -Math.PI * p.stam, Math.PI * p.stam);
     }
     // on defence, the man with the ball wears a spinning red target
     const bo = v.ball.owner;
@@ -2670,6 +2742,27 @@ export class Scene3 {
     const top = this.gTop;
     top.reset();
     if (this.arena.party) this.dressing(top, v, ex);
+    this.bagDraw();
+    if (this.bag) {
+      // the house lights go down, and what's on the bag lights up everything round it
+      const b = this.bag;
+      const c = rgba(BAG_LOOK[b.tier].glow);
+      const on = 1 - b.gone;
+      const k = 1.1 + b.heat * 5 + b.open * 1.4 + b.tier * 0.5;
+      this.li.dark = 0.6 + 0.3 * on;
+      this.li.disco = 0;
+      // the man behind it is a shape in the dark till it's his turn
+      this.li.spots = [[b.x, b.y, 7.4, 1.15 * on + b.heat], [0, 0, 9, 0.12 + 0.93 * b.gone]];
+      this.li.r1c = mix3([c[0] * k + 0.25, c[1] * k + 0.25, c[2] * k + 0.25], [1.5, 1.6, 1.9], b.gone);
+      this.li.r2c = mix3([c[0] * k * 0.7 + 0.2, c[1] * k * 0.7 + 0.25, c[2] * k * 0.7 + 0.35], [0.9, 1.1, 1.7], b.gone);
+    }
+    else if (this.solo) {
+      this.li.dark = 0.6;
+      this.li.disco = 0;
+      this.li.spots = [[0, 0, 9, 1.05]];
+      this.li.r1c = [1.5, 1.6, 1.9];
+      this.li.r2c = [0.9, 1.1, 1.7];
+    }
     // sound-system woofers: a thump on the beat, harder the louder the place gets
     const wf = this.mdl?.m.prop_woofer;
     if (wf && this.speakers.length) {
@@ -2726,15 +2819,15 @@ export class Scene3 {
       lo[0] = lo[2] = -10;
       hi[0] = hi[2] = 10;
     }
-    const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB], v.t);
+    const mapped = gl.castShadows(this.li.L, lo, hi, this.bagB?.n ? [this.casters, this.dyn, this.ghostB, this.bagB] : [this.casters, this.dyn, this.ghostB], v.t);
     // close cameras get a shallow focus, like a long lens at floor level
     // sharp on the man himself, even while he's still running to where the camera's looking
-    const at = v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look;
+    const at = this.focus || (v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look);
     gl.dof = close ? { at: Math.max(12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     const gloss = this.refl ? (this.slicks.length ? 0.95 : GLOSS[this.arena.surface]) : 0;
-    if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5]], gloss);
+    if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5], ...(this.bagB?.n ? ([[this.bagB, 5]] as [Batch, number][]) : [])], gloss);
     else gl.floor(this.floorB);
     gl.draw(this.aoB, true);
     gl.draw(this.boardB, false, true);
@@ -2749,6 +2842,7 @@ export class Scene3 {
     gl.draw(this.topB);
     gl.rim(1);
     gl.draw(this.dyn);
+    if (this.bagB?.n) gl.draw(this.bagB);
     gl.men();
     if (this.ghostB.n) gl.ghost(this.ghostB);
     gl.rim(0);
@@ -2760,9 +2854,9 @@ export class Scene3 {
     gl.end();
   }
 
-  /** The tail your shots wear. */
+  /** The tail your shots wear, and the ball you play with. */
   trail: Trail = TRAILS[0];
-  private gust = 0;
+  ball: Ball = BALLS[0];
 
   /** Fill the air and draw it: weather, fire, whatever the last few seconds threw up, and the ball's tail. */
   private air(v: RView, dt: number) {
@@ -2847,10 +2941,76 @@ export class Scene3 {
       }
     }
 
+    // fire standing up out of the floor
+    for (const [i, q] of fx.jets.entries()) {
+      if (q.wait > 0 || !q.on) continue;
+      const k = Math.min(1, q.on / 0.16) * Math.min(1, q.t / 0.45);
+      const sd = (i * 0.37 + q.x * 0.013 + q.y * 0.031) % 1;
+      const h = (9.5 + 2.4 * Math.sin(t * 9 + i * 2.1) + Math.max(0, 0.3 - q.on) * 22) * (0.25 + 0.75 * k);
+      M.glow(G(q.x, q.y, 3), 8.5, [2, 0.62, 0.1], 0.3 * k);
+      M.flame(G(q.x, q.y, -0.4), h, 2.1, t * 1.7 + i, sd, 1, k, [Math.sin(t * 3.1 + i) * 0.7, Math.cos(t * 2.7 + i) * 0.7]);
+      M.flame(G(q.x + 0.5, q.y - 0.4, -0.4), h * 0.72, 1.5, t * 2.1 + i * 2, (sd + 0.43) % 1, 1.15, k * 0.9);
+    }
+
     // rings running out along the floor
     for (const q of fx.waves) {
       const e = 1 - q.t / q.max;
       M.ring(q.x, q.y, q.r * (0.15 + 0.85 * (1 - (1 - e) * (1 - e))), glow(q.color, 3 * q.k), (1 - e) * (1 - e) * 0.8);
+    }
+
+    const bag = this.bag;
+    if (bag && bag.gone < 1 && bag.shut) {
+      const c = glow(BAG_LOOK[bag.tier].glow);
+      const on = 1 - bag.gone;
+      const mid = G(bag.x, bag.y, bag.z + 0.95);
+      if (bag.rays > 0) {
+        // light coming round it from behind, turning
+        const f = [this.look[0] - this.eye[0], this.look[1] - this.eye[1], this.look[2] - this.eye[2]] as V3;
+        const l = len(f) || 1;
+        const fw = sc(f, 1 / l);
+        const rt = norm([-fw[2], 0, fw[0]]);
+        const up: V3 = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]];
+        const at = add(mid, sc(fw, 2.4));
+        const n = 9 + bag.tier * 2;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + t * 0.22;
+          const w = 1 + 0.35 * Math.sin(t * 2.2 + i * 2.6);
+          const d = add(sc(rt, Math.cos(a)), sc(up, Math.sin(a)));
+          M.tail(add(at, sc(d, (7 + bag.tier * 1.6) * w)), at, 1.15, 0.12, 0, 1, sc(c, 1.5), sc(c, 2.4), 0, 0.26 * bag.rays * on * (0.6 + 0.4 * bag.heat));
+        }
+      }
+      M.glow(mid, 4.2 + bag.tier * 0.8 + bag.heat * 3, sc(c, 1.3 + bag.heat * 3), (0.14 + bag.tier * 0.07 + bag.heat * 0.5) * on);
+      if (bag.open > 0.02) {
+        // and straight up out of the top of it
+        const o = bag.open * on;
+        const yw = 0.32 + bag.yaw;
+        for (let i = -3; i <= 3; i++) {
+          const zz = i * 0.42;
+          const p = G(bag.x + Math.sin(-yw) * zz, bag.y + Math.cos(yw) * zz, bag.z + 1.0);
+          const q: V3 = [p[0], p[1] + 7.5 + Math.sin(t * 3 + i) * 0.8, p[2] + i * 0.55];
+          M.tail(q, p, 1.0, 0.42, 0, 1, sc(c, 1.8), sc(c, 3.4), 0.4, 0.3 * o);
+        }
+        M.glow(G(bag.x, bag.y, bag.z + 1.5), 2.6, sc(c, 4), 0.55 * o);
+      }
+    }
+    for (const q of fx.orbs) {
+      const e = 1 - q.t / q.max;
+      const at = G(q.x, q.y, q.z);
+      if (q.suck) {
+        M.glow(at, q.r * (0.25 + 0.75 * e * e), glow(q.color, 2.2 + e * 3), 0.35 + e * 0.65);
+        M.glow(at, q.r * 0.3 * (1.5 - e), [6, 6, 6], e * e);
+      } else M.glow(at, q.r * (0.4 + 0.6 * Math.sqrt(e)), glow(q.color, 5), (1 - e) * (1 - e));
+    }
+    for (const q of fx.bolts) {
+      const a = q.t / q.max;
+      const f = a > 0.75 ? 1 : a * (Math.sin(t * 90) > -0.2 ? 1 : 0.35);
+      const n = q.p.length - 1;
+      for (let i = 0; i < n; i++) {
+        const p0 = G(...q.p[i]);
+        const p1 = G(...q.p[i + 1]);
+        M.tail(p0, p1, 2.6 * q.w, 2.6 * q.w, 0.8, 0.8, [0.5, 1.5, 4], [0.5, 1.5, 4], 0, 0.5 * f);
+        M.tail(p0, p1, 0.5 * q.w, 0.5 * q.w, 1, 1, [2, 4, 7], [2, 4, 7], 9, f);
+      }
     }
 
     // wind off anyone going flat out
@@ -2895,6 +3055,11 @@ export class Scene3 {
         M.paper(G(p.x, p.y, p.z), [ca * W, 0, sa * W], [-sa * cb * H, sb * H, ca * cb * H], [c[0] * lit * (0.4 + amb[0] * 0.6), c[1] * lit * (0.4 + amb[1] * 0.6), c[2] * lit * (0.4 + amb[2] * 0.6)], Math.min(1, a * 3));
       } else if (k === 4) M.glow(G(p.x, p.y, p.z), p.size * (0.3 + a * 0.5), glow(p.color, 4.5), Math.min(1, a * 1.5));
       else if (k === 0) M.glow(G(p.x, p.y, p.z), 0.35, glow(p.color, 3), a);
+      else if (k === 7) {
+        // a gob of it, stringing out behind
+        const c = glow(p.color);
+        for (let i = 3; i >= 0; i--) M.drop(G(p.x - p.vx * 0.013 * i, p.y - p.vy * 0.013 * i, Math.max(0.05, p.z - p.vz * 0.013 * i)), p.size * (0.6 - i * 0.13), c, 1);
+      }
       else if (k === 6) M.fire(G(p.x, p.y, p.z), p.size * (0.75 + (1 - a) * 1.25), (1 - a) * 0.95, 1.15, (p.max * 9.7 + p.size * 2.3) % 1);
     }
 
@@ -2937,8 +3102,8 @@ export class Scene3 {
     if (!shot && b.mode !== BM.PASS && !b.hot) return;
     const at = G(b.x, b.y, Math.max(0.42, b.z));
     const tl = b.fromTeam === 0 ? this.trail : TRAILS[0];
-    const col = (i: number, hot: boolean): V3 => (hot ? [3.2, 0.75, 0.06] : tl.spin && shot ? sc(hue(v.t * 0.9 + i * 0.09) as unknown as V3, 2.6) : shot ? glow(tl.glow, 2.6) : [0.8, 0.85, 0.95]);
-    M.glow(at, shot || b.hot ? 2.1 : 1.3, b.hot ? [2.2, 0.8, 0.12] : shot ? col(0, false) : [0.6, 0.65, 0.75], 0.55);
+    const col = (i: number, hot: boolean): V3 => (hot ? [3.2, 0.75, 0.06] : tl.spin && shot ? sc(hue(tl.arc ? tl.arc[0] + (tl.arc[1] - tl.arc[0]) * (0.5 + 0.5 * Math.sin(v.t * 3 + i * 0.35)) : v.t * 0.9 + i * 0.09) as unknown as V3, 2.6) : shot ? (tl.to ? mix3(glow(tl.to, 3.2), glow(tl.glow, 2.6), Math.max(0, Math.min(1, (i / tr.length - 0.42) / 0.45))) : glow(tl.glow, 2.6)) : [0.8, 0.85, 0.95]);
+    M.glow(at, shot || b.hot ? 2.1 : 1.3, b.hot ? [2.2, 0.8, 0.12] : shot ? col(tr.length, false) : [0.6, 0.65, 0.75], 0.55);
     const n = tr.length;
     if (n < 2) return;
     const smoke = shot && tl.id === 'smoke';
@@ -2947,8 +3112,10 @@ export class Scene3 {
     const m = pts.length - 1;
     for (let i = 0; i < m; i++) {
       const hot = tr[Math.min(i + 1, n - 1)].hot;
-      const u0 = i / m;
-      const u1 = (i + 1) / m;
+      // (one that changes colour stays lit further back, so you see what it turns into)
+      const show = shot && !hot && (tl.to || tl.spin) ? 0.55 : 1;
+      const u0 = (i / m) ** show;
+      const u1 = ((i + 1) / m) ** show;
       const big = hot ? 1 : shot ? 0.78 : 0.3;
       if (smoke && !hot) M.ink(pts[i], pts[i + 1], 0.35 + (1 - u0) * 0.9, 0.35 + (1 - u1) * 0.9, u0, u1, [0.09, 0.09, 0.1], 0.37, 0.9);
       M.tail(pts[i], pts[i + 1], big * (0.35 + 0.65 * u0), big * (0.35 + 0.65 * u1), u0, u1, col(i, hot), col(i + 1, hot), shot || hot ? (smoke ? 1.2 : 5) : 0.9, shot || hot ? 0.85 : 0.6);

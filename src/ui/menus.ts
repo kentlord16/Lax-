@@ -1,4 +1,5 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
+import { bagChip } from './bag';
 import { dropChip } from './drop';
 import { nextUp, runLine, runScreen } from './run';
 import { partyCard } from './party';
@@ -139,7 +140,7 @@ export function mainMenu() {
       h(
         'div',
         { class: 'hright' },
-        dropChip(mainMenu),
+        h('div', { class: 'chips' }, dropChip(mainMenu), bagChip(mainMenu)),
         passStrip(() => passScreen(mainMenu)),
         h(
           'div',

@@ -8,6 +8,7 @@ import { lum, portrait } from '../game/render';
 import { Foe, PERKS, Perk, RAR_NAME, TWISTS, draftFor, foeFor, nextOpen, perkById, redraw, runSquares, takePerk, winPay } from '../run';
 import { backCost, dailyOpen, persist, runBack, runClose, runGame, runStart, runState, save } from '../store';
 import { between, gamePlayed } from '../ads';
+import { gains } from './bag';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, scr, topBar } from './dom';
 import { DIFFS, begin } from './game';
@@ -168,7 +169,7 @@ export function runResult(r: MatchResult, f: Foe) {
   const { res, pay } = runGame(r, f);
   if (!r.quit) gamePlayed();
   audio.play(res === 'on' ? 'win' : 'lose');
-  if (res === 'on') draftScreen({ r, f, got: pay.total, win: pay.lines[0]?.[1] ?? 0 });
+  if (res === 'on') draftScreen({ r, f, got: pay.total, win: pay.lines[0]?.[1] ?? 0, bag: pay.bag?.got });
   else if (res === 'saved') {
     nextUp();
     modal('LUCKY PENNY', [h('p', null, `${r.score[0]}–${r.score[1]}. That should have been the end of it. The penny is gone, and you keep the floor.`)], [['RUN IT BACK', () => {}, 'pri']]);
@@ -176,7 +177,7 @@ export function runResult(r: MatchResult, f: Foe) {
   else overScreen(r, f, pay.total);
 }
 
-function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number } | null) {
+function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; bag?: boolean } | null) {
   const R = runState();
   const run = R.cur!;
   const box = h('div', { class: 'cards' });
@@ -238,6 +239,7 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number } |
       { class: 'dhead' },
       h('div', { class: 'dn' }, h('b', null, String(n)), h('small', null, 'STRAIGHT')),
       h('div', { class: 'grow' }, h('h1', null, won?.f.king ? 'THE KING IS DEAD' : n === 1 ? 'YOU KEEP THE FLOOR' : n % 5 === 4 ? 'THE KING IS NEXT' : pickWord(n)), h('p', null, won ? `Beat ${crewOf(won.f.team).name} ${won.r.score[0]}–${won.r.score[1]}${won.r.ot ? ' on the next goal' : ''}. ` : '', 'Take one.')),
+      gains(() => draftScreen(won), won?.bag, true),
       won ? h('div', { class: 'dgot' }, `+$${won.got}`, won.got > won.win ? h('small', null, `WIN $${won.win} · BONUSES $${won.got - won.win}`) : null) : null,
     ),
     box,
@@ -300,7 +302,7 @@ function closeOut() {
   const sq = runSquares(run);
   const share = () => brag(`Concrete Lax · ${run.day ? `Daily Run ${run.day}` : 'Winner Stays'}: ${run.n} straight\n${sq}\nThink you can hold the floor longer?`);
   const count = h('b', null, '0');
-  const el = scr(
+  const el: HTMLElement = scr(
     'solid rend' + (nb ? ' best' : ''),
     h(
       'div',
@@ -310,6 +312,7 @@ function closeOut() {
       nb ? h('div', { class: 'enb' }, 'NEW BEST') : h('div', { class: 'enb dim' }, `BEST ${was}`),
       h('div', { class: 'esq' }, sq),
       h('div', { class: 'emeta' }, `${run.gf} for · ${run.ga} against · $${run.cash} made`),
+      gains(() => mount(el)),
     ),
     h(
       'div',

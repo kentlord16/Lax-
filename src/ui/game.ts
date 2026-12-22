@@ -10,6 +10,7 @@ import { partyResult, partyScreen } from './party';
 import { Night, cfgForParty } from '../party';
 import { School } from '../school';
 import { Dares } from '../dares';
+import { gains, xpPanel } from './bag';
 import { passPanel } from './pass';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
@@ -161,7 +162,7 @@ export function beginSchool(then: () => void) {
     m.setPaused(true);
     modal('PAUSED', [h('p', null, 'Six quick drills, then a real game.')], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
   };
-  const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, zoom: st.zoom, lefty: st.lefty, autoSprint: st.autoSprint, vibrate: st.vibrate, gameMusic: st.gameMusic, broadcast: st.broadcast, celly: save.celly, trail: save.trail, head: save.head, school: c, onPause: pause, onEnd: leave });
+  const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, zoom: st.zoom, lefty: st.lefty, autoSprint: st.autoSprint, vibrate: st.vibrate, gameMusic: st.gameMusic, broadcast: st.broadcast, celly: save.celly, trail: save.trail, head: save.head, ball: save.ball, blast: save.blast, school: c, onPause: pause, onEnd: leave });
   cur = m;
   isDemo = false;
   mount(h('div', { class: 'scr schoolui' + (st.lefty ? ' lefty' : '') }, btn('SKIP', leave, 'ghost sm')));
@@ -188,12 +189,12 @@ export function startDemo() {
 
 let heroKey = '';
 /** One of a crew, close up on a floor: what the home screen and the results stand on. */
-function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night) {
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean } = {}) {
   stopMatch();
   const cfg = defaultCfg();
   if (night) cfg.house = { ...night.big.house, ...night.small.house };
   cfg.human = [false, false];
-  cur = new Match({ canvas, teams: [t, TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, hero: { id: idx, mood, off: night ? -3 : undefined }, party: night && [night.big, night.small] });
+  cur = new Match({ canvas, teams: [t, TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...x }, party: night && [night.big, night.small] });
   heroKey = key;
   isDemo = true;
   cur.start();
@@ -201,25 +202,43 @@ function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: A
   if (import.meta.env.DEV) (window as any).__m = cur;
 }
 
-/** Your best player, on a floor somewhere in the city. */
-export function heroStage() {
+/** Your best runner. */
+export function bestMan() {
   const c = save.crew;
   let best = 0;
   for (let k = 1; k < 5; k++) if (overall(c.roster[k]) > overall(c.roster[best])) best = k;
-  const key = JSON.stringify([c.c1, c.c2, c.abbr, c.roster[best], save.head, save.celly]);
+  return best;
+}
+const anyFloor = () => ARENAS[Math.floor(Math.random() * ARENAS.length)];
+/** Somebody from your crew on his own out there, to dress up or cheer on (a copy: nothing sticks until it's saved), with
+ *  a gear bag in front of him if there's one to open. The match is handed back so the screen can run it. */
+export function soloStage(o: { id?: number; bag?: number; left: number }): Match {
+  heroOn({ ...save.crew }, o.id ?? bestMan(), 'home', anyFloor(), '', undefined, { bag: o.bag, left: o.left, solo: true });
+  return cur!;
+}
+
+/** Your best player, on a floor somewhere in the city. */
+export function heroStage() {
+  const c = save.crew;
+  const best = bestMan();
+  const key = JSON.stringify([c.c1, c.c2, c.abbr, c.cut, c.lid, c.roster[best], save.head, save.celly]);
   if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', ARENAS[Math.floor(Math.random() * ARENAS.length)], key);
   return best;
 }
 /** Your best man out on tonight's floor, with tonight's rules done to him. */
 export function partyStage(n: Night, mood: 'home' | 'win' | 'loss' = 'home') {
   const c = save.crew;
-  let best = 0;
-  for (let k = 1; k < 5; k++) if (overall(c.roster[k]) > overall(c.roster[best])) best = k;
+  const best = bestMan();
   const key = JSON.stringify(['party', n.day, n.big.id, mood, c.c1, c.c2, c.cut, c.roster[best]]);
   if (!(cur && isDemo && heroKey === key)) heroOn(c, best, mood, partyFloor(ARENAS[n.arena], n), key, n);
 }
 /** Tapped him: he does his thing. */
 export const heroShow = () => cur?.show();
+/** Anybody from any crew, on any floor: who you're about to meet, or how a run ended. */
+export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number) {
+  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, left]);
+  if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left });
+}
 
 const TIPS = [
   'Let go of SHOOT in the green for a laser.',
@@ -360,6 +379,8 @@ export function begin(spec: Spec) {
     celly: save.celly,
     trail: save.trail,
     head: save.head,
+    ball: save.ball,
+    blast: save.blast,
     onPause: () => pauseMenu(m, spec),
     onEnd: (r) => postGame(r, spec),
   });
@@ -605,7 +626,8 @@ function postGame(r: MatchResult, spec: Spec) {
   // your man of the match (a runner), on the floor it happened on
   const rank = ranked(r, spec);
   const star = rank.find((x) => x.t === 0 && x.i < 5)!;
-  heroOn(a, star.i, won ? 'win' : 'loss', spec.arena);
+  const him = () => heroOn(a, star.i, won ? 'win' : 'loss', spec.arena);
+  him();
   const row = tugRow(a, b);
   // what the game paid, and the rewarded offer under it: a broken streak back, or the winnings doubled
   const got = pay.total + chPay;
@@ -644,7 +666,7 @@ function postGame(r: MatchResult, spec: Spec) {
   // one more game is the first thing to hand when there's nothing waiting to be collected
   const again = (spec.kind === 'quick' && !spec.warm) || (spec.kind === 'circuit' && !won);
   const mode = spec.kind === 'league' ? 'LEAGUE' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
-  const el = scr(
+  const el: HTMLElement = scr(
     'result' + (won ? ' won' : ' lost'),
     h(
       'div',
@@ -661,6 +683,7 @@ function postGame(r: MatchResult, spec: Spec) {
           h('div', { class: 'rt' + (won ? '' : ' w'), style: `background:${b.c1};color:${tc(b.c1)};--c2:${b.c2}` }, h('b', null, r.score[1]), h('span', null, b.abbr)),
         ),
         h('div', { class: 'earned' + (got < 0 ? ' neg' : '') }, h('small', null, got < 0 ? 'LOST' : 'EARNED'), earnedB, h('span', { class: 'bank' }, 'BANK', cashEl)),
+        gains(() => (him(), mount(el)), pay.bag?.got),
         offer,
       ),
       h('div', { class: 'hhero' }, h('span', { class: 'plate' }, h('em', null, `#${star.p.num}`), h('b', null, shortName(star.p.name).toUpperCase()), h('small', null, star.line || 'LEFT IT ALL OUT THERE'))),
@@ -678,6 +701,7 @@ function postGame(r: MatchResult, spec: Spec) {
           close
             ? h('div', { class: 'panel near' }, h('h3', null, 'SO CLOSE', h('em', null, `$${close.reward}`)), h('div', { class: 'bounty' }, h('em', null, `${close.goal - close.prog} TO GO`), close.text, h('div', { class: 'bar' }, h('i', { style: `width:${(close.prog / close.goal) * 100}%` }))))
             : null,
+          xpPanel(pay),
           pay.pass ? passPanel(pay.pass) : null,
           ch
             ? h(

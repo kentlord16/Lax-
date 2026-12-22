@@ -12,7 +12,9 @@ import { CUT_NAMES } from '../game/crew3';
 import { Night, PARTY_CLOCK, PARTY_CUTS, Rule, TRACK, guestFor, nextCut, nightFor, partyFirst, untilMidnight } from '../party';
 import { bonusCash, partyState, save, settle } from '../store';
 import { adOffer } from './adoffer';
+import { gains } from './bag';
 import { brag, btn, h, mount, scr, topBar } from './dom';
+import { lockerScreen } from './locker';
 import { DIFFS, Spec, begin, countUp, partyStage } from './game';
 import { mainMenu } from './menus';
 
@@ -149,7 +151,8 @@ export function partyResult(r: MatchResult, spec: Spec) {
   const won = r.winner === 0;
   const pay = settle(r, 'quick', spec.diff, false, 0, { opp: { key: spec.teams[1].id, name: spec.teams[1].name }, qLen: PARTY_CLOCK, party: true });
   gamePlayed();
-  partyStage(n, won ? 'win' : 'loss');
+  const him = () => partyStage(n, won ? 'win' : 'loss');
+  him();
   audio.music('menu');
   const p = partyState();
   const got = pay.night!;
@@ -162,7 +165,8 @@ export function partyResult(r: MatchResult, spec: Spec) {
   const share = () =>
     brag(`Concrete Lax · BLOCK PARTY ${n.day.slice(5).replace('-', '/')}\n${line}\n${[...(p.log || '')].map((c) => (c === 'W' ? '🟩' : '🟥')).join('')}  ${p.w}–${p.l}${p.best ? ` · best +${p.best}` : ''}\nSame rules for everyone till midnight. Bring your crew.`);
   const bag = got.step?.bag;
-  const el = scr(
+  const again = () => (him(), mount(el));
+  const el: HTMLElement = scr(
     'party presult' + (won ? ' won' : ' lost'),
     h(
       'div',
@@ -189,17 +193,18 @@ export function partyResult(r: MatchResult, spec: Spec) {
               cash.textContent = `$${save.cash}`;
             }, `+$${dbl} BANKED`)
           : null,
+        gains(again, pay.bag?.got || bag !== undefined),
       ),
       h(
         'div',
         { class: 'pside' },
         h('div', { class: 'panel' }, h('h3', null, 'TONIGHT', h('em', null, `${p.w} W · ${p.l} L${p.best ? ` · BEST +${p.best}` : ''}`)), track(p.w, won), got.newBest ? h('div', { class: 'pnb' }, `BIGGEST WIN TONIGHT · +${got.best}`) : null),
         got.cut !== undefined
-          ? h('div', { class: 'panel pfit new' }, h('div', null, h('h3', null, 'NEW JERSEY'), h('b', null, CUT_NAMES[got.cut]), h('small', null, 'WEAR IT FROM MY CREW')))
+          ? h('button', { class: 'panel pfit new', onclick: () => (audio.play('confirm'), lockerScreen(again, 'cut')) }, h('div', null, h('h3', null, 'NEW JERSEY'), h('b', null, CUT_NAMES[got.cut]), h('small', null, 'IN YOUR LOCKER ▶')))
           : bag !== undefined
-            ? h('div', { class: 'panel pbag' + (bag ? ' gold' : '') }, h('h3', null, bag ? 'GOLD BAG' : 'GEAR BAG'), h('p', null, 'Waiting for you on the home screen.'))
+            ? h('div', { class: 'panel pbag' + (bag ? ' gold' : '') }, h('h3', null, bag ? 'GOLD BAG' : 'GEAR BAG'), h('p', null, bag ? 'Elite at the very least.' : 'Give it three taps.'))
             : fit(p.wins),
-        h('div', { class: 'panel' }, h('h3', null, 'PAYOUT'), pay.lines.slice(0, 4).map(([l, v], i) => h('div', { class: 'pay' + (v < 0 ? ' neg' : ''), style: `animation-delay:${0.2 + i * 0.14}s` }, h('span', null, l), h('b', null, `${v < 0 ? '−' : '+'}$${Math.abs(v)}`)))),
+        h('div', { class: 'panel' }, h('h3', null, 'PAYOUT'), pay.lines.slice(0, 3).map(([l, v], i) => h('div', { class: 'pay' + (v < 0 ? ' neg' : ''), style: `animation-delay:${0.2 + i * 0.14}s` }, h('span', null, l), h('b', null, `${v < 0 ? '−' : '+'}$${Math.abs(v)}`)))),
       ),
     ),
     h(

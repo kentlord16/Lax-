@@ -15,6 +15,8 @@ const TAIL = 5; // the ribbon behind a shot
 const RING = 6; // a drop hitting a wet floor
 const STAR = 7; // a floodlight seen head on
 const INK = 8; // a ribbon of smoke: covers rather than lights
+const DROP = 9; // a wet blob of paint
+const FLAME = 10; // a tall tongue of fire standing on the floor
 
 const ST = 11; // pos3 uv2 kind seed rgba
 const MAXQ = 1500;
@@ -30,7 +32,7 @@ varying vec4 vU; varying vec4 vC; varying float vH;
 void main(){
   vec2 q = vU.xy; float k = vU.z; float sd = vU.w; float r2 = dot(q, q);
   vec3 c = vC.rgb; float a = vC.a; float add = 1.0;
-  if (k < 0.5) a *= max(exp(-r2 * 4.2) - 0.015, 0.0);
+  if (k < 0.5) a *= max(exp(-r2 * 4.2) - 0.015, 0.0) * smoothstep(0.0, 1.0, vH / (sd * 0.55 + 0.001));   // (no hard line where it meets the floor)
   else if (k < 1.5) {
     float w = 1.0 - abs(q.y); float t = q.x * 0.5 + 0.5;
     a *= smoothstep(0.0, 0.9, w) * t * t * (1.0 - smoothstep(0.93, 1.0, t));
@@ -56,7 +58,7 @@ void main(){
     float g = w * w;
     float core = smoothstep(0.62, 0.92, w);
     c = c * g + vec3(sd) * core * q.x;
-    a *= q.x * smoothstep(0.0, 0.25, q.x);
+    a *= q.x * smoothstep(0.0, 0.25, q.x) * smoothstep(-0.05, 0.3, vH);
   } else if (k < 6.5) {
     float r = sqrt(r2);
     a *= smoothstep(0.5, 0.82, r) * (1.0 - smoothstep(0.86, 1.0, r));
@@ -65,10 +67,27 @@ void main(){
     float g = exp(-r2 * 34.0) * 1.6 + exp(-r2 * 7.0) * 0.32 + exp(-r2 * 2.4) * 0.07;
     float s = exp(-abs(q.y) * 34.0) * exp(-abs(q.x) * 4.2) + exp(-abs(q.x) * 34.0) * exp(-abs(q.y) * 4.2);
     a *= max(g + s * 0.5 - 0.008, 0.0);
-  } else {
+  } else if (k < 8.5) {
     float w = 1.0 - abs(q.y); float n = texture2D(uNz, vec2(q.x * 0.2 + sd, q.y * 0.06)).r;
     a *= smoothstep(0.0, 0.7, w + (n - 0.5) * 0.9) * q.x * smoothstep(0.0, 0.3, q.x);
     c *= uAmb;
+    add = 0.0;
+  } else if (k > 9.5) {
+    // q.x runs from the floor to the tip; red is the clock, green how hot
+    float u = q.x; float tm = c.r;
+    float n = texture2D(uNz, vec2(q.y * 0.09 + sd, u * 0.2 - tm * 0.62 + sd * 3.1)).r * 0.62 + texture2D(uNz, vec2(q.y * 0.2 - sd * 1.7, u * 0.42 - tm * 1.1)).g * 0.38;
+    float lick = (texture2D(uNz, vec2(sd * 2.3, u * 0.12 - tm * 0.4)).g - 0.5) * 1.5 * u;
+    float w = abs(q.y + lick);
+    float f = (1.0 - pow(u, 1.6)) * 1.15 - w * (0.95 + u * 1.5) + (n - 0.5) * (0.7 + 2.0 * u);
+    float h = clamp(f * 1.15, 0.0, 1.0);
+    a *= smoothstep(0.02, 0.3, f) * (1.0 - smoothstep(0.86, 1.0, w)) * smoothstep(0.0, 0.1, u - q.y * q.y * 0.07);
+    vec3 o = mix(vec3(0.3, 0.02, 0.0), vec3(1.7, 0.34, 0.015), smoothstep(0.0, 0.42, h));
+    c = mix(o, vec3(3.0, 1.75, 0.42), smoothstep(0.42, 1.0, h)) * vC.g;
+    add = 0.45;
+  } else {
+    a *= 1.0 - smoothstep(0.86, 1.0, r2);
+    vec3 n = vec3(q, sqrt(max(0.0, 1.0 - r2)));
+    c = c * (0.35 + uAmb * 0.55) * (0.62 + 0.5 * max(0.0, dot(n, vec3(-0.4, 0.75, 0.5)))) + 1.1 * pow(max(0.0, dot(n, normalize(vec3(-0.35, 0.6, 0.75)))), 26.0);
     add = 0.0;
   }
   if (a < 0.003) discard;
@@ -211,7 +230,7 @@ export class Motes {
   }
 
   glow(p: V3, r: number, c: V3, a = 1) {
-    this.bill(p, r, GLOWM, 0, c, a);
+    this.bill(p, r, GLOWM, r, c, a);
   }
   star(p: V3, r: number, c: V3, a = 1) {
     this.bill(p, r, STAR, 0, c, a);
@@ -219,9 +238,17 @@ export class Motes {
   puff(p: V3, r: number, c: V3, a: number, sd: number, rot = 0) {
     this.bill(p, r, PUFF, sd, c, a, rot);
   }
+  drop(p: V3, r: number, c: V3, a: number) {
+    this.bill(p, r, DROP, 0, c, a);
+  }
   /** `age` 0 just lit .. 1 burnt out, `heat` how bright. */
   fire(p: V3, r: number, age: number, heat: number, sd: number, a = 1) {
     this.bill(p, r, FIRE, sd, [age, heat, 0], a);
+  }
+
+  /** A tongue of fire from the floor at `p` up to `h`, `w` half as wide as it is at the foot; `t` keeps it moving. */
+  flame(p: V3, h: number, w: number, t: number, sd: number, heat = 1, a = 1, lean: [number, number] = [0, 0]) {
+    this.strip(p, [p[0] + lean[0], p[1] + h, p[2] + lean[1]], w, w * 0.9, 0, 1, FLAME, sd, [t, heat, 0], a);
   }
 
   /** A strip between two points, turned to face the lens. */

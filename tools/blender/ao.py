@@ -12,7 +12,7 @@ args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 path, only = args[0], set(args[1:])
 meta, meshes = clx.read(path)
 
-FLOOR = {'prop_bench', 'prop_stool', 'prop_crate', 'prop_table', 'prop_barrel', 'prop_speaker', 'fanA', 'fanB', 'fanC', 'fanAlo', 'fanBlo', 'fanClo'}
+FLOOR = {'prop_bench', 'prop_stool', 'prop_crate', 'prop_table', 'prop_barrel', 'prop_speaker', 'prop_bag', 'prop_bago', 'fanA', 'fanB', 'fanC', 'fanAlo', 'fanBlo', 'fanClo'}
 N = 96
 
 

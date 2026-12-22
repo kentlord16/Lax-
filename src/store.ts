@@ -1,5 +1,8 @@
 // Everything that persists between sessions lives in one localStorage blob.
 import { CELLYS, cellyById } from './data/cellys';
+import { Bag, DayWins, countWin, rollBag, toNextBag } from './bag';
+import { GEAR, Gear, GearKind, gearOf } from './data/gear';
+import { Pick, addXp, train, xpFrom } from './level';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, myTie, newCup, recordMine } from './cup';
@@ -97,9 +100,23 @@ export interface Save {
   drop?: DropSave;
   /** BLOCK PARTY: tonight's sheet and the lifetime count. */
   party?: PartySave;
-  /** Gear bags waiting to be opened (0 plain, 1 gold), and the jersey designs you've earned. */
+  /** Gear bags waiting to be opened (0 plain, 1 gold), how many since a good one, today's wins toward the next, and how
+   *  many you've opened. */
   bags?: number[];
+  dry?: number;
+  wd?: DayWins;
+  opened?: number;
+  /** The day an extra bag was last watched for. */
+  bagAd?: string;
+  /** The rest of the locker: jersey designs, helmet paint, balls and goal blasts earned, and the ones in use (jersey and
+   *  helmet are on the crew itself). `seen` is everything you've had a look at, so new things can say so. */
   cuts?: number[];
+  lids?: number[];
+  balls?: string[];
+  ball?: string;
+  blasts?: string[];
+  blast?: string;
+  fresh?: string[];
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -309,6 +326,10 @@ export interface Payout {
   pbs?: Pb[];
   /** BLOCK PARTY: what it did for tonight. */
   night?: PartyGain;
+  /** A win: was there a gear bag for it, and how many more until the next (0: that's all for today). */
+  bag?: { got: boolean; left: number; n: number };
+  /** What each of your six earned, and who went up a level. */
+  xp?: { slot: number; v: number; up: boolean }[];
 }
 
 export interface PassGain {
@@ -648,8 +669,10 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const rep = climb(lines, r, kind, diff, streakBefore, x);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
+  const bag = won ? bagWin() : undefined;
+  const xp = x.so ? undefined : crewXp(r, won);
   persist();
-  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp };
 }
 
 // ---------------------------------------------------------------- block party
@@ -692,9 +715,94 @@ function partyLines(lines: [string, number][], r: MatchResult): PartyGain {
   const c = PARTY_CUTS.find((q) => q.n === p.wins);
   if (c && !(save.cuts ||= []).includes(c.cut)) {
     save.cuts.push(c.cut);
+    (save.fresh ||= []).push('cut:' + c.cut);
     g.cut = c.cut;
   }
   return g;
+}
+
+// ---------------------------------------------------------------- gear bags and the locker
+
+/** A win of any kind: the 1st, 4th and 8th of the day leave a bag. */
+function bagWin() {
+  const c = countWin(save.wd, today());
+  save.wd = c.w;
+  if (c.bag) (save.bags ||= []).push(0);
+  return { got: c.bag, left: toNextBag(save.wd, today()), n: c.w.n };
+}
+export const bagsWaiting = () => save.bags?.length || 0;
+export const winsToBag = () => toNextBag(save.wd, today());
+
+const shelf = (k: GearKind): (string | number)[] => (k === 'cut' ? (save.cuts ||= []) : k === 'lid' ? (save.lids ||= []) : k === 'head' ? (save.heads ||= []) : k === 'ball' ? (save.balls ||= []) : k === 'trail' ? (save.trails ||= []) : (save.blasts ||= []));
+const key = (g: Gear) => (g.k === 'cut' || g.k === 'lid' ? +g.id : g.id);
+
+export function owns(g: Gear): boolean {
+  return g.from === 'free' || wearing(g.k) === g.id || shelf(g.k).includes(key(g));
+}
+/** What's on: jersey and helmet designs belong to the crew, the rest to you. */
+export function wearing(k: GearKind): string {
+  if (k === 'cut') return String(save.crew.cut ?? 0);
+  if (k === 'lid') return String(save.crew.lid ?? 0);
+  return (k === 'head' ? save.head : k === 'ball' ? save.ball : k === 'trail' ? save.trail : save.blast) || 'std';
+}
+/** All of it, for dressing somebody. */
+export const kit = () => ({ cut: save.crew.cut ?? 0, lid: save.crew.lid ?? 0, head: save.head, ball: save.ball, trail: save.trail });
+export function wearGear(g: Gear) {
+  if (g.k === 'cut') save.crew.cut = +g.id;
+  else if (g.k === 'lid') save.crew.lid = +g.id;
+  else if (g.k === 'head') save.head = g.id;
+  else if (g.k === 'ball') save.ball = g.id;
+  else if (g.k === 'trail') save.trail = g.id;
+  else save.blast = g.id;
+  seeGear(g);
+}
+/** Something new on the rail says so until you've looked at it. */
+export const isFresh = (g: Gear) => !!save.fresh?.includes(g.k + ':' + g.id);
+export const anyFresh = () => (save.fresh?.length || 0) > 0;
+export function seeGear(g: Gear) {
+  if (save.fresh) save.fresh = save.fresh.filter((x) => x !== g.k + ':' + g.id);
+  persist();
+}
+export const gearCount = () => [GEAR.filter(owns).length, GEAR.length] as const;
+
+/** Open the next bag: what's in it is yours from here on, whatever happens on screen. */
+export function openBag(): Bag | null {
+  const kind = save.bags?.shift();
+  if (kind === undefined) return null;
+  // (the first one ever always has something to wear in it)
+  let b = rollBag(Math.random, kind, owns, save.dry);
+  for (let i = 0; !save.opened && b.item.k !== 'gear' && i < 40; i++) b = rollBag(Math.random, kind, owns, save.dry);
+  save.opened = (save.opened || 0) + 1;
+  save.dry = b.tier >= 2 ? 0 : (save.dry || 0) + 1;
+  save.cash += b.cash;
+  if (b.item.k === 'cash') save.cash += b.item.v;
+  else if (b.item.k === 'gear') {
+    shelf(b.item.g.k).push(key(b.item.g));
+    (save.fresh ||= []).push(b.item.g.k + ':' + b.item.g.id);
+  } else addXp(save.crew.roster[b.item.slot], b.item.v);
+  persist();
+  return b;
+}
+/** One more bag a day for watching an ad. */
+export const bagAdReady = () => save.bagAd !== today();
+export function bagFromAd() {
+  save.bagAd = today();
+  (save.bags ||= []).push(0);
+  persist();
+}
+
+/** A game's worth of experience for each of your six. */
+function crewXp(r: MatchResult, won: boolean) {
+  const v = save.crew.roster.map((_, i) => xpFrom(r.stats[i] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, i === 5, won, false));
+  const top = v.slice(0, 5).indexOf(Math.max(...v.slice(0, 5)));
+  v[top] = xpFrom(r.stats[top] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, false, won, true);
+  return save.crew.roster.map((p, slot) => ({ slot, v: v[slot], up: !!addXp(p, v[slot]) }));
+}
+/** Who's got a level-up to choose. */
+export const levelUps = () => save.crew.roster.map((p, i) => ({ p, i })).filter((q) => q.p.up);
+export function takeLevel(p: PlayerDef, c: Pick) {
+  train(p, c);
+  persist();
 }
 
 // ---------------------------------------------------------------- winner stays
@@ -799,6 +907,7 @@ function grant(r: Reward): number {
   const own = r.k === 'trail' ? (save.trails ||= []) : r.k === 'head' ? (save.heads ||= []) : (save.cellys ||= []);
   if (own.includes(r.id)) return r.k === 'celly' ? cellyById(r.id).cost || DUP_CASH : DUP_CASH;
   own.push(r.id);
+  if (r.k !== 'celly' && gearOf(r.k, r.id)) (save.fresh ||= []).push(r.k + ':' + r.id);
   return 0;
 }
 

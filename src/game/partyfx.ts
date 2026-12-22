@@ -263,3 +263,24 @@ export function slick(g: Geo, q: Slick, t: number, eye: V3, lit: number) {
     }
   }
 }
+
+/** A splash of paint on the floor: a body, a few fingers, a wet shine along one side. */
+export function splat(g: Geo, q: { x: number; y: number; r: number; color: string; seed: number; t: number }) {
+  const c = rgba(q.color);
+  const k = Math.min(1, q.t / 0.09);
+  const a = 0.94 * Math.min(1, (16 - q.t) / 3);
+  const r = q.r * (0.5 + 0.5 * k);
+  const N = 18;
+  const put = (s: number, dx: number, dy: number, col: RGBA) => {
+    const m = g.vert([q.x + dx, 0.045, q.y + dy], [0, 1, 0], -1, -1, col, LIT);
+    const b = g.nv;
+    for (let i = 0; i <= N; i++) {
+      const f = (i / N) * Math.PI * 2;
+      const e = r * s * (0.72 + 0.22 * Math.sin(f * 3 + q.seed) + 0.2 * Math.pow(Math.max(0, Math.sin(f * 5 + q.seed * 2.3)), 3) + 0.12 * Math.sin(f * 8 - q.seed));
+      g.vert([q.x + dx + Math.cos(f) * e, 0.045, q.y + dy + Math.sin(f) * e], [0, 1, 0], -1, -1, col, LIT);
+    }
+    for (let i = 0; i < N; i++) g.tri(m, b + i, b + i + 1);
+  };
+  put(1, 0, 0, [c[0], c[1], c[2], a]);
+  put(0.4, r * 0.18, -r * 0.2, [c[0] * 0.6 + 0.4, c[1] * 0.6 + 0.4, c[2] * 0.6 + 0.4, a * 0.35]);
+}

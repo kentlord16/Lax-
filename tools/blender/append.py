@@ -3,11 +3,12 @@
 #   bl/bin/python tools/blender/append.py -- public/models/props.bin cup       -> prop_cup
 #   bl/bin/python tools/blender/append.py -- public/models/props.bin fanA      -> fanA and its light cut fanAlo
 #   bl/bin/python tools/blender/append.py -- public/models/props.bin -barrel   takes prop_barrel out
+#   bl/bin/python tools/blender/append.py -- public/models/bag.bin bag         the gear bag, in a file of its own: only fetched once there's one to open
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 import bpy
-import clx, crowd, props
+import bag, clx, crowd, props
 
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 path, names = args[0], args[1:]
@@ -35,6 +36,10 @@ for k in names:
         put(k + 'lo', *crowd.fan(k[3:], 1, crowd.LIGHT))
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if k == 'bag':
+        # zipped and open: the same points twice, so the game can pull one into the other
+        for nm, (v, i) in zip(('prop_bag', 'prop_bago'), bag.build()): put(nm, v, i)
+        continue
     v, i = props.export(getattr(props, k)())
     if k == 'lamp':
         # the pack format holds positions within 16 ft: ship the mast at quarter scale, drawn at 4x

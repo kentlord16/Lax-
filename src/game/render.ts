@@ -15,7 +15,7 @@ import { GL3, sharedGL } from './gl3';
 import { getCrew, peekCrew } from './crew3';
 import { getModels, peekModels } from './models';
 import { ARENAS } from './arenas';
-import { Scene3 } from './scene3d';
+import { Scene3, type Shot } from './scene3d';
 
 export const YS = 0.74;
 export const ZS = 0.95;
@@ -86,6 +86,8 @@ export interface RView {
   brk?: boolean; // someone is in alone: the camera leans in
   /** How fast the game is running against the clock on the wall (slow motion is under 1). */
   k?: number;
+  /** 0 in play .. 1 when there's nothing to press: the markers and the map get out of the picture. */
+  calm?: number;
   /** In a replay: where the ball's just been. */
   tail?: { x: number; y: number; z: number; hot: boolean }[];
 }
@@ -2203,11 +2205,13 @@ export class Renderer {
   private radar3(v: RView) {
     const g = this.ctx;
     const ui = this.ui;
+    const k = 1 - (v.calm || 0);
+    if (k < 0.02) return;
     const w = 42 * ui;
     const h = w / 0.425;
     const x = this.lefty ? this.W - w - 12 * ui : 12 * ui;
     const y = 10 * ui;
-    g.globalAlpha = 0.6;
+    g.globalAlpha = 0.6 * k;
     g.fillStyle = '#0c0d10';
     g.beginPath();
     g.roundRect(x, y, w, h, 8 * ui);
@@ -2219,7 +2223,7 @@ export class Renderer {
     g.moveTo(x, y + h / 2);
     g.lineTo(x + w, y + h / 2);
     g.stroke();
-    g.globalAlpha = 0.95;
+    g.globalAlpha = 0.95 * k;
     const mx = (wy: number) => x + ((wy + HW) / (HW * 2)) * w;
     const my = (wx: number) => y + (1 - (wx + HL) / (HL * 2)) * h;
     // creases and nets at each end
@@ -2949,6 +2953,7 @@ export class Renderer {
     g.clearRect(0, 0, this.W, this.H);
     // the air is drawn in the scene itself where the device can; otherwise it's painted on top here
     const flat = !this.gl!.gl.motes;
+    this.fx.flat = flat;
     if (flat) {
       this.lampGlow();
       this.streaks(v);
@@ -2960,7 +2965,7 @@ export class Renderer {
       this.particles();
     }
     this.overhead(v);
-    if (me && !v.replay) this.edgeArrow(v, me);
+    if (me && !v.replay && !(v.calm! > 0.4)) this.edgeArrow(v, me);
     this.switchFlash(v, me);
     this.popups();
     if (flat) this.weather(v);
@@ -3271,7 +3276,7 @@ interface Studio {
 let studio: Studio | null = null;
 let noStudio = false;
 /** Draws the Blender-built player, in kit, into a 2D canvas. False when 3D or the models aren't there. */
-function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean, face = 0.42, kit?: Kit, shadow = true): boolean {
+function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean, face = 0.42, kit?: Kit, shadow = true, shot: Shot = w < 60 ? 'bust' : 'body'): boolean {
   if (noStudio || !peekModels() || !peekCrew()) return false;
   try {
     if (!studio) {
@@ -3285,19 +3290,21 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
   }
   const st = studio;
   if (st.gl.lost) return false;
-  const key = JSON.stringify(team) + JSON.stringify(kit || '');
+  // (the jersey and lid designs are looked up as he's drawn, so a rail of them can share one scene)
+  const key = JSON.stringify({ ...team, cut: 0, lid: 0 }) + JSON.stringify(kit || '');
   if (!st.sc || st.key !== key) {
     st.sc?.dispose();
     st.sc = new Scene3(st.gl, ARENAS[0], [team, team], kit ? [kit, kit] : makeKits([team, team]), new Fx(), true);
     st.key = key;
   }
+  st.sc.teams = [team, team];
   const W = Math.round(w * dpr);
   const H = Math.round(h * dpr);
   st.gl.resize(W, H, 1);
   const gk = idx === 5;
   const p: RP = { id: idx, team: 0, gk, x: 0, y: 0, vx: 0, vy: 0, face, st: 0, stT: 0, run: 0, charge: 0, stam: 1 };
   const v: any = { s: { gritT: [0, 0], poss: -1, phase: PH.PLAY, score: [0, 0] }, ball: { owner: -1, mode: BM.HELD, x: 0, y: 0, z: 0 }, t: 0.2, P: [p] };
-  st.sc.studio(p, v, W, H, w < 60);
+  st.sc.studio(p, v, W, H, shot);
   const ctx = cv.getContext('2d')!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -3309,7 +3316,7 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
     ctx.fillStyle = gr;
     ctx.fillRect(0, 0, W, H);
   }
-  if (shadow && w >= 60) {
+  if (shadow && shot === 'body') {
     const sg = ctx.createRadialGradient(W * 0.5, H * 0.93, 0, W * 0.5, H * 0.93, W * 0.3);
     sg.addColorStop(0, 'rgba(0,0,0,0.55)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -3354,16 +3361,16 @@ export function playerSprite(team: TeamDef, idx: number, kit: Kit, face: number)
   return out;
 }
 
-export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42) {
+export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42, shot?: Shot) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = cv.clientWidth || 44;
   const h = cv.clientHeight || 52;
   cv.width = Math.round(w * dpr);
   cv.height = Math.round(h * dpr);
-  if (portrait3(cv, team, idx, w, h, dpr, bg, face)) return;
+  if (portrait3(cv, team, idx, w, h, dpr, bg, face, undefined, true, shot)) return;
   // models still on the way: show the sprite now and swap the real thing in when they land
   if (!noStudio && (!peekModels() || !peekCrew()))
-    Promise.all([getModels(), getCrew()]).then(([m, c]) => m && c && cv.isConnected && portrait(cv, team, idx, withBall, bg, face)).catch(() => {});
+    Promise.all([getModels(), getCrew()]).then(([m, c]) => m && c && cv.isConnected && portrait(cv, team, idx, withBall, bg, face, shot)).catch(() => {});
   const r: any = Object.create(Renderer.prototype);
   r.ctx = cv.getContext('2d');
   r.W = w;

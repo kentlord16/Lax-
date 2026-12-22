@@ -5,6 +5,7 @@ start-up:
 
 - `public/models/crew.bin`: the players (bodies, kit, helmets, sticks, faces, hair) with baked fold and stitch detail.
 - `public/models/props.bin`: rinkside props and the crowd.
+- `public/models/bag.bin`: the gear bag on its own, fetched only when there's one to open.
 
 Until they arrive (or on a card without WebGL2) the renderer falls back to a simple tube-and-ball figure.
 
@@ -77,6 +78,18 @@ bl/bin/python tools/blender/append.py -- public/models/props.bin cup     # adds 
   charred bed and logs. Set out past the corner boards in the street arenas; the flames, glow and embers are live.
 - `prop_speaker` and `prop_woofer` (`props.py`): a sound-system stack (bass bin, mid-top with a horn, crew-colour
   stripe) behind each end, and its woofer cones as a separate mesh that the game pumps on the beat, harder with the crowd.
+
+## The gear bag
+
+```sh
+bl/bin/python tools/blender/append.py -- public/models/bag.bin bag     # about twenty seconds
+```
+
+- `prop_bag` / `prop_bago` (`bag.py`): a duffel sewn from a tube of cloth, blown up and dropped on the floor by the cloth
+  simulation so it slumps and creases where the straps and the zip hold it. The same points in the same order, zipped and
+  open, so the game can pull it from one to the other. Painted with prop zones: body (1), webbing (2), lettering (3),
+  trim (4), metal (0) and the light in its mouth (6). `src/game/bagshow.ts` has the colours for each of the four grades
+  and moves it: the drop, the squash when it's thumped, and the light coming out of the top.
 
 ## The app icon
 

@@ -1,27 +1,19 @@
 // The Street Pass screens: the month's track, the locker for trails and stick heads, the results panel
 // and the strip on the home screen.
-import { CELLYS, cellyById } from '../data/cellys';
-import { HEADS, TRAILS, headById, trailById } from '../data/gear';
+import { cellyById } from '../data/cellys';
+import { gearOf, headById, trailById } from '../data/gear';
 import { audio } from '../game/audio';
 import { PASS_TIERS, REWARDS, Reward, TIER_XP, bonusOf, daysLeft, seasonName, tierOf, tierProgress } from '../pass';
 import { PassGain, boostReady, passState, persist, save, takeBoost, wear } from '../store';
 import { adOffer } from './adoffer';
 import { btn, h, mount, scr, topBar } from './dom';
+import { gearPic } from './gearpic';
+import { lockerBtn } from './locker';
 
 /** A little picture of a reward: cash, a comet streak, a stick head, a celly tag. */
 export function rewardPic(r: Reward, big = false): HTMLElement {
   if (r.k === 'cash') return h('div', { class: 'rw cash' + (big ? ' big' : '') }, `$${r.v}`);
-  if (r.k === 'trail') {
-    const t = trailById(r.id);
-    const bg = t.spin ? 'linear-gradient(90deg,transparent,#ff3a3a,#ffd23a,#3aff6a,#3ac8ff,#b03aff,#fff)' : `linear-gradient(90deg,transparent,rgba(${t.glow},0.9) 60%,rgb(${t.core}))`;
-    return h('div', { class: 'rw trail' + (big ? ' big' : '') }, h('i', { style: `background:${bg}` }), h('b', { style: `background:rgb(${t.core});box-shadow:0 0 10px rgb(${t.glow})` }));
-  }
-  if (r.k === 'head') {
-    const d = headById(r.id);
-    const hc = d.hc || '#e9e9e9';
-    const mesh = d.mesh || '#d6d6cf';
-    return h('div', { class: 'rw head' + (big ? ' big' : '') }, h('i', { style: `border-color:${hc};background:repeating-linear-gradient(45deg,${mesh} 0 2px,transparent 2px 5px),repeating-linear-gradient(-45deg,${mesh} 0 2px,transparent 2px 5px)` }), h('b', { style: `background:${hc}` }));
-  }
+  if (r.k === 'trail' || r.k === 'head') return h('div', { class: 'rw pic' + (big ? ' big' : '') }, gearPic(gearOf(r.k, r.id)!));
   return h('div', { class: 'rw celly' + (big ? ' big' : '') }, h('span', null, '★'), h('small', null, cellyById(r.id).name));
 }
 
@@ -119,34 +111,6 @@ export function passScreen(back: () => void) {
               setTimeout(draw, 900);
             }, '2X XP FOR YOUR NEXT 3 GAMES', 'mid')
           : h('div', { class: 'note' }, 'XP boost used today · back tomorrow');
-    const locker = (k: 'trail' | 'head') => {
-      const list = k === 'trail' ? TRAILS : HEADS;
-      const own = k === 'trail' ? save.trails || [] : save.heads || [];
-      const cur = (k === 'trail' ? save.trail : save.head) || 'std';
-      return h(
-        'div',
-        { class: 'lock' },
-        list.map((d) => {
-          const have = d.id === 'std' || own.includes(d.id);
-          const at = REWARDS.findIndex((r) => r.k === k && r.id === d.id);
-          return h(
-            'button',
-            {
-              class: 'lk' + (cur === d.id ? ' on' : '') + (have ? '' : ' no'),
-              onclick: () => {
-                if (!have) return audio.play('back');
-                wear(k, d.id);
-                audio.play('confirm');
-                draw();
-              },
-            },
-            rewardPic({ k, id: d.id }),
-            h('span', null, d.name),
-            h('small', null, cur === d.id ? 'ON' : have ? 'WEAR' : `TIER ${at + 1}`),
-          );
-        }),
-      );
-    };
     const el = scr(
       'solid pass',
       topBar('STREET PASS', back, h('div', { class: 'season' }, `${seasonName(P.m)} · ${daysLeft()} DAY${daysLeft() > 1 ? 'S' : ''} LEFT`)),
@@ -161,8 +125,7 @@ export function passScreen(back: () => void) {
           h('div', { class: 'pboost' }, boost),
         ),
         track,
-        h('div', { class: 'row', style: 'gap:10px;align-items:stretch' }, h('div', { class: 'panel grow' }, h('h3', null, 'SHOT TRAIL'), locker('trail')), h('div', { class: 'panel grow' }, h('h3', null, 'STICK HEADS'), locker('head'))),
-        h('p', { class: 'note' }, 'A new pass every month. Cosmetics only show on your side; ones you already own pay cash instead. ', `${CELLYS.length - 1} cellys, ${TRAILS.length - 1} trails and ${HEADS.length - 1} stick heads to collect.`),
+        h('div', { class: 'row', style: 'align-items:center;gap:14px' }, lockerBtn(() => passScreen(back)), h('p', { class: 'note grow' }, 'A new pass every month. Whatever you unlock goes in your locker to keep; if you already have it, it pays cash instead.')),
       ),
     );
     mount(el);

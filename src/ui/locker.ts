@@ -1,0 +1,177 @@
+// THE LOCKER: everything your crew can wear, shown on your best man as you tap it. Jerseys, lids, sticks, the ball, what
+// your shots leave behind them, what goes off when you score, and what the scorer does about it.
+import { CELLYS, cellyById } from '../data/cellys';
+import { GEAR, Gear, GearKind, KINDS, KIND_NAME, blastById } from '../data/gear';
+import { audio } from '../game/audio';
+import { PARTY_CUTS } from '../party';
+import { REWARDS } from '../pass';
+import { anyFresh, bagsWaiting, buyCelly, gearCount, isFresh, kit, owns, save, seeGear, wearGear, wearing } from '../store';
+import { bagScreen } from './bag';
+import { btn, h, mount, scr, toast, topBar } from './dom';
+import { soloStage } from './game';
+import { RARITY, RAR_CSS, bagIcon, gearPic } from './gearpic';
+
+type Tab = GearKind | 'celly';
+const TABS: [Tab, string][] = [...KINDS.map((k) => [k, { cut: 'JERSEY', lid: 'HELMET', head: 'STICK', ball: 'BALL', trail: 'TRAIL', blast: 'BLAST' }[k]] as [Tab, string]), ['celly', 'CELLY']];
+const ICONS: Record<Tab, string> = {
+  cut: 'M8 3L3 6.500l2 4L7 9.500V21h10V9.500l2 1 2-4L16 3c-1 1.800-2.400 2.600-4 2.600S9 4.800 8 3z',
+  lid: 'M4 14a8 8 0 0 1 16-1v2h-5l-1-3H4zM4 14v3l4 3M8 20v-6M14 15v5M20 15l-2 5H8M8 17h11',
+  head: 'M9 3c4-1.500 8 1 8 6 0 4-3 6-6 7l-1.500 5M9 3c-3 1-4 4-3 7 1 2.500 3 4 5 6M8.500 6.500l6 6M12 4.500l-5 5.500M15.500 7l-6 6.500',
+  ball: 'M12 3a9 9 0 1 0 .1 0zM4 9c4 2.500 12 2.500 16 0M4 15.500c4-2.500 12-2.500 16 0',
+  trail: 'M17 8.500a3.500 3.500 0 1 0 .1 0zM12 9L3 7M11.500 12H5M12 15l-7 3',
+  blast: 'M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.500 3.500M15.500 15.500L19 19M19 5l-3.500 3.500M8.500 15.500L5 19',
+  celly: 'M12 3a2.300 2.300 0 1 0 .1 0zM4 4l5 6h6l5-6M9.500 10v6L7 21.500M14.500 10v6l2.500 5.500M9.500 16h5',
+};
+let tab: Tab = 'cut';
+
+/** How you get it. */
+export function whence(g: Gear): [string, string] {
+  if (g.from === 'pass') return [`TIER ${REWARDS.findIndex((r) => r.k === g.k && 'id' in r && r.id === g.id) + 1}`, 'Comes with the Street Pass this month.'];
+  if (g.from === 'party') return [`${PARTY_CUTS.find((c) => String(c.cut) === g.id)?.n ?? ''} PARTY WINS`, `BLOCK PARTY wins, all told. You have ${save.party?.wins ?? 0}.`];
+  return ['GEAR BAG', 'Turns up in gear bags: your 1st, 4th and 8th win of the day.'];
+}
+
+export function lockerScreen(back: () => void, first?: Tab) {
+  if (first) tab = first;
+  const m = soloStage({ left: 0.27 });
+  const grid = h('div', { class: 'lkgrid' });
+  const line = h('div', { class: 'lkline' });
+  const rail = h('div', { class: 'lkrail' });
+  const cash = h('div', { class: 'cash' }, `$${save.cash}`);
+
+  const says = (title: string, text: string, col: string, act?: HTMLElement | null) => {
+    line.style.setProperty('--rc', col);
+    line.replaceChildren(h('div', { class: 'grow' }, h('b', null, title), h('span', null, text)), ...(act ? [act] : []));
+  };
+
+  const drawRail = () =>
+    rail.replaceChildren(
+      ...TABS.map(([k, n]) => {
+        const el = h('button', {
+          class: (k === tab ? 'on' : '') + (save.fresh?.some((f) => f.startsWith(k + ':')) ? ' new' : ''),
+          onclick: () => {
+            if (k === tab) return;
+            tab = k;
+            audio.play('click');
+            drawRail();
+            draw();
+          },
+        });
+        el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICONS[k]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        el.append(h('span', null, n));
+        return el;
+      }),
+    );
+
+  /** Back to what's really being worn, before looking at something else. */
+  const redress = () => m.wears(kit());
+
+  const draw = () => {
+    redress();
+    if (tab === 'celly') return drawCelly();
+    const k = tab;
+    const items = GEAR.filter((g) => g.k === k);
+    const tiles = new Map<Gear, HTMLElement>();
+    let at = items.find((g) => wearing(k) === g.id) || items[0];
+    const mark = () => {
+      for (const [g, el] of tiles) {
+        const on = wearing(k) === g.id;
+        el.classList.toggle('on', on);
+        el.classList.toggle('at', g === at);
+        el.classList.toggle('new', isFresh(g));
+        el.querySelector('i.st')!.textContent = on ? 'ON' : owns(g) ? '' : whence(g)[0];
+      }
+    };
+    const look = (g: Gear) => {
+      at = g;
+      const have = owns(g);
+      if (have) wearGear(g);
+      redress();
+      m.tryOn(g.k, g.id);
+      if (g.k !== 'trail' && g.k !== 'ball') m.show();
+      audio.play(have ? 'confirm' : 'click');
+      if (have) audio.buzz(15);
+      const what = [RARITY[g.r], KIND_NAME[g.k]].filter(Boolean).join(' ');
+      if (have) says(g.name, g.k === 'blast' ? blastById(g.id).d : `${what} · it’s on.`, RAR_CSS[g.r]);
+      else says(g.name, whence(g)[1], RAR_CSS[g.r], g.from === 'bag' && bagsWaiting() ? btn(`OPEN A BAG (${bagsWaiting()})`, () => bagScreen(() => lockerScreen(back)), 'sm pri') : null);
+      mark();
+      drawRail();
+      count.textContent = tally();
+    };
+    grid.className = 'lkgrid k-' + k;
+    grid.replaceChildren(
+      ...items.map((g) => {
+        const el = h('button', { class: 'gt' + (owns(g) ? '' : ' no'), style: `--rc:${RAR_CSS[g.r]}`, onclick: () => look(g) }, gearPic(g), h('b', null, g.name), h('i', { class: 'st' }));
+        tiles.set(g, el);
+        return el;
+      }),
+    );
+    mark();
+    grid.scrollTop = 0;
+    says(at.name, `${KIND_NAME[k]} · ${items.filter(owns).length} of ${items.length} yours`, RAR_CSS[at.r]);
+    if (k === 'ball' || k === 'trail') m.tryOn(k, at.id);
+  };
+
+  const drawCelly = () => {
+    const own = save.cellys ?? [];
+    let at = cellyById(save.celly).id;
+    const cards = () =>
+      CELLYS.map((c) => {
+        const got = c.cost === 0 || own.includes(c.id);
+        const on = cellyById(save.celly).id === c.id;
+        return h(
+          'button',
+          {
+            class: 'gt cy' + (got ? '' : ' no') + (on ? ' on' : '') + (at === c.id ? ' at' : ''),
+            style: '--rc:#ff7a1a',
+            onclick: () => {
+              at = c.id;
+              if (got) buyCelly(c.id);
+              audio.play(got ? 'confirm' : 'click');
+              m.celly(c.id);
+              grid.replaceChildren(...cards());
+              says(c.name, c.d, '#ff7a1a', got ? null : btn(`BUY · $${c.cost}`, () => {
+                if (save.cash < c.cost) {
+                  audio.play('back');
+                  return toast(`NEED $${c.cost - save.cash} MORE`);
+                }
+                buyCelly(c.id);
+                audio.play('cash');
+                cash.textContent = `$${save.cash}`;
+                m.celly(c.id);
+                drawCelly();
+              }, 'sm pri'));
+            },
+          },
+          h('b', null, c.name),
+          h('small', null, c.d),
+          h('i', { class: 'st' }, on ? 'ON' : got ? '' : `$${c.cost}`),
+        );
+      });
+    grid.className = 'lkgrid k-celly';
+    grid.replaceChildren(...cards());
+    const c = cellyById(at);
+    says(c.name, c.d, '#ff7a1a');
+    m.celly(at);
+  };
+
+  const tally = () => gearCount().join(' / ');
+  const count = h('b', null, tally());
+  const n = bagsWaiting();
+  mount(
+    scr(
+      'locker',
+      topBar('THE LOCKER', back, h('div', { class: 'lkcount' }, h('small', null, 'COLLECTED'), count), n ? h('button', { class: 'gchip hot', onclick: () => (audio.play('confirm'), bagScreen(() => lockerScreen(back))) }, bagIcon(save.bags?.[0] ? 3 : 0, 'mini'), h('span', null, h('b', null, 'GEAR BAG')), h('em', null, n > 1 ? `×${n} ▶` : 'OPEN ▶')) : null, cash),
+      h('div', { class: 'lkmid' }, h('button', { class: 'lkhero', 'aria-label': 'Celebrate', onclick: () => (audio.play('cheer', { vol: 0.4 }), m.show()) }), h('div', { class: 'lkside' }, rail, grid, line)),
+    ),
+  );
+  drawRail();
+  draw();
+  if (import.meta.env.DEV) (window as any).__lk = { tab: (t: Tab) => ((tab = t), drawRail(), draw()), m };
+}
+
+/** A way in, with a mark on it when something in there hasn't been looked at. */
+export function lockerBtn(back: () => void, cls = '') {
+  return h('button', { class: 'btn lkbtn ' + cls + (anyFresh() ? ' new' : ''), onclick: () => (audio.unlock(), audio.play('click'), lockerScreen(back)) }, h('span', null, 'THE LOCKER', h('small', null, `${gearCount().join(' of ')} collected`)));
+}
+export { seeGear };

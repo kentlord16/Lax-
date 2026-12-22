@@ -1,13 +1,15 @@
 // My Crew: team identity, lineup, create / edit / upgrade players.
-import { CELLYS, cellyById } from '../data/cellys';
 import { overall, teamOverall } from '../data/teams';
 import { audio } from '../game/audio';
 import { SKIN, portrait } from '../game/render';
 import { TRAITS, type Trait, traitsFor } from '../sim/traits';
 import type { PlayerDef } from '../sim/types';
-import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, TRAIT_MAX, buyCelly, learnTrait, newCustomPlayer, persist, save, traitCost, traitRoom, upgrade, upgradeCost } from '../store';
+import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, TRAIT_MAX, learnTrait, newCustomPlayer, persist, save, traitCost, traitRoom, upgrade, upgradeCost } from '../store';
 import { btn, h, modal, mount, scr, seg, toast, topBar } from './dom';
+import { LV_MAX, needFor, progress } from '../level';
 import { startDemo } from './game';
+import { levelScreen } from './levels';
+import { lockerBtn } from './locker';
 import { mainMenu } from './menus';
 
 const POS_NAME: Record<string, string> = { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENCE', G: 'GOALIE' };
@@ -44,6 +46,7 @@ export function crewScreen() {
           },
           cv,
           h('div', { class: 'nm' }, h('b', null, `#${p.num} ${p.name}`), h('span', null, SLOT_ROLE[i], p.trait ? h('i', { class: 'trtag', style: `--tc:${TRAITS[p.trait].color}` }, '★ ' + TRAITS[p.trait].name) : null)),
+          h('div', { class: 'plv' + (p.up ? ' up' : '') }, h('b', null, p.up ? '▲' : `LV ${p.lv || 1}`), h('div', { class: 'bar' }, h('i', { style: `width:${(p.up ? 1 : progress(p)) * 100}%` }))),
           h('div', { class: 'ov' }, overall(p)),
         );
         requestAnimationFrame(() => portrait(cv, crew, i));
@@ -150,6 +153,13 @@ export function crewScreen() {
                 })
               : h('div', { class: 'note' }, 'The last slot always plays goal.'),
           ),
+        ),
+        h(
+          'div',
+          { class: 'lvrow' + (p.up ? ' up' : '') },
+          h('b', null, `LEVEL ${p.lv || 1}`),
+          h('div', { class: 'bar' }, h('i', { style: `width:${(p.up ? 1 : progress(p)) * 100}%` })),
+          p.up ? btn(`PICK ${p.up > 1 ? `${p.up} UPGRADES` : 'AN UPGRADE'} ▲`, () => levelScreen(crewScreen), 'sm pri') : h('small', null, (p.lv || 1) >= LV_MAX ? 'AS GOOD AS HE GETS' : `${p.xp || 0} / ${needFor(p.lv || 1)} XP`),
         ),
         h('div', { style: 'margin-top:8px' }, attrs),
         traitRow(p),
@@ -304,52 +314,6 @@ export function crewScreen() {
     document.getElementById('ui')!.appendChild(ov);
   };
 
-  /** The celebration locker: buy one with cash, put on any you own. */
-  const cellyBtn = h('button', { class: 'btn sm celbtn' });
-  const drawCellyBtn = () => {
-    cellyBtn.replaceChildren(h('span', null, 'GOAL CELLY'), h('b', null, cellyById(save.celly).name));
-  };
-  drawCellyBtn();
-  cellyBtn.onclick = () => {
-    audio.play('click');
-    const list = h('div', { class: 'cels' });
-    const draw = () => {
-      const own = save.cellys ?? [];
-      const on = cellyById(save.celly).id;
-      list.replaceChildren(
-        ...CELLYS.map((c) => {
-          const got = c.cost === 0 || own.includes(c.id);
-          const tag = c.id === on ? 'ON' : got ? 'USE' : `$${c.cost}`;
-          return h(
-            'button',
-            {
-              class: 'cel' + (c.id === on ? ' on' : '') + (!got && save.cash < c.cost ? ' poor' : ''),
-              onclick: () => {
-                if (c.id === on) return;
-                if (!got && save.cash < c.cost) {
-                  audio.play('back');
-                  toast(`NEED $${c.cost - save.cash} MORE`);
-                  return;
-                }
-                buyCelly(c.id);
-                audio.play(got ? 'click' : 'cash');
-                if (!got) toast(`${c.name} · YOURS`);
-                cashEl.textContent = `$${save.cash}`;
-                drawCellyBtn();
-                draw();
-              },
-            },
-            h('div', null, h('b', null, c.name), h('span', null, c.d)),
-            h('i', null, tag),
-          );
-        }),
-      );
-    };
-    draw();
-    const ov = h('div', { class: 'over' }, h('div', { class: 'modal', style: 'min-width:min(460px,92vw)' }, h('h2', null, 'GOAL CELLY'), h('p', null, 'What your scorer does after he buries one. Pure style, paid in cash.'), list, h('div', { class: 'foot' }, btn('DONE', () => ov.remove(), 'ghost'))));
-    document.body.append(ov);
-  };
-
   const colour = (key: 'c1' | 'c2' | 'c3') =>
     h('input', {
       type: 'color',
@@ -405,7 +369,7 @@ export function crewScreen() {
               colour('c2'),
               colour('c3'),
             ),
-            cellyBtn,
+            lockerBtn(crewScreen, 'celbtn'),
           ),
           listEl,
         ),

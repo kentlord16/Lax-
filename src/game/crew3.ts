@@ -129,7 +129,7 @@ in vec3 aP; in vec2 aLO; in vec3 aN; in float aCd; in vec4 aT; in vec4 aB; in ve
 uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow;
 const float ALB = 0.84;
 const float MAT[26] = float[26](${MAT.map((m) => m.toFixed(1)).join(', ')});
-out vec3 vN; out vec4 vC; out float vF; out float vD; out vec3 vW; out float vO; out vec2 vMU; out vec2 vAB; out vec4 vTg; flat out int vRow; flat out int vCd;
+out vec3 vN; out vec4 vC; out float vF; out float vD; out vec3 vW; out float vO; out vec2 vMU; out vec2 vAB; out vec4 vTg; out vec3 vRs; flat out int vRow; flat out int vCd;
 ${SKINNING}
 void main(){
   int r = int(uRw[gl_InstanceID] + 0.5);
@@ -144,7 +144,7 @@ void main(){
   vF = MAT[z];
   // a touch of shade toward the feet, so bodies don't look pasted on
   vO = aLO.y * (0.62 + 0.38 * sqrt(clamp(w.y / 7.4, 0.0, 1.0)));
-  vMU = aM; vAB = aAB / 4096.0; vRow = r; vCd = cd;
+  vMU = aM; vAB = aAB / 4096.0; vRs = aP / 2048.0; vRow = r; vCd = cd;
   vec4 ww = vec4(w, 1.0);
   if (uShadow > 0.5) ww = uSh * ww;
   gl_Position = uVP * ww;
@@ -164,7 +164,7 @@ void main(){
 /** Goes in front of the main fragment shader's body: kit designs drawn from where on the cloth a point is. */
 export const CREW_FS = `
 uniform highp sampler2D uPl; uniform sampler2D uMap; uniform sampler2D uInk; uniform float uGk;
-in vec2 vMU; in vec2 vAB; in vec4 vTg; flat in int vRow; flat in int vCd;
+in vec2 vMU; in vec2 vAB; in vec4 vTg; in vec3 vRs; flat in int vRow; flat in int vCd;
 vec3 pal(int i){ return pow(texelFetch(uPl, ivec2(${PAL} + i, vRow), 0).rgb, vec3(2.2)) * 0.84; }
 vec4 kit(int i){ return texelFetch(uPl, ivec2(${KIT} + i, vRow), 0); }
 /** 1 inside (d under zero), 0 outside, one pixel of blend. */
@@ -293,6 +293,25 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
       else if (d == 1) c.rgb = mix(c.rgb, c2, up * band(az, 0.10, 0.034));
       else if (d == 3) c.rgb = mix(c.rgb, c2, aa(-q.x));
       else if (d == 4) c.rgb = mix(c.rgb, c2, up * aa(0.30 + 0.05 * sin(q.y * 26.0) - az));
+      else if (d == 5) {
+        // fire from over the visor, licking back along the shell in tongues
+        float th = atan(abs(vRs.z), vRs.x + 0.12) / 3.1416;
+        float l = q.y * 4.3 + 0.35 * sin(th * 11.0) + th * 0.9, k = floor(l), t = 1.0 - abs(fract(l) - 0.5) * 2.0;
+        float e = th - 0.17 - (0.40 + 0.13 * sin(k * 2.6 + 1.0)) * pow(t, 1.35);
+        c.rgb = mix(c.rgb, mix(c2, vec3(1.0, 0.86, 0.28), 0.8), aa(e));
+        c.rgb = mix(c.rgb, c2, aa(e + 0.055));
+      } else if (d == 6) {
+        vec2 g = vec2(atan(vRs.z, vRs.x + 0.12) * 4.456, q.y * 8.5); float ck = mod(floor(g.x) + floor(g.y), 2.0);
+        c.rgb = mix(c.rgb, mix(c.rgb, c2, mix(ck, 0.5, smoothstep(0.4, 1.0, fwidth(g.x)))), aa(-0.13 - q.y));
+      } else if (d == 7) {
+        // a bolt down each side
+        float x = vRs.x, y = q.y - 0.02;
+        float hi = max(abs(x + 0.03 - 0.5 * y) - 0.115, max(-y, y - 0.40));
+        float lo = max(abs(x - 0.07 - 0.5 * y) - 0.13 * (y + 0.38) / 0.42, max(-0.38 - y, y - 0.055));
+        float e = max(min(hi, lo), 0.15 - az);
+        c.rgb = mix(c.rgb, pal(${C.THIRD}), aa(e - 0.032));
+        c.rgb = mix(c.rgb, c2, aa(e));
+      }
       c.rgb = mix(c.rgb, c2, aa(q.y + mix(0.43, 0.52, uGk) - 0.04 * az));
     }
   } else if (part == 7) {
