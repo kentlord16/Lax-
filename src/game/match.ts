@@ -4,6 +4,7 @@ import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
 import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
+import type { School } from '../school';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
@@ -73,6 +74,8 @@ export interface MatchOpts {
   goal?: string;
   /** WINNER STAYS: both sides' perks for the HUD, and what the opening card says. */
   run?: { mine: Badge[]; theirs: Badge[]; title: string; sub: string };
+  /** The first-minute drills instead of a game. */
+  school?: School;
   /** A cup final: win it and your top scorer lifts the trophy at the horn. */
   trophy?: string;
   onPause?: () => void;
@@ -184,6 +187,10 @@ export class Match {
     this.quiet = o.mode === 'demo';
     this.s = createState(o.cfg, o.teams, o.seed ?? (Math.random() * 1e9) | 0);
     if (o.stage) stageMoment(this.s, o.stage);
+    if (o.school) {
+      o.cfg.drill = o.school;
+      o.school.set(this.s);
+    }
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
     this.r.persp = true;
@@ -411,6 +418,31 @@ export class Match {
     return i;
   }
 
+  /** School: what the last tick earned, out loud, and the bell when it's over. */
+  private lesson(c: School) {
+    const n = c.i;
+    const r = c.see(this.s);
+    if (c.i !== n) {
+      this.fx.flash = 0.35;
+      this.fx.flashColor = '#0c0d10';
+      this.fx.banners.length = this.fx.parts.length = this.fx.pops.length = this.fx.flares.length = 0;
+      this.flarePend = null;
+      this.prev.ok = false;
+      this.r.follow(this.s.ball.x, this.s.ball.y, 0, true);
+    }
+    if (c.over) return this.finish({});
+    if (!r) return;
+    const again = r[0] === '!';
+    const a = this.o.audio;
+    a.play(again ? 'whiff' : 'confirm');
+    // a goal has its own banner
+    if (!again) {
+      if (this.s.phase !== PH.GOAL) this.fx.banner(r, '', '#2bd65b', '#0c0d10', false, 1.2);
+      a.play('cheer', { vol: 0.5 });
+      if (this.o.vibrate !== false) a.buzz(30);
+    }
+  }
+
   private endReplay() {
     this.replay = null;
     this.frames.length = 0;
@@ -432,6 +464,18 @@ export class Match {
     if (!this.paused) {
       this.t += dt;
       const raw = this.ctl.read();
+      const sch = o.school;
+      if (sch) {
+        // only what's been taught so far does anything
+        const on = sch.on;
+        raw.a &&= on.includes('a');
+        raw.b &&= on.includes('b');
+        raw.c &&= on.includes('c');
+        if (sch.slow(this.s)) {
+          this.slow = 0.06;
+          this.slowK = 0.3;
+        }
+      }
       this.lastRaw = raw;
       const sim = this.toSim(raw, dt);
       this.lastIn = sim;
@@ -551,6 +595,7 @@ export class Match {
             if (o.mode === 'host') for (const e of s.ev) this.pend.push({ ...e });
           }
           if (o.judge && !this.verdict) this.callIt(o.judge(s, s.ev));
+          if (sch) this.lesson(sch);
           if ((s.tick & 1) === 0) {
             this.record();
             if (o.mode === 'host') {
@@ -788,7 +833,13 @@ export class Match {
       g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
       this.fight.draw(g, r.W, r.H);
       this.ctl.draw(g, { a: 'JAB', b: 'HAYMAKER', c: 'BLOCK' }, 0, false, 0, this.t, r.kits[0].c1);
-    } else r.draw(v);
+    } else {
+      if (this.o.school) {
+        r.lesson = this.o.school.card;
+        this.ctl.teach = r.lesson.key;
+      }
+      r.draw(v);
+    }
     if (this.resumeT > 0) {
       this.resumeT -= dt;
       const g = r.ctx;
@@ -884,6 +935,11 @@ export class Match {
 
   private labels(): Labels {
     const s = this.s;
+    if (this.o.school) {
+      const on = this.o.school.on;
+      const d = this.o.school.i === 4;
+      return (this.lab = { a: on.includes('a') ? 'PASS' : '', b: on.includes('b') ? (d ? 'CHECK' : 'SHOOT') : '', c: on.includes('c') ? (d ? 'HIT' : 'DODGE') : '' });
+    }
     if (s.phase === PH.FACEOFF) return (this.lab = { a: '', b: 'DRAW', c: '' });
     // dead ball: hold the last labels rather than flicker to the other side's
     if (s.phase !== PH.PLAY && this.lab) return this.lab;
@@ -905,6 +961,7 @@ export class Match {
 
   /** Nobody between the carrier and the net, and he's going: call it, once. */
   private breakaway() {
+    if (this.o.school) return;
     const s = this.s;
     const b = s.ball;
     let who = -1;

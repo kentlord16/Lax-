@@ -4193,3 +4193,24 @@ input.codein {
   font-size: 12px;
   color: var(--dim);
 }
+
+/* the first minute */
+.scr.schoolui {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  pointer-events: none;
+  animation: none;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding-right: calc(56px + var(--sar));
+}
+.scr.schoolui.lefty {
+  align-items: flex-start;
+  padding-left: calc(56px + var(--sal));
+}
+.scr.schoolui .btn {
+  pointer-events: auto;
+  background: rgba(12, 13, 16, 0.6);
+  color: #fff;
+}

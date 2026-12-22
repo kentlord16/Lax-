@@ -349,7 +349,7 @@ function firstRunner(s: S, t: number): P | null {
 
 // ---------------------------------------------------------------- possession
 
-function setOwner(s: S, pid: number) {
+export function setOwner(s: S, pid: number) {
   const b = s.ball;
   const p = s.P[pid];
   const t = p.team;
@@ -646,7 +646,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   let tyy = ty;
   const rz = rnd(s);
   let tz = Number.isFinite(aimZ) ? clamp(aimHeight(aimZ) + (rz - 0.5) * 0.7, 0.4, GOAL_H - 0.4) : 0.6 + rz * (GOAL_H - 1.1);
-  if (rnd(s) < wide) {
+  if (s.cfg.drill && t === 0) out = OUT.GOAL;
+  else if (rnd(s) < wide) {
     out = OUT.WIDE;
     if (rnd(s) < 0.3) tz = GOAL_H + 1 + rnd(s) * 3;
     else tyy = (ty >= 0 ? 1 : -1) * (GOAL_HALF + 0.9 + rnd(s) * 2.5);
@@ -1788,7 +1789,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
     // at a jog, so a moment's thought doesn't leave a pylon in the lane
     const t = p.team;
     const bt = ballTeam(s);
-    if (!p.gk && bt >= 0 && bt !== t && Math.hypot(it.mx, it.my) < 0.1) {
+    if (!p.gk && bt >= 0 && bt !== t && !s.cfg.drill && Math.hypot(it.mx, it.my) < 0.1) {
       s.idle[t] += DT;
       if (s.idle[t] > 0.7) {
         resetIntent2();
@@ -1799,7 +1800,8 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         it.my = it2.my * k;
       }
     } else s.idle[t] = 0;
-  } else aiIntent(s, p, it);
+  } else if (s.cfg.drill && !p.gk) s.cfg.drill.think(s, p, it);
+  else aiIntent(s, p, it);
   if (!live) {
     it.pass = it.charge = it.shoot = it.dodge = it.check = it.hit = it.grit = it.sw = it.call = false;
   }
@@ -2225,7 +2227,7 @@ export function step(s: S, inp: [Input, Input]) {
       if (s.phase !== PH.PLAY) break;
       collide(s);
       ballTick(s);
-      if (s.phase !== PH.PLAY) break;
+      if (s.phase !== PH.PLAY || s.cfg.drill) break;
       rulesTick(s);
       if (s.phase !== PH.PLAY) break;
       s.clock -= DT;

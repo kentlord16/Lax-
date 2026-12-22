@@ -268,6 +268,8 @@ export interface Cfg {
   mods?: [Mods, Mods];
   /** The ball starts gold: the opening goal counts two for whoever gets it. */
   goldStart?: boolean;
+  /** The first-minute drills: a script moves everyone but you, there are no clocks, and your shots go in. */
+  drill?: { think(s: S, p: P, it: Intent): void };
 }
 
 export interface S {

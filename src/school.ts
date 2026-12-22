@@ -1,0 +1,295 @@
+// The first minute: five short drills on a live floor, one control each. Everyone but you and the
+// men in the drill sits on the bench; the script moves them, watches the sim's events and says what's next.
+// Pure: no drawing, no sound (Match draws the card and the ring).
+import { setOwner } from './sim/sim';
+import { BM, DT, type Ev, HW, type Intent, type P, PH, PS, type S } from './sim/types';
+
+export type Key = 'stick' | 'a' | 'b' | 'c';
+
+export interface Card {
+  /** Which drill, of how many. */
+  n: number;
+  of: number;
+  title: string;
+  line: string;
+  /** The control to light up. */
+  key: Key | null;
+  /** Somewhere to run to. */
+  ring?: [number, number];
+}
+
+interface Drill {
+  title: string;
+  /** What to do, on glass and on keys. */
+  say: [string, string];
+  key: Key;
+  /** Buttons that work in this one. */
+  on: string;
+  ring?: [number, number];
+  /** id: [x, y, facing] for the men in it. */
+  men: Record<number, [number, number, number]>;
+  ball: number;
+  /** Moves a man the script runs (not yours). */
+  think?: (c: School, s: S, p: P, it: Intent) => void;
+  /** What to shout when it's done; with '!' in front it's another go. */
+  see: (c: School, s: S, evs: Ev[]) => string | null;
+}
+
+const ME = 0;
+const MATE = 1;
+const MAN = 6;
+const PI = Math.PI;
+/** Close enough to swing at you: the moment to dodge. */
+const SWING = 6.4;
+
+const DRILLS: Drill[] = [
+  {
+    title: 'RUN',
+    say: ['Drag your left thumb. Get to the ring.', 'W A S D or the arrows. Get to the ring.'],
+    key: 'stick',
+    on: '',
+    ring: [14, -11],
+    men: { [ME]: [-16, 7, 0] },
+    ball: ME,
+    see: (_c, s) => {
+      const p = s.P[ME];
+      return Math.hypot(p.x - 14, p.y + 11) < 5.5 ? 'THERE YOU GO' : null;
+    },
+  },
+  {
+    title: 'SHOOT',
+    say: ['Hold SHOOT. Let go when it turns green.', 'Hold K. Let go when it turns green.'],
+    key: 'b',
+    on: 'b',
+    men: { [ME]: [58, -5, 0], 11: [85, 0, PI] },
+    ball: ME,
+    see: (c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'fake') c.line = 'That was a tap. Hold it down, then let go.';
+        if (e.k === 'shot') c.green = !!e.s?.includes('perfect');
+        if (e.k === 'goal') return c.green ? 'RIGHT IN THE GREEN' : 'GOAL! GREEN GOES IN MORE OFTEN';
+      }
+      if (s.P[ME].x > 80 || s.P[ME].x < 20) return '!Closer. Then hold SHOOT.';
+      return null;
+    },
+  },
+  {
+    title: 'PASS',
+    say: ['Point at your open man. Tap PASS.', 'Point at your open man. Press J.'],
+    key: 'a',
+    on: 'ab',
+    men: { [ME]: [44, -15, 0.3], [MATE]: [62, 12, PI], [MAN]: [52, -11, PI], 11: [85, 0, PI] },
+    ball: ME,
+    think: (_c, s, p, it) => {
+      // the open man waits for it; the other one keeps you honest
+      if (p.id === MATE) return;
+      const b = s.P[ME];
+      const d = Math.hypot(b.x - p.x, b.y - p.y) || 1;
+      if (d > 5 && s.ball.owner === ME) {
+        it.mx = ((b.x - p.x) / d) * 0.35;
+        it.my = ((b.y - p.y) / d) * 0.35;
+      }
+    },
+    see: (c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'catch' && e.p === MATE) {
+          c.title = 'FINISH IT';
+          c.line = c.touch ? 'Hold SHOOT and slide your thumb to a green corner.' : 'Hold K and steer to a green corner.';
+          c.key = 'b';
+        }
+        if (e.k === 'goal') return c.title === 'FINISH IT' ? 'TIC. TAC. GOAL.' : 'KEPT IT. THAT WORKS TOO';
+      }
+      if (s.ball.owner >= 6) return '!Try that pass again.';
+      return null;
+    },
+  },
+  {
+    title: 'DODGE',
+    say: ['Here he comes. Tap DODGE as he swings.', 'Here he comes. Press L as he swings.'],
+    key: 'c',
+    on: 'c',
+    // in from the side, so your own man never hides him
+    men: { [ME]: [14, 5, 0], [MAN]: [42, -8, PI], 11: [85, 0, PI] },
+    ball: ME,
+    think: (c, s, p, it) => {
+      const b = s.P[ME];
+      if (p.x < b.x - 3) return; // beaten
+      // heads for where you're going to be, not where you are
+      const far = Math.hypot(b.x - p.x, b.y - p.y);
+      const lead = Math.min(0.6, far / 34);
+      const dx = b.x + b.vx * lead - p.x;
+      const dy = b.y + b.vy * lead - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const k = far > 12 ? 0.85 : 0.6;
+      it.mx = (dx / d) * k;
+      it.my = (dy / d) * k;
+      it.spr = far > 12;
+      if (far < 4.6 && c.t > 0.8) it.check = true;
+    },
+    see: (c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'ankles') return 'BROKE HIS ANKLES';
+        if (e.k === 'dodge' && e.p === ME) c.dodged = c.t;
+        if (e.k === 'strip' || e.k === 'hit') return '!He got you. Dodge a beat sooner.';
+      }
+      const me = s.P[ME];
+      const man = s.P[MAN];
+      if (me.x > man.x + 5 && c.dodged > 0) return 'GONE';
+      if (me.x > man.x + 5 || me.x < -30) return '!Run at him, then dodge.';
+      return null;
+    },
+  },
+  {
+    title: 'HIT',
+    say: ['He has your ball. Run at him and tap HIT.', 'He has your ball. Run at him and press L.'],
+    key: 'c',
+    on: 'bc',
+    men: { [ME]: [-24, 3, 0], [MAN + 1]: [16, -3, PI], 5: [-85, 0, 0] },
+    ball: MAN + 1,
+    think: (_c, s, p, it) => {
+      if (p.id !== MAN + 1) return;
+      const me = s.P[ME];
+      it.mx = -0.6;
+      // drifts a little toward you, so running at him works
+      it.my = Math.max(-0.35, Math.min(0.35, (me.y - p.y) * 0.05));
+    },
+    see: (_c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'hit' && e.p === ME) return 'FLATTENED';
+        if (e.k === 'strip' && e.p === ME) return 'CLEAN STRIP';
+      }
+      if (s.P[MAN + 1].x < -66) return '!He got by you. Again.';
+      return null;
+    },
+  },
+];
+
+export const DRILL_N = DRILLS.length;
+
+export class School {
+  i = 0;
+  /** Seconds into this drill. */
+  t = 0;
+  title = '';
+  line = '';
+  key: Key | null = null;
+  green = false;
+  dodged = 0;
+  /** What was just said, and how long till the next thing. */
+  said = '';
+  private wait = 0;
+  private redo = false;
+  private tries = 0;
+  over = false;
+  readonly touch: boolean;
+
+  constructor(touch: boolean) {
+    this.touch = touch;
+  }
+
+  /** Buttons that do anything right now. */
+  get on() {
+    return this.wait > 0 ? '' : DRILLS[this.i].on;
+  }
+
+  get card(): Card {
+    const d = DRILLS[this.i];
+    return { n: this.i, of: DRILLS.length, title: this.title, line: this.line, key: this.wait > 0 ? null : this.key, ring: this.wait > 0 ? undefined : d.ring };
+  }
+
+  /** The dodge drill slows right down as he winds up, till you go. */
+  slow(s: S): boolean {
+    if (this.i !== 3 || this.wait > 0 || this.dodged > 0) return false;
+    const a = s.P[ME];
+    const b = s.P[MAN];
+    return b.x > a.x - 1 && Math.hypot(a.x - b.x, a.y - b.y) < SWING;
+  }
+
+  /** Lay the floor out for the current drill. */
+  set(s: S, keep = '') {
+    const d = DRILLS[this.i];
+    this.t = 0;
+    this.wait = 0;
+    this.redo = false;
+    this.green = false;
+    this.dodged = 0;
+    this.title = d.title;
+    this.line = keep || d.say[this.touch ? 0 : 1];
+    this.key = d.key;
+    for (const p of s.P) {
+      const at = d.men[p.id];
+      p.vx = p.vy = 0;
+      p.charge = p.aiCharge = 0;
+      p.stT = 0;
+      p.stam = 1;
+      p.cdCheck = p.cdHit = p.cdDodge = 0;
+      if (at) {
+        p.st = PS.FREE;
+        p.box = 0;
+        [p.x, p.y, p.face] = at;
+      } else {
+        // the rest of them watch from the bench
+        p.st = PS.BOX;
+        p.box = 1e9;
+        p.x = (p.team ? 12 : -12) + (p.team ? 1 : -1) * (p.id % 6) * 4;
+        p.y = -HW - 3.5;
+        p.face = PI / 2;
+      }
+    }
+    const b = s.ball;
+    b.owner = -1;
+    b.mode = BM.LOOSE;
+    b.vx = b.vy = b.vz = 0;
+    b.assist = -1;
+    s.ctrl[0] = ME;
+    setOwner(s, d.ball);
+    s.poss = d.ball < 6 ? 0 : 1;
+    s.crossed = true;
+    s.phase = PH.PLAY;
+    s.ev.length = 0;
+  }
+
+  /** After each tick. Returns what to shout, if anything ('!' in front when it's another go). */
+  see(s: S): string | null {
+    // no clocks in school
+    s.sc = 30;
+    s.eight = 8;
+    s.crossed = true;
+    s.grit[0] = s.grit[1] = 0;
+    s.rat[0] = s.rat[1] = 0;
+    if (this.over) return null;
+    this.t += DT;
+    if (this.wait > 0) {
+      this.wait -= DT;
+      if (this.wait <= 0) {
+        if (this.redo) this.set(s, this.said);
+        else if (this.i + 1 < DRILLS.length) {
+          this.i++;
+          this.tries = 0;
+          this.set(s);
+        } else this.over = true;
+      }
+      return null;
+    }
+    const d = DRILLS[this.i];
+    let r = d.see(this, s, s.ev);
+    // stuck for a while: lay it out again rather than leave anybody wandering
+    if (!r && this.t > 30) r = '!' + d.say[this.touch ? 0 : 1];
+    if (!r) return null;
+    this.redo = r[0] === '!';
+    // nobody gets stuck in school: a few goes at it and we move on
+    if (this.redo && ++this.tries >= 3) {
+      this.redo = false;
+      r = 'GOOD ENOUGH';
+    }
+    this.said = this.redo ? r.slice(1) : r;
+    // a goal gets its moment
+    this.wait = this.redo ? 0.9 : s.phase === PH.GOAL ? 2.2 : 1.15;
+    return r;
+  }
+
+  /** The sim asks this for everyone who isn't you (goalies look after themselves). */
+  think(s: S, p: P, it: Intent) {
+    if (this.wait <= 0) DRILLS[this.i].think?.(this, s, p, it);
+  }
+}

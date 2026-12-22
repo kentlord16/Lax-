@@ -7,6 +7,7 @@ import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeig
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
 import { PERK_ART, RAR_COL } from '../data/perkart';
+import type { Card } from '../school';
 import { GL3, sharedGL } from './gl3';
 import { getModels, peekModels } from './models';
 import { ARENAS } from './arenas';
@@ -199,6 +200,9 @@ export class Renderer {
   badges: [Badge[], Badge[]] | null = null;
   /** What the first draw says instead of FACE-OFF: a title and a line. */
   foCard: [string, string] | null = null;
+  /** School: no scoreboard, map or clocks; the lesson card instead. */
+  lesson: Card | null = null;
+  private cardAt = { key: '', t: 0 };
   /** Spell out how the draw works (the first few games only). */
   tips = true;
   private art: Record<string, Path2D> = {};
@@ -1812,6 +1816,94 @@ export class Renderer {
     }
   }
 
+  /** The first minute's card: which drill, what it's called, what to do. And the ring to run to. */
+  private lessonCard(v: RView, c: Card) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const W = this.W;
+    if (c.ring) {
+      const [x, y] = c.ring;
+      const beat = (v.t * 0.9) % 1;
+      const loop = (r: number, z: number) => {
+        g.beginPath();
+        let ok = true;
+        for (let i = 0; i <= 28; i++) {
+          const a = (i / 28) * Math.PI * 2;
+          const q = this.pt(x + Math.cos(a) * r, y + Math.sin(a) * r, z);
+          if (!q[2]) ok = false;
+          if (i) g.lineTo(q[0], q[1]);
+          else g.moveTo(q[0], q[1]);
+        }
+        return ok;
+      };
+      g.save();
+      if (loop(5, 0.1)) {
+        g.fillStyle = 'rgba(255,225,74,0.22)';
+        g.fill();
+        g.strokeStyle = '#ffe14a';
+        g.lineWidth = 4 * ui;
+        g.stroke();
+      }
+      if (loop(5 + beat * 4, 0.1)) {
+        g.globalAlpha = 1 - beat;
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      const q = this.pt(x, y, 7 + Math.sin(v.t * 5) * 0.8);
+      if (q[2]) {
+        const u = 13 * ui;
+        g.fillStyle = '#ffe14a';
+        g.strokeStyle = '#0c0d10';
+        g.lineWidth = 3 * ui;
+        g.beginPath();
+        g.moveTo(q[0], q[1] + u);
+        g.lineTo(q[0] - u, q[1] - u * 0.5);
+        g.lineTo(q[0] + u, q[1] - u * 0.5);
+        g.closePath();
+        g.stroke();
+        g.fill();
+      }
+      g.restore();
+    }
+    const key = c.n + c.title + c.line;
+    if (this.cardAt.key !== key) this.cardAt = { key, t: v.t };
+    const k = Math.min(1, (v.t - this.cardAt.t) * 5);
+    const e = 1 - (1 - k) * (1 - k);
+    g.save();
+    g.globalAlpha = e;
+    g.translate(0, (1 - e) * -16 * ui);
+    g.font = `italic ${Math.round(27 * ui)}px ${FONT}`;
+    const tw = g.measureText(c.title).width;
+    g.font = `${Math.round(15 * ui)}px ${FONT}`;
+    const lw = g.measureText(c.line.toUpperCase()).width;
+    const w = Math.max(210 * ui, lw + 36 * ui, tw + 40 * ui);
+    const x = W / 2 - w / 2;
+    const y = 10 * ui;
+    const h = 66 * ui;
+    g.fillStyle = 'rgba(12,13,16,0.86)';
+    g.beginPath();
+    g.moveTo(x + 8 * ui, y);
+    g.lineTo(x + w + 4 * ui, y);
+    g.lineTo(x + w - 8 * ui, y + h);
+    g.lineTo(x - 4 * ui, y + h);
+    g.fill();
+    // one pip a drill
+    const pw = 22 * ui;
+    for (let i = 0; i < c.of; i++) {
+      g.fillStyle = i < c.n ? '#2bd65b' : i === c.n ? '#ffe14a' : 'rgba(255,255,255,0.22)';
+      g.fillRect(W / 2 - (c.of * pw) / 2 + i * pw + 2 * ui, y + 6 * ui, pw - 4 * ui, 3.5 * ui);
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `italic ${Math.round(27 * ui)}px ${FONT}`;
+    g.fillStyle = '#ffe14a';
+    g.fillText(c.title, W / 2, y + 27 * ui);
+    g.font = `${Math.round(15 * ui)}px ${FONT}`;
+    g.fillStyle = '#fff';
+    g.fillText(c.line.toUpperCase(), W / 2, y + 51 * ui);
+    g.restore();
+  }
+
   /** Perk badges: yours beside the map, theirs by the pause button. A badge jumps and says its name when it does something. */
   private perkRow(v: RView) {
     if (!this.badges || v.replay) return;
@@ -2000,44 +2092,12 @@ export class Renderer {
     return { gx, gp, hard, soft, auto, n, ty, col, word, gkTeam: gk.team };
   }
 
-  /** The shooting HUD for the 3D view: a goal face to aim on, a marker on the real net and a release bar to time. */
-  private shotUI(v: RView, p: RP, L: NonNullable<ReturnType<Renderer['shotLook']>>) {
+  /** The goal picture: what the goalie covers, and where this one is headed. */
+  private goalFace(v: RView, L: NonNullable<ReturnType<Renderer['shotLook']>>, az: number) {
     const g = this.ctx;
     const ui = this.ui;
     const W = this.W;
     const H = this.H;
-    const az = v.aimZ !== undefined && Number.isFinite(v.aimZ) ? Math.max(-1, Math.min(1, v.aimZ)) : 0.2;
-    g.save();
-    g.lineJoin = 'round';
-    // ---- marker on the net itself, so the eye can stay on the play
-    {
-      const q = this.pt(L.gx, L.ty, aimHeight(az));
-      if (q[2]) {
-        const r = Math.max(8 * ui, q[2] * 0.75);
-        const x = q[0];
-        const y = q[1];
-        const pulse = 1 + Math.sin(v.t * 12) * 0.08;
-        g.strokeStyle = 'rgba(12,13,16,0.85)';
-        g.lineWidth = 5.5 * ui;
-        g.beginPath();
-        g.arc(x, y, r * pulse, 0, Math.PI * 2);
-        g.stroke();
-        g.strokeStyle = L.col;
-        g.lineWidth = 3 * ui;
-        g.stroke();
-        g.beginPath();
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          g.moveTo(x + dx * r * 0.55, y + dy * r * 0.55);
-          g.lineTo(x + dx * r * 1.5, y + dy * r * 1.5);
-        }
-        g.stroke();
-        g.fillStyle = '#fff';
-        g.beginPath();
-        g.arc(x, y, 2.2 * ui, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    // ---- goal face
     const mw = 138 * ui;
     const mh = mw * (GOAL_H / (GOAL_HALF * 2));
     const pw = mw + 20 * ui;
@@ -2193,6 +2253,47 @@ export class Renderer {
     g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
     g.fillStyle = 'rgba(255,255,255,0.7)';
     g.fillText(this.touch ? 'SLIDE YOUR THUMB ON SHOOT' : 'STEER TO MOVE THE SPOT', x0 + mw, y0 + mh + 14 * ui, mw - 62 * ui);
+  }
+
+  /** The shooting HUD for the 3D view: a goal face to aim on, a marker on the real net and a release bar to time. */
+  private shotUI(v: RView, p: RP, L: NonNullable<ReturnType<Renderer['shotLook']>>) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const W = this.W;
+    const H = this.H;
+    const az = v.aimZ !== undefined && Number.isFinite(v.aimZ) ? Math.max(-1, Math.min(1, v.aimZ)) : 0.2;
+    g.save();
+    g.lineJoin = 'round';
+    // ---- marker on the net itself, so the eye can stay on the play
+    {
+      const q = this.pt(L.gx, L.ty, aimHeight(az));
+      if (q[2]) {
+        const r = Math.max(8 * ui, q[2] * 0.75);
+        const x = q[0];
+        const y = q[1];
+        const pulse = 1 + Math.sin(v.t * 12) * 0.08;
+        g.strokeStyle = 'rgba(12,13,16,0.85)';
+        g.lineWidth = 5.5 * ui;
+        g.beginPath();
+        g.arc(x, y, r * pulse, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = L.col;
+        g.lineWidth = 3 * ui;
+        g.stroke();
+        g.beginPath();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          g.moveTo(x + dx * r * 0.55, y + dy * r * 0.55);
+          g.lineTo(x + dx * r * 1.5, y + dy * r * 1.5);
+        }
+        g.stroke();
+        g.fillStyle = '#fff';
+        g.beginPath();
+        g.arc(x, y, 2.2 * ui, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // ---- goal face (the first shooting drill is about the release alone)
+    if (this.lesson?.n !== 1) this.goalFace(v, L, az);
     // ---- release bar
     const full = 1.3;
     const c = Math.min(p.charge, full);
@@ -2495,7 +2596,8 @@ export class Renderer {
     this.popups();
     this.weather(v);
     this.post(v);
-    if (!v.demo && !v.replay) {
+    if (this.lesson) this.lessonCard(v, this.lesson);
+    else if (!v.demo && !v.replay) {
       this.hud(v);
       this.perkRow(v);
       this.radar(v);
@@ -2766,7 +2868,8 @@ export class Renderer {
     this.popups();
     this.weather(v);
     this.post(v);
-    if (!v.demo) {
+    if (this.lesson) this.lessonCard(v, this.lesson);
+    else if (!v.demo) {
       this.hud(v);
       this.perkRow(v);
       if (!v.replay) this.radar(v);

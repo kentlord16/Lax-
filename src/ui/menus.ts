@@ -1,6 +1,6 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
 import { dropChip } from './drop';
-import { runLine, runScreen } from './run';
+import { nextUp, runLine, runScreen } from './run';
 import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
@@ -13,10 +13,10 @@ import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, claimDaily, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, claimDaily, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
-import { DIFFS, challengeModal, play, startDemo } from './game';
+import { DIFFS, beginSchool, challengeModal, play, startDemo } from './game';
 import { leagueLine, leagueScreen } from './league';
 import { canInstall, install, installNudge } from './install';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
@@ -83,11 +83,14 @@ export function allTeams(): TeamDef[] {
 }
 
 export function mainMenu() {
+  if (!save.seenIntro) {
+    // day one of the streak is banked quietly; the daily card shows from tomorrow
+    claimDaily();
+    return beginSchool(firstGame);
+  }
   startDemo();
   refreshBounties();
   currentLeague();
-  // day one of the streak is banked quietly, before the crew card shows the cash
-  if (!save.seenIntro) claimDaily();
   // a game that never finished takes its bet with it
   const lost = save.escrow ? dropEscrow() : 0;
   const st = save.stats;
@@ -162,10 +165,6 @@ export function mainMenu() {
     ),
   );
   mount(el);
-  if (!save.seenIntro) {
-    // the daily card shows from tomorrow; a friend's challenge goes first, otherwise straight into a game
-    return intro(pendingCh ? showChallenge : firstGame, !pendingCh);
-  }
   if (pendingCh) {
     // came in on a friend's challenge: that first, the daily card can wait for the next trip here
     if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
@@ -363,31 +362,12 @@ export function playSetup() {
 }
 
 /** A new player's first game: the easiest crew, Rookie, short quarters, on the home floor. */
+/** Out of the drills and straight into something real: a run, one game at a time. */
 function firstGame() {
-  play({ kind: 'quick', teams: [save.crew, TEAMS[0]], arena: arenaById('lot'), diff: 0, qLen: 90, street: false });
-}
-
-/** One-time controls card the first time someone reaches the menu. */
-function intro(then?: () => void, first = false) {
-  if (save.seenIntro) return;
-  save.seenIntro = true;
-  persist();
-  const touch = matchMedia('(pointer: coarse)').matches;
-  modal(
-    'WELCOME TO THE FLOOR',
-    [
-      h(
-        'ul',
-        { class: 'introlist' },
-        h('li', null, h('b', null, 'MOVE'), touch ? ' — drag anywhere on the left side. Push to the edge to sprint.' : ' — WASD or arrows. SHIFT sprints.'),
-        h('li', null, h('b', null, 'PASS'), touch ? ' — aim at a teammate and tap PASS.' : ' — aim at a teammate and press J.'),
-        h('li', null, h('b', null, 'SHOOT'), touch ? ' — hold SHOOT, slide your thumb to pick a corner, let go in the green.' : ' — hold K, steer to pick a corner, let go in the green.'),
-        h('li', null, h('b', null, 'ON DEFENSE'), ' — the same buttons switch, poke-check and lay the body.'),
-        h('li', null, h('b', null, '30 SECONDS'), ' — get a shot on goal before the shot clock runs out.'),
-      ),
-    ],
-    [[first ? 'PLAY YOUR FIRST GAME' : 'LET\'S GO', () => then?.(), 'pri']],
-  );
+  // came in on a friend's challenge: that first
+  if (pendingCh) return mainMenu();
+  runStart();
+  nextUp();
 }
 
 // ---------------------------------------------------------------- circuit
@@ -507,7 +487,7 @@ export function howToBody(): HTMLDivElement {
 }
 
 function howTo() {
-  mount(scr('', topBar('HOW TO PLAY', mainMenu), h('div', { class: 'body' }, howToBody())));
+  mount(scr('', topBar('HOW TO PLAY', mainMenu, btn('RUN THE DRILLS', () => beginSchool(mainMenu), 'pri sm')), h('div', { class: 'body' }, howToBody())));
 }
 
 /** The trophy case: what you've won, what's left and what each pays. */

@@ -27,6 +27,8 @@ export class Controls {
   private sprOn = false;
   /** While true the shoot button is an aim pad: sliding the thumb on it aims instead of rolling to another button. */
   aimMode = false;
+  /** School: the control being taught, lit up with a pointer on it. */
+  teach: 'stick' | 'a' | 'b' | 'c' | null = null;
   /** Buttons whose move would land right now: they glow. */
   hot = { b: false, c: false };
   private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
@@ -289,6 +291,51 @@ export class Controls {
   }
 
   /** gritLv: the meter, 0..2 (two bars is a RAMPAGE). gritLeft: share of the burn left; gritSecs: the same in seconds. */
+  /** The lesson's pointer: a thumb that shows the drag, or rings closing on the button. */
+  private point(g: CanvasRenderingContext2D, t: number, sx: number, sy: number, R: number) {
+    const ui = this.ui;
+    g.save();
+    if (this.teach === 'stick') {
+      if (!this.stick.on) {
+        // a ghost thumb lands, drags out and lifts
+        const k = (t * 0.7) % 1;
+        const e = k < 0.2 ? 0 : k < 0.75 ? (1 - Math.cos(((k - 0.2) / 0.55) * Math.PI)) / 2 : 1;
+        const a = k < 0.15 ? k / 0.15 : k > 0.82 ? Math.max(0, (1 - k) / 0.18) : 1;
+        const x = sx + e * R * 0.35;
+        const y = sy - e * R * 1.15;
+        g.globalAlpha *= a;
+        g.strokeStyle = '#ffe14a';
+        g.lineWidth = 5 * ui;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(sx, sy);
+        g.lineTo(x, y);
+        g.stroke();
+        g.fillStyle = '#ffe14a';
+        g.beginPath();
+        g.arc(x, y, 19 * ui, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = '#111';
+        g.lineWidth = 3 * ui;
+        g.stroke();
+      }
+    } else {
+      const b = this.btns.find((x) => x.id === this.teach);
+      if (b && !b.down) {
+        g.strokeStyle = '#ffe14a';
+        for (let i = 0; i < 2; i++) {
+          const k = (t * 1.1 + i * 0.5) % 1;
+          g.globalAlpha = Math.min(1, k * 2.2);
+          g.lineWidth = (2 + k * 3) * ui;
+          g.beginPath();
+          g.arc(b.x, b.y, b.r + (1 - k) * 34 * ui + 4 * ui, 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+    }
+    g.restore();
+  }
+
   draw(g: CanvasRenderingContext2D, lab: Labels, gritLv: number, gritOn: boolean, charge: number, t: number, color: string, gritLeft = 0, rageOn = false, gritSecs = 0) {
     const gritReady = gritLv >= 1;
     const rage = gritLv >= 2 || rageOn;
@@ -360,6 +407,7 @@ export class Controls {
     g.beginPath();
     g.arc(kx, ky, 22 * ui, 0, Math.PI * 2);
     g.fill();
+    if (this.teach) this.point(g, t, sx, sy, R);
     // buttons
     g.textAlign = 'center';
     g.textBaseline = 'middle';

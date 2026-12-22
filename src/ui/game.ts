@@ -6,6 +6,7 @@ import { Moment, judge, needText } from '../clutch';
 import { clutchResult, clutchScreen } from './clutch';
 import { Foe, TWISTS, cfgForRun, perkById } from '../run';
 import { runResult } from './run';
+import { School } from '../school';
 import { passPanel } from './pass';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
@@ -130,6 +131,36 @@ export function endWarmUp() {
   stopMatch();
   startDemo();
   return true;
+}
+
+/** The first minute: five drills on a live floor, then `then`. */
+export function beginSchool(then: () => void) {
+  stopMatch();
+  audio.music('');
+  const st = save.settings;
+  const c = new School(matchMedia('(pointer: coarse)').matches);
+  const cfg = cfgForDifficulty(0, 60, true);
+  cfg.autoSwitch = false;
+  let out = false;
+  const leave = () => {
+    if (out) return;
+    out = true;
+    save.seenIntro = true;
+    persist();
+    stopMatch();
+    then();
+  };
+  const pause = () => {
+    if (out || root.querySelector('.over')) return;
+    m.setPaused(true);
+    modal('PAUSED', [h('p', null, 'Five quick drills, then a real game.')], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
+  };
+  const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, zoom: st.zoom, lefty: st.lefty, autoSprint: st.autoSprint, vibrate: st.vibrate, gameMusic: st.gameMusic, broadcast: st.broadcast, celly: save.celly, trail: save.trail, head: save.head, school: c, onPause: pause, onEnd: leave });
+  cur = m;
+  isDemo = false;
+  mount(h('div', { class: 'scr schoolui' + (st.lefty ? ' lefty' : '') }, btn('SKIP', leave, 'ghost sm')));
+  if (import.meta.env.DEV) (window as any).__m = m;
+  m.start();
 }
 
 /** CPU v CPU behind the menus. */
