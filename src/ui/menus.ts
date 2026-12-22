@@ -484,6 +484,7 @@ export function howToBody(): HTMLDivElement {
       { class: 'panel' },
       h('h3', null, 'GRIT'),
       h('p', null, 'Hits, strips, dodges, saves and goals fill the orange bar under your score. When it is full, tap GRIT ', k('E'), ' and your whole crew goes off for ten seconds: faster, heavier, and nearly unstoppable shooting.'),
+      h('p', null, h('b', { style: 'color:#ff3fa4' }, 'STYLE CHAIN'), ' — every different move in one trip up the floor adds a link: break an ankle, spin off the wall, sell a fake, go behind the back, one-time it, take it off them. Score off x2 or more for extra GRIT. x3 is SHOWTIME.'),
       h('p', null, h('b', { style: 'color:#ff2a45' }, 'RAMPAGE'), ' — sit on it. The bar keeps filling, red this time. Two full bars go off as a RAMPAGE: longer, harder, nearly check-proof, and a goal on it empties their meter.'),
     ),
     h(
