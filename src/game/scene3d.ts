@@ -58,6 +58,8 @@ interface Pose {
   hy: number;
   /** Longest dodge time seen this dodge: a wall spin starts longer. */
   dm: number;
+  /** How far the lower hand has let go of the stick, 0..1. */
+  free: number;
 }
 
 export interface Extra {
@@ -157,6 +159,7 @@ export class Scene3 {
   private downAt: number[] = [];
   private layAt: number[] = [];
   private celAt: number[] = [];
+  private freeAt: V3[] = [];
   /** The goal celebration your scorer does (team 0 in this view). */
   celly = 'mix';
   /** The player hoisting the cup at the final horn, or -1. */
@@ -180,7 +183,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4, free: 0 });
     this.li = lightFor(arena);
     this.mdl = peekModels();
     if (!bare) {
@@ -1086,6 +1089,8 @@ export class Scene3 {
     let tilt = 0;
     let tw = 0;
     let B: V3 = [0.5, 3.55, -0.45 * h];
+    // where the lower hand goes when it isn't on the stick
+    let free: V3 | null = null;
     let d: V3 = [0.25, 0.8, 0.65 * h];
     const shoot = this.fx.shootT[p.id];
     let saveSide = 0;
@@ -1126,15 +1131,18 @@ export class Scene3 {
       if (cel === 'heli') {
         // stick spun flat over the head like rotor blades
         const a = ce * 13;
-        B = [0.1, 5.9, 0];
-        d = [Math.cos(a), 0.1, Math.sin(a)];
+        d = [Math.cos(a) * 0.99, 0.12, Math.sin(a) * 0.99];
+        // it turns about the one hand holding it, up over his helmet; the other's out for balance
+        B = [0.15 - d[0] * 1.35, 7.0 - d[1] * 1.35, 0.35 * h - d[2] * 1.35];
+        free = [0.35, 5.5, -2.1 * h];
       } else if (cel === 'spin') {
-        B = [0.1, 5.7, 0.7 * h];
-        d = [0, 1, 0.25 * h];
+        B = [0.25, 5.75, 0.75 * h];
+        d = [0, 0.95, 0.3 * h];
+        free = [0.35, 7.1, -1.55 * h];
       } else if (cel === 'slide') {
         // down on both knees, leaning back, stick held flat overhead
-        B = [0.15, 4.6, 0];
-        d = [0, 0.08, 1];
+        B = [0.15, 6.45, -0.68 * h];
+        d = [0, 0.05, 1 * h];
         crouch = 0.9;
         lean = -0.3;
       } else if (cel === 'shush') {
@@ -1162,12 +1170,14 @@ export class Scene3 {
     } else if (celeb) {
       const style = (p.id + s.score[0] + s.score[1]) % 3;
       if (style === 0) {
-        B = [0.1, 5.7, 0.7 * h];
-        d = [0, 1, 0.25 * h];
+        // both arms up: the stick in one, a fist going in the other
+        B = [0.25, 5.75, 0.75 * h];
+        d = [0, 0.95, 0.3 * h];
+        free = [0.4, 6.75 + Math.sin(v.t * 11 + p.id) * 0.5, -1.5 * h];
       } else if (style === 1) {
-        // stick held up in both hands, pumping
-        B = [0.15, 5.3 + Math.sin(v.t * 12 + p.id) * 0.45, -0.9 * h];
-        d = [0, 0.12, 1 * h];
+        // stick held up over his head in both hands, pumping
+        B = [0.2, 6.85 + Math.sin(v.t * 10 + p.id) * 0.3, -0.68 * h];
+        d = [0, 0.05, 1 * h];
       } else {
         // drop to a knee and fire the stick at the crowd
         B = [0.9, 4.0, 0.1 * h];
@@ -1267,6 +1277,8 @@ export class Scene3 {
     const k = P.init ? Math.min(1, dt * 16) : 1;
     P.init = true;
     P.b = mix(P.b, B, k);
+    P.free += ((free ? 1 : 0) - P.free) * k;
+    if (free) this.freeAt[p.id] = free;
     P.d = norm(mix(P.d, norm(d), k));
     P.tw += (tw - P.tw) * k;
     P.lean += (lean - P.lean) * k;
@@ -1548,7 +1560,12 @@ export class Scene3 {
       ball(hand, 0.31, glove);
     };
     arm(h > 0 ? shR : shL, top, h);
-    arm(h > 0 ? shL : shR, b0, -h);
+    // the lower hand lets go of the stick for some celebrations
+    if (P.free > 0.01 && this.freeAt[p.id]) {
+      const f = this.freeAt[p.id].slice() as V3;
+      f[1] += hipY - 3.05 + crouch * 0.4;
+      arm(h > 0 ? shL : shR, mix(b0, f, P.free), -h);
+    } else arm(h > 0 ? shL : shR, b0, -h);
     if (M) {
       const sock2 = sock;
       const cols: RGBA[] = [skin, c1, c2, shorts, sock2, shoe, sole, glove, helmet, wh(rgba('#d3d7dd')), pad, dark, c1, c1, wh(rgba(armGuard(def) || SKINS[def.look.skin % 6]))];
@@ -1943,7 +1960,7 @@ export class Scene3 {
     const star = v.s.lastScorer;
     for (const p of v.P) {
       let want = 1;
-      if ((follow || close) && p.id !== ex.ctrl && p.id !== ex.passTo && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
+      if ((follow || close) && !this.camOverride && p.id !== ex.ctrl && p.id !== ex.passTo && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
         const q = this.project(p.x, p.y, 3, this.prj);
         if (q[2] > 0) {
           const big = (q[2] * 6) / this.H; // body height as a share of the screen

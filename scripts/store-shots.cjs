@@ -56,6 +56,11 @@ const SCENE = {
     await start(p, 'docks', 5);
     await ahead(p, 9000, 's.phase === 2 && s.lastScorer < 5 && s.ps === null');
     await ahead(p, 62, 'false');
+    // arms up, whoever it is
+    await p.evaluate(() => {
+      const s = window.__m.s;
+      s.score = [s.lastScorer % 3 === 0 ? 3 : 6 - (s.lastScorer % 3), 0];
+    });
     await p.evaluate(() => {
       const m = window.__m;
       m.freeze = 1e9;
@@ -157,7 +162,7 @@ const SCENE = {
           </div>`;
           await new Promise((r) => setTimeout(r, 400));
         }, [pic, ...CAP[id]]);
-        await q.screenshot({ path: `${out}/shot-${id}.jpg`, type: 'jpeg', quality: 88 });
+        await q.screenshot({ path: `${out}/shot-${id}.jpg`, type: 'jpeg', quality: 88, timeout: 90000 });
         await c2.close();
         console.log(id, 'ok');
       } catch (e) {
