@@ -110,6 +110,12 @@ export function pushFromGoals(o: { x: number; y: number }, r: number): [number, 
   return null;
 }
 
+/** Where a goal gets celebrated: right where he is, or out in front if he finished up in the crease. */
+export function partySpot(f: { x: number; y: number; team: number }) {
+  const dir = f.team === 0 ? 1 : -1;
+  return { x: dir * Math.min(dir * f.x, GOAL_X - 17), y: f.y };
+}
+
 /** Runners may not stand in either crease (the half-disc in front of each goal line). */
 export function pushFromCrease(o: { x: number; y: number }, r: number): boolean {
   for (let side = -1; side <= 1; side += 2) {
@@ -119,6 +125,13 @@ export function pushFromCrease(o: { x: number; y: number }, r: number): boolean 
     const d = Math.hypot(o.x - gx, o.y);
     const lim = CREASE_R + r * 0.4;
     if (d < lim) {
+      // in there off a dive: he's let up, then has to get himself out
+      if (d < lim - 0.95 && d > 0.01) {
+        const k = (0.27 * (0.5 + d / lim)) / d;
+        o.x += (o.x - gx) * k;
+        o.y += o.y * k;
+        return true;
+      }
       if (d < 0.01) {
         o.x = gx - side * lim;
         return true;

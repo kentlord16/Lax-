@@ -253,6 +253,8 @@ const BOUNTY_POOL: BountyDef[] = [
   { id: 'wall', text: (n) => `Hold them to ${n} or fewer and win`, goals: [4, 3], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
   { id: 'hat', text: (n) => `Get a hat trick with one player (${n} goals)`, goals: [3], reward: 110, val: (r) => Math.max(...r.stats.slice(0, 6).map((s) => s.g)), sum: false },
   { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [15, 25], reward: 90, val: (r) => r.ts[0].saves, sum: true },
+  { id: 'air', text: (n) => `Score ${n} goals in mid-air`, goals: [2, 4], reward: 140, val: (r) => r.x?.airg || 0, sum: true },
+  { id: 'rob', text: (n) => `Read ${n} shooters on your goalie`, goals: [4, 7], reward: 110, val: (r) => r.x?.read || 0, sum: true },
 ];
 
 export function today(): string {

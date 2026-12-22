@@ -2,6 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
+import { leapOk, leapProb, leapU } from '../sim/air';
 import { Stage, addGrit, clearChance, createState, fightResult, passTarget, rattleBonus, setOwner, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import type { School } from '../school';
@@ -9,7 +10,7 @@ import type { DareNews, Dares } from '../dares';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
-import { ballTeam, bestAim, blockLane, shotProb } from '../sim/util';
+import { ballTeam, bestAim, blockLane, partySpot, shotProb } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
@@ -121,6 +122,9 @@ export class Match {
   private slow = 0;
   /** Time scale while `slow` runs: deep for goals, lighter for a big hit you were part of. */
   private slowK = 0.32;
+  /** How deep into the big-chance slow motion we are, 0..1, and the clock rate that comes out of it all. */
+  private hang = 0;
+  private rate = 1;
   /** Last shot's speed per team, for the goal banner. */
   private mph = [0, 0];
   /** When each player's trait was last called out, so it doesn't spam. */
@@ -130,6 +134,9 @@ export class Match {
   /** Carrier who is in alone right now (-1 if nobody), and when the last one was called. */
   private brk = -1;
   private brkT = -99;
+  /** How the last shot went off (the sim's own words), and whether the shooter's tell has been felt yet. */
+  private lastShot = '';
+  private told = false;
   /** Penalty shot under way: the shooter (from the events, so the online guest knows too). */
   private psOn = -1;
   private lead = { x: 0, y: 0 };
@@ -369,7 +376,17 @@ export class Match {
     let az = NaN;
     const A = this.aimCur;
     const cl = (v: number) => Math.max(-1, Math.min(1, v));
-    if (three) {
+    if (three && c && c.st === PS.LEAP) {
+      // in the air it's left or right: the stick, or the thumb on SHOOT, whichever is doing the pointing
+      A.on = false;
+      if (a && Math.hypot(a.x, a.y) > 0.22) {
+        ay = cl(a.x * 1.7);
+        az = cl(a.y * 1.7);
+      } else if (Math.abs(raw.mx) > 0.25) {
+        ay = cl(raw.mx * 1.25);
+        az = cl(-raw.my * 0.9 + 0.2);
+      }
+    } else if (three) {
       if (this.ctl.aimMode && raw.b && c) {
         // the spot starts on the open side and the thumb (or the stick, off touch) moves it from there
         if (!A.on) {
@@ -671,7 +688,11 @@ export class Match {
         }
         if (s.phase === PH.FINAL && this.endAt < 0) this.endAt = this.t + 2.6;
       } else {
-        const scale = this.slow > 0 ? this.slowK : 1;
+        // your own man in the air with it, or somebody in on your goalie: the clock crawls while you decide
+        this.hang += ((this.big() ? 1 : 0) - this.hang) * Math.min(1, dt * 11);
+        if (this.hang < 0.01) this.hang = 0;
+        const scale = this.slow > 0 ? this.slowK : 1 - (this.big() === 2 ? 0.5 : 0.6) * this.hang;
+        this.rate = scale;
         if (this.slow > 0) this.slow -= dt;
         this.acc += dt * scale;
         let n = 0;
@@ -701,7 +722,7 @@ export class Match {
           if (this.freeze > 0) break;
         }
         if (n >= 6) this.acc = 0;
-        this.prev.a = this.freeze > 0 || this.slow > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
+        this.prev.a = this.freeze > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
         if (s.phase === PH.FINAL && this.endAt < 0) {
           // a win gets a moment longer for the pile-on
           this.endAt = this.t + (this.hoist >= 0 ? 6.2 : s.winner === 0 && this.me >= 0 ? (o.run ? 2.7 : 3.2) : 2.6);
@@ -734,6 +755,14 @@ export class Match {
         this.prevCh = ch;
       }
       this.breakaway();
+      if (s.du && !this.told && this.big() === 2 && s.du.t >= s.du.at) {
+        // his tell, in the hand as well
+        this.told = true;
+        if (!this.quiet) {
+          o.audio.play('tick', { vol: 1 });
+          if (o.vibrate !== false) o.audio.buzz(22);
+        }
+      }
       this.fx.update(dt);
       this.ambient(dt);
     }
@@ -752,7 +781,7 @@ export class Match {
     } else if (fx.trail.length) fx.trail.shift();
     // afterimages on dodges, dust when sprinting hard
     for (const p of s.P) {
-      if (p.st === PS.DODGE && (s.tick & 3) === 0) fx.ghosts.push({ id: p.id, x: p.x, y: p.y, face: p.face, run: p.run, life: 0.3 });
+      if ((p.st === PS.DODGE || p.st === PS.LEAP) && (s.tick & 3) === 0) fx.ghosts.push({ id: p.id, x: p.x, y: p.y, face: p.face, run: p.run, life: 0.3 });
       else if (p.st === PS.FREE && Math.hypot(p.vx, p.vy) > 24 && Math.random() < dt * 9) fx.dust(p.x, p.y, 1, this.o.arena.dust);
     }
     if (!this.quiet) this.o.audio.setHype(fx.hype);
@@ -780,6 +809,7 @@ export class Match {
           if (mine && touch && this.hintSeen.has('pass')) tryHint('tap', 'OR TAP A TEAMMATE TO PASS STRAIGHT TO HIM');
           if (mine && (s.sty?.[0] ?? 0) && this.hintSeen.has('pass')) tryHint('style', 'NEW MOVES BUILD A STYLE CHAIN: SCORE OFF IT FOR EXTRA GRIT');
           if (mine && dirOf(0) * b.x > 0) tryHint('qs', 'HOLD SHOOT WHILE THE PASS IS IN THE AIR FOR A QUICK-STICK');
+          if (mine && this.r.gl && dirOf(0) * b.x > 52) tryHint('dive', touch ? 'RUN AT THE NET AND HOLD SHOOT AT THE CREASE TO DIVE OVER IT' : 'RUN AT THE NET AND HOLD K AT THE CREASE TO DIVE OVER IT');
           if (mine && dirOf(0) * b.x > 55) tryHint('fake', 'TAP SHOOT TO PUMP FAKE — THEN GO THE OTHER WAY');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
           if (def && s.P[s.ctrl[0]] && blockLane(s, s.P[s.ctrl[0]])) tryHint('block', "HE'S WINDING UP — HIT TO LAY OUT AND BLOCK IT");
@@ -821,7 +851,9 @@ export class Match {
         if (Math.abs(p.x - x0) + Math.abs(p.y - y0) > 6) return p;
         let df = p.face - q[j * 3 + 2];
         df = Math.atan2(Math.sin(df), Math.cos(df));
-        return { ...p, x: x0 + (p.x - x0) * k, y: y0 + (p.y - y0) * k, face: p.face - df * (1 - k) };
+        const m = { ...p, x: x0 + (p.x - x0) * k, y: y0 + (p.y - y0) * k, face: p.face - df * (1 - k) };
+        if (p.st === PS.LEAP) m.stT += DT * (1 - k);
+        return m;
       });
       const b = pv.b;
       if (Math.abs(s.ball.x - b[0]) + Math.abs(s.ball.y - b[1]) < 8) ball = { ...s.ball, x: b[0] + (s.ball.x - b[0]) * k, y: b[1] + (s.ball.y - b[1]) * k, z: b[2] + (s.ball.z - b[2]) * k };
@@ -872,14 +904,26 @@ export class Match {
     // a win: down to the pile on the last scorer
     const winCam = !this.replay && !liftCam && s.phase === PH.FINAL && s.winner === 0 && this.me >= 0 && P[s.lastScorer]?.team === 0 && !P[s.lastScorer].gk && !s.so;
     const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0) || liftCam || winCam;
-    const mode = this.replay ? 2 : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : ballTeam(s) === 1 ? 1 : 0;
+    const big = this.big();
+    // a goal out of a dive or a one-on-one plays out in the shot it happened in, then cuts to the party
+    if (big && !this.replay) this.bigCam = { mode: big === 1 ? 5 : 6, who: big === 1 ? s.ctrl[0] : s.du!.p };
+    else if (s.phase !== PH.GOAL && !(s.phase === PH.PLAY && s.ball.mode === BM.SHOT)) this.bigCam = null;
+    const bc = this.bigCam;
+    const stay = !!r.gl && !!bc && !this.replay && s.phase === PH.GOAL && s.lastScorer === bc.who && (bc.mode === 5 ? P[bc.who].st === PS.LEAP || P[bc.who].st === PS.DOWN : s.pt > (s.cfg.first ? 3.4 : 4.2) - 0.6);
+    const mode = this.replay ? 2 : stay ? bc!.mode : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : big === 1 ? 5 : big === 2 && !!r.gl ? 6 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
     const fid = this.potgOn && this.potg ? this.potg.p : liftCam ? this.hoist : s.lastScorer;
-    if ((this.replay || goalCam) && fid >= 0 && P[fid]) focus = P[fid];
+    if (stay) focus = P[bc!.who];
+    else if ((this.replay || goalCam) && fid >= 0 && P[fid]) focus = this.replay || s.phase !== PH.GOAL ? P[fid] : partySpot(P[fid]);
+    else if (mode === 5) {
+      focus = P[s.ctrl[0]];
+      if (r.gl) r.gl.diveSd = P[s.ctrl[0]].vy > 0 ? -1 : 1;
+    } else if (mode === 6) focus = P[s.du!.p];
     if (liftCam && P[this.hoist]) {
       tx = P[this.hoist].x;
       ty = P[this.hoist].y * 0.92;
     }
+    if (r.gl) r.gl.star = mode === 3 && !liftCam ? s.lastScorer : -1;
     if (this.o.hero) this.heroCam(dt);
     r.follow(tx, ty, dt, false, mode, focus);
     if (this.flarePend && this.t >= this.flarePend.at) {
@@ -911,13 +955,14 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, goal: this.verdict ? undefined : this.o.goal };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal };
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
       v.aimZ = Number.isFinite(li.az) ? li.az! : NaN;
       const c = this.me >= 0 ? s.P[s.ctrl[0]] : null;
-      if (three && c && c.charge > 0 && s.ball.owner === c.id) {
+      if (three && c && c.st === PS.LEAP) v.odds = leapProb(s, c, (Number.isNaN(v.aim) ? Math.sign(c.vy || 1) * 0.6 : Math.max(-1, Math.min(1, v.aim))) * GOAL_HALF * AIM_REACH, Math.max(0.4, leapU(c)));
+      else if (three && c && c.charge > 0 && s.ball.owner === c.id) {
         const n = Number.isNaN(v.aim) ? NaN : Math.max(-1, Math.min(1, v.aim));
         // the same call the sim makes when the ball leaves the stick, at a clean release
         v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * AIM_REACH, false) : shotProb(s, c, 0.9, n * GOAL_HALF * AIM_REACH, false) + (Number.isFinite(v.aimZ) ? 0.04 * Math.abs(Math.max(-1, Math.min(1, v.aimZ!))) : 0);
@@ -999,7 +1044,8 @@ export class Match {
         const bl = s.ball;
         // an enemy pass about to go by: swing now
         const lane = s.phase === PH.PLAY && !!me && bl.mode === BM.PASS && bl.fromTeam === 1 && me.cdCheck <= 0 && Math.hypot(bl.x + bl.vx * 0.12 - me.x, bl.y + bl.vy * 0.12 - me.y) < 6;
-        this.ctl.hot.b = (live && d < 4.6 && me!.cdCheck <= 0) || lane;
+        const dive = s.phase === PH.PLAY && !!me && (me.st === PS.LEAP || ((bl.owner === me.id || (bl.mode === BM.PASS && bl.tgt === me.id)) && leapOk(s, me, bl.owner === me.id ? 15 : 9)));
+        this.ctl.hot.b = (live && d < 4.6 && me!.cdCheck <= 0) || lane || dive;
         this.ctl.hot.c = live && d < 7.5 && me!.cdHit <= 0 && !bo!.gk;
       }
       // after the final horn there's nothing to press: let the celebration have the screen
@@ -1034,6 +1080,8 @@ export class Match {
     if (this.o.school) {
       const on = this.o.school.on;
       const d = this.o.school.i === 4;
+      const me = s.P[s.ctrl[0]];
+      if (this.o.school.air) return (this.lab = { a: '', b: me.st === PS.LEAP ? 'LET GO' : leapOk(s, me, 9) ? 'DIVE' : 'SHOOT', c: '' });
       return (this.lab = { a: on.includes('a') ? 'PASS' : '', b: on.includes('b') ? (d ? 'CHECK' : 'SHOOT') : '', c: on.includes('c') ? (d ? 'HIT' : 'DODGE') : '' });
     }
     if (s.phase === PH.FACEOFF) return (this.lab = { a: '', b: 'DRAW', c: '' });
@@ -1044,6 +1092,10 @@ export class Match {
     const bt = ballTeam(s);
     const c = s.P[s.ctrl[0]];
     const toMe = s.ball.mode === BM.PASS && s.ball.tgt === c.id && s.ball.fromTeam === 0;
+    if (c.st === PS.LEAP) return (this.lab = { a: '', b: 'LET GO', c: '' });
+    if (this.big() === 2) return (this.lab = { a: '', b: '', c: Math.hypot(c.x - s.P[s.du!.p].x, c.y - s.P[s.du!.p].y) < 8 ? 'HIT' : '' });
+    if (toMe && leapOk(s, c, 9)) return (this.lab = { a: 'PASS', b: 'ALLEY-OOP', c: 'DODGE' });
+    if (s.ball.owner === c.id && leapOk(s, c)) return (this.lab = { a: 'PASS', b: 'DIVE', c: 'DODGE' });
     if (toMe) return (this.lab = { a: 'PASS', b: 'ONE-TIME', c: 'DODGE' });
     if (s.ball.owner === c.id) return (this.lab = { a: 'PASS', b: 'SHOOT', c: 'DODGE' });
     // a teammate has it: ask for it, or ask and hold the one-timer
@@ -1054,6 +1106,19 @@ export class Match {
   }
 
   // ---------------------------------------------------------------- events
+
+  /** A decision worth slowing down for: 1 your man's diving with it (or for it), 2 one of theirs is in on your goalie. */
+  /** The camera the last big chance was shot from, and who had it. */
+  private bigCam: { mode: 5 | 6; who: number } | null = null;
+
+  private big(): 0 | 1 | 2 {
+    const s = this.s;
+    if (this.me < 0 || this.replay || this.fight || s.phase !== PH.PLAY) return 0;
+    const c = s.P[s.ctrl[0]];
+    const b = s.ball;
+    if (c && c.st === PS.LEAP && (b.owner === c.id || (b.mode === BM.PASS && b.tgt === c.id))) return 1;
+    return s.du && s.P[s.du.p].team === 1 && s.cfg.human[0] ? 2 : 0;
+  }
 
   /** Nobody between the carrier and the net, and he's going: call it, once. */
   private breakaway() {
@@ -1137,7 +1202,48 @@ export class Match {
           sfx('scoop');
           if (p && p.team === 0 && this.me >= 0) buzz(15);
           break;
+        case 'leap':
+          sfx('whiff', 1);
+          sfx('dodge', 0.8);
+          if (p) {
+            fx.dust(p.x, p.y, 8, this.o.arena.dust);
+            if (this.big() !== 1) fx.pop(p.x, p.y, e.v ? 'GOES UP FOR IT!' : 'TAKES OFF!', p.team === 0 ? '#3cf0ff' : '#ff4a3a', 1, 9);
+            fx.hype = Math.min(1, fx.hype + 0.35);
+            sfx('ooh', 0.7);
+            if (p.team === 0) this.feats.leap = (this.feats.leap || 0) + 1;
+            if (p.team === 0 && this.me >= 0) buzz(24);
+          }
+          break;
+        case 'land':
+          sfx('thud', 0.6);
+          fx.kick(0.18);
+          break;
+        case 'stuffed':
+          sfx('hit');
+          sfx('ooh', 0.8);
+          fx.kick(0.6);
+          fx.impact(e.x!, e.y!, true, [kits[0].c1, kits[1].c1, '#fff']);
+          fx.pop(e.x!, e.y!, pick(['STUFFED!', 'NOT TODAY!', 'NO WAY THROUGH!']), e.t === 0 ? '#2bd65b' : '#ff4a3a', 1.15, 8);
+          if (e.t === 0 && this.me >= 0) say(pick(['Stood him up!', 'Nothing doing!']));
+          buzz(45);
+          break;
+        case 'chance':
+          // one of theirs in on your goalie: everything goes quiet
+          if (e.t === 1 && this.me >= 0) {
+            sfx('ready', 0.7);
+            sfx('ooh', 0.5);
+            this.told = false;
+            if (Math.random() < 0.5) say(pick(['One on one!', 'Which way is he going?', 'Read him!']), true);
+          }
+          break;
+        case 'read':
+          if (e.t === 0 && this.me >= 0) {
+            sfx('whiff', 0.7);
+            buzz(18);
+          }
+          break;
         case 'shot':
+          this.lastShot = e.s || '';
           sfx('shot', 0.6 + Math.min(1, e.v || 0) * 0.5);
           if (p) {
             fx.shootT[p.id] = 0.28;
@@ -1156,7 +1262,8 @@ export class Match {
             if (p.team === 0 && this.me >= 0) fx.zoomKick = Math.max(fx.zoomKick, 0.35 + Math.min(1, e.v || 0) * 0.35);
             if (e.s?.includes(' tr')) this.traitPop(p.id);
             if (e.s?.includes('dime') && e.p2 !== undefined) this.traitPop(e.p2);
-            if (e.s?.includes('qs')) fx.pop(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
+            if (e.s?.includes('air')) fx.pop(p.x, p.y, e.s.includes('qs') ? 'ALLEY-OOP!' : 'IN MID-AIR!', '#ffe14a', 1, 9);
+            else if (e.s?.includes('qs')) fx.pop(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
             else if (e.s?.includes('perfect')) {
               fx.pop(p.x, p.y, 'LASER!', '#2bd65b', 1);
               sfx('rip');
@@ -1186,6 +1293,8 @@ export class Match {
           if (t === 0) {
             if (e.s?.startsWith('ps') && !s.so) ft.psg++;
             if (e.s?.includes('btb')) ft.btbg++;
+            if (e.s?.includes(' air')) ft.airg = (ft.airg || 0) + 1;
+            if (e.s?.includes('oop')) ft.oop = (ft.oop || 0) + 1;
             if (e.s?.includes('gold')) ft.goldg++;
             if (e.s?.includes('rage')) ft.rgoal = (ft.rgoal || 0) + 1;
           }
@@ -1196,6 +1305,8 @@ export class Match {
           if (s.q > 4) head = 'WINNER!';
           else if (g === 3) head = 'HAT TRICK!';
           else if (e.v) head = 'UNSTOPPABLE!';
+          else if (e.s?.includes('oop')) head = 'ALLEY-OOP!';
+          else if (e.s?.includes(' air')) head = pick(['TAKES FLIGHT!', 'OVER THE CREASE!', 'HANG TIME!']);
           else if (e.s?.includes('btb')) head = 'BEHIND THE BACK!';
           else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
           else if (e.s?.startsWith('ps')) head = s.so ? 'SCORES!' : 'PENALTY SHOT GOAL!';
@@ -1213,11 +1324,11 @@ export class Match {
           const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (e.s?.includes('deep') ? 'FROM DOWNTOWN, COUNTS TWO  ·  ' : e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
-          const pretty0 = links >= 2 || heat || /gold|deep|rage|btb/.test(e.s || '');
+          const pretty0 = links >= 2 || heat || /gold|deep|rage|btb|air/.test(e.s || '');
           this.goalN++;
           if (this.o.mode === 'local' && e.p !== undefined && e.p >= 0) {
             // what makes a goal the one to show again: yours, late, pretty, or the winner
-            const pretty = (s.q > 4 ? 6 : 0) + (e.s?.includes('btb') ? 4 : 0) + (e.s?.startsWith('ps') ? 3 : 0) + (g === 3 ? 3 : 0) + (e.v ? 2 : 0) + (heat ? 1 : 0) + (e.s?.includes('gold') ? 2 : 0) + (links >= 2 ? links * 1.5 : 0);
+            const pretty = (s.q > 4 ? 6 : 0) + (e.s?.includes('btb') ? 4 : 0) + (e.s?.includes('oop') ? 6 : e.s?.includes(' air') ? 4.5 : 0) + (e.s?.startsWith('ps') ? 3 : 0) + (g === 3 ? 3 : 0) + (e.v ? 2 : 0) + (heat ? 1 : 0) + (e.s?.includes('gold') ? 2 : 0) + (links >= 2 ? links * 1.5 : 0);
             const sc = (t === 0 ? 5 : 0) + pretty + (spot === 'TOP CORNER' ? 1.5 : spot ? 0.8 : 0) + (mph >= 70 ? 1 : 0) + (s.q >= 4 ? 0.5 : 0) + (e.p2 !== undefined && e.p2 >= 0 ? 0.3 : 0);
             const line = [who, head !== 'GOAL!' ? head.replace('!', '') : '', links >= 2 ? `STYLE x${links}` : '', spot, mph >= 60 ? `${mph} MPH` : ''].filter(Boolean).join('  ·  ');
             this.potgPend = { at: this.t + 1.0, idx: this.frames.length, sc, p: e.p, n: this.goalN, line };
@@ -1237,7 +1348,20 @@ export class Match {
           if (p && p.team === 1 && this.me >= 0 && !(this.shotAim > 0.6)) this.coach = true;
           sfx('save');
           sfx('ooh', 0.7);
-          if (p) fx.pop(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
+          if (p && p.team === 0 && this.me >= 0 && this.lastShot.includes(' read')) {
+            // you called it: the biggest cheer there is that isn't a goal
+            fx.banner(pick(['ROBBED HIM!', 'READ HIM LIKE A BOOK!', 'NOT IN YOUR HOUSE!']), `${this.nm(p.id)} KNEW ALL ALONG  ·  YOUR BALL, GO!`, kits[0].c1, '#3cf0ff', true, 1.7);
+            this.feats.read = (this.feats.read || 0) + 1;
+            this.slow = 0.35;
+            this.slowK = 0.35;
+            fx.hype = 1;
+            fx.kick(0.5);
+            sfx('cheer', 0.9);
+            addGrit(s, 0, 0.15);
+            say(pick(['He read him all the way!', 'Robbed!', 'What a save!']), true);
+            buzz([40, 30, 80]);
+          } else if (p) fx.pop(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
+          this.lastShot = '';
           if (p?.tr === 'wall') this.traitPop(p.id);
           fx.hype = Math.min(1, fx.hype + 0.35);
           fx.kick(0.3);
@@ -1337,7 +1461,10 @@ export class Match {
           const boards = e.s === 'boards';
           const cols = [kits[0].c1, kits[1].c1, '#fff'];
           fx.impact(e.x!, e.y!, big, cols);
-          if (e.p2 !== undefined) fx.hitT[e.p2] = 0.3;
+          if (e.p2 !== undefined) {
+            fx.hitT[e.p2] = 0.3;
+            if ((e.v || 0) > 1) fx.fly[e.p2] = e.v! - 1;
+          }
           if (big) {
             sfx('bighit');
             if (boards) {
@@ -1352,7 +1479,19 @@ export class Match {
               this.slow = boards ? 0.34 : 0.26;
               this.slowK = 0.42;
             }
-            fx.pop(e.x!, e.y!, boards ? 'INTO THE BOARDS!' : pick(HIT_WORDS), '#ffe14a', 1.25);
+            const sky = (e.v || 0) > 1;
+            if (sky) {
+              // off his feet: long enough to enjoy it
+              this.freeze = 0.12;
+              if (mineHit || (e.v || 0) > 2) {
+                this.slow = 0.5;
+                this.slowK = 0.38;
+              }
+              fx.hype = 1;
+              fx.zoomKick = 1.5;
+              sfx('cheer', 0.6);
+            }
+            fx.pop(e.x!, e.y!, sky ? pick((e.v || 0) > 2 ? ['HEAD OVER HEELS!', 'SENT HIM FLYING!', 'WHERE DID HE GO?!'] : ['OFF HIS FEET!', 'LAUNCHED!', 'GOOD NIGHT!']) : boards ? 'INTO THE BOARDS!' : pick(HIT_WORDS), '#ffe14a', sky ? 1.5 : 1.25, sky ? 15 : undefined);
             if (p?.tr === 'enforcer') this.traitPop(p.id);
             fx.hype = Math.min(1, fx.hype + 0.5);
             fx.dust(e.x!, e.y!, 8, this.o.arena.dust);

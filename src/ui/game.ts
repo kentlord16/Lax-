@@ -135,7 +135,7 @@ export function endWarmUp() {
   return true;
 }
 
-/** The first minute: five drills on a live floor, then `then`. */
+/** The first minute: six drills on a live floor, then `then`. */
 export function beginSchool(then: () => void) {
   stopMatch();
   audio.music('');
@@ -155,7 +155,7 @@ export function beginSchool(then: () => void) {
   const pause = () => {
     if (out || root.querySelector('.over')) return;
     m.setPaused(true);
-    modal('PAUSED', [h('p', null, 'Five quick drills, then a real game.')], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
+    modal('PAUSED', [h('p', null, 'Six quick drills, then a real game.')], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
   };
   const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, zoom: st.zoom, lefty: st.lefty, autoSprint: st.autoSprint, vibrate: st.vibrate, gameMusic: st.gameMusic, broadcast: st.broadcast, celly: save.celly, trail: save.trail, head: save.head, school: c, onPause: pause, onEnd: leave });
   cur = m;

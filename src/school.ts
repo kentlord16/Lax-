@@ -1,6 +1,7 @@
-// The first minute: five short drills on a live floor, one control each. Everyone but you and the
+// The first minute: six short drills on a live floor, one control each. Everyone but you and the
 // men in the drill sits on the bench; the script moves them, watches the sim's events and says what's next.
 // Pure: no drawing, no sound (Match draws the card and the ring).
+import { leapOk } from './sim/air';
 import { setOwner } from './sim/sim';
 import { BM, DT, type Ev, HW, type Intent, type P, PH, PS, type S } from './sim/types';
 
@@ -26,6 +27,8 @@ interface Drill {
   /** Buttons that work in this one. */
   on: string;
   ring?: [number, number];
+  /** You can leave your feet in this one. */
+  air?: boolean;
   /** id: [x, y, facing] for the men in it. */
   men: Record<number, [number, number, number]>;
   ball: number;
@@ -162,6 +165,27 @@ const DRILLS: Drill[] = [
       return null;
     },
   },
+  {
+    title: 'DIVE',
+    say: ['Run to the ring. Hold SHOOT and you take off. Let go to finish.', 'Run to the ring. Hold K and you take off. Let go to finish.'],
+    key: 'b',
+    on: 'b',
+    ring: [73, -5],
+    air: true,
+    men: { [ME]: [38, -15, 0.3], 11: [85, 0, PI] },
+    ball: ME,
+    see: (c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'leap') {
+          c.flew = true;
+          c.line = 'Aim where the goalie is not. Let go!';
+        }
+        if (e.k === 'goal') return c.flew ? 'YOU CAN FLY' : '!Good goal. Now get to the ring first, then hold SHOOT.';
+      }
+      if (!c.flew && s.P[ME].st === PS.FREE && s.P[ME].x > 81) return '!Straight at the net. Hold SHOOT at the ring.';
+      return null;
+    },
+  },
 ];
 
 export const DRILL_N = DRILLS.length;
@@ -175,6 +199,7 @@ export class School {
   key: Key | null = null;
   green = false;
   dodged = 0;
+  flew = false;
   /** What was just said, and how long till the next thing. */
   said = '';
   private wait = 0;
@@ -187,6 +212,11 @@ export class School {
     this.touch = touch;
   }
 
+  /** The sim asks: can he leave his feet? */
+  get air() {
+    return this.wait <= 0 && !!DRILLS[this.i].air;
+  }
+
   /** Buttons that do anything right now. */
   get on() {
     return this.wait > 0 ? '' : DRILLS[this.i].on;
@@ -194,11 +224,12 @@ export class School {
 
   get card(): Card {
     const d = DRILLS[this.i];
-    return { n: this.i, of: DRILLS.length, title: this.title, line: this.line, key: this.wait > 0 ? null : this.key, ring: this.wait > 0 ? undefined : d.ring };
+    return { n: this.i, of: DRILLS.length, title: this.title, line: this.line, key: this.wait > 0 ? null : this.key, ring: this.wait > 0 || this.flew ? undefined : d.ring };
   }
 
-  /** The dodge drill slows right down as he winds up, till you go. */
+  /** The dodge drill slows right down as he winds up, till you go; the dive does once you're close enough to jump. */
   slow(s: S): boolean {
+    if (this.air) return !this.flew && leapOk(s, s.P[ME], 9);
     if (this.i !== 3 || this.wait > 0 || this.dodged > 0) return false;
     const a = s.P[ME];
     const b = s.P[MAN];
@@ -213,6 +244,7 @@ export class School {
     this.redo = false;
     this.green = false;
     this.dodged = 0;
+    this.flew = false;
     this.title = d.title;
     this.line = keep || d.say[this.touch ? 0 : 1];
     this.key = d.key;

@@ -1,6 +1,7 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
 import { TRAILS, Trail } from '../data/gear';
 import { shortName } from '../data/teams';
+import { LEAP_MAX, leapU, leapZ } from '../sim/air';
 import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
 import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef, styLinks } from '../sim/types';
@@ -79,6 +80,8 @@ export interface RView {
   odds?: number; // chance this look goes in if the release is clean
   mode?: number; // 3D camera: 0 attacking, 1 defending
   brk?: boolean; // someone is in alone: the camera leans in
+  /** How fast the game is running against the clock on the wall (slow motion is under 1). */
+  k?: number;
 }
 
 function hexRgb(h: string): [number, number, number] {
@@ -827,7 +830,7 @@ export class Renderer {
     const ysl = this.ys(p.y);
     const u = z * 1.12 * def.look.build * (p.gk ? 1.08 : 1);
     const sx = this.X(p.x, p.y);
-    const sy = this.Y(p.y);
+    const sy = this.Y(p.y, leapZ(p));
     if (sx < -80 || sx > this.W + 80 || sy < -40 || sy > this.H + 120) return;
     const s = v.s;
     const has = v.ball.owner === p.id && v.ball.mode === BM.HELD;
@@ -1281,7 +1284,7 @@ export class Renderer {
       }
     }
     // in 3D the ring already marks you: the name only shows in open play, and steps aside for the shot HUD
-    if (this.gl && (s.phase !== PH.PLAY || p.charge > 0)) return;
+    if (this.gl && (s.phase !== PH.PLAY || p.charge > 0 || p.st === PS.LEAP || v.mode === 5 || v.mode === 6)) return;
     const def = this.teams[p.team].roster[p.id % 6];
     const q = this.pt(p.x, p.y, this.gl ? 9.6 : 8.4);
     const x = q[0];
@@ -1399,11 +1402,19 @@ export class Renderer {
         g.lineTo(q2[0], q2[1]);
         g.stroke();
       } else if (p.kind === 2) {
-        g.fillStyle = p.color;
-        g.globalAlpha = a * 0.5;
-        g.beginPath();
-        g.arc(x, y, p.size * z * (1.6 - a * 0.8), 0, Math.PI * 2);
-        g.fill();
+        const r = p.size * z * (1.6 - a * 0.8);
+        if (r > 6 * this.ui) {
+          // up close it's a soft puff, not a disc
+          const R = Math.min(r * 1.55, 46 * this.ui);
+          g.globalAlpha = a * 0.36;
+          g.drawImage(this.puff(p.color), x - R, y - R, R * 2, R * 2);
+        } else {
+          g.fillStyle = p.color;
+          g.globalAlpha = a * 0.5;
+          g.beginPath();
+          g.arc(x, y, r, 0, Math.PI * 2);
+          g.fill();
+        }
       } else if (p.kind === 3) {
         // a fluttering paper strip; capped so pieces by the lens don't turn into slabs
         g.fillStyle = p.color;
@@ -1887,6 +1898,8 @@ export class Renderer {
     }
     const key = c.n + c.title + c.line;
     if (this.cardAt.key !== key) this.cardAt = { key, t: v.t };
+    // a goal gets the top of the screen to itself
+    if (v.s.phase === PH.GOAL) this.cardAt.t = v.t;
     const k = Math.min(1, (v.t - this.cardAt.t) * 5);
     const e = 1 - (1 - k) * (1 - k);
     g.save();
@@ -2649,6 +2662,177 @@ export class Renderer {
     g.stroke();
   }
 
+  /** Hanging over the crease with it: the spot on the net, how good it looks, and how much air is left. */
+  private diveUI(v: RView, p: RP) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const auto = v.aim === undefined || Number.isNaN(v.aim);
+    const n = auto ? Math.sign(p.vy || 1) * 0.6 : Math.max(-1, Math.min(1, v.aim!));
+    const az = v.aimZ !== undefined && Number.isFinite(v.aimZ) ? Math.max(-1, Math.min(1, v.aimZ)) : 0.35;
+    const q = this.pt((p.team ? -1 : 1) * GOAL_X, n * GOAL_HALF * AIM_REACH, aimHeight(az));
+    const o = v.odds ?? 0.4;
+    const col = o > 0.42 ? '#2bd65b' : o > 0.24 ? '#ffe14a' : '#ff4a3a';
+    const left = Math.max(0, 1 - leapU(p) / LEAP_MAX);
+    g.save();
+    g.lineJoin = 'round';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    if (q[2]) {
+      const r = Math.max(15 * ui, q[2] * 1.05);
+      const [x, y] = q;
+      // time left in the air runs down round the spot
+      g.lineWidth = 9 * ui;
+      g.strokeStyle = 'rgba(12,13,16,0.7)';
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.stroke();
+      g.lineWidth = 5 * ui;
+      g.strokeStyle = 'rgba(255,255,255,0.25)';
+      g.stroke();
+      g.strokeStyle = col;
+      g.beginPath();
+      g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+      g.stroke();
+      g.lineWidth = 3 * ui;
+      g.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        g.moveTo(x + dx * r * 0.35, y + dy * r * 0.35);
+        g.lineTo(x + dx * r * 0.72, y + dy * r * 0.72);
+      }
+      g.stroke();
+      const word = `${Math.round(o * 100)}%`;
+      g.font = `${Math.round(19 * ui)}px ${FONT}`;
+      g.lineWidth = 5 * ui;
+      g.strokeStyle = 'rgba(12,13,16,0.85)';
+      g.strokeText(word, x, y - r - 13 * ui);
+      g.fillStyle = col;
+      g.fillText(word, x, y - r - 13 * ui);
+    }
+    // the way out: which side to slide it
+    const y = this.H - 27 * ui;
+    const txt = o > 0.42 ? 'LET IT GO!' : 'AIM WHERE HE ISN\'T';
+    g.font = `${Math.round(17 * ui)}px ${FONT}`;
+    const w = g.measureText(txt).width + 74 * ui;
+    g.fillStyle = 'rgba(12,13,16,0.85)';
+    g.beginPath();
+    g.roundRect(this.W / 2 - w / 2, y - 16 * ui, w, 32 * ui, 16 * ui);
+    g.fill();
+    g.fillStyle = col;
+    g.fillText(txt, this.W / 2, y + 1);
+    const wob = Math.sin(v.t * 12) * 3 * ui;
+    for (const sg of [-1, 1]) {
+      const cx = this.W / 2 + sg * (w / 2 - 18 * ui + wob);
+      g.beginPath();
+      g.moveTo(cx + sg * 7 * ui, y);
+      g.lineTo(cx - sg * 4 * ui, y - 7 * ui);
+      g.lineTo(cx - sg * 4 * ui, y + 7 * ui);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+
+  /** When the shooter last gave it away, so the flash runs off real time. */
+  private tellAt = -9;
+  private duN = -1;
+  /** Somebody's in on your goalie: which way is it going? He'll give it away; push the stick that side. */
+  private duelUI(v: RView) {
+    const d = v.s.du!;
+    const g = this.ctx;
+    const ui = this.ui;
+    const sh = v.P[d.p];
+    if (!sh) return;
+    const gx = (sh.team ? -1 : 1) * GOAL_X;
+    const shown = d.y !== 0 && d.t >= d.at;
+    if (this.duN !== d.p) {
+      this.duN = d.p;
+      this.tellAt = -9;
+    }
+    if (shown && (this.tellAt < 0 || this.tellAt > v.t || v.t - this.tellAt > 3)) this.tellAt = v.t;
+    const lit = shown ? Math.max(0, 1 - (v.t - this.tellAt) / 0.9) : 0;
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    // the sides of the net: one lights up as he shows his hand
+    for (const sg of [-1, 1]) {
+      const a = this.pt(gx, sg * GOAL_HALF * 0.62, GOAL_H * 0.5);
+      if (!a[2]) continue;
+      const w = a[2] * GOAL_HALF * 0.62;
+      const h = a[2] * GOAL_H * 0.44;
+      const his = shown && d.y === sg;
+      const mine = Math.sign(d.rd) === sg;
+      if (his) {
+        const p = 0.55 + 0.45 * Math.sin(v.t * 26);
+        g.fillStyle = `rgba(255,58,44,${0.16 + lit * 0.42 * p})`;
+        g.beginPath();
+        g.roundRect(a[0] - w, a[1] - h, w * 2, h * 2, 10 * ui);
+        g.fill();
+        g.lineWidth = (3 + lit * 3) * ui;
+        g.strokeStyle = `rgba(255,120,90,${0.35 + lit * 0.65})`;
+        g.stroke();
+      }
+      // the way to push: big chevrons either side of the net
+      const cx = a[0] + sg * (w + 34 * ui);
+      const cy = Math.min(this.H - 62 * ui, a[1]);
+      const k = mine ? 1.25 : 1 + (d.rd ? 0 : Math.sin(v.t * 9 + sg) * 0.06);
+      g.globalAlpha = d.rd && !mine ? 0.35 : 1;
+      g.beginPath();
+      for (const o of [0, 11]) {
+        const bx = cx + sg * o * ui * k;
+        g.moveTo(bx - sg * 7 * ui * k, cy - 17 * ui * k);
+        g.lineTo(bx + sg * 8 * ui * k, cy);
+        g.lineTo(bx - sg * 7 * ui * k, cy + 17 * ui * k);
+      }
+      g.lineCap = 'round';
+      g.lineWidth = 12 * ui * k;
+      g.strokeStyle = 'rgba(12,13,16,0.8)';
+      g.stroke();
+      g.lineWidth = 6 * ui * k;
+      g.strokeStyle = mine ? '#3cf0ff' : his && lit > 0 ? '#ff6a4a' : '#ffffff';
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    // his eyes: a line from the stick to the spot, there and gone
+    if (lit > 0.35) {
+      const a = this.pt(sh.x, sh.y, 5 + leapZ(sh));
+      const b = this.pt(gx, d.y * GOAL_HALF * 0.75, GOAL_H * 0.5);
+      if (a[2] && b[2]) {
+        g.globalAlpha = (lit - 0.35) / 0.65;
+        g.setLineDash([9 * ui, 9 * ui]);
+        g.lineDashOffset = -v.t * 160;
+        g.lineWidth = 4 * ui;
+        g.strokeStyle = '#ff6a4a';
+        g.beginPath();
+        g.moveTo(a[0], a[1]);
+        g.lineTo(b[0], b[1]);
+        g.stroke();
+        g.setLineDash([]);
+        g.globalAlpha = 1;
+      }
+    }
+    const y = this.H * 0.17;
+    const txt = d.rd ? 'YOU\'RE COMMITTED!' : shown ? 'THERE! GO!' : d.y ? 'READ HIM' : 'GUESS A SIDE';
+    g.font = `italic ${Math.round(30 * ui)}px ${FONT}`;
+    g.lineWidth = 7 * ui;
+    g.strokeStyle = 'rgba(12,13,16,0.85)';
+    g.strokeText(txt, this.W / 2, y);
+    g.fillStyle = d.rd ? '#3cf0ff' : shown ? '#ff6a4a' : '#ffe14a';
+    g.fillText(txt, this.W / 2, y);
+    g.font = `${Math.round(12 * ui)}px ${FONT}`;
+    g.fillStyle = '#fff';
+    g.lineWidth = 4 * ui;
+    const sub = d.rd ? '' : shown ? 'PUSH THE STICK THAT WAY' : 'WAIT FOR HIS TELL, THEN PUSH THE STICK';
+    g.strokeText(sub, this.W / 2, y + 25 * ui);
+    g.fillText(sub, this.W / 2, y + 25 * ui);
+    const bw = 170 * ui;
+    g.fillStyle = 'rgba(12,13,16,0.7)';
+    g.fillRect(this.W / 2 - bw / 2, y + 38 * ui, bw, 6 * ui);
+    g.fillStyle = '#ffe14a';
+    g.fillRect(this.W / 2 - bw / 2, y + 38 * ui, bw * Math.max(0, 1 - d.t / d.len), 6 * ui);
+    g.restore();
+  }
+
   private draw3(v: RView) {
     const g = this.ctx;
     const s = v.s;
@@ -2685,6 +2869,8 @@ export class Renderer {
       this.radar(v);
     }
     if (look) this.shotUI(v, me!, look);
+    if (me && me.st === PS.LEAP && v.ball.owner === me.id && v.s.phase === PH.PLAY) this.diveUI(v, me);
+    else if (v.mode === 6 && v.s.du) this.duelUI(v);
     this.breakCard(v);
     this.banners(v);
   }

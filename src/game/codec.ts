@@ -28,6 +28,10 @@ export function pack(s: S): number[] {
   const so = s.so;
   if (so) a.push(1, so.t, so.r[0].length, ...so.r[0], so.r[1].length, ...so.r[1]);
   else a.push(0);
+  // the one-on-one: who's in, which side he means, when he shows it, where the goalie's gone, how far along
+  const du = s.du;
+  if (du) a.push(1, du.p, r2(du.y), r2(du.at), r2(du.rd), r2(du.t), r2(du.len));
+  else a.push(0);
   return a;
 }
 
@@ -71,10 +75,10 @@ export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
   const bx = a[o] * sg;
   const by = a[o + 1];
   const far = Math.hypot(bx - b.x, by - b.y) > 7 || a[o + 7] !== b.mode;
-  const k = far ? 1 : blend;
-  b.x += (bx - b.x) * k;
-  b.y += (by - b.y) * k;
-  b.z += (a[o + 2] - b.z) * k;
+  const kb = far ? 1 : blend;
+  b.x += (bx - b.x) * kb;
+  b.y += (by - b.y) * kb;
+  b.z += (a[o + 2] - b.z) * kb;
   b.vx = a[o + 3] * sg;
   b.vy = a[o + 4];
   b.vz = a[o + 5];
@@ -115,8 +119,8 @@ export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
     const y1 = (r >> 10) & 255;
     s.sty = mirror ? [y1, y0] : [y0, y1];
   }
-  if (a.length >= o + 7 && a[o + 6] === 1) {
-    let k = o + 7;
+  let k = o + 7;
+  if (a.length >= k && a[o + 6] === 1) {
     const t = a[k++];
     const r: number[][] = [];
     for (let j = 0; j < 2; j++) {
@@ -126,6 +130,7 @@ export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
     }
     s.so = mirror ? { r: [r[1], r[0]], t: 1 - t } : { r: [r[0], r[1]], t };
   }
+  s.du = a.length >= k + 7 && a[k] === 1 ? { p: mirror ? mid(a[k + 1]) : a[k + 1], y: a[k + 2], at: a[k + 3], rd: a[k + 4], t: a[k + 5], len: a[k + 6], held: 0 } : null;
 }
 
 export function mirrorEvents(evs: Ev[]): Ev[] {

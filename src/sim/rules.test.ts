@@ -236,10 +236,22 @@ describe('box lacrosse rules', () => {
     const s = fresh();
     toPlay(s);
     const p = s.P[1];
+    // flat out at the net for a second and a half: he never gets past the line
+    p.x = 72;
+    p.y = 1;
+    for (let i = 0; i < 90; i++) {
+      p.vx = 28;
+      p.vy = 0;
+      step(s, idle);
+      expect(Math.hypot(p.x - 88, p.y)).toBeGreaterThan(9);
+    }
+    // the only way in is through the air, and then he scrambles straight back out
     p.x = 86;
-    p.y = 0;
-    step(s, idle);
-    expect(Math.hypot(p.x - 88, p.y)).toBeGreaterThan(9);
+    p.y = 0.4;
+    p.vx = p.vy = 0;
+    let n = 0;
+    while (Math.hypot(p.x - 88, p.y) <= 9 && n++ < 120) step(s, idle);
+    expect(n).toBeLessThan(60);
   });
 
   it('a goal adds to the score and goes back to a face-off', () => {

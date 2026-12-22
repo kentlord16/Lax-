@@ -35,6 +35,12 @@ function pupil(c: School, s: ReturnType<typeof setup>['s'], drift = 0): Input {
     i.spr = drift !== 0;
     i.c = c.slow(s) && s.P[6].st === PS.CHECK;
   }
+  if (k.title === 'DIVE') {
+    // at the ring, up when it slows down for you, and let it go on the way over
+    if (!k.ring) i.my = 1;
+    i.spr = true;
+    i.b = me.st === PS.LEAP ? me.stT > 0.3 : c.slow(s);
+  }
   if (k.title === 'HIT') {
     const o = s.P[7];
     const d = Math.hypot(o.x - me.x, o.y - me.y) || 1;

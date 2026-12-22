@@ -62,6 +62,8 @@ export class Fx {
   /** The last shot was thrown behind the back (picks the wind-up). */
   btb: boolean[] = new Array(12).fill(false);
   hitT: number[] = new Array(12).fill(0);
+  /** Just been hit hard enough to leave the floor: 1 off his feet, 2 head over heels (the renderer clears it). */
+  fly: number[] = new Array(12).fill(0);
   zoomKick = 0;
   /** Goal flares going off along the end boards: where, in which colours, and for how much longer. */
   flares: { pts: { x: number; y: number }[]; cols: string[]; t: number; max: number }[] = [];
@@ -163,6 +165,17 @@ export class Fx {
   dust(x: number, y: number, n: number, color: string) {
     for (let i = 0; i < n; i++)
       this.add({ x, y, z: 0.2, vx: (this.r() - 0.5) * 9, vy: (this.r() - 0.5) * 9, vz: this.r() * 3, life: 0.35 + this.r() * 0.4, size: 0.5 + this.r() * 0.7, color, kind: 2, grav: -1 });
+  }
+
+  /** A body landing: a ring of dust thrown out along the floor from under him. */
+  thud(x: number, y: number, n: number, color: string) {
+    const a0 = this.r() * 6.3;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + ((i + this.r() * 0.7) / n) * Math.PI * 2;
+      const v = 9 + this.r() * 9;
+      const d = 1.6 + this.r() * 1.2;
+      this.add({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, z: 0.25, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 0.8 + this.r() * 2, life: 0.35 + this.r() * 0.35, size: 0.35 + this.r() * 0.45, color, kind: 2, grav: -1 });
+    }
   }
 
   sparks(x: number, y: number, z: number, n: number, color: string, speed = 26) {

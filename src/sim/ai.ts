@@ -1,5 +1,6 @@
 // CPU brains: team-level assignments plus per-player intents.
 import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
+import { leapOk, leapProb } from './air';
 import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, shotProb } from './util';
 
 const LV = {
@@ -10,6 +11,8 @@ const LV = {
   // per second, while a shooter winds up with this man in his lane
   layRate: [0.7, 1.3, 1.9, 2.5],
   dodge: [0.15, 0.35, 0.55, 0.75],
+  // each time he thinks about it, at the crease with a run on
+  leap: [0.1, 0.19, 0.27, 0.35],
   passIQ: [0.3, 0.5, 0.72, 0.9],
   gap: [5.2, 4.2, 3.5, 3.0],
 };
@@ -206,6 +209,15 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
     }
     go(it, p, gx - dir * 12, Math.sin(s.ps.t * 2.1 + p.id) * 9);
     return;
+  }
+  if (s.ps === null && leapOk(s, p, 17) && p.think - DT <= 0 && (no.d > 3.4 || rnd(s) < 0.4) && rnd(s) < LV.leap[lvl]) {
+    const y = rnd(s) < 0.5 ? -1 : 1;
+    if (leapProb(s, p, y * 2.6, 0.55) > 0.3) {
+      it.leap = true;
+      p.aiCharge = 0.44 + rnd(s) * 0.2;
+      p.aiAim = y * (0.8 + rnd(s) * 0.2);
+      return;
+    }
   }
   p.think -= DT;
   p.planT -= DT;
@@ -455,6 +467,10 @@ export function aiIntent(s: S, p: P, it: Intent) {
   if (b.mode === BM.PASS && b.tgt === p.id && b.fromTeam === p.team) {
     const rem = Math.max(0, b.eta - b.life);
     go(it, p, b.x + b.vx * rem, b.y + b.vy * rem, 1.5);
+    if (p.qs && rem < 0.27 && rem > 0.1 && leapOk(s, p, 11) && rnd(s) < LV.leap[lvl] * 0.35) {
+      it.leap = true;
+      p.aiAim = rnd(s) < 0.5 ? -0.9 : 0.9;
+    }
     return;
   }
   if (b.mode === BM.LOOSE) {

@@ -1,5 +1,6 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
 import { HEADS, Head } from '../data/gear';
+import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
@@ -161,6 +162,9 @@ interface Pose {
   vy: number;
   ax: number;
   ay: number;
+  /** Turning about his hips instead of his feet (off the floor, or flat on it after), and how far his legs trail. */
+  piv: number;
+  fly: number;
 }
 
 export interface Extra {
@@ -267,6 +271,9 @@ export class Scene3 {
   /** The stick heads your side carries. */
   head: Head = HEADS[0];
   private downDir: number[] = [];
+  /** Seconds since a hit took him off his feet (-1: it didn't), and how many times he's going over. */
+  private flyT: number[] = [];
+  private flips: number[] = [];
   private wasReplay = false;
   private li: SceneLight;
   private netPts: { side: number; idx: number }[] = [];
@@ -282,7 +289,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0 });
     this.li = lightFor(arena);
     this.mdl = peekModels();
     if (!bare) {
@@ -625,7 +632,7 @@ export class Scene3 {
       }
       void net;
       this.casters = gl.batch(g, null);
-      const nt = gl.texture(this.gridTex(false, 'rgba(255,255,255,1)', 2.4), true);
+      const nt = gl.texture(this.netTex(), true);
       this.tex.push(nt);
       this.buildNet(n, 0);
       this.netB = gl.batch(n, nt, true);
@@ -980,11 +987,43 @@ export class Scene3 {
     for (const g of geos) this.statics.push(gl.batch(g, null));
   }
 
+  /** Knotted string, four diamonds to a side. */
+  private netTex(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    const Q = 256;
+    c.width = c.height = Q;
+    const g = c.getContext('2d')!;
+    const st = Q / 4;
+    g.lineCap = 'round';
+    g.strokeStyle = '#fff';
+    g.lineWidth = 5.5;
+    g.beginPath();
+    for (let o = -Q; o <= Q; o += st) {
+      g.moveTo(o, 0);
+      g.lineTo(o + Q, Q);
+      g.moveTo(o + Q, 0);
+      g.lineTo(o, Q);
+    }
+    g.stroke();
+    g.fillStyle = '#fff';
+    for (let i = 0; i <= 8; i++)
+      for (let j = 0; j <= 8; j++) {
+        if ((i + j) & 1) continue;
+        g.beginPath();
+        g.arc((i * st) / 2, (j * st) / 2, 5, 0, Math.PI * 2);
+        g.fill();
+      }
+    return c;
+  }
+
   /** The mesh, rebuilt each frame so it can balloon when the ball hits it. */
   private buildNet(n: Geo, t: number) {
     n.reset();
-    const col: RGBA = [1, 1, 1, 0.8];
-    const cell = 0.85;
+    // string, not a sheet: lit by the lamps like everything else, and thin enough to see the man through it
+    const col: RGBA = [0.92, 0.93, 0.95, 0.9];
+    // (feet to one repeat of the string picture; the shader reads anything past 1.5 as a decal, so each square of the
+    // panel starts again from the nearest whole repeat)
+    const cell = 3.1;
     const N = 4;
     for (const sd of [-1, 1]) {
       const rip = this.fx.net[sd < 0 ? 0 : 1];
@@ -999,7 +1038,7 @@ export class Scene3 {
       const br = G(bx, GOAL_HALF * 0.55, 0.12);
       const panel = (p0: V3, p1: V3, p2: V3, p3: V3, push: V3) => {
         const W = Math.max(1, Math.round(len(sub(p1, p0)) / cell));
-        const H = Math.max(1, Math.round(len(sub(p3, p0)) / cell));
+        const H = Math.max(1, Math.round(Math.max(len(sub(p3, p0)), len(sub(p2, p1))) / cell));
         const P = (u: number, v: number): V3 => {
           const q = mix(mix(p0, p1, u), mix(p3, p2, u), v);
           const b = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
@@ -1011,7 +1050,7 @@ export class Scene3 {
             const u1 = (i + 1) / N;
             const v0 = j / N;
             const v1 = (j + 1) / N;
-            n.quad(P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), col, UNLIT, [u0 * W, v0 * H, u1 * W, v1 * H]);
+            n.quad(P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), col, LIT, [u0 * W - Math.floor(u0 * W + 1e-6), v0 * H, u1 * W - Math.floor(u0 * W + 1e-6), v1 * H]);
           }
       };
       panel(tl, tr, br, bl, [sd * 1.9 * wob, -0.5 * wob, 0]);
@@ -1029,6 +1068,10 @@ export class Scene3 {
   demo = false;
   private drift = 0;
   camOverride: { e: V3; c: V3 } | null = null;
+  /** The man the goal camera is on, if he isn't standing right on the spot it's looking at yet. */
+  star = -1;
+  /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
+  diveSd = -1;
 
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
     const fx = this.fx;
@@ -1062,7 +1105,18 @@ export class Scene3 {
       const a = this.orbitA + this.orbitS + Math.sign(this.orbitTo || 1) * t * 0.09;
       const dist = GOAL_DIST - Math.min(6, t * 2.4);
       e = [Math.max(-HL - 2, Math.min(HL + 2, f.x - Math.cos(a) * dist)), 6.6, Math.max(-HW - 2, Math.min(HW + 2, f.y - Math.sin(a) * dist))];
-      c = [f.x, 6.7, f.y];
+      // (looking a little over his head, so the banner has the sky to itself)
+      c = [f.x, 7.7, f.y];
+    } else if (mode === 5) {
+      // he's left his feet: on his shoulder, the cage and the goalie dead ahead
+      const f = focus || { x: tx, y: ty };
+      e = [f.x - 21, 17, f.y * 0.6 + this.diveSd * 5];
+      c = [GOAL_X, 1.6, f.y * 0.1];
+    } else if (mode === 6) {
+      // somebody's in on your goalie: from behind the cage, seeing what he sees
+      const f = focus || { x: tx, y: ty };
+      e = [-HL + 0.6, 12.8, f.y * -0.1 - (f.y > 0 ? 2.5 : -2.5)];
+      c = [-GOAL_X + 13, 2.1, f.y * 0.36];
     } else if (mode === 4) {
       // face-off: down low behind the draw
       e = [-36, 25, -24];
@@ -1108,7 +1162,7 @@ export class Scene3 {
       this.lV = [0, 0, 0];
     } else {
       // a critically damped spring: the frame eases in and out of every move with no kink when the play turns
-      const st = replay ? 0.55 : goal ? 0.7 : mode === 4 ? 0.65 : 0.32;
+      const st = replay ? 0.55 : goal ? 0.7 : mode === 4 ? 0.65 : mode > 4 ? 0.17 : 0.32;
       this.eye = damp(this.eye, e, this.eV, st, dt);
       this.look = damp(this.look, c, this.lV, st * 0.9, dt);
     }
@@ -1127,7 +1181,8 @@ export class Scene3 {
    *  behind the lens, the net and his crew at his back. */
   private clearSwing(f: { x: number; y: number }): number {
     let me = -1;
-    for (const o of this.men) if (Math.hypot(o.x - f.x, o.y - f.y) < 0.6) me = o.id;
+    if (this.star >= 0) me = this.star;
+    else for (const o of this.men) if (Math.hypot(o.x - f.x, o.y - f.y) < 0.6) me = o.id;
     const dir = me >= 0 ? (me < 6 ? 1 : -1) : f.x > 0 ? 1 : -1;
     const wantSd = f.y > 0 ? -1 : 1;
     let best = -1e9;
@@ -1217,7 +1272,8 @@ export class Scene3 {
     const sp = Math.hypot(p.vx, p.vy);
     // laid out across a shooting lane: on his side on the floor, sliding, stick stretched past his head
     const lay = p.st === PS.HIT && p.lay;
-    let moving = sp > 2.5 && p.st !== PS.DOWN && !lay;
+    const leap = p.st === PS.LEAP;
+    let moving = sp > 2.5 && p.st !== PS.DOWN && !lay && !leap;
     // the stride: longer and with less time on the ground the faster he goes; how quickly he turns his feet over
     // comes from his ground speed, so a planted foot stays planted
     const pace = Math.max(0, Math.min(1, (sp - 3) / 19));
@@ -1264,6 +1320,10 @@ export class Scene3 {
     const shoot = this.fx.shootT[p.id];
     let saveSide = 0;
     let wideSave = 0;
+    // how high his hips are when he's in the air, and whether his legs are out behind him
+    let hipH = -1;
+    let trail = 0;
+    const Q = this.pose[p.id];
     const foC = s.phase === PH.FACEOFF && !p.gk && Math.hypot(p.x, p.y) < 5;
     // the cup over his head, both hands on the handles, pumping it to the crowd
     const lift = this.hoist === p.id && s.phase === PH.FINAL && !down && !!this.mdl?.m.prop_cup;
@@ -1279,18 +1339,75 @@ export class Scene3 {
       if (!(this.downAt[p.id] >= 0) || this.downAt[p.id] > v.t) {
         this.downAt[p.id] = v.t;
         // shoved the way he faces (hit from behind) he goes face first, otherwise onto his back
-        this.downDir[p.id] = Math.cos(p.face) * p.vx + Math.sin(p.face) * p.vy > 2 ? -1 : 1;
+        this.downDir[p.id] = Q.piv > 0.5 || Math.cos(p.face) * p.vx + Math.sin(p.face) * p.vy > 2 ? -1 : 1;
+        this.flyT[p.id] = this.fx.fly[p.id] ? 0 : -1;
+        this.flips[p.id] = Math.max(0, this.fx.fly[p.id] - 1);
+        this.fx.fly[p.id] = 0;
       }
-      const e = v.t - this.downAt[p.id];
+      // came down off a dive: he's on his front already, sliding
+      const belly = Q.piv > 0.5 && !(this.flyT[p.id] >= 0);
+      const e = v.t - this.downAt[p.id] + (belly ? 0.3 : 0);
       const f = Math.min(1, (e / 0.3) ** 2);
       const bump = e > 0.3 ? 0.16 * Math.exp(-(e - 0.3) * 7) * Math.abs(Math.sin((e - 0.3) * 16)) : 0;
-      if (e > 0.3 && e - dt <= 0.3) this.fx.dust(p.x, p.y, 7, this.arena.dust);
+      if (e > 0.3 && e - dt <= 0.3) this.fx.thud(p.x, p.y, 8, this.arena.dust);
       tilt = this.downDir[p.id] * (Math.PI / 2 - 0.06) * f - this.downDir[p.id] * bump;
       // arms thrown out on the way down, stick across the chest once he's flat
       B = f < 1 ? [0.2, 5.2, 0.8 * h] : [0.6, 3.6, 0.2 * h];
       d = f < 1 ? [0.3, 1, 0.5 * h] : [0.2, 0.2, 1 * h];
       crouch = f < 1 ? 0.15 : 0.05;
       lean = 0;
+      if (belly) {
+        B = [0.95, 5.3, 0.1 * h];
+        d = [0.15, 1, 0.12 * h];
+        trail = 1;
+        if (e - dt <= 0.3) this.fx.thud(p.x, p.y, 12, this.arena.dust);
+        if (sp > 4 && Math.random() < dt * 30) this.fx.dust(p.x - Math.sign(p.vx) * 2.4, p.y - Math.sign(p.vy), 1, this.arena.dust);
+      }
+      const F = 0.66;
+      if (this.flyT[p.id] >= 0 && this.flyT[p.id] < F) {
+        // taken clean off his feet: up, over (all the way round if it was that kind of hit) and down flat
+        const u0 = this.flyT[p.id] / F;
+        this.flyT[p.id] += dt * (v.k ?? 1);
+        const u = Math.min(1, this.flyT[p.id] / F);
+        const s3 = u * u * (3 - 2 * u);
+        const turn = this.downDir[p.id] * Math.PI * 2 * this.flips[p.id];
+        tilt = this.downDir[p.id] * (Math.PI / 2 - 0.06) * Math.min(1, s3 * 1.5) + turn * s3;
+        if (u >= 1) tilt -= turn;
+        hipH = 4.1 * (1 - s3) + 0.75 * s3 + (this.flips[p.id] ? 4.2 : 2.9) * 4 * u * (1 - u);
+        const fl = Math.sin(v.t * 17) * 0.4;
+        B = [0.5, 5.4 + fl, 0.9 * h];
+        d = [0.4, 1, 0.6 * h + fl];
+        trail = -0.7;
+        // the thump comes when he lands, not when he's hit
+        if (u0 < 0.97 && u >= 0.97) {
+          this.fx.thud(p.x, p.y, 14, this.arena.dust);
+          this.fx.kick(0.45);
+        }
+        if (this.flyT[p.id] >= F) this.downAt[p.id] = v.t - 0.301;
+      }
+    } else if (leap) {
+      // laid out flat over the crease: the stick cocked back over his head till he lets it go, then whipped through
+      const u = leapU(p);
+      const s3 = Math.min(1, u * 1.9);
+      const land = u * u * (3 - 2 * u);
+      tilt = -(0.3 + 1.2 * s3 * s3 * (3 - 2 * s3));
+      hipH = 4.1 * (1 - land) + 0.75 * land + leapZ(p);
+      lean = -0.12;
+      trail = 1;
+      if (has) {
+        B = [-0.1, 5.7, 0.35 * h];
+        d = [-0.55, 0.85, 0.4 * h];
+        tw = 0.45 * h;
+      } else if (shoot > 0) {
+        const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
+        B = mix([-0.1, 5.7, 0.35 * h], [1.15, 5.1, -0.1 * h], k);
+        d = mix([-0.55, 0.85, 0.4 * h], [0.85, 0.55, -0.35 * h], k);
+        tw = 0.45 * h * (1 - 2 * k);
+      } else {
+        // nothing in it: reaching for the one on its way, or for the floor
+        B = [0.85, 5.5, 0.1 * h];
+        d = [0.3, 1, 0.12 * h];
+      }
     } else if (foC) {
       // face-off: down in a crouch, stick laid flat on the floor by the ball
       B = [0.9, 2.6, 0.1 * h];
@@ -1408,6 +1525,15 @@ export class Scene3 {
       const cr = Math.sin(v.t * 11 + p.id) * 0.3;
       B = [0.55, 3.65, -0.1 * h];
       d = [0.15 + cr * 0.2, 1, 0.45 * h + cr * 0.25];
+    } else if (p.gk && p.st === PS.SAVE && s.du && s.du.rd && !v.replay) {
+      // he's gone: down and across, before it's even left the stick
+      saveSide = Math.sign(s.du.rd) * (Math.cos(p.face) > 0 ? 1 : -1) * Math.min(1, Math.abs(s.du.rd) * 1.2);
+      B = [0.85, 3.3, saveSide * 1.1];
+      d = norm([0.6, 0.35, saveSide * 0.9 || 0.2]);
+      kn = 0.75;
+      crouch = 0.3;
+      moving = false;
+      wideSave = 0.45;
     } else if (p.gk && p.st === PS.SAVE) {
       // lunge: reach the stick toward the ball's side and height, body leaning into it
       const bx = v.ball.x - p.x;
@@ -1490,12 +1616,16 @@ export class Scene3 {
     P.d = norm(mix(P.d, norm(d), k));
     P.tw += (tw - P.tw) * k;
     P.lean += (lean - P.lean) * k;
-    if (down) P.tilt = tilt;
-    else {
+    if (down || leap) {
+      P.tilt = tilt;
+      if (leap || hipH >= 0) P.piv = 1;
+    } else {
       if (this.downAt[p.id] >= 0) this.downAt[p.id] = -1;
       // up off the floor: quick, the way a body pops back up
       P.tilt += (tilt - P.tilt) * Math.min(1, dt * 11);
+      if (Math.abs(P.tilt) < 0.05) P.piv = 0;
     }
+    P.fly += (trail - P.fly) * Math.min(1, dt * 12);
     P.crouch += (crouch - P.crouch) * k;
     // getting up off the floor he comes through his knees
     if (!down) k1 = Math.max(k1, Math.min(1, Math.max(0, Math.abs(P.tilt) - 0.12) * 2.4));
@@ -1546,9 +1676,10 @@ export class Scene3 {
       const y = l[0] * st + y0 * ct;
       return [x * cf - z0 * sf, y, x * sf + z0 * cf];
     };
+    const off: V3 = [0, jump + Math.abs(st) * 0.5 + sideLift, 0];
     const W = (l: V3): V3 => {
       const q = Wd(l);
-      return [p.x + q[0] * S, q[1] * S + jump + Math.abs(st) * 0.5 + sideLift, p.y + q[2] * S];
+      return [p.x + q[0] * S + off[0], q[1] * S + off[1], p.y + q[2] * S + off[2]];
     };
     // detail by screen size
     const pr = this.project(p.x, p.y, 3, this.prj);
@@ -1562,6 +1693,13 @@ export class Scene3 {
     const bob = moving ? (0.05 + 0.07 * pace) * (1 - Math.cos(TAU * 2 * (ph - gT / 2))) - 0.03 : 0.02 * idle;
     const knee = Math.max(P.kn, P.k1);
     const hipY = (3.45 - crouch * 1.1 + bob) * (1 - knee) + (p.gk ? 2.3 : P.kn >= P.k1 ? 1.98 : 2.12) * knee;
+    if (P.piv > 0.5) {
+      // turning about his hips: they stay over his spot on the floor while the rest of him goes round them
+      const q = Wd([0, hipY, 0]);
+      off[0] = -q[0] * S;
+      off[2] = -q[2] * S;
+      if (hipH >= 0) off[1] = hipH - q[1] * S;
+    }
     const shift = moving || p.gk ? 0 : 0.05 * Math.sin(v.t * 0.8 + p.id * 1.7) * (1 - knee);
     const side: V3 = [Math.sin(tw), 0, Math.cos(tw)];
     const C: V3 = [lean, hipY + 2.12 - Math.abs(lean) * 0.25, shift * 1.3];
@@ -1592,6 +1730,13 @@ export class Scene3 {
         foot = mix(foot, kf, knee);
         bend = mix(bend, p.gk ? [0.8, -1, -sg * 0.45] : flat ? [0.6, -1, sg * 0.1] : [0.7, 1, 0], knee);
         toe = norm(mix(toe, flat ? [-0.42, -0.4, 0] : [0.84, -0.54, 0], knee));
+      }
+      if (Math.abs(P.fly) > 0.01) {
+        // off the floor: legs trailing out behind him, one kicked up; or thrown out in front when he's been hit
+        const q = Math.abs(P.fly);
+        const ft: V3 = P.fly > 0 ? (sg === h ? [-1.25, 1.15, sg * 0.42] : [-0.35, 0.2, sg * 0.55]) : sg === h ? [1.5, 1.2, sg * 0.7] : [0.8, 0.7, sg * 0.95];
+        foot = mix(foot, ft, q);
+        toe = norm(mix(toe, P.fly > 0 ? [-0.25, -1, 0] : [0.6, 0.3, 0], q));
       }
       legs.push([hip, ik(hip, foot, 1.75, 1.75, bend), foot]);
       toes.push(toe);
@@ -1665,7 +1810,7 @@ export class Scene3 {
       arms: h > 0 ? [lower, upper] : [upper, lower],
       st: lift ? null : { o: hb, Y: dn, X: Xf, Z: Zf, butt: sub(b0, sc(dn, 0.55)) },
     };
-    const O: V3 = [p.x, jump + Math.abs(st) * 0.5 + sideLift, p.y];
+    const O: V3 = [p.x + off[0], off[1], p.y + off[2]];
     if (lift) {
       // no stick in the photo: the cup sits between his hands, handles in his gloves
       const mid = add(b0, sc(dn, 0.675));
@@ -2219,7 +2364,7 @@ export class Scene3 {
     const gh = this.gGhost;
     gh.reset();
     // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
-    const follow = v.mode === 0 || v.mode === 1 || v.mode === 4;
+    const follow = v.mode === 0 || v.mode === 1 || v.mode === 4 || v.mode === 5;
     const close = v.mode === 2 || v.mode === 3;
     const star = v.s.lastScorer;
     this.men = v.P;
@@ -2240,12 +2385,16 @@ export class Scene3 {
         if (q[2] > 0) {
           const big = (q[2] * 6) / this.H; // body height as a share of the screen
           const low = q[1] / this.H;
-          if (follow) want = 1 - Math.max(0, Math.min(1, (big - 0.1) / 0.07)) * Math.max(0, Math.min(1, (low - 0.7) / 0.12)) * 0.5;
+          // (never the goalie: he's the one to beat)
+          if (v.mode === 5) want = big > 0.2 && low > 0.45 && !p.gk && p.id !== star ? 0.14 : 1;
+          else if (follow) want = 1 - Math.max(0, Math.min(1, (big - 0.1) / 0.07)) * Math.max(0, Math.min(1, (low - 0.7) / 0.12)) * 0.5;
           else {
             // low replay / goal cameras: only a man standing in the way fades, and then he really goes
             let cover = big > 1.6 ? 1 : 0;
             for (const [sx, sk] of seen) if (q[2] > sk * 1.12) cover = Math.max(cover, 1 - Math.max(0, Math.min(1, (Math.abs(q[0] - sx) / q[2] - 1.3) / 0.7)));
-            want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * 0.74;
+            want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * 0.84;
+            // it's not the other lot's party: anyone of theirs nearer the lens than the scorer clears right out
+            if (v.mode === 3 && star >= 0 && p.team !== (star < 6 ? 0 : 1) && seen.length && q[2] > seen[0][1] * 1.08) want = Math.min(want, 0.08);
           }
         }
       }
@@ -2427,7 +2576,9 @@ export class Scene3 {
     }
     const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB], v.t);
     // close cameras get a shallow focus, like a long lens at floor level
-    gl.dof = close ? { at: Math.max(12, Math.hypot(this.look[0] - this.eye[0], this.look[1] - this.eye[1], this.look[2] - this.eye[2])), k: v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
+    // sharp on the man himself, even while he's still running to where the camera's looking
+    const at = v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look;
+    gl.dof = close ? { at: Math.max(12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     const gloss = this.refl ? GLOSS[this.arena.surface] : 0;

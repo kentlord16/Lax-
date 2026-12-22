@@ -29,6 +29,8 @@ export const PS = {
   CELEB: 6,
   BOX: 7,
   SAVE: 8,
+  /** Off his feet, diving over the crease with it. */
+  LEAP: 9,
 } as const;
 
 export const BM = { HELD: 0, LOOSE: 1, PASS: 2, SHOT: 3, DEAD: 4 } as const;
@@ -100,8 +102,8 @@ export interface Input {
 }
 
 /** Skill moves that build a style chain. Each kind counts once a possession, so mixing them up is what pays. */
-export const STY = { ANKLES: 1, WALL: 2, FAKE: 4, BTB: 8, QS: 16, DIME: 32, TAKE: 64 } as const;
-export const STY_NAME: Record<number, string> = { 1: 'ANKLES', 2: 'WALL SPIN', 4: 'FAKE', 8: 'BEHIND THE BACK', 16: 'QUICK STICK', 32: 'DIME', 64: 'TAKEAWAY' };
+export const STY = { ANKLES: 1, WALL: 2, FAKE: 4, BTB: 8, QS: 16, DIME: 32, TAKE: 64, AIR: 128 } as const;
+export const STY_NAME: Record<number, string> = { 1: 'ANKLES', 2: 'WALL SPIN', 4: 'FAKE', 8: 'BEHIND THE BACK', 16: 'QUICK STICK', 32: 'DIME', 64: 'TAKEAWAY', 128: 'AIRBORNE' };
 
 /** How many links in a style chain. */
 export function styLinks(m: number): number {
@@ -130,6 +132,7 @@ export interface Intent {
   sw: boolean;
   qs: boolean; // holding shoot while a pass is on the way
   call: boolean; // calling for the ball
+  leap: boolean; // leave his feet at the crease
 }
 
 export interface P {
@@ -207,6 +210,9 @@ export interface Ball {
   hot: boolean; // shot thrown with grit on
   /** Thrown behind the back: carrying away from the net, he let it go without turning. */
   btb?: boolean;
+  /** Let go in mid-air, diving over the crease; `oop` if he caught it up there too. */
+  air?: boolean;
+  oop?: boolean;
   /** Let go from DOWNTOWN; a FREE SAVE is about to stop it. */
   far?: boolean;
   fs?: boolean;
@@ -272,7 +278,7 @@ export interface Cfg {
   /** The ball starts gold: the opening goal counts two for whoever gets it. */
   goldStart?: boolean;
   /** The first-minute drills: a script moves everyone but you, there are no clocks, and your shots go in. */
-  drill?: { think(s: S, p: P, it: Intent): void };
+  drill?: { think(s: S, p: P, it: Intent): void; /** Men can leave their feet in this one. */ air?: boolean };
 }
 
 export interface S {
@@ -324,6 +330,13 @@ export interface S {
   ps: { p: number; t: number; shot: boolean; live: boolean } | null;
   /** 3 ON 3: the ball in play is gold, and the next goal counts two. */
   gold: boolean;
+  /**
+   * A big chance: one man in on a goalie, about to let it go. `y` is the side he means to put it (-1, 1), `at` when he
+   * gives it away, `rd` the side the goalie has gone (0 while he's still square), `len` how long till it leaves the stick.
+   */
+  du: { p: number; y: number; at: number; rd: number; t: number; len: number; held: number } | null;
+  /** Dives each side has tried: goalies wise up. */
+  lp: [number, number];
   /** Goals each side has put in (SNOWBALL and FIRST BLOOD count them), and free saves used up. */
   gn: [number, number];
   fr: [number, number];
