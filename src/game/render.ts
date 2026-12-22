@@ -1274,6 +1274,29 @@ export class Renderer {
     g.stroke();
   }
 
+  /** A soft round puff in a colour (greyed a touch, so it reads as smoke), cached. */
+  private puffs = new Map<string, HTMLCanvasElement>();
+  private puff(col: string): HTMLCanvasElement {
+    let c = this.puffs.get(col);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d')!;
+    x.fillStyle = col;
+    const hex = String(x.fillStyle);
+    const n = hex.startsWith('#') ? parseInt(hex.slice(1), 16) : 0x999999;
+    const mix = (v: number) => Math.round(v * 0.75 + 0x9a * 0.25);
+    const rgb = `${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)}`;
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${rgb},0.95)`);
+    gr.addColorStop(0.5, `rgba(${rgb},0.55)`);
+    gr.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = gr;
+    x.fillRect(0, 0, 64, 64);
+    this.puffs.set(col, c);
+    return c;
+  }
+
   private particles() {
     const g = this.ctx;
     for (const p of this.fx.parts) {
@@ -1309,6 +1332,12 @@ export class Renderer {
         g.rotate(p.life * 6 + p.y);
         g.fillRect(-w / 2, (-w * 0.3 * Math.abs(fl)) / 2, w, Math.max(1, w * 0.3 * Math.abs(fl) + 1));
         g.restore();
+      } else if (p.kind === 5) {
+        // flare smoke: a soft puff that swells and thins as it climbs
+        const age = 1 - a;
+        const r = Math.min(p.size * z * (0.8 + age * 2.6), 90 * this.ui);
+        g.globalAlpha = Math.min(1, a * 1.6) * 0.62 * Math.min(1, age / 0.08);
+        g.drawImage(this.puff(p.color), x - r, y - r, r * 2, r * 2);
       } else if (p.kind === 4) {
         g.fillStyle = p.color;
         g.globalAlpha = a * 0.85;

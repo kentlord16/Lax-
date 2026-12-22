@@ -914,8 +914,7 @@ export class Scene3 {
       const f = focus || { x: tx, y: ty };
       this.orbit += dt;
       const t = this.orbit;
-      const sd = f.y > 0 ? -1 : 1;
-      const a = this.orbitA + sd * (1.7 * (1 - Math.exp(-t * 1.3)) + t * 0.2);
+      const a = this.orbitAt(f, t);
       const dist = 33 - Math.min(4, t * 2);
       e = [Math.max(-HL - 2, Math.min(HL + 2, f.x - Math.cos(a) * dist)), 8.5, Math.max(-HW - 2, Math.min(HW + 2, f.y - Math.sin(a) * dist))];
       c = [f.x, 7.6, f.y];
@@ -970,6 +969,24 @@ export class Scene3 {
     const ey: V3 = [this.eye[0] + (Math.random() - 0.5) * sh, this.eye[1] + (Math.random() - 0.5) * sh, this.eye[2] + (Math.random() - 0.5) * sh];
     const proj = perspective(replay ? FOV * 0.92 : FOV, this.W / this.H, 2, 3000);
     this.vp = mmul(proj, lookAt(ey, this.look, [0, 1, 0]));
+  }
+
+  /** The goal camera's heading round the scorer, t seconds into its swing. */
+  private orbitAt(f: { y: number }, t: number) {
+    const sd = f.y > 0 ? -1 : 1;
+    return this.orbitA + sd * (1.7 * (1 - Math.exp(-t * 1.3)) + t * 0.2);
+  }
+
+  /** Which way the lens will point across the floor (sim x, y; unit length) at that moment of a goal swing, or now. */
+  viewDir(f?: { y: number }, t?: number): [number, number] {
+    if (f && t !== undefined && this.wasGoal) {
+      const a = this.orbitAt(f, t);
+      return [Math.cos(a), Math.sin(a)];
+    }
+    const dx = this.look[0] - this.eye[0];
+    const dy = this.look[2] - this.eye[2];
+    const l = Math.hypot(dx, dy) || 1;
+    return [dx / l, dy / l];
   }
 
   /** World point to canvas pixels. out = [x, y, pixels per foot]; scale is 0 when behind the camera. */

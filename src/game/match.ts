@@ -5,7 +5,7 @@ import { shortName } from '../data/teams';
 import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import { Feats, noFeats } from '../trophies';
-import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, Input, PH, PS, PStat, RAGE_TIME, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, blockLane, shotProb } from '../sim/util';
 import { Arena } from './arenas';
@@ -159,6 +159,8 @@ export class Match {
   private fightCd = 75;
   private fw = 0;
   private feats = noFeats();
+  /** Goal flares waiting for the goal camera to settle: when, colours, and which end (flat view). */
+  private flarePend: { at: number; cols: string[]; end: number } | null = null;
   /** A tap-to-pass in flight: who it's for, and frames left. */
   private tapPass: { id: number; n: number; from: number } | null = null;
   /** Who's lifting the cup (a won cup final), or -1. */
@@ -724,6 +726,26 @@ export class Match {
       ty = P[this.hoist].y * 0.92;
     }
     r.follow(tx, ty, dt, false, mode, focus);
+    if (this.flarePend && this.t >= this.flarePend.at) {
+      // light them on the wall behind the scorer as the goal camera sees him, or the end wall in flat view
+      const fp = this.flarePend;
+      this.flarePend = null;
+      const f = P[s.lastScorer];
+      // where the swing round the scorer will be pointing once the smoke is up
+      const vd = f ? r.gl?.viewDir(f, 1.6) : undefined;
+      if (vd && f) {
+        const [dx, dy] = vd;
+        let k = 1e9;
+        if (Math.abs(dx) > 1e-3) k = Math.min(k, ((Math.sign(dx) * (HL - 1)) - f.x) / dx);
+        if (Math.abs(dy) > 1e-3) k = Math.min(k, ((Math.sign(dy) * (HW - 1)) - f.y) / dy);
+        const cx = f.x + dx * k;
+        const cy = f.y + dy * k;
+        // two flares either side of that spot, slid along whichever wall it is
+        const onEnd = Math.abs(Math.abs(cx) - (HL - 1)) < 0.5;
+        const pts = [-14, 14].map((o) => (onEnd ? { x: cx, y: Math.max(-HW + 4, Math.min(HW - 4, cy + o)) } : { x: Math.max(-HL + 8, Math.min(HL - 8, cx + o)), y: cy }));
+        this.fx.flare(pts, fp.cols);
+      } else this.fx.flare([{ x: fp.end * (HL - 1), y: -17 }, { x: fp.end * (HL - 1), y: 17 }], fp.cols);
+    }
     let passTo = -1;
     if (this.me >= 0 && !this.replay && !s.ps?.live && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
       // the sim keeps a sticky target each tick; fall back to a fresh pick before its first tick
@@ -986,6 +1008,8 @@ export class Match {
           fx.hype = 1;
           fx.net[t === 0 ? 1 : 0] = 1;
           fx.confetti(gx - dirOf(t) * 3, 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a']);
+          // flares off the end wall behind their net, in the scorers' colours
+          if (!s.so || s.cfg.shootout) this.flarePend = { at: this.t + 0.4, cols: [kit.c1, kit.c2], end: dirOf(t) };
           fx.zoomKick = 1;
           const g = s.stats[e.p!]?.g ?? 0;
           this.psOn = -1;

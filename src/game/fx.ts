@@ -11,7 +11,7 @@ export interface Particle {
   max: number;
   size: number;
   color: string;
-  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember
+  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling)
   grav: number;
 }
 
@@ -63,12 +63,45 @@ export class Fx {
   btb: boolean[] = new Array(12).fill(false);
   hitT: number[] = new Array(12).fill(0);
   zoomKick = 0;
+  /** Goal flares going off along the end boards: where, in which colours, and for how much longer. */
+  flares: { pts: { x: number; y: number }[]; cols: string[]; t: number; max: number }[] = [];
 
   private r() {
     return Math.random();
   }
 
   update(dt: number) {
+    for (let i = this.flares.length - 1; i >= 0; i--) {
+      const f = this.flares[i];
+      f.t -= dt;
+      if (f.t <= 0) {
+        this.flares.splice(i, 1);
+        continue;
+      }
+      const age = f.max - f.t;
+      f.pts.forEach(({ x, y }, k) => {
+        // smoke drifts off the wall toward the middle of the floor
+        const l = Math.hypot(x, y) || 1;
+        const ix = -x / l;
+        const iy = -y / l;
+        // thick coloured smoke the whole time, a spark fountain for the first second and a bit
+        let n = dt * 26 * (f.t < 0.6 ? f.t / 0.6 : 1);
+        while (n > 0) {
+          if (n < 1 && this.r() > n) break;
+          n--;
+          const w = this.r() * 5;
+          this.add({ x: x + (this.r() - 0.5) * 1.5, y: y + (this.r() - 0.5) * 1.5, z: 4.2, vx: ix * w + (this.r() - 0.5) * 3, vy: iy * w + (this.r() - 0.5) * 3, vz: 8 + this.r() * 7, life: 1.5 + this.r() * 1.1, size: 1.4 + this.r() * 0.8, color: f.cols[(k + (this.r() < 0.3 ? 1 : 0)) % f.cols.length], kind: 5, grav: -1.2 });
+        }
+        if (age < 1.3) {
+          let m = dt * 45;
+          while (m > 0) {
+            if (m < 1 && this.r() > m) break;
+            m--;
+            this.add({ x: x + (this.r() - 0.5), y: y + (this.r() - 0.5), z: 4.2, vx: ix * this.r() * 4 + (this.r() - 0.5) * 3, vy: iy * this.r() * 4 + (this.r() - 0.5) * 3, vz: 28 + this.r() * 18, life: 0.5 + this.r() * 0.45, size: 0.2, color: this.r() < 0.5 ? '#fff3b0' : '#ffd23f', kind: 1, grav: 46 });
+          }
+        }
+      });
+    }
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const p = this.parts[i];
       p.life -= dt;
@@ -87,7 +120,7 @@ export class Fx {
         p.vx *= 0.6;
         p.vy *= 0.6;
       }
-      if (p.kind === 2) {
+      if (p.kind === 2 || p.kind === 5) {
         p.vx *= 0.96;
         p.vy *= 0.96;
       }
@@ -155,6 +188,11 @@ export class Fx {
       const sp = 8 + this.r() * 30;
       this.add({ x, y, z: 2 + this.r() * 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 14 + this.r() * 26, life: 1 + this.r() * 1.3, size: 0.32 + this.r() * 0.2, color: colors[i % colors.length], kind: 3, grav: 30 });
     }
+  }
+
+  /** Flares and spark fountains at points along the boards (a goal). */
+  flare(pts: { x: number; y: number }[], cols: string[], t = 2.6) {
+    this.flares.push({ pts, cols, t, max: t });
   }
 
   ember(x: number, y: number, z: number) {
