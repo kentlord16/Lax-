@@ -335,6 +335,61 @@ def cup():
         objs.append(pipe(rounded(pts, 0.1, 4), 0.045, METAL, 8))
     return objs
 
+def barrel():
+    """A 55-gallon drum turned burn barrel: rolled ribs, a painted band, open top with charred logs poking out.
+    Origin at its foot, 2.9 ft tall, 1.9 ft across. The fire itself is drawn live by the game."""
+    objs = []
+    R0 = 0.95
+    # the drum wall: out and up with two rolling hoops, over the lip and down inside to the fire bed
+    prof = [(0.0, 0.0), (R0 - 0.05, 0.0), (R0, 0.05), (R0, 0.9), (R0 + 0.04, 0.95), (R0, 1.0), (R0, 1.9),
+            (R0 + 0.04, 1.95), (R0, 2.0), (R0, 2.84), (R0 + 0.03, 2.9), (R0 - 0.04, 2.9), (R0 - 0.06, 2.84),
+            (R0 - 0.06, 2.3), (0.0, 2.3)]
+    objs.append(lathe(prof, METAL, 18))
+    # a band of old paint between the hoops
+    band = [(R0 + 0.008, 1.25), (R0 + 0.008, 1.65)]
+    objs.append(lathe(band, TRIM, 18))
+    # the fire bed: charred and dark
+    objs.append(cyl((0, 2.3, 0), (0, 2.42, 0), R0 - 0.1, DARK, 10))
+    # split logs and pallet slats leaning out of the top
+    for ang, lean, ln in ((0.3, 0.35, 1.5), (2.3, 0.5, 1.3), (4.1, 0.28, 1.6), (5.4, 0.6, 1.1)):
+        x0, z0 = math.cos(ang) * 0.35, math.sin(ang) * 0.35
+        x1, z1 = x0 + math.cos(ang) * lean, z0 + math.sin(ang) * lean
+        objs.append(cyl((x0, 2.35, z0), (x1, 2.35 + ln, z1), 0.11, WOOD, 6))
+    return objs
+
+def speaker():
+    """A street sound-system stack: a big bass bin with two woofer holes, a mid-top with a horn, corner caps.
+    Faces +x (toward the floor). Origin at its foot, 5 ft tall. The woofer cones are a separate mesh so they can pump."""
+    objs = []
+    # bass bin and the top box
+    objs.append(box((0, 1.4, 0), (0.85, 1.4, 1.0), DARK, 0.06, 2))
+    objs.append(box((0, 3.65, 0), (0.75, 0.85, 0.9), DARK, 0.06, 2))
+    # baffles a shade off the cabinet (zone 2 again, but stepped out so they catch light differently)
+    objs.append(box((0.86, 1.4, 0), (0.02, 1.3, 0.9), METAL))
+    objs.append(box((0.76, 3.65, 0), (0.02, 0.78, 0.82), METAL))
+    # the top's horn: a flared mouth
+    objs.append(cone((0.78, 3.9, 0), (0.6, 3.9, 0), 0.5, 0.18, DARK, 12))
+    objs.append(cyl((0.78, 3.35, 0), (0.8, 3.35, 0), 0.24, TRIM, 12))
+    # metal corner caps on the bin
+    for y in (0.05, 2.75):
+        for z in (-0.95, 0.95):
+            for x in (-0.8, 0.8):
+                objs.append(box((x, y, z), (0.09, 0.09, 0.09), WHITE))
+    # a stripe of the crew's colour across the bin's top edge
+    objs.append(box((0.0, 2.72, 0), (0.86, 0.05, 1.01), TEAM))
+    return objs
+
+def woofer():
+    """One woofer: a steel ring, rubber surround, paper cone and dust cap, facing +x, 1.2 ft across.
+    Origin on the back of the cone, so it mounts flush on a baffle."""
+    objs = []
+    objs.append(cone((0.0, 0, 0), (0.1, 0, 0), 0.62, 0.6, METAL, 18))
+    objs.append(cyl((0.08, 0, 0), (0.1, 0, 0), 0.62, METAL, 18, cap=False))
+    objs.append(cone((0.1, 0, 0), (0.06, 0, 0), 0.6, 0.5, DARK, 18))
+    objs.append(cone((0.06, 0, 0), (0.0, 0, 0), 0.5, 0.15, TRIM, 18))
+    objs.append(cyl((0.0, 0, 0), (0.05, 0, 0), 0.15, DARK, 12))
+    return objs
+
 def export(objs):
     """Evaluated (modifiers applied), triangulated, flat list in the game's vertex layout: rigid bone 0."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -366,7 +421,7 @@ def export(objs):
 
 def build_all():
     out = {}
-    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach), ('sclock', sclock), ('glight', glight), ('cup', cup)):
+    for name, f in (('bench', bench), ('stool', stool), ('crate', crate), ('table', table), ('lamp', lamp), ('goal', goal), ('bleach', bleach), ('sclock', sclock), ('glight', glight), ('cup', cup), ('barrel', barrel), ('speaker', speaker), ('woofer', woofer)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         v, i = export(f())
         if name == 'lamp':

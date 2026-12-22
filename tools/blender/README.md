@@ -48,6 +48,10 @@ What's in the file:
 - `prop_cup` (`props.py` `cup()`): the Street Cup. A lathed bowl with a rolled lip on a knotted stem, two looping
   handles, an octagonal plinth with a white name band (zone 3) and a team-trim band round the bowl. Hoisted at
   the horn of a won cup final (`scene3d.ts`, `lift`).
+- `prop_barrel` (`props.py` `barrel()`): a burn barrel, lathed drum with rolled hoops, a paint band (zone 4), a
+  charred bed and logs. Set out past the corner boards in the street arenas; the flames, glow and embers are live.
+- `prop_speaker` and `prop_woofer` (`props.py`): a sound-system stack (bass bin, mid-top with a horn, crew-colour
+  stripe) behind each end, and its woofer cones as a separate mesh that the game pumps on the beat, harder with the crowd.
 - `stick`: head with sidewalls, scoop, throat and a strung pocket (`stick.py`), placed rigidly on the stick frame.
 
 Bones are posed from the same joints the procedural figure computes (`scene3d.ts` `figure()` / `skin()`),

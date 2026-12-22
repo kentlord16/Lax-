@@ -127,6 +127,9 @@ export class Scene3 {
   private hiN = 0;
   private vp: M4 = new Float32Array(16);
   private eye: V3 = [-60, 34, 0];
+  /** Burn barrels (their fire is drawn live) and sound-system stacks (their woofers pump with the crowd). */
+  private barrels: { x: number; y: number; ph: number }[] = [];
+  private speakers: { x: number; y: number; face: number }[] = [];
   private eV: V3 = [0, 0, 0];
   private lV: V3 = [0, 0, 0];
   private look: V3 = [0, 0, 0];
@@ -689,6 +692,33 @@ export class Scene3 {
         this.prop(gB(), M.m.prop_stool, sd * 11, -HW - 3.5, Math.PI / 2, pc);
       }
       this.prop(gB(), M.m.prop_table, 0, -HW - 3.2, Math.PI / 2, [metal, rgba('#2b2d33'), rub, wht, rgba('#c0392b'), wood]);
+      // street furniture: burn barrels out past the corners, a sound system behind each end
+      const D0 = a.backdrop;
+      this.barrels = [];
+      this.speakers = [];
+      if (M.m.prop_barrel && D0 !== 'stands' && D0 !== 'neon') {
+        const bands = ['#2f6fb0', '#b8372b', '#2b8a3e', '#c9a227'];
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1]) {
+            if (R() < 0.25) continue;
+            // well out past the corner boards: from the high game camera anything tight behind them is hidden
+            const x = sx * (HL + 1 + R() * 3);
+            const y = sy * (HW + 4 + R() * 2);
+            const rust = mul(rgba('#6e3b22'), 0.8 + R() * 0.4);
+            this.prop(gB(), M.m.prop_barrel, x, y, R() * 6.28, [rust, rust, rgba('#121212'), rust, rgba(bands[Math.floor(R() * 4)]), rgba('#3f2a1a')]);
+            this.barrels.push({ x, y, ph: R() * 10 });
+          }
+      }
+      if (M.m.prop_speaker && D0 !== 'stands' && D0 !== 'pines') {
+        for (const sx of [-1, 1]) {
+          const sy = R() < 0.5 ? -1 : 1;
+          const x = sx * (HL + 5);
+          const y = sy * (HW - 6.5);
+          const face = Math.atan2(-y, -x * 0.3);
+          this.prop(gB(), M.m.prop_speaker, x, y, face, [rgba('#2a2c31'), rgba(this.kits[0].c1), rgba('#141518'), rgba('#9a9ea6'), rgba('#3a3d44'), wood]);
+          this.speakers.push({ x, y, face });
+        }
+      }
     }
 
     // floodlights
@@ -2011,6 +2041,22 @@ export class Scene3 {
         r.quad(G(p0[0] - nx, p0[1] - ny, 0.07), G(p0[0] + nx, p0[1] + ny, 0.07), G(p1[0] + nx, p1[1] + ny, 0.07), G(p1[0] - nx, p1[1] - ny, 0.07), col, UNLIT, undefined, [0, 1, 0]);
       }
     }
+    // burn barrels: a few licking tongues of flame and a warm glow on the ground round them
+    for (const br of this.barrels) {
+      const t = v.t * 1.7 + br.ph;
+      const fl = 0.75 + 0.25 * Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1);
+      this.ring(r, br.x, br.y, 0, 7 + fl * 1.5, rgba('#ff8a2a', 0.16 + fl * 0.08));
+      this.ring(r, br.x, br.y, 0, 3.2 + fl, rgba('#ffc04a', 0.2 + fl * 0.1));
+      for (let k = 0; k < 4; k++) {
+        const a0 = k * 1.9 + br.ph;
+        const ox = Math.cos(a0) * 0.32;
+        const oy = Math.sin(a0) * 0.32;
+        const h = (2.2 + 1.4 * Math.abs(Math.sin(t * (3.1 + k * 0.7) + k))) * (k === 0 ? 1.3 : 1);
+        const sway = Math.sin(t * 2.3 + k) * 0.25;
+        r.tube(G(br.x + ox, br.y + oy, 2.45), G(br.x + ox * 0.4 + sway, br.y + oy * 0.4, 2.45 + h), null, 0.55, 0.55, 0.03, 0.03, [1, 0.45 + k * 0.06, 0.1, 0.95], 6, false, UNLIT, [1, 0.92, 0.4, 0.1]);
+      }
+      if (Math.random() < dt * 5) this.fx.ember(br.x, br.y, 3.2);
+    }
     // phones and flashbulbs going off in the stands when the place is loud
     const hype = this.fx.hype;
     if (hype > 0.4 && this.arena.crowd > 0) {
@@ -2027,6 +2073,17 @@ export class Scene3 {
     // goal lights on top of the end glass: spin red after a goal
     const top = this.gTop;
     top.reset();
+    // sound-system woofers: a thump on the beat, harder the louder the place gets
+    const wf = this.mdl?.m.prop_woofer;
+    if (wf && this.speakers.length) {
+      const beat = Math.pow(Math.max(0, Math.sin(v.t * Math.PI * 2 * 1.9)), 6) * (0.25 + this.fx.hype * 0.75);
+      const wc = [rgba('#7d828a'), rgba('#7d828a'), rgba('#0e0f11'), rgba('#2b2d32'), rgba('#2b2d32'), rgba('#2b2d32'), rgba('#2b2d32')];
+      for (const sp of this.speakers)
+        for (const z of [0.78, 2.02]) {
+          const out = 0.88 + beat * 0.12;
+          this.prop(top, wf, sp.x + Math.cos(sp.face) * out, sp.y + Math.sin(sp.face) * out, sp.face, wc, 1 + beat * 0.05, -1, z);
+        }
+    }
     for (const sd of [-1, 1]) {
       const rip = this.fx.net[sd < 0 ? 0 : 1];
       const lx = sd * (HL + 0.5);
