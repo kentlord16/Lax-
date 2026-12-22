@@ -54,35 +54,48 @@ const settle = (p) =>
 const SCENE = {
   async 1(p) {
     await start(p, 'docks', 5);
-    await ahead(p, 9000, 's.phase === 2 && s.lastScorer < 5 && s.ps === null');
-    await ahead(p, 62, 'false');
-    // arms up, whoever it is
-    await p.evaluate(() => {
-      const s = window.__m.s;
-      s.score = [s.lastScorer % 3 === 0 ? 3 : 6 - (s.lastScorer % 3), 0];
-    });
+    // play the game out and keep the goal with the cleanest look at the scorer, face on, mates behind him
     await p.evaluate(() => {
       const m = window.__m;
-      m.freeze = 1e9;
-      const q = m.s.P[m.s.lastScorer];
-      // whichever side has the clearest look at him, his face over his back
-      let best = [-1e9, 0];
-      for (let k = 0; k < 48; k++) {
-        const a = (k / 48) * Math.PI * 2;
-        let clear = 9;
-        for (const o of m.s.P) {
-          if (o === q) continue;
-          const dx = o.x - q.x;
-          const dy = o.y - q.y;
-          const along = dx * Math.cos(a) + dy * Math.sin(a);
-          if (along > -1 && along < 17) clear = Math.min(clear, Math.abs(dy * Math.cos(a) - dx * Math.sin(a)));
+      const st = window.__dev.step;
+      const ni = () => ({ mx: 0, my: 0, a: false, b: false, c: false, g: false, spr: false, ay: 0, az: -1, to: -1 });
+      m.s.cfg.human = [false, false];
+      let best = null;
+      let since = -1;
+      for (let i = 0; i < 40000 && m.s.phase !== 5; i++) {
+        st(m.s, [ni(), ni()]);
+        const s = m.s;
+        since = s.phase === 2 && s.lastScorer < 5 && !s.ps ? since + 1 : -1;
+        if (since < 40 || since > 110 || since % 10) continue;
+        const q = s.P[s.lastScorer];
+        for (let k = 0; k < 72; k++) {
+          const a = (k / 72) * Math.PI * 2;
+          const front = Math.cos(a - q.face);
+          if (front < 0.8) continue;
+          let clear = 3.5;
+          let behind = 0;
+          for (const o of s.P) {
+            if (o === q) continue;
+            const dx = o.x - q.x;
+            const dy = o.y - q.y;
+            const along = dx * Math.cos(a) + dy * Math.sin(a);
+            const off = Math.abs(dy * Math.cos(a) - dx * Math.sin(a));
+            if (along > -2 && along < 17) clear = Math.min(clear, off);
+            else if (along < 0 && along > -30 && off > 2 && off < 12) behind += o.team === 0 ? 1 : 0.4;
+          }
+          const v = clear * 1.5 + front + Math.min(3, behind) * 0.8;
+          if (!best || v > best.v) best = { v, a, clear, behind, s: structuredClone(s) };
         }
-        const v = clear + Math.cos(a - q.face) * 2.5;
-        if (v > best[0]) best = [v, a];
       }
-      const a = best[1];
-      m.r.gl.camOverride = { e: [q.x + Math.cos(a) * 14, 4.4, q.y + Math.sin(a) * 14], c: [q.x, 5.2, q.y] };
+      Object.assign(m.s, best.s);
+      const q = m.s.P[m.s.lastScorer];
+      const a = best.a;
+      // stick over his head in both hands (the celebration goes by scorer and score)
+      m.s.score = [3 + ((4 - (m.s.lastScorer % 3)) % 3), 0];
+      m.freeze = 1e9;
+      m.r.gl.camOverride = { e: [q.x + Math.cos(a) * 15, 4, q.y + Math.sin(a) * 15], c: [q.x, 5.3, q.y] };
       document.getElementById('game').style.visibility = 'hidden';
+      console.log('best', best.v.toFixed(1), best.clear.toFixed(1), best.behind.toFixed(1));
     });
   },
   async 2(p) {

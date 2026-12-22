@@ -2254,6 +2254,10 @@ export function step(s: S, inp: [Input, Input]) {
           p.stT -= DT;
           if (p.stT <= 0) p.st = PS.FREE;
         }
+        if (!p.gk && p.st === PS.CELEB && p.id !== s.lastScorer && !s.so && !s.cfg.shootout) {
+          mobScorer(s, p);
+          continue;
+        }
         p.vx *= 0.93;
         p.vy *= 0.93;
         p.x += p.vx * DT;
@@ -2344,6 +2348,50 @@ function steerTo(p: P, tx: number, ty: number, vmax: number) {
   const v = Math.hypot(p.vx, p.vy);
   if (v > 1.5) p.face = Math.atan2(p.vy, p.vx);
   p.run += v * DT;
+}
+
+/** A goal's gone in: the crew run to the man who scored it and bounce around him, on the net side so a camera out in
+ *  the rink sees all of them. Nothing here touches the play: the next face-off sets everyone's spot. */
+function mobScorer(s: S, p: P) {
+  const f = s.P[s.lastScorer];
+  const t0 = s.cfg.first ? 3.4 : 4.2;
+  const dir = dirOf(p.team);
+  const mates = s.P.filter((o) => o.team === p.team && !o.gk && o.id !== f.id).sort((a, b) => a.y - b.y || a.id - b.id);
+  const i = mates.indexOf(p);
+  const n = mates.length;
+  // spread by where they already are, top to bottom, so nobody crosses
+  const a = n > 1 ? ((i / (n - 1)) * 2 - 1) * 1.35 : 0.8;
+  let tx = clamp(f.x + Math.cos(a) * 6 * dir, -HL + 5, HL - 5);
+  let ty = clamp(f.y + Math.sin(a) * 6, -HW + 4, HW - 4);
+  // not through the back of the net
+  const gx = GOAL_X * dir;
+  if (Math.abs(tx - gx) < 6 && Math.abs(ty) < 5.5) {
+    tx = gx - 6.5 * dir;
+    ty = f.y + Math.sin(a) * 6.5;
+  }
+  const late = 0.15 + i * 0.09;
+  if (s.pt > t0 - late) {
+    p.vx *= 0.93;
+    p.vy *= 0.93;
+    return;
+  }
+  steerTo(p, tx, ty, 23);
+  // round anyone standing in the road
+  for (const o of s.P) {
+    if (o.id === p.id) continue;
+    const dx = p.x - o.x;
+    const dy = p.y - o.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 2.7 && d > 0.01) {
+      p.x += (dx / d) * (2.7 - d) * 0.25;
+      p.y += (dy / d) * (2.7 - d) * 0.25;
+    }
+  }
+  clampRink(p, PR);
+  if (Math.hypot(p.vx, p.vy) < 5) {
+    const w = Math.atan2(f.y - p.y, f.x - p.x) - p.face;
+    p.face += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, DT * 7);
+  }
 }
 
 /** After the final horn: the winners pile in on whoever scored last (or wherever they are), their goalie throws his

@@ -1588,6 +1588,28 @@ export class Renderer {
     const y0 = 6 * ui + (v.replay ? this.H * 0.1 : 0);
     g.textBaseline = 'middle';
     const pp = ppState(s);
+    // a line of small print under a team's meter, on its own plate so the crowd behind can't swallow it
+    const plate = (txt: string, col: string, t: number, dy: number) => {
+      g.font = `${Math.round(10 * ui)}px ${FONT}`;
+      const pw = g.measureText(txt).width + 10 * ui;
+      const px = t === 0 ? x0 - 2 : W / 2 + mid / 2 + bw + 2 - pw;
+      const py = y0 + h + (3 + dy) * ui;
+      g.fillStyle = 'rgba(12,13,16,0.84)';
+      g.fillRect(px, py - 6.5 * ui, pw, 13 * ui);
+      g.fillStyle = col;
+      g.fillRect(t === 0 ? px : px + pw - 2 * ui, py - 6.5 * ui, 2 * ui, 13 * ui);
+      g.textAlign = 'center';
+      g.fillText(txt, px + pw / 2 + (t === 0 ? ui : -ui), py + 0.5 * ui);
+    };
+    const under = (txt: string, col: string) => {
+      g.font = `${Math.round(11 * ui)}px ${FONT}`;
+      g.textAlign = 'center';
+      const pw = g.measureText(txt).width + 12 * ui;
+      g.fillStyle = 'rgba(12,13,16,0.84)';
+      g.fillRect(W / 2 - pw / 2, y0 + h + 22 * ui, pw, 15 * ui);
+      g.fillStyle = col;
+      g.fillText(txt, W / 2, y0 + h + 30 * ui);
+    };
     for (let t = 0; t < 2; t++) {
       const bx = t === 0 ? x0 : W / 2 + mid / 2;
       const kit = this.kits[t];
@@ -1690,8 +1712,11 @@ export class Renderer {
         if (val >= RAGE_AT) {
           g.font = `${Math.round(9 * ui)}px ${FONT}`;
           g.textAlign = t === 0 ? 'right' : 'left';
-          g.fillStyle = '#ff2a45';
-          g.fillText('RAMPAGE', t === 0 ? bx - 4 * ui : bx + bw + 4 * ui, gy + 5 * ui);
+          g.lineWidth = 3 * ui;
+          g.strokeStyle = 'rgba(12,13,16,0.84)';
+          g.strokeText('RAMPAGE', t === 0 ? bx - 5 * ui : bx + bw + 5 * ui, gy + 4 * ui);
+          g.fillStyle = '#ff5a48';
+          g.fillText('RAMPAGE', t === 0 ? bx - 5 * ui : bx + bw + 5 * ui, gy + 4 * ui);
         }
       }
       // style chain: a chip beside the score, growing with every new kind of move
@@ -1740,10 +1765,7 @@ export class Renderer {
       if (pp[t] > 0) {
         let tl = 0;
         for (const p of s.P) if (p.team === t && p.st === PS.BOX) tl = Math.max(tl, p.box);
-        g.font = `${Math.round(10 * ui)}px ${FONT}`;
-        g.fillStyle = '#ff4a3a';
-        g.textAlign = t === 0 ? 'left' : 'right';
-        g.fillText(`${5 - pp[t]} ON ${5 - pp[1 - t]}  ·  :${String(Math.ceil(tl)).padStart(2, '0')}`, t === 0 ? bx : bx + bw, gy + 15 * ui);
+        plate(`${5 - pp[t]} ON ${5 - pp[1 - t]}  ·  :${String(Math.ceil(tl)).padStart(2, '0')}`, '#ff5a48', t, 15.5);
       }
       // goalie pressure: a small gauge under the grit meter, and a word once he's shaken
       const rt = s.rat?.[t] ?? 0;
@@ -1753,10 +1775,7 @@ export class Renderer {
         g.fillStyle = shaken ? (Math.sin(v.t * 10) > 0 ? '#ff9a2a' : '#ffd23f') : 'rgba(255,154,42,0.55)';
         g.fillRect(t === 0 ? bx + 1 : bx + bw - 1 - rw, gy + 6 * ui, rw, 2 * ui);
         if (shaken) {
-          g.font = `${Math.round(10 * ui)}px ${FONT}`;
-          g.fillStyle = '#ff9a2a';
-          g.textAlign = t === 0 ? 'left' : 'right';
-          g.fillText('GOALIE RATTLED', t === 0 ? bx : bx + bw, gy + (pp[t] > 0 ? 27 : 15) * ui);
+          plate('GOALIE RATTLED', '#ff9a2a', t, pp[t] > 0 ? 29.5 : 15.5);
         }
       }
     }
@@ -1797,13 +1816,9 @@ export class Renderer {
       g.fillRect(px, y0 + h + 6 * ui, 4 * ui, 11 * ui);
     }
     if (!s.crossed && s.poss >= 0 && s.phase === PH.PLAY && s.eight < 5) {
-      g.font = `${Math.round(11 * ui)}px ${FONT}`;
-      g.fillStyle = '#ff4a3a';
-      g.fillText(`CLEAR IT! ${Math.ceil(s.eight)}`, W / 2, y0 + h + 30 * ui);
+      under(`CLEAR IT! ${Math.ceil(s.eight)}`, '#ff5a48');
     } else if (s.gold) {
-      g.font = `${Math.round(11 * ui)}px ${FONT}`;
-      g.fillStyle = Math.sin(v.t * 5) > -0.3 ? '#ffd23f' : '#b8901a';
-      g.fillText('GOLD BALL · COUNTS 2', W / 2, y0 + h + 30 * ui);
+      under('GOLD BALL · COUNTS 2', Math.sin(v.t * 5) > -0.3 ? '#ffd23f' : '#b8901a');
     }
     if (v.goal && !v.replay) {
       // a Clutch Moment's objective, under the clocks

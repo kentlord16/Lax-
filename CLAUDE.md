@@ -51,7 +51,7 @@ Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 8
 | Shielding | `resolveCheck`: checker in front of carrier +0.05, behind −0.08 (not while winding up) |
 | Input buffers | `humanIntent`: `bufA` 0.25 s for a pass pressed while dodging/staggered, `bufC` 0.2 s for dodge |
 | Call for the ball | `it.call` (PASS or SHOOT off the ball): any teammate carrier passes unless mid-shot/move; SHOOT held → one-timer on arrival (needs < 45 ft) |
-| See-through bodies | `draw` in `scene3d.ts`: `ghA` per player, follow cams fade big low bodies to 50%, replay/goal cams fade lens-huggers (never ctrl, carrier, pass target, scorer) |
+| See-through bodies | `draw` in `scene3d.ts`: `ghA` per player, follow cams fade big low bodies to 50%, replay/goal cams fade only a man standing between the lens and the scorer (never ctrl, carrier, pass target, scorer) |
 | Gait | `figure` in `scene3d.ts`: phase rate = speed / stride, so feet don't slide |
 | Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
 | Check and hit success, penalties | `resolveCheck`, `resolveHit` |
@@ -109,6 +109,9 @@ the first thing worth doing is playing ten games on a real device and adjusting.
   Friend rooms carry house rules (`p2p.rules`, `MatchInfo.rules`).
 - **Play of the game**: `Match.potg*` scores each goal in a local game and replays the best after the horn.
 - **Goal cellys**: `src/data/cellys.ts`, bought with `buyCelly` (store), posed in `Scene3.figure` (`cel`).
+  `free` in `figure` lets the lower hand off the stick. After a goal `mobScorer` (sim) runs the crew in on the net side,
+  the scorer turns to the lens (`showS`), and `clearSwing` picks how far the goal camera swings so nobody's in the way.
+- **HUD small print** over the crowd goes on a plate: `plate` (under a team) and `under` (under the clock) in `render.ts`.
 - **Glossy floors**: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k);
   strength per surface in `GLOSS` (`scene3d.ts`), off when the watchdog cuts resolution hard.
 - **RAMPAGE**: the GRIT meter runs to `RAGE_AT` (2) if unspent (`addGrit`, slower past one bar). Going off
