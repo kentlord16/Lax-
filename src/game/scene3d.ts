@@ -1320,6 +1320,7 @@ export class Scene3 {
     // detail by screen size: close-ups (replays, goal cams, face-offs) get rounder limbs
     const pr = this.project(p.x, p.y, 3, this.prj);
     const dq = pr[2] > this.H / 34 ? 1.6 : pr[2] > this.H / 70 ? 1.25 : 1;
+    const nearCam = pr[2] > this.H / 16;
     const M = this.useMdl ? this.mdl : null;
     let mute = false;
     const tube = (a: V3, b: V3, side: V3 | null, ru0: number, rv0: number, ru1: number, rv1: number, col: RGBA, seg = 7, col1?: RGBA) =>
@@ -1588,7 +1589,8 @@ export class Scene3 {
       const sh = p.gk ? 'shoes_gk' : 'shoes_sk';
       this.skin(g, M, (dq < 1.4 && M.m[sh + '_lo']) || M.m[sh], rest, cur, Wd, S, O, cols);
     }
-    if (has) g.ball(this.pocket[p.id], 0.48 * S, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), 8, 5, UNLIT);
+    // oversized and self-lit from up in the stands so you never lose it; close up it's just a ball
+    if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
     {
       // grounding: a touch of occlusion toward the feet, so bodies don't look pasted on
       const base = S * 6.2;

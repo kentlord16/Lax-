@@ -6,17 +6,18 @@ import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
 import { passScreen, passStrip } from './pass';
 import { bannerSlot } from '../ads';
-import { TEAMS, overall, teamOverall } from '../data/teams';
+import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
 import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, claimDaily, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
-import { DIFFS, beginSchool, challengeModal, play, startDemo } from './game';
+import { DIFFS, beginSchool, challengeModal, heroShow, heroStage, play, startDemo } from './game';
+import { ICON } from '../data/icons';
 import { leagueLine, leagueScreen } from './league';
 import { canInstall, install, installNudge } from './install';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
@@ -88,67 +89,60 @@ export function mainMenu() {
     claimDaily();
     return beginSchool(firstGame);
   }
-  startDemo();
+  const best = heroStage();
   refreshBounties();
   currentLeague();
   // a game that never finished takes its bet with it
   const lost = save.escrow ? dropEscrow() : 0;
   const st = save.stats;
+  const c = save.crew;
+  const star = c.roster[best];
+  const next = nextThing();
   const el = scr(
     'home',
     h(
       'div',
-      { class: 'row', style: 'flex:1;min-height:0' },
+      { class: 'htop' },
+      h('div', { class: 'hlogo' }, h('span', null, 'CONCRETE'), h('b', null, 'LAX')),
+      h('div', { class: 'grow' }),
+      repBar(save.rep, true),
+      titles(save.league) ? h('div', { class: 'hstat ttl', title: 'League titles' }, `★${titles(save.league)}`) : null,
+      st.streak > 1 ? h('div', { class: 'hstat hot' }, h('small', null, 'STREAK'), `${st.streak}W`) : null,
+      h('div', { class: 'hstat cash' }, `$${save.cash}`),
+      iconBtn('trophy', 'Trophies', trophyScreen, `${trophyCount()}`),
+      iconBtn('help', 'How to play', howTo),
+      iconBtn('gear', 'Settings', settingsScreen),
+    ),
+    h(
+      'div',
+      { class: 'hmid' },
       h(
         'div',
-        { class: 'col', style: 'justify-content:center' },
-        h('div', { class: 'logo small', style: 'align-self:flex-start;margin-left:6px' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX')),
+        { class: 'hleft menu' },
         h(
-          'div',
-          { class: 'menu' },
-          btn('PLAY NOW', playSetup, 'pri', 'pick up game'),
-          btn('WINNER STAYS', runScreen, 'hot', runLine()),
-          h(
-            'div',
-            { class: 'mgrid' },
-            leagueBtn(),
-            btn('CIRCUIT', circuitScreen, '', `${save.circuit}/${TEAMS.length} crews beaten`),
-            clutchBtn(),
-            btn('CUP', cupScreen, save.cup && myTie(save.cup) ? 'hot' : '', cupLine()),
-            onlineBtn(),
-            crewBtn(),
-          ),
-          h('div', { class: 'row', style: 'gap:8px' }, btn('HOW TO PLAY', howTo, 'sm'), btn(`TROPHIES ${trophyCount()}/${TROPHIES.length}`, trophyScreen, 'sm'), btn('SETTINGS', settingsScreen, 'sm')),
+          'button',
+          { class: 'nextup-card ' + (next.cls || ''), onclick: () => (audio.unlock(), audio.play('confirm'), next.go()) },
+          h('small', null, next.tag),
+          h('b', { class: next.title.length > 11 ? 'long' : '' }, next.title),
+          h('span', null, next.sub),
+          h('i', { class: 'go' }, '▶'),
         ),
+        btn('QUICK GAME', playSetup, 'qg', 'any crew, any floor'),
+      ),
+      h(
+        'button',
+        { class: 'hhero', title: 'Tap him', onclick: () => (audio.unlock(), audio.play('cheer', { vol: 0.5 }), heroShow()) },
+        h('span', { class: 'plate' }, h('em', null, `#${star.num}`), h('b', null, shortName(star.name).toUpperCase()), h('small', null, `${overall(star)} OVR · ${c.name}`)),
       ),
       h(
         'div',
-        { class: 'col grow hide-narrow homeside' },
+        { class: 'hright' },
+        dropChip(mainMenu),
+        passStrip(() => passScreen(mainMenu)),
         h(
           'div',
-          { class: 'panel tape crewcard', style: 'width:min(300px,100%)' },
-          (() => {
-            // your best player, in your kit, leaning on the card
-            const cv = h('canvas', { class: 'ace' });
-            const r = save.crew.roster;
-            let best = 0;
-            for (let k = 1; k < 5; k++) if (overall(r[k]) > overall(r[best])) best = k;
-            requestAnimationFrame(() => portrait(cv, save.crew, best, false, false, 0.5));
-            return cv;
-          })(),
-          titles(save.league) ? h('span', { class: 'ttl', title: 'League titles' }, `★${titles(save.league)}`, h('small', null, 'TITLES')) : null,
-          h('h3', null, save.crew.name),
-          repBar(save.rep, true),
-          h('div', { class: 'kv' }, 'CASH', h('b', { style: 'color:var(--g)' }, `$${save.cash}`)),
-          h('div', { class: 'kv' }, 'RECORD', h('b', null, `${st.wins} – ${st.losses}`)),
-          h('div', { class: 'kv' }, 'STREAK', h('b', null, st.streak ? `${st.streak} W` : '—')),
-          h('div', { class: 'kv' }, 'OVERALL', h('b', null, teamOverall(save.crew))),
-        ),
-        h('div', { class: 'pdrow' }, passStrip(() => passScreen(mainMenu)), dropChip(mainMenu)),
-        h(
-          'div',
-          { class: 'panel', style: 'width:min(300px,100%)' },
-          h('h3', null, "TODAY'S BOUNTIES"),
+          { class: 'panel hb' },
+          h('h3', null, 'BOUNTIES', h('em', null, `${save.bounties.list.filter((b) => b.done).length}/${save.bounties.list.length}`)),
           save.bounties.list.map((b) =>
             h(
               'div',
@@ -158,10 +152,21 @@ export function mainMenu() {
               h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (b.prog / b.goal) * 100)}%` })),
             ),
           ),
-          nemesisRow(),
         ),
+        nemesisRow(),
         bannerSlot(),
       ),
+    ),
+    h(
+      'div',
+      { class: 'tiles' },
+      tile('stays', 'WINNER STAYS', runLine(), runScreen, dailyOpen() && save.run ? 'DAILY' : ''),
+      leagueBtn(),
+      tile('circuit', 'CIRCUIT', `${save.circuit}/${TEAMS.length} crews beaten`, circuitScreen),
+      clutchBtn(),
+      tile('cup', 'CUP', cupLine(), cupScreen, save.cup && myTie(save.cup) ? 'YOUR TIE' : ''),
+      onlineBtn(),
+      crewBtn(),
     ),
   );
   mount(el);
@@ -187,35 +192,73 @@ export function mainMenu() {
   if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
 }
 
-/** The league button, lit up when today's matchday bonus is still on the table. */
-function leagueBtn() {
-  const b = btn('LEAGUE', leagueScreen, 'hot', leagueLine());
+/** One mode on the home screen: icon, name, where you're up to, and a flag when something's waiting. */
+function tile(icon: string, name: string, sub: string, go: () => void, pip = '', cls = '') {
+  const el = h('button', { class: 'tile ' + cls + (pip ? ' lit' : ''), onclick: () => (audio.unlock(), audio.play('click'), go()) });
+  el.append(svg(icon), h('b', null, name), h('small', null, sub));
+  if (pip) el.append(h('i', { class: 'pip' }, pip));
+  return el;
+}
+
+function svg(icon: string) {
+  const el = h('span', { class: 'ic' });
+  el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON[icon]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return el;
+}
+
+function iconBtn(icon: string, title: string, go: () => void, n = '') {
+  const el = h('button', { class: 'iconbtn', title, 'aria-label': title, onclick: () => (audio.unlock(), audio.play('click'), go()) });
+  el.append(svg(icon));
+  if (n && n !== '0') el.append(h('em', null, n));
+  return el;
+}
+
+interface Next {
+  tag: string;
+  title: string;
+  sub: string;
+  go: () => void;
+  cls?: string;
+}
+
+/** The one thing to do next: whatever is half done or about to run out, else a fresh run. */
+function nextThing(): Next {
+  const R = save.run;
+  const cur = R?.cur;
+  if (cur?.down) return { tag: 'WINNER STAYS', title: 'NOT DONE?', sub: `${cur.n} straight on the line`, go: runScreen, cls: 'warn' };
+  if (cur?.draft) return { tag: `WINNER STAYS · ${cur.n} STRAIGHT`, title: 'TAKE YOUR PERK', sub: 'You won. Pick one of three', go: runScreen };
+  if (cur) {
+    const king = (cur.n + 1) % 5 === 0;
+    return { tag: `${cur.day ? 'DAILY RUN' : 'WINNER STAYS'} · ${cur.n} STRAIGHT`, title: king ? 'THE KING IS NEXT' : `GAME ${cur.n + 1}`, sub: 'First to five. Keep the floor', go: nextUp, cls: king ? 'gold' : '' };
+  }
   const L = save.league;
-  if (L && L.played < L.rounds.length && L.day !== dayKey()) b.append(h('i', { class: 'pip' }, `MATCHDAY +$${MATCHDAY}`));
-  return b;
+  if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), nextUp()), cls: 'warn' };
+  if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOUR TIE IS UP', sub: cupLine(), go: cupScreen, cls: 'gold' };
+  if (L && L.played > 0 && L.played < L.rounds.length && L.day !== dayKey()) return { tag: `MATCHDAY · +$${MATCHDAY}`, title: 'LEAGUE GAME', sub: leagueLine(), go: leagueScreen };
+  return { tag: 'WIN AND STAY ON', title: 'START A RUN', sub: R?.best ? `Best run: ${R.best} straight` : 'First to five. Draft a perk. Repeat', go: () => (runStart(), nextUp()) };
+}
+
+/** The league tile, lit up when today's matchday bonus is still on the table. */
+function leagueBtn() {
+  const L = save.league;
+  return tile('league', 'LEAGUE', leagueLine(), leagueScreen, L && L.played < L.rounds.length && L.day !== dayKey() ? `+$${MATCHDAY}` : '');
 }
 
 /** Clutch Moments, flagged until the first one is played. */
 function clutchBtn() {
-  const b = btn('CLUTCH', clutchScreen, '', clutchLine());
-  if (!save.clutch && save.stats.games >= 1) b.append(h('i', { class: 'pip' }, 'NEW'));
-  return b;
+  return tile('clutch', 'CLUTCH', clutchLine(), clutchScreen, !save.clutch && save.stats.games >= 1 ? 'NEW' : '');
 }
 
 /** My Crew, flagged once a signature trait is affordable and there's room for one. */
 function crewBtn() {
   const n = save.crew.roster.filter((p) => p.trait).length;
   const ready = save.stats.games >= 1 && n < TRAIT_MAX && save.cash >= 300 + n * 200;
-  const b = btn('MY CREW', crewScreen, '', ready ? 'teach a signature trait' : 'build your squad');
-  if (ready) b.append(h('i', { class: 'pip' }, 'TRAIT READY'));
-  return b;
+  return tile('crew', 'MY CREW', `${teamOverall(save.crew)} OVR · ${ready ? 'teach a trait' : 'build your squad'}`, crewScreen, ready ? 'TRAIT' : '');
 }
 
 /** Online, flagged when a friend's link is waiting to be picked up. */
 function onlineBtn() {
-  const b = btn('ONLINE', onlineScreen, save.invitedBy ? 'hot' : '', save.invitedBy ? 'a friend sent you their link' : onlineDirect() ? 'quick match · play a friend' : 'friends · ladder · stakes');
-  if (save.invitedBy) b.append(h('i', { class: 'pip' }, 'FRIEND WAITING'));
-  return b;
+  return tile('online', 'ONLINE', save.invitedBy ? 'a friend sent you a link' : onlineDirect() ? 'quick match · friends' : 'friends · ladder', onlineScreen, save.invitedBy ? 'FRIEND' : '');
 }
 
 /** The crew that owns you: one tap sets up the payback game. */

@@ -2,7 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
-import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, soTally, stageMoment, step } from '../sim/sim';
+import { Stage, clearChance, createState, fightResult, passTarget, rattleBonus, setOwner, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import type { School } from '../school';
 import { Feats, noFeats } from '../trophies';
@@ -74,6 +74,8 @@ export interface MatchOpts {
   goal?: string;
   /** WINNER STAYS: both sides' perks for the HUD, and what the opening card says. */
   run?: { mine: Badge[]; theirs: Badge[]; title: string; sub: string };
+  /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
+  hero?: { id: number; mood: 'home' | 'win' | 'loss' };
   /** The first-minute drills instead of a game. */
   school?: School;
   /** A cup final: win it and your top scorer lifts the trophy at the horn. */
@@ -171,6 +173,8 @@ export class Match {
   private flarePend: { at: number; cols: string[]; end: number } | null = null;
   /** A tap-to-pass in flight: who it's for, and frames left. */
   private tapPass: { id: number; n: number; from: number } | null = null;
+  /** Hero shot: seconds since he last did his celebration. */
+  private showT = 5;
   /** Who's lifting the cup (a won cup final), or -1. */
   private hoist = -1;
   /** GAME POINT has been called. */
@@ -185,12 +189,14 @@ export class Match {
     this.o = o;
     this.me = o.mode === 'demo' ? -1 : 0;
     this.quiet = o.mode === 'demo';
+    if (o.hero) o.cfg.drill = { think() {} };
     this.s = createState(o.cfg, o.teams, o.seed ?? (Math.random() * 1e9) | 0);
     if (o.stage) stageMoment(this.s, o.stage);
     if (o.school) {
       o.cfg.drill = o.school;
       o.school.set(this.s);
     }
+    if (o.hero) this.pose(o.hero.id, o.hero.mood);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
     this.r.persp = true;
@@ -198,8 +204,8 @@ export class Match {
     if (o.broadcast !== false) this.r.use3d();
     if (this.r.gl) {
       this.r.gl.demo = o.mode === 'demo';
-      this.r.gl.celly = o.mode === 'demo' ? 'mix' : o.celly || 'mix';
-      this.r.gl.head = o.mode === 'demo' ? HEADS[0] : headById(o.head);
+      this.r.gl.celly = o.mode === 'demo' && !o.hero ? 'mix' : o.celly || 'mix';
+      this.r.gl.head = o.mode === 'demo' && !o.hero ? HEADS[0] : headById(o.head);
       this.r.gl.hoist = -1;
     }
     this.r.tips = !!o.tips;
@@ -418,6 +424,63 @@ export class Match {
     return i;
   }
 
+  /** Him out front, two of the crew behind him, the rest sat down. Ball in his stick at home; spent, hands on his knees, after a loss. */
+  private pose(id: number, mood: string) {
+    const s = this.s;
+    const back = [0, 1, 2, 3, 4].filter((k) => k !== id).slice(0, 2);
+    const at: Record<number, [number, number, number]> = { [id]: [0, 0, 0.35], [back[0]]: [-13, -9, 0.5], [back[1]]: [-15, 8, 0.1] };
+    for (const p of s.P) {
+      const a = at[p.id];
+      p.vx = p.vy = 0;
+      if (a) [p.x, p.y, p.face] = a;
+      else {
+        p.st = PS.BOX;
+        p.box = 1e9;
+        p.x = (p.team ? 14 : -14) + (p.team ? 1 : -1) * (p.id % 6) * 4;
+        p.y = -HW - 3.5;
+        p.face = Math.PI / 2;
+      }
+    }
+    if (mood === 'home') setOwner(s, id);
+    else {
+      s.ball.mode = BM.DEAD;
+      // everybody watches the ball: leave it out past the lens
+      s.ball.x = 60;
+      s.ball.y = 26;
+      s.ball.z = -6;
+    }
+    if (mood === 'loss') for (const p of s.P) p.stam = 0.1;
+    if (mood === 'win') this.showT = -0.4;
+    s.phase = PH.PLAY;
+    s.lastScorer = id;
+    s.ev.length = 0;
+  }
+
+  /** Him doing his celebration (a tap on the home screen, or every so often on his own). */
+  show() {
+    this.showT = 0;
+  }
+  private heroCam(dt: number) {
+    const gl = this.r.gl;
+    const { id, mood } = this.o.hero!;
+    const p = this.s.P[id];
+    // a turn now and then
+    this.showT += dt;
+    const on = mood !== 'loss' && this.showT > 0 && this.showT < 2.4;
+    if (on && p.st === PS.FREE) p.st = PS.CELEB;
+    else if (!on && p.st === PS.CELEB) p.st = PS.FREE;
+    if (this.showT > (mood === 'win' ? 5 : 16)) this.showT = 0;
+    if (!gl) return;
+    // tall screens stand further back; wide ones put him right of the menu
+    const wide = Math.min(2.3, Math.max(1.2, this.r.W / this.r.H));
+    const a = 0.42 + Math.sin(this.t * 0.22) * 0.16;
+    const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5;
+    const sx = Math.sin(a);
+    const cx = Math.cos(a);
+    const off = 0.55;
+    gl.camOverride = { e: [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off], c: [p.x + sx * off, 4.2, p.y - cx * off] };
+  }
+
   /** School: what the last tick earned, out loud, and the bell when it's over. */
   private lesson(c: School) {
     const n = c.i;
@@ -456,7 +519,8 @@ export class Match {
 
   private frame(now: number) {
     const ms = now - this.last;
-    const dt = Math.min(0.05, ms / 1000);
+    // a frame queued before start() carries an older timestamp: never let the clock run backwards
+    const dt = Math.max(0, Math.min(0.05, ms / 1000));
     this.last = now;
     if (!this.paused && !document.hidden) this.r.pace(ms);
     const s = this.s;
@@ -785,6 +849,7 @@ export class Match {
       tx = P[this.hoist].x;
       ty = P[this.hoist].y * 0.92;
     }
+    if (this.o.hero) this.heroCam(dt);
     r.follow(tx, ty, dt, false, mode, focus);
     if (this.flarePend && this.t >= this.flarePend.at) {
       // light them on the wall behind the scorer as the goal camera sees him, or the end wall in flat view
@@ -815,7 +880,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode, brk: this.brk >= 0, goal: this.verdict ? undefined : this.o.goal };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, goal: this.verdict ? undefined : this.o.goal };
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;

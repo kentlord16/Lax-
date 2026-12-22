@@ -120,6 +120,7 @@ export function stopMatch() {
   if (cur) cur.destroy();
   cur = null;
   isDemo = false;
+  heroKey = '';
   warmSpec = null;
   warmChip?.remove();
   warmChip = null;
@@ -179,6 +180,32 @@ export function startDemo() {
   cur.start();
   audio.music('menu');
 }
+
+let heroKey = '';
+/** One of a crew, close up on a floor: what the home screen and the results stand on. */
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '') {
+  stopMatch();
+  const cfg = defaultCfg();
+  cfg.human = [false, false];
+  cur = new Match({ canvas, teams: [t, TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, hero: { id: idx, mood } });
+  heroKey = key;
+  isDemo = true;
+  cur.start();
+  audio.music('menu');
+  if (import.meta.env.DEV) (window as any).__m = cur;
+}
+
+/** Your best player, on a floor somewhere in the city. */
+export function heroStage() {
+  const c = save.crew;
+  let best = 0;
+  for (let k = 1; k < 5; k++) if (overall(c.roster[k]) > overall(c.roster[best])) best = k;
+  const key = JSON.stringify([c.c1, c.c2, c.abbr, c.roster[best], save.head, save.celly]);
+  if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', ARENAS[Math.floor(Math.random() * ARENAS.length)], key);
+  return best;
+}
+/** Tapped him: he does his thing. */
+export const heroShow = () => cur?.show();
 
 const TIPS = [
   'Let go of SHOOT in the green for a laser.',
@@ -478,8 +505,8 @@ function quickSettings(m: Match, online: boolean) {
   );
 }
 
-function stars(r: MatchResult, spec: Spec) {
-  const list: { p: PlayerDef; t: number; sc: number; line: string }[] = [];
+function ranked(r: MatchResult, spec: Spec) {
+  const list: { p: PlayerDef; t: number; i: number; sc: number; line: string }[] = [];
   r.stats.forEach((s, i) => {
     const t = i < 6 ? 0 : 1;
     const p = spec.teams[t].roster[i % 6];
@@ -490,9 +517,9 @@ function stars(r: MatchResult, spec: Spec) {
     if (s.sv) bits.push(`${s.sv} SV`);
     if (s.hit) bits.push(`${s.hit} HITS`);
     if (s.ta) bits.push(`${s.ta} TA`);
-    list.push({ p, t, sc, line: bits.slice(0, 3).join(' · ') });
+    list.push({ p, t, i: i % 6, sc, line: bits.slice(0, 3).join(' · ') });
   });
-  return list.sort((a, b) => b.sc - a.sc).slice(0, 3);
+  return list.sort((a, b) => b.sc - a.sc);
 }
 
 function postGame(r: MatchResult, spec: Spec) {
@@ -549,9 +576,11 @@ function postGame(r: MatchResult, spec: Spec) {
     persist();
   }
   gamePlayed();
-  startDemo();
-  audio.music('menu');
   const [a, b] = spec.teams;
+  // your man of the match (a runner), on the floor it happened on
+  const rank = ranked(r, spec);
+  const star = rank.find((x) => x.t === 0 && x.i < 5)!;
+  heroOn(a, star.i, won ? 'win' : 'loss', spec.arena);
   const row = tugRow(a, b);
   // what the game paid, and the rewarded offer under it: a broken streak back, or the winnings doubled
   const got = pay.total + chPay;
@@ -586,50 +615,30 @@ function postGame(r: MatchResult, spec: Spec) {
     else if (spec.kind === 'cup') cupScreen();
     else playSetup();
   };
+  const mode = spec.kind === 'league' ? 'LEAGUE' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
   const el = scr(
-    'solid result',
+    'result' + (won ? ' won' : ' lost'),
     h(
       'div',
-      { class: 'top' },
-      h('h1', { class: won ? 'ok' : '' }, head, h('small', { class: 'hide-narrow' }, spec.arena.name)),
+      { class: 'rmid' },
       h(
         'div',
-        { class: 'final' },
-        h('div', { class: 't hide-narrow', style: `background:${a.c1};color:${tc(a.c1)}` }, a.abbr),
-        h('div', { class: 'sc' + (won ? ' w' : '') }, r.score[0]),
-        h('div', { class: 'vs' }, '–'),
-        h('div', { class: 'sc' + (!won ? ' w' : '') }, r.score[1]),
-        h('div', { class: 't hide-narrow', style: `background:${b.c1};color:${tc(b.c1)}` }, b.abbr),
-      ),
-      cashEl,
-    ),
-    h(
-      'div',
-      { class: 'body' },
-      h(
-        'div',
-        { class: 'row' },
+        { class: 'rl' },
+        h('small', { class: 'rwhere' }, `${spec.arena.name} · ${mode}`),
+        h('h1', { class: won ? 'ok' : '' }, head),
         h(
           'div',
-          { class: 'panel grow' },
-          h('h3', null, 'TALE OF THE TAPE'),
-          h(
-            'table',
-            { class: 'stats' },
-            row('SHOTS', ts[0].shots, ts[1].shots),
-            row('ON GOAL', ts[0].sog, ts[1].sog),
-            row('SAVES', ts[0].saves, ts[1].saves),
-            row('HITS', ts[0].hits, ts[1].hits),
-            row('TAKEAWAYS', ts[0].ta, ts[1].ta),
-            row('FACE-OFFS', ts[0].fo, ts[1].fo),
-            row('LOOSE BALLS', ts[0].lb, ts[1].lb),
-            row('PENALTIES', ts[0].pen, ts[1].pen, true),
-          ),
+          { class: 'rscore' },
+          h('div', { class: 'rt' + (won ? ' w' : ''), style: `background:${a.c1};color:${tc(a.c1)};--c2:${a.c2}` }, h('span', null, a.abbr), h('b', null, r.score[0])),
+          h('div', { class: 'rt' + (won ? '' : ' w'), style: `background:${b.c1};color:${tc(b.c1)};--c2:${b.c2}` }, h('b', null, r.score[1]), h('span', null, b.abbr)),
         ),
-        h(
-          'div',
-          { class: 'col grow' },
-          offer,
+        h('div', { class: 'earned' + (got < 0 ? ' neg' : '') }, h('small', null, got < 0 ? 'LOST' : 'EARNED'), earnedB, h('span', { class: 'bank' }, 'BANK', cashEl)),
+        offer,
+      ),
+      h('div', { class: 'hhero' }, h('span', { class: 'plate' }, h('em', null, `#${star.p.num}`), h('b', null, shortName(star.p.name).toUpperCase()), h('small', null, star.line || 'LEFT IT ALL OUT THERE'))),
+      h(
+        'div',
+        { class: 'rr' },
           pay.pass ? passPanel(pay.pass) : null,
           ch
             ? h(
@@ -654,7 +663,7 @@ function postGame(r: MatchResult, spec: Spec) {
             'div',
             { class: 'panel' },
             h('h3', null, 'THREE STARS'),
-            stars(r, spec).map((s, i) =>
+            rank.slice(0, 3).map((s, i) =>
               h('div', { class: 'star' }, starPic(spec.teams[s.t], s.p), h('b', { class: 'grow' }, h('i', null, '★'.repeat(3 - i) + ' '), shortName(s.p.name).toUpperCase(), ' ', h('span', { class: 'chip', style: `background:${spec.teams[s.t].c1};color:${tc(spec.teams[s.t].c1)}` }, spec.teams[s.t].abbr)), h('span', null, s.line, s.p.trait ? h('em', { class: 'strait', style: `--tc:${TRAITS[s.p.trait].color}` }, '★ ' + TRAITS[s.p.trait].name) : null)),
             ),
           ),
@@ -665,13 +674,28 @@ function postGame(r: MatchResult, spec: Spec) {
             pay.lines.map(([l, v], i) => h('div', { class: 'pay' + (v < 0 ? ' neg' : ''), style: `animation-delay:${0.2 + i * 0.18}s` }, h('span', null, l), h('b', null, money(v)))),
             h('div', { class: 'pay tot', style: `animation-delay:${0.2 + pay.lines.length * 0.18}s` }, h('span', null, 'TOTAL'), h('b', null, money(pay.total))),
           ),
-        ),
+          h(
+            'div',
+            { class: 'panel' },
+            h('h3', null, 'TALE OF THE TAPE'),
+            h(
+              'table',
+              { class: 'stats' },
+              row('SHOTS', ts[0].shots, ts[1].shots),
+              row('ON GOAL', ts[0].sog, ts[1].sog),
+              row('SAVES', ts[0].saves, ts[1].saves),
+              row('HITS', ts[0].hits, ts[1].hits),
+              row('TAKEAWAYS', ts[0].ta, ts[1].ta),
+              row('FACE-OFFS', ts[0].fo, ts[1].fo),
+              row('LOOSE BALLS', ts[0].lb, ts[1].lb),
+              row('PENALTIES', ts[0].pen, ts[1].pen, true),
+            ),
+          ),
       ),
     ),
     h(
       'div',
       { class: 'foot' },
-      h('div', { class: 'earned' + (got < 0 ? ' neg' : '') }, got < 0 ? 'LOST ' : 'EARNED ', earnedB),
       btn('MAIN MENU', () => {
         if (spec.online?.p2p) hangUp();
         between('results', mainMenu);

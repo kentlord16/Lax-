@@ -483,6 +483,26 @@ void main(){
   o += texture2D(uA, vU + uPx).rgb + texture2D(uA, vU - uPx).rgb + texture2D(uA, vU + uPx * vec2(1.0, -1.0)).rgb + texture2D(uA, vU + uPx * vec2(-1.0, 1.0)).rgb;
   gl_FragColor = vec4(o * uW / 16.0, 1.0);
 }`;
+/** Depth of field, step one: halve the picture keeping each sample only as far as it's out of focus (alpha is how much was kept),
+ *  so a sharp man in front doesn't smear a halo of his own colour over the blur behind him. */
+const OUTF = `
+uniform sampler2D uA; uniform sampler2D uDp; uniform vec2 uPx; uniform vec3 uDof; uniform vec2 uNF; varying vec2 vU;
+vec4 s(vec2 p){
+  float z = texture2D(uDp, p).r * 2.0 - 1.0;
+  float w = 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x));
+  float k = clamp(abs(1.0 / uDof.x - 1.0 / w) * uDof.y - uDof.z, 0.0, 1.0);
+  return vec4(min(texture2D(uA, p).rgb, vec3(12.0)), 1.0) * k;
+}
+void main(){ gl_FragColor = (s(vU + uPx * vec2(-1.0, -1.0)) + s(vU + uPx * vec2(1.0, -1.0)) + s(vU + uPx * vec2(-1.0, 1.0)) + s(vU + uPx * vec2(1.0, 1.0))) * 0.25; }`;
+/** ...and the soft tent that spreads it, alpha and all. */
+const SOFT = `
+uniform sampler2D uA; uniform vec2 uPx; varying vec2 vU;
+void main(){
+  vec4 o = texture2D(uA, vU) * 4.0;
+  o += (texture2D(uA, vU + uPx * vec2(1.0, 0.0)) + texture2D(uA, vU - uPx * vec2(1.0, 0.0)) + texture2D(uA, vU + uPx * vec2(0.0, 1.0)) + texture2D(uA, vU - uPx * vec2(0.0, 1.0))) * 2.0;
+  o += texture2D(uA, vU + uPx) + texture2D(uA, vU - uPx) + texture2D(uA, vU + uPx * vec2(1.0, -1.0)) + texture2D(uA, vU + uPx * vec2(-1.0, 1.0));
+  gl_FragColor = o / 16.0;
+}`;
 const COMP = `
 uniform sampler2D uA; uniform sampler2D uB; uniform sampler2D uC; uniform sampler2D uDp; uniform float uBl; uniform vec3 uDof; uniform vec2 uNF;
 uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS; uniform vec2 uVg; uniform float uT; varying vec2 vU;
@@ -493,7 +513,8 @@ void main(){
     float z = texture2D(uDp, vU).r * 2.0 - 1.0;
     float w = 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x));
     float coc = clamp(abs(1.0 / uDof.x - 1.0 / w) * uDof.y - uDof.z, 0.0, 1.0);
-    c = mix(c, texture2D(uC, vU).rgb, coc);
+    vec4 bl = texture2D(uC, vU);
+    c = mix(c, bl.rgb / max(bl.a, 0.001), coc * min(1.0, bl.a * 8.0));
   }
   if (uBl > 0.0) c += texture2D(uB, vU).rgb * uBl;
   vec2 q = vU - 0.5;
@@ -622,6 +643,8 @@ export class GL3 {
   private sprog!: Prog;
   private down!: Prog;
   private up!: Prog;
+  private outf!: Prog;
+  private soft!: Prog;
   private comp!: Prog;
   private aniso: any;
   private white!: WebGLTexture;
@@ -713,6 +736,8 @@ export class GL3 {
       this.sprog = this.prog(SVS, SFS, ['uVP'], ['aP']);
       this.down = this.prog(PVS, DOWN, ['uA', 'uPx', 'uKn'], ['aP']);
       this.up = this.prog(PVS, UP, ['uA', 'uPx', 'uW'], ['aP']);
+      this.outf = this.prog(PVS, OUTF, ['uA', 'uDp', 'uPx', 'uDof', 'uNF'], ['aP']);
+      this.soft = this.prog(PVS, SOFT, ['uA', 'uPx'], ['aP']);
       this.comp = this.prog(PVS, COMP, ['uA', 'uB', 'uC', 'uDp', 'uBl', 'uDof', 'uNF', 'uExp', 'uLift', 'uGain', 'uCS', 'uVg', 'uT'], ['aP']);
       this.tri = gl.createBuffer()!;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.tri);
@@ -1118,14 +1143,16 @@ export class GL3 {
     }
     if (dof) {
       const [b1, b2, b3] = this.blur;
-      this.pass(this.down, b1, this.res.tex, [1 / W, 1 / H]);
-      g.uniform2f(this.down.u.uKn, 0, 0);
+      this.pass(this.outf, b1, this.res.tex, [1 / W, 1 / H]);
+      g.activeTexture(g.TEXTURE1);
+      g.bindTexture(g.TEXTURE_2D, this.res.dep);
+      g.uniform1i(this.outf.u.uDp, 1);
+      g.uniform3f(this.outf.u.uDof, this.dof.at, this.dof.k, 0.12);
+      g.uniform2f(this.outf.u.uNF, this.near, this.far);
       T();
-      this.pass(this.down, b2, b1.tex, [1 / b1.w, 1 / b1.h]);
-      g.uniform2f(this.down.u.uKn, 0, 0);
+      this.pass(this.soft, b2, b1.tex, [1.5 / b1.w, 1.5 / b1.h]);
       T();
-      this.pass(this.up, b3, b2.tex, [1.3 / b2.w, 1.3 / b2.h]);
-      g.uniform1f(this.up.u.uW, 1);
+      this.pass(this.soft, b3, b2.tex, [1.3 / b2.w, 1.3 / b2.h]);
       T();
     }
     const u = this.comp.u;
