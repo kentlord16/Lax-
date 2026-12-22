@@ -1344,7 +1344,8 @@ export class Renderer {
         g.fillStyle = p.color;
         g.globalAlpha = a * 0.85;
         g.beginPath();
-        g.arc(x, y, p.size * z * a, 0, Math.PI * 2);
+        // capped: one drifting past the lens shouldn't become a disc
+        g.arc(x, y, Math.min(p.size * z * a, 4.5 * this.ui), 0, Math.PI * 2);
         g.fill();
       } else {
         g.fillStyle = p.color;
