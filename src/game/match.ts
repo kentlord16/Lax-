@@ -717,7 +717,9 @@ export class Match {
     const three = !!r.gl;
     r.touch = this.ctl.touchUsed;
     const liftCam = !this.replay && s.phase === PH.FINAL && this.hoist >= 0;
-    const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0) || liftCam;
+    // a win: down to the pile on the last scorer
+    const winCam = !this.replay && !liftCam && s.phase === PH.FINAL && s.winner === 0 && this.me >= 0 && P[s.lastScorer]?.team === 0 && !P[s.lastScorer].gk && !s.so;
+    const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0) || liftCam || winCam;
     const mode = this.replay ? 2 : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
     const fid = this.potgOn && this.potg ? this.potg.p : liftCam ? this.hoist : s.lastScorer;
@@ -841,7 +843,8 @@ export class Match {
         this.ctl.hot.b = (live && d < 4.6 && me!.cdCheck <= 0) || lane;
         this.ctl.hot.c = live && d < 7.5 && me!.cdHit <= 0 && !bo!.gk;
       }
-      this.ctl.draw(r.ctx, this.labels(), s.grit[0], s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / (s.rage[0] ? RAGE_TIME : GRIT_TIME), !!s.rage[0], s.gritT[0]);
+      // after the final horn there's nothing to press: let the celebration have the screen
+      if (s.phase !== PH.FINAL) this.ctl.draw(r.ctx, this.labels(), s.grit[0], s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / (s.rage[0] ? RAGE_TIME : GRIT_TIME), !!s.rage[0], s.gritT[0]);
       r.ctx.globalAlpha = 1;
     }
     if (this.paused) {
