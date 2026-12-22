@@ -56,7 +56,7 @@ export const ARENAS: Arena[] = [
     tint: 'rgba(200,60,255,0.08)', crowd: 0.78, backdrop: 'neon', surface: 'turf', logo: 'KINGS', tags: ['ROOFTOP KINGS', 'UPTOWN', '40TH FLOOR'], dust: 'rgba(160,220,210,0.4)', stage: 7,
   },
   {
-    id: 'barn', name: 'THE OLD BARN', sub: 'Where it started · turf, wood and ghosts', floor: '#2f6b3a', floorB: '#2a5f34', line: '#f4f1e6', crease: 'rgba(244,241,230,0.16)',
+    id: 'barn', name: 'THE OLD BARN', sub: 'Where it started · turf, wood and ghosts', floor: '#46603f', floorB: '#3b5437', line: '#f4f1e6', crease: 'rgba(244,241,230,0.16)',
     boards: '#a8793f', boardTrim: '#b3261e', kick: '#efe3c8', wall: 'glass', ground: '#2a1f16', sky: ['#3b2a1c', '#140e09'], weather: 'dust', dark: 0.22,
     tint: 'rgba(255,200,120,0.08)', crowd: 1, backdrop: 'stands', surface: 'turf', logo: 'EST. 1931', tags: ['ORIGINALS', 'THE BARN', 'HOME ICE'], dust: 'rgba(230,210,170,0.4)', stage: 8,
   },
@@ -132,6 +132,39 @@ export function buildFloor(a: Arena): HTMLCanvasElement {
       }
       g.stroke();
     }
+  }
+  if (a.surface === 'turf') {
+    // the pile: short strokes along the lie of it
+    for (let i = 0; i < 9000; i++) {
+      const x = r() * c.width;
+      const y = r() * c.height;
+      g.strokeStyle = r() < 0.5 ? 'rgba(255,255,220,0.05)' : 'rgba(0,0,0,0.1)';
+      g.lineWidth = 0.7;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + 2 + r() * 4, y + (r() - 0.5) * 2);
+      g.stroke();
+    }
+  }
+  if (a.weather === 'dust') {
+    // ninety years of feet: worn through to the sand round both creases, at the draw and along the boards
+    const worn = (x: number, y: number, rx: number, ry: number, k: number) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate((r() - 0.5) * 0.5);
+      g.scale(rx, ry);
+      const q = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      q.addColorStop(0, `rgba(158,130,84,${k})`);
+      q.addColorStop(0.55, `rgba(150,124,80,${k * 0.6})`);
+      q.addColorStop(1, 'rgba(150,124,80,0)');
+      g.fillStyle = q;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+    };
+    for (const sx of [0.06, 0.94]) for (let i = 0; i < 9; i++) worn(sx * c.width + (r() - 0.5) * 130 + (sx < 0.5 ? 40 : -40), c.height / 2 + (r() - 0.5) * 190, 34 + r() * 50, 26 + r() * 40, 0.3 + r() * 0.22);
+    for (let i = 0; i < 6; i++) worn(c.width / 2 + (r() - 0.5) * 90, c.height / 2 + (r() - 0.5) * 80, 30 + r() * 40, 24 + r() * 30, 0.28 + r() * 0.2);
+    for (let i = 0; i < 26; i++) worn(r() * c.width, r() < 0.5 ? r() * 26 : c.height - r() * 26, 50 + r() * 90, 14 + r() * 20, 0.24 + r() * 0.2);
+    for (let i = 0; i < 22; i++) worn(r() * c.width, r() * c.height, 18 + r() * 46, 12 + r() * 26, 0.1 + r() * 0.18);
   }
   if (a.surface === 'concrete') {
     for (let i = 0; i < 10; i++) {

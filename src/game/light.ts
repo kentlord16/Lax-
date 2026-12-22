@@ -53,10 +53,10 @@ const RIGS: Record<string, Rig> = {
     exp: 1.05, lift: [0.0, 0.012, 0.014], gain: [1.0, 1.01, 0.98], con: 0.36, sat: 1.08, bloom: 0.24, glow: 6,
     wet: 0.26, shin: 46, ks: 0.055, bump: 0.22, base: 0.5, pool: 1.25, out: 0.4, far: 0.2, shaft: [0.03, 0.036, 0.027],
   },
-  // forty floors up in the neon
+  // forty floors up in the neon: a clean key so the kits keep their colours, all the pink and cyan at their edges
   roof: {
-    L: n3(-0.3, 0.8, -0.5), sun: [2.1, 2.0, 2.6], sky: [0.26, 0.17, 0.52], gnd: [0.16, 0.2, 0.26],
-    r1: n3(0.62, 0.28, -0.74), r1c: [3.4, 0.35, 1.9], r2: n3(0.62, 0.28, 0.74), r2c: [0.2, 2.4, 3.2],
+    L: n3(-0.3, 0.8, -0.5), sun: [2.75, 2.75, 2.6], sky: [0.3, 0.3, 0.48], gnd: [0.16, 0.2, 0.26],
+    r1: n3(0.62, 0.28, -0.74), r1c: [2.5, 0.25, 1.4], r2: n3(0.62, 0.28, 0.74), r2c: [0.15, 2.0, 2.7],
     lampC: [2.6, 1.8, 3.4], fog: [0.055, 0.016, 0.1], top: [0.006, 0.004, 0.018], fogR: [260, 1000, 0.0011],
     exp: 1.2, lift: [0.016, 0.0, 0.04], gain: [1.02, 0.99, 1.03], con: 0.4, sat: 1.18, bloom: 0.32, glow: 7,
     wet: 0.0, shin: 20, ks: 0.05, bump: 0.5, base: 0.62, pool: 1.2, out: 0.5, far: 0.12, spill: '#e02fa0', shaft: [0.03, 0.016, 0.05],

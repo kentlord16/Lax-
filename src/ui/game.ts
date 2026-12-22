@@ -245,7 +245,8 @@ function seriesLine(spec: Spec): string {
   return r.w > r.l ? `YOU LEAD THE SERIES ${r.w}–${r.l}` : r.w < r.l ? `THEY LEAD THE SERIES ${r.l}–${r.w} · PAYBACK +$${paybackFor(rivalKey(spec).key)}` : `SERIES TIED ${r.w}–${r.l}`;
 }
 
-export function play(spec: Spec) {
+/** The versus card, then the game. A rematch has seen the card: it only gets a beat of it. */
+export function play(spec: Spec, again = false) {
   stopMatch();
   audio.music('');
   if (spec.bet && spec.bet > save.cash) spec.bet = 0;
@@ -292,8 +293,8 @@ export function play(spec: Spec) {
     begin(spec);
   };
   const t0 = performance.now();
-  if (spec.kind !== 'online') el.addEventListener('pointerdown', () => performance.now() - t0 > 700 && go());
-  setTimeout(go, spec.kind === 'online' ? 2800 : 3200);
+  if (spec.kind !== 'online') el.addEventListener('pointerdown', () => performance.now() - t0 > (again ? 250 : 700) && go());
+  setTimeout(go, spec.kind === 'online' ? 2800 : again ? 1300 : 3200);
 }
 
 export function begin(spec: Spec) {
@@ -720,8 +721,8 @@ function postGame(r: MatchResult, spec: Spec) {
         between('results', mainMenu);
       }, 'ghost'),
       r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
-      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : again ? btn(spec.kind === 'circuit' ? 'CIRCUIT' : 'NEW GAME', brk(next)) : btn('RUN IT BACK', brk(() => play(spec))),
-      again ? btn(won ? 'RUN IT BACK ▶' : 'REMATCH ▶', brk(() => play(spec)), 'pri') : btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
+      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : again ? btn(spec.kind === 'circuit' ? 'CIRCUIT' : 'NEW GAME', brk(next)) : btn('RUN IT BACK', brk(() => play(spec, true))),
+      again ? btn(won ? 'RUN IT BACK ▶' : 'REMATCH ▶', brk(() => play(spec, true)), 'pri') : btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
     ),
   );
   mount(el);

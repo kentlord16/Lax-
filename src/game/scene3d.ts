@@ -958,8 +958,10 @@ export class Scene3 {
       this.def += ((mode === 1 ? 1 : 0) - this.def) * (snap ? 1 : Math.min(1, dt * 1.6));
       // lean in a little while the shooter winds up
       this.pushS += (this.push - this.pushS) * Math.min(1, dt * 4);
-      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.1));
       const x = Math.max(-HL + 6, Math.min(HL - 10, tx));
+      // and close in a touch as the play gets down to their net
+      const near = Math.max(0, Math.min(1, (x - 48) / 30)) * (1 - this.def);
+      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.1 + near * near * (3 - 2 * near) * 0.08));
       const back = (62 + 6 * this.def) * zf;
       // deep in our own end the camera sits out over the end boards (their near faces are culled)
       const ex = Math.max(-HL - 32, x - back);
