@@ -1,5 +1,5 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
-import { HEADS, Head } from '../data/gear';
+import { HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
@@ -7,6 +7,8 @@ import { Arena, buildFloor } from './arenas';
 import { Fx } from './fx';
 import { Batch, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight } from './light';
+import { Fall, Motes, glow } from './motes3';
+import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, tubeMan } from './partyfx';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
@@ -248,6 +250,30 @@ export class Scene3 {
   private sway: { p: V3; v: V3 }[] = [];
   /** Head size (a street rule turns this up). */
   headK = 1;
+  /** BLOCK PARTY: posts the bulbs hang from, tube men, balloons, which way up the beach ball is, and who's been singed. */
+  private posts: V3[] = [];
+  private tubes: { x: number; y: number; face: number; ph: number }[] = [];
+  private bunch: { x: number; y: number; z: number; n: number; ph: number }[] = [];
+  private spin = new Spin();
+  private ballWas = [0, 0];
+  /** Tonight's rules by name, for what each one looks like. */
+  private rules: string[] = [];
+  private slicks: Slick[] = [];
+  setRules(ids: string[]) {
+    this.rules = ids;
+    if (ids.includes('oil')) {
+      this.slicks = spill(17, HL, HW);
+      Object.assign(this.li, { wet: Math.max(this.li.wet, 0.62), shin: 60, ks: 0.07 });
+    }
+  }
+  private soot: number[] = new Array(12).fill(-99);
+  private scorch: { x: number; y: number; t: number; a: number }[] = [];
+  /** HOT POTATO went off here, in this man's hands (or -1): leave a mark, on both. */
+  burnt(x: number, y: number, id: number) {
+    this.scorch.push({ x, y, t: this.time, a: Math.random() * 6 });
+    if (this.scorch.length > 7) this.scorch.shift();
+    if (id >= 0) this.soot[id] = this.time;
+  }
   private vp: M4 = new Float32Array(16);
   private eye: V3 = [-60, 34, 0];
   /** Burn barrels (their fire is drawn live) and sound-system stacks (their woofers pump with the crowd). */
@@ -274,6 +300,10 @@ export class Scene3 {
   /** Seconds since a hit took him off his feet (-1: it didn't), and how many times he's going over. */
   private flyT: number[] = [];
   private flips: number[] = [];
+  /** How a man on the floor got there, for the replay. */
+  fallen(id: number, t: number): [number, number, number, number] | undefined {
+    return this.downAt[id] >= 0 ? [t - this.downAt[id], this.flyT[id], this.flips[id], this.downDir[id]] : undefined;
+  }
   private wasReplay = false;
   private li: SceneLight;
   private netPts: { side: number; idx: number }[] = [];
@@ -528,19 +558,37 @@ export class Scene3 {
 
     // floor
     {
-      const g = new Geo(200, 600);
+      const g = new Geo(400, 1800);
       const white: RGBA = [1, 1, 1, 1];
       const uv = (p: [number, number]) => [(p[0] + HL) / (HL * 2), (p[1] + HW) / (HW * 2)];
-      const ci = g.vert([0, 0, 0], [0, 1, 0], 0.5, 0.5, white);
+      // across in bands, wall to wall. (a fan from centre floor makes long slivers that reach behind the lens, and now
+      // and then a renderer drops one)
+      const ROWS = 6;
+      const cols = far.filter((p, i) => i > 0 && i < far.length - 1);
       const first = g.nv;
-      for (const p of loop) {
-        const t = uv(p);
-        g.vert(G(p[0], p[1]), [0, 1, 0], t[0], t[1], white);
-      }
-      for (let i = 0; i < loop.length - 1; i++) g.tri(ci, first + i, first + i + 1);
+      for (const [x, y] of cols)
+        for (let k = 0; k <= ROWS; k++) {
+          const q: [number, number] = [x, y + (-2 * y * k) / ROWS];
+          const t = uv(q);
+          g.vert(G(q[0], q[1]), [0, 1, 0], t[0], t[1], white);
+        }
+      for (let i = 0; i < cols.length - 1; i++)
+        for (let k = 0; k < ROWS; k++) {
+          const o = first + i * (ROWS + 1) + k;
+          g.tri(o, o + ROWS + 1, o + ROWS + 2);
+          g.tri(o, o + ROWS + 2, o + 1);
+        }
       const t = gl.texture(this.floorTex());
       this.tex.push(t);
       this.floorB = gl.batch(g, t);
+    }
+
+    if (a.party) {
+      this.gTop = new Geo(20000, 60000);
+      this.posts = loop.filter((_, i) => i % 2 === 0 || i === loop.length - 1).map((p) => G(p[0], p[1], 9.35));
+      const f = (x: number, y: number) => Math.atan2(-y, -x * 0.5);
+      for (const [x, y] of [[HL + 7, -23], [HL + 7, 23], [-HL - 7, -23], [-HL - 7, 23], [46, -HW - 13], [-46, -HW - 13], [46, HW + 13], [-46, HW + 13]]) this.tubes.push({ x, y, face: f(x, y), ph: this.tubes.length * 1.37 });
+      for (const [x, y] of [[HL + 4, -9.5], [HL + 4, 9.5], [-HL - 4, -9.5], [-HL - 4, 9.5], [0, -HW - 5.5], [14, HW + 6], [-14, HW + 6]]) this.bunch.push({ x, y, z: 2.5, n: 5, ph: this.bunch.length * 2.1 });
     }
 
     // boards, glass and rails
@@ -1255,6 +1303,55 @@ export class Scene3 {
     return out;
   }
 
+  // ------------------------------------------------------------ block party
+
+  /** Tonight's ball, when it isn't a lacrosse ball: a bomb, or a beach ball. */
+  private sillyBall(g: Geo, c: V3, v: RView, bs: number, near: boolean) {
+    const H = v.s.cfg.house!;
+    if (H.fuse) {
+      const left = v.s.fuse ? Math.max(0, v.s.fuse.t / H.fuse) : 1;
+      const r = Math.max(near ? 0.4 : 0.62, bs * 1.35);
+      const at = bomb(g, [c[0], c[1] + r * 0.4, c[2]], r, v.t, left, near ? 2 : 1);
+      if (Math.random() < 0.45 + (1 - left) * 0.5) this.fx.add({ x: at[0], y: at[2], z: at[1], vx: (Math.random() - 0.5) * 12, vy: (Math.random() - 0.5) * 12, vz: 3 + Math.random() * 9, life: 0.18 + Math.random() * 0.22, size: 0.14, color: Math.random() < 0.5 ? '#ffe27a' : '#ff9a2a', kind: 1, grav: 30 });
+      return;
+    }
+    const r = bs * (H.ball ?? 1);
+    beachBall(g, [c[0], Math.max(r, c[1] + r * 0.35), c[2]], r, this.spin, !!v.s.gold, near ? 2 : 1);
+  }
+
+  /** What's been brought along for the party, and what the lights are doing. */
+  private dressing(top: Geo, v: RView, ex: Extra) {
+    const t = v.t;
+    const hype = this.fx.hype;
+    const eye = this.eye;
+    const li = this.li;
+    // the coloured lamps behind everyone go round the wheel
+    const c1 = hue(t * 0.045);
+    const c2 = hue(t * 0.045 + 0.42);
+    const k1 = 2.3 + hype;
+    li.r1c = [0.15 + c1[0] * k1, 0.15 + c1[1] * k1, 0.15 + c1[2] * k1];
+    li.r2c = [0.15 + c2[0] * k1, 0.15 + c2[1] * k1, 0.15 + c2[2] * k1];
+    const dark = !!v.s.cfg?.house?.dark;
+    li.disco = (dark ? 0.32 : 1.35) + hype * 0.7;
+    li.dark = dark ? 0.955 : 0;
+    if (dark) {
+      const b = v.ball;
+      const me = ex.ctrl >= 0 ? v.P[ex.ctrl] : null;
+      const live = v.s.phase === PH.GOAL && v.P[v.s.lastScorer];
+      const a = live ? v.P[v.s.lastScorer] : b;
+      li.spots = [[a.x, a.y, 25, 1.15], [me ? me.x : 0, me ? me.y : 0, 10, me ? 0.5 : 0], [GOAL_X, 0, 17, 0.42], [-GOAL_X, 0, 17, 0.42]];
+    }
+    festoon(top, this.posts, t, hype, eye);
+    const cols: [RGBA, RGBA][] = [[rgba(this.kits[0].c1), rgba(this.kits[0].c2)], [rgba(this.kits[1].c1), rgba(this.kits[1].c2)]];
+    this.tubes.forEach((q, i) => {
+      if (Math.hypot(q.x - eye[0], q.y - eye[2]) < 64 || top.full(900, 3600)) return;
+      const h = hue(0.08 + i * 0.29);
+      const [body, trim] = i % 4 === 3 ? cols[0] : i % 4 === 2 ? cols[1] : [[0.1 + h[0] * 0.9, 0.1 + h[1] * 0.9, 0.1 + h[2] * 0.9, 1] as RGBA, i % 2 ? rgba('#ffffff') : rgba('#ffe14a')];
+      tubeMan(top, q.x, q.y, q.face, t, q.ph, body, trim, hype);
+    });
+    for (const q of this.bunch) if (Math.hypot(q.x - eye[0], q.y - eye[2]) > 24 && !top.full(800, 2600)) balloons(top, q.x, q.y, q.z, t, q.n, q.ph);
+  }
+
   // ------------------------------------------------------------ players
 
   /** Where the head of a player's stick is, for the held ball. */
@@ -1266,8 +1363,12 @@ export class Scene3 {
     const def = this.teams[p.team].roster[p.id % 6];
     const kit = this.kits[p.team];
     const h = def.hand < 0 ? -1 : 1;
-    const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
     const s = v.s;
+    const H = s.cfg?.house;
+    // (some nights one crew's enormous, or the goalies have shrunk)
+    const hs = (H?.size?.[p.team] ?? 1) * (p.gk ? H?.keeper ?? 1 : 1);
+    const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1) * hs;
+    this.headK = H?.head ?? 1;
     const has = v.ball.owner === p.id && v.ball.mode === BM.HELD;
     const sp = Math.hypot(p.vx, p.vy);
     // laid out across a shooting lane: on his side on the floor, sliding, stick stretched past his head
@@ -1336,6 +1437,12 @@ export class Scene3 {
       tilt = 0;
     } else if (down) {
       // the fall: gravity takes him (slow start, fast finish), a bounce off the floor, then he lies there
+      if (v.replay && p.fl) {
+        this.downAt[p.id] = v.t - p.fl[0];
+        this.flyT[p.id] = p.fl[1];
+        this.flips[p.id] = p.fl[2];
+        this.downDir[p.id] = p.fl[3];
+      }
       if (!(this.downAt[p.id] >= 0) || this.downAt[p.id] > v.t) {
         this.downAt[p.id] = v.t;
         // shoved the way he faces (hit from behind) he goes face first, otherwise onto his back
@@ -1373,7 +1480,7 @@ export class Scene3 {
         const turn = this.downDir[p.id] * Math.PI * 2 * this.flips[p.id];
         tilt = this.downDir[p.id] * (Math.PI / 2 - 0.06) * Math.min(1, s3 * 1.5) + turn * s3;
         if (u >= 1) tilt -= turn;
-        hipH = 4.1 * (1 - s3) + 0.75 * s3 + (this.flips[p.id] ? 4.2 : 2.9) * 4 * u * (1 - u);
+        hipH = (4.1 * (1 - s3) + 0.75 * s3) * hs + (this.flips[p.id] ? 4.2 : 2.9) * 4 * u * (1 - u);
         const fl = Math.sin(v.t * 17) * 0.4;
         B = [0.5, 5.4 + fl, 0.9 * h];
         d = [0.4, 1, 0.6 * h + fl];
@@ -1391,7 +1498,7 @@ export class Scene3 {
       const s3 = Math.min(1, u * 1.9);
       const land = u * u * (3 - 2 * u);
       tilt = -(0.3 + 1.2 * s3 * s3 * (3 - 2 * s3));
-      hipH = 4.1 * (1 - land) + 0.75 * land + leapZ(p);
+      hipH = (4.1 * (1 - land) + 0.75 * land) * hs + leapZ(p);
       lean = -0.12;
       trail = 1;
       if (has) {
@@ -1832,7 +1939,7 @@ export class Scene3 {
       const rage = !!s.rage?.[p.team];
       const heat: RGBA = rage ? [2.6, 0.32, 0.22, 0.75 + 0.25 * Math.sin(v.t * 14 + p.id)] : grit ? [2.2, 0.8, 0.16, 0.7 + 0.2 * Math.sin(v.t * 10 + p.id)] : hot ? [1.7, 0.75, 0.2, 0.5] : [0, 0, 0, 0];
       this.bones(cr3, p.id, p.gk, J, Wd, S, O, this.bulk(def));
-      this.dress(cr3, p.id, p.team, def, { tile: p.id, alpha, flash, heat, sway: cl.p, rip: 0.012 + 0.05 * Math.min(1, sp / 24) });
+      this.dress(cr3, p.id, p.team, def, { tile: p.id, alpha, flash, heat, soot: Math.max(0, 1 - Math.max(0, this.time - this.soot[p.id] - 5) / 2), sway: cl.p, rip: 0.012 + 0.05 * Math.min(1, sp / 24) });
       if (pr[2] > 0 && pr[0] > -this.H * 0.2 - pr[2] * 9 && pr[0] < this.W + pr[2] * 9 && pr[1] > -pr[2] * 9 && pr[1] < this.H + pr[2] * 12) {
         const tall = (pr[2] * 7.6) / this.H;
         const lv = tall > (gl3.q > 1 ? 0.3 : 0.42) ? 2 : tall > (gl3.q > 0 ? 0.1 : 0.16) ? 1 : 0;
@@ -1850,8 +1957,10 @@ export class Scene3 {
         g.v[o + 11] *= alpha;
       }
     }
+    if (this.rules.includes('bump')) rubberRing(g, W, Wd, hipY + 0.05, rgba(kit.c1), rgba(kit.c2 === kit.c1 ? '#ffffff' : kit.c2), Math.max(0, Math.min(1, this.fx.hitT[p.id] / 0.3)), nearCam);
     // oversized and self-lit from up in the stands so you never lose it; close up it's just a ball
-    if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
+    if (has && (H?.fuse || (H?.ball ?? 1) > 1.5)) this.sillyBall(g, this.pocket[p.id], v, 0.42, nearCam);
+    else if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }
 
@@ -1970,7 +2079,7 @@ export class Scene3 {
   }
 
   /** His colours, kit design and whatever is happening to him, into his row. */
-  private dress(c: Crew, row: number, team: number, d: { num: number; look: Look }, o: { alpha?: number; flash?: number; heat?: RGBA; sway?: V3; rip?: number; tile?: number }) {
+  private dress(c: Crew, row: number, team: number, d: { num: number; look: Look }, o: { alpha?: number; flash?: number; heat?: RGBA; soot?: number; sway?: V3; rip?: number; tile?: number }) {
     const kit = this.kits[team];
     const T = this.teams[team];
     const L = d.look;
@@ -1980,9 +2089,11 @@ export class Scene3 {
     const pal = (i: number, col: RGBA | string) => {
       const q = typeof col === 'string' ? rgba(col) : col;
       const k = at + (NB * 3 + i) * 4;
-      R[k] = q[0];
-      R[k + 1] = q[1];
-      R[k + 2] = q[2];
+      // singed: everything but the whites of his eyes
+      const f = o.soot && i !== Z.EYE ? 1 - o.soot * 0.74 : 1;
+      R[k] = q[0] * f;
+      R[k + 1] = q[1] * f;
+      R[k + 2] = q[2] * f;
       R[k + 3] = 1;
     };
     const set = (i: number, a: number, b: number, e: number, f: number) => {
@@ -2013,6 +2124,10 @@ export class Scene3 {
     pal(Z.LACE, pale ? black : white);
     pal(Z.GLOVE, L.gloves === 1 ? '#f1f1f1' : L.gloves === 2 ? black : kit.c2);
     pal(Z.PALM, '#2a2622');
+    if (this.rules.includes('butter')) {
+      pal(Z.GLOVE, '#ffd43a');
+      pal(Z.PALM, '#ffe98a');
+    }
     pal(Z.HELM, lid);
     pal(Z.CAGE, n % 5 === 0 ? '#24262b' : n % 5 === 1 ? '#f0efe9' : '#c4c9d1');
     pal(Z.PAD, '#ecebe6');
@@ -2412,7 +2527,16 @@ export class Scene3 {
     const b = v.ball;
     // from the stands the ball is drawn oversized so you never lose it; down at floor level it's its real size
     const bs = Math.max(0.27, Math.min(0.5, 0.62 - (this.project(b.x, b.y, b.z, this.prj)[2] / this.H) * 5.5));
-    if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(bs * 0.84, b.z)), bs, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
+    const hB = v.s.cfg?.house;
+    if (b.mode !== BM.HELD && hB && (hB.fuse || (hB.ball ?? 1) > 1.5)) {
+      // rolled by how far it's actually moved, so it turns the right way in replays too
+      const w = this.ballWas;
+      const dx = b.x - w[0];
+      const dy = b.y - w[1];
+      if (dt > 0 && Math.hypot(dx, dy) < 6) this.spin.roll(dx / dt, dy / dt, bs * (hB.ball ?? 1), dt);
+      this.ballWas = [b.x, b.y];
+      this.sillyBall(g, G(b.x, b.y, Math.max(bs * (hB.ball ?? 1.7) * 0.95, b.z)), v, bs, close);
+    } else if (b.mode !== BM.HELD) g.ball(G(b.x, b.y, Math.max(bs * 0.84, b.z)), bs, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
     gl.upload(this.dyn, g);
 
     const r = this.gRing;
@@ -2429,6 +2553,27 @@ export class Scene3 {
         const pu = 0.5 + 0.5 * Math.sin(v.t * 7);
         this.ring(r, bb.x, bb.y, 0.9, 1.7 + pu * 0.5, rgba(GOLD, 0.35 + pu * 0.2));
       }
+    }
+    for (const q of this.slicks) slick(r, q, v.t, this.eye, 1 - this.arena.dark * 0.4);
+    // where hot potatoes have gone off
+    for (const q of this.scorch) {
+      const k = Math.max(0, Math.min(1, (26 - (this.time - q.t)) / 6));
+      if (k <= 0) continue;
+      this.ring(r, q.x, q.y, 0, 3.4, [0.03, 0.025, 0.02, 0.62 * k]);
+      for (let i = 0; i < 9; i++) {
+        const a = q.a + i * 0.698;
+        this.ring(r, q.x, q.y, 3.4, 4.6 + ((i * 7) % 4) * 0.7, [0.03, 0.025, 0.02, 0.5 * k], a, a + 0.34);
+      }
+    }
+    // the fuse, burning down round whoever has it
+    const H = v.s.cfg?.house;
+    if (H?.fuse && v.s.fuse && !v.replay && v.s.phase === PH.PLAY) {
+      const f = Math.max(0, v.s.fuse.t / H.fuse);
+      const hot = v.s.fuse.t < 2;
+      const pu = hot ? 0.5 + 0.5 * Math.sin(v.t * 24) : 0;
+      const at = v.ball.owner >= 0 && v.P[v.ball.owner] ? v.P[v.ball.owner] : v.ball;
+      this.ring(r, at.x, at.y, 3.7, 4.5 + pu * 0.5, [0.05, 0.05, 0.06, 0.55]);
+      this.ring(r, at.x, at.y, 3.75, 4.45 + pu * 0.5, hot ? [1, 0.25 + pu * 0.5, 0.12, 1] : [1, 0.68, 0.16, 0.95], -Math.PI * f, Math.PI * f);
     }
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
@@ -2488,6 +2633,12 @@ export class Scene3 {
     }
     // burn barrels: a few licking tongues of flame and a warm glow on the ground round them
     for (const br of this.barrels) {
+      if (gl.motes) {
+        if (Math.random() < dt * 5) this.fx.ember(br.x, br.y, 3.2);
+        const fl = 0.75 + 0.25 * Math.sin(v.t * 12.4 + br.ph) * Math.sin(v.t * 5.3 + br.ph);
+        this.ring(r, br.x, br.y, 0, 7 + fl * 1.5, rgba('#ff8a2a', 0.13 + fl * 0.06));
+        continue;
+      }
       const t = v.t * 1.7 + br.ph;
       const fl = 0.75 + 0.25 * Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1);
       this.ring(r, br.x, br.y, 0, 7 + fl * 1.5, rgba('#ff8a2a', 0.16 + fl * 0.08));
@@ -2518,6 +2669,7 @@ export class Scene3 {
     // goal lights on top of the end glass: spin red after a goal
     const top = this.gTop;
     top.reset();
+    if (this.arena.party) this.dressing(top, v, ex);
     // sound-system woofers: a thump on the beat, harder the louder the place gets
     const wf = this.mdl?.m.prop_woofer;
     if (wf && this.speakers.length) {
@@ -2581,7 +2733,7 @@ export class Scene3 {
     gl.dof = close ? { at: Math.max(12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
-    const gloss = this.refl ? GLOSS[this.arena.surface] : 0;
+    const gloss = this.refl ? (this.slicks.length ? 0.95 : GLOSS[this.arena.surface]) : 0;
     if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5]], gloss);
     else gl.floor(this.floorB);
     gl.draw(this.aoB, true);
@@ -2602,8 +2754,205 @@ export class Scene3 {
     gl.rim(0);
     gl.draw(this.signB);
     gl.draw(this.netB, true);
-    gl.draw(this.hazeB, true, false, true);
+    if (!this.li.dark) gl.draw(this.hazeB, true, false, true);
     gl.draw(this.glassB, true, true);
+    this.air(v, dt);
     gl.end();
+  }
+
+  /** The tail your shots wear. */
+  trail: Trail = TRAILS[0];
+  private gust = 0;
+
+  /** Fill the air and draw it: weather, fire, whatever the last few seconds threw up, and the ball's tail. */
+  private air(v: RView, dt: number) {
+    const { gl, fx, li } = this;
+    const M = gl.motes;
+    if (!M) return;
+    M.reset(this.eye, this.look);
+    const t = this.time;
+    const out = 1 - (li.dark || 0);
+    // what light a bit of smoke picks up
+    const amb: V3 = [0, 1, 2].map((i) => (li.sun[i] * 0.5 + li.sky[i] * 0.75) * (0.3 + 0.7 * out)) as V3;
+    const w = this.arena.weather;
+    const lx = this.look[0];
+    const lz = this.look[2];
+
+    // floodlights, seen head on
+    if (!li.dark && this.arena.backdrop !== 'tunnel' && this.arena.backdrop !== 'stands') {
+      const m = Math.max(li.lampC[0], li.lampC[1], li.lampC[2]);
+      const c: V3 = [0.55 + (li.lampC[0] / m) * 0.45, 0.55 + (li.lampC[1] / m) * 0.45, 0.55 + (li.lampC[2] / m) * 0.45];
+      const k = 1.6 + this.arena.dark * 7;
+      for (const x of [-70, 0, 70])
+        for (const sd of [-1, 1]) {
+          const y = sd * (HW + 19);
+          const l = Math.hypot(x * 0.4, y);
+          const p = G(x - (x * 0.4 * 2.6) / l, y - (y * 2.6) / l, 47.3);
+          M.star(p, 15 + this.arena.dark * 14, sc(c, k), 0.8);
+        }
+    }
+
+    // smoke and dust go under the bright things
+    const L = fx.parts;
+    for (const p of L) {
+      if (p.kind !== 2 && p.kind !== 5) continue;
+      const a = Math.min(1, p.life / p.max);
+      const age = 1 - a;
+      const sd = (p.max * 7.31 + p.size * 3.17) % 1;
+      if (p.kind === 2) M.puff(G(p.x, p.y, p.z + p.size * 0.5), p.size * (0.9 + age * 1.6) * 1.35, glow(p.color, 1.25), a * 0.6, sd, sd * 6 + age * 1.2);
+      else M.puff(G(p.x, p.y, p.z), p.size * (0.8 + age * 2.5) * 1.3, glow(p.color, 1.5), Math.min(1, a * 1.6) * 0.72 * Math.min(1, age / 0.06), sd, sd * 6 + age * 0.9);
+    }
+    // cold enough to see your breath
+    if (w === 'snow')
+      for (const p of v.P) {
+        const f = (t * 0.62 + p.id * 0.37) % 1;
+        if (f > 0.55 || p.st === PS.DOWN || p.st === PS.BOX) continue;
+        const e = f / 0.55;
+        const d = 1.1 + e * 1.7;
+        M.puff(G(p.x + Math.cos(p.face) * d, p.y + Math.sin(p.face) * d, 5.6 + e * 0.7), 0.35 + e * 0.85, [1, 1, 1], Math.sin(Math.PI * e) * 0.34, (p.id * 0.13 + Math.floor(t * 0.62 + p.id * 0.37) * 0.31) % 1, e);
+      }
+    if (this.rules.includes('coffee'))
+      for (const p of v.P) {
+        if (p.st === PS.BOX) continue;
+        for (let k = 0; k < 2; k++) {
+          const e = (t * 0.8 + p.id * 0.37 + k * 0.5) % 1;
+          M.puff(G(p.x - p.vx * 0.05 * e, p.y - p.vy * 0.05 * e, 7.7 + e * 2.6), 0.3 + e * 0.8, [1.3, 1.25, 1.15], Math.sin(Math.PI * e) * 0.4, (p.id * 0.13 + k * 0.4) % 1, e * 2);
+        }
+      }
+    if (this.rules.includes('moon'))
+      for (const p of v.P) {
+        if (p.st === PS.BOX) continue;
+        const z = p.st === PS.LEAP ? leapZ(p) + 2.5 : 0.5;
+        M.glow(G(p.x - Math.cos(p.face) * (p.st === PS.LEAP ? 3 : 0), p.y - Math.sin(p.face) * (p.st === PS.LEAP ? 3 : 0), z), p.st === PS.LEAP ? 2.6 : 1.9, [0.3, 1.1, 2], 0.42 + 0.12 * Math.sin(t * 5 + p.id));
+      }
+    // and steam coming up through the grates down in the station
+    if (w === 'steam')
+      for (let k = 0; k < 6; k++) {
+        const bx = [-66, 0, 66][k % 3];
+        const by = (k < 3 ? -1 : 1) * (HW + 3.2);
+        if (Math.abs(bx - lx) > 95) continue;
+        for (let i = 0; i < 9; i++) {
+          const e = (t * 0.2 + i / 9 + k * 0.17) % 1;
+          M.puff(G(bx + Math.sin(t * 0.6 + i * 2 + k) * e * 3, by + e * e * 2, 0.6 + e * 15), 1.2 + e * 4.6, [0.75, 0.8, 0.78], Math.sin(Math.PI * Math.min(1, e * 1.15)) * 0.3, (i * 0.23 + k * 0.41) % 1, i + e * 1.4);
+        }
+      }
+
+    // barrel fires
+    for (const br of this.barrels) {
+      M.glow(G(br.x, br.y, 3.6), 6.5, [1.5, 0.5, 0.1], 0.32 + 0.06 * Math.sin(t * 17 + br.ph));
+      for (let i = 0; i < 11; i++) {
+        const e = (t * 1.35 + i / 11 + br.ph) % 1;
+        const sw = Math.sin(t * 2.6 + i * 1.9 + br.ph) * 0.5 * e;
+        M.fire(G(br.x + sw + Math.cos(i * 2.4) * 0.35 * (1 - e), br.y + Math.sin(i * 2.4) * 0.35 * (1 - e), 2.5 + e * 3.4), 1.15 - e * 0.45, e * 0.95, 1, (i * 0.171 + br.ph) % 1);
+      }
+    }
+
+    // rings running out along the floor
+    for (const q of fx.waves) {
+      const e = 1 - q.t / q.max;
+      M.ring(q.x, q.y, q.r * (0.15 + 0.85 * (1 - (1 - e) * (1 - e))), glow(q.color, 3 * q.k), (1 - e) * (1 - e) * 0.8);
+    }
+
+    // wind off anyone going flat out
+    if (!v.replay)
+      for (const p of v.P) {
+        const sp = Math.hypot(p.vx, p.vy);
+        if (sp < 21 || p.st === PS.BOX || p.st === PS.DOWN) continue;
+        const k = Math.min(1, (sp - 21) / 10);
+        const ux = p.vx / sp;
+        const uy = p.vy / sp;
+        for (let i = 0; i < 3; i++) {
+          const side = (i - 1) * 1.15;
+          const h = 2.1 + i * 1.3;
+          const ph = (v.t * 3 + p.id * 0.37 + i * 0.31) % 1;
+          const bx = p.x - ux * (1.2 + ph * 3) - uy * side;
+          const by = p.y - uy * (1.2 + ph * 3) + ux * side;
+          M.tail(G(bx - ux * 4.6, by - uy * 4.6, h), G(bx, by, h), 0.05, 0.13, 0, 1, [0.9, 0.95, 1], [0.9, 0.95, 1], 0, 0.5 * k * (1 - ph));
+        }
+      }
+
+    this.tail(M, v);
+
+    for (const p of L) {
+      const a = Math.min(1, p.life / p.max);
+      const k = p.kind;
+      if (k === 1) {
+        const s = 0.05;
+        M.streak(G(p.x - p.vx * s, p.y - p.vy * s, Math.max(0, p.z - p.vz * s)), G(p.x, p.y, p.z), p.size * 0.42, glow(p.color, 7), Math.min(1, a * 1.7));
+      } else if (k === 3) {
+        // paper: tumbles, and catches the light as it turns
+        const s = p.life * 7 + p.y;
+        const b = p.life * 11 + p.x * 3;
+        const ca = Math.cos(s);
+        const sa = Math.sin(s);
+        const cb = Math.cos(b);
+        const sb = Math.sin(b);
+        const W = p.size * 0.52;
+        const H = p.size * 0.3;
+        const up = Math.abs(cb);
+        const lit = 0.55 + up * 0.75 + Math.pow(up, 14) * 1.6;
+        const c = glow(p.color);
+        M.paper(G(p.x, p.y, p.z), [ca * W, 0, sa * W], [-sa * cb * H, sb * H, ca * cb * H], [c[0] * lit * (0.4 + amb[0] * 0.6), c[1] * lit * (0.4 + amb[1] * 0.6), c[2] * lit * (0.4 + amb[2] * 0.6)], Math.min(1, a * 3));
+      } else if (k === 4) M.glow(G(p.x, p.y, p.z), p.size * (0.3 + a * 0.5), glow(p.color, 4.5), Math.min(1, a * 1.5));
+      else if (k === 0) M.glow(G(p.x, p.y, p.z), 0.35, glow(p.color, 3), a);
+      else if (k === 6) M.fire(G(p.x, p.y, p.z), p.size * (0.75 + (1 - a) * 1.25), (1 - a) * 0.95, 1.15, (p.max * 9.7 + p.size * 2.3) % 1);
+    }
+
+    // a goal: the lamp behind the glass throws red
+    for (const sd of [-1, 1]) if (fx.net[sd < 0 ? 0 : 1] > 0.02) M.glow(G(sd * (HL - 1), 0, 10.2), 9, [3, 0.35, 0.12], 0.5 * Math.min(1, fx.net[sd < 0 ? 0 : 1] * 2));
+
+    // what's falling
+    let fall: Fall | undefined;
+    const hi = gl.q > 0;
+    if (w === 'rain') {
+      const g = 0.25 + 0.75 * out;
+      fall = { v: [-7, -66, 6], w: 0.035, l: 1.7, snow: false, col: [0.5 * g, 0.6 * g, 0.74 * g, 0.4], n: hi ? 900 : 450 };
+      const n = hi ? 90 : 45;
+      for (let i = 0; i < n; i++) {
+        const q = t / 0.4 + i * 0.618;
+        const c = Math.floor(q);
+        const e = q - c;
+        const h1 = Math.sin(c * 12.9898 + i * 78.233) * 43758.5453;
+        const h2 = Math.sin(c * 39.346 + i * 11.135) * 24634.6345;
+        const x = lx + ((h1 - Math.floor(h1)) * 2 - 1) * 52;
+        const y = lz + ((h2 - Math.floor(h2)) * 2 - 1) * 38;
+        if (Math.abs(x) < HL - 1 && Math.abs(y) < HW - 1) M.ring(x, y, 0.12 + e * 0.75, [0.7 * g, 0.8 * g, 0.95 * g], (1 - e) * 0.5);
+      }
+    } else if (w === 'snow') fall = { v: [4, -7.5, 2.5], w: 0.17, l: 0, snow: true, col: [0.95, 0.98, 1.05, 0.85], n: hi ? 800 : 400 };
+    else if (w === 'dust') {
+      const k = 0.35 + out * 0.65;
+      fall = { v: [1.4, -0.35, -0.9], w: 0.075, l: 0, snow: true, col: [li.lampC[0] * 0.75 * k, li.lampC[1] * 0.75 * k, li.lampC[2] * 0.75 * k, 0.5], n: hi ? 320 : 160 };
+    }
+    // quick off the mark, quick to go
+    gl.flash = fx.flash > 0 ? [...glow(fx.flashColor), Math.min(1, fx.flash * fx.flash * 1.7)] : [0, 0, 0, 0];
+    gl.air(this.vp, amb, t, fall, [lx + (this.look[0] - this.eye[0]) * 0.1, 23, lz + (this.look[2] - this.eye[2]) * 0.1]);
+  }
+
+  /** What a ball in flight drags behind it: a comet in your colours for a shot, a thin line for a pass, fire if it's hot. */
+  private tail(M: Motes, v: RView) {
+    const b = v.ball;
+    const tr = v.tail || this.fx.trail;
+    if (b.mode === BM.HELD || (v.replay && !v.tail)) return;
+    const shot = b.mode === BM.SHOT;
+    if (!shot && b.mode !== BM.PASS && !b.hot) return;
+    const at = G(b.x, b.y, Math.max(0.42, b.z));
+    const tl = b.fromTeam === 0 ? this.trail : TRAILS[0];
+    const col = (i: number, hot: boolean): V3 => (hot ? [3.2, 0.75, 0.06] : tl.spin && shot ? sc(hue(v.t * 0.9 + i * 0.09) as unknown as V3, 2.6) : shot ? glow(tl.glow, 2.6) : [0.8, 0.85, 0.95]);
+    M.glow(at, shot || b.hot ? 2.1 : 1.3, b.hot ? [2.2, 0.8, 0.12] : shot ? col(0, false) : [0.6, 0.65, 0.75], 0.55);
+    const n = tr.length;
+    if (n < 2) return;
+    const smoke = shot && tl.id === 'smoke';
+    const pts: V3[] = tr.map((q) => G(q.x, q.y, Math.max(0.2, q.z)));
+    if (len(sub(pts[n - 1], at)) > 0.2) pts.push(at);
+    const m = pts.length - 1;
+    for (let i = 0; i < m; i++) {
+      const hot = tr[Math.min(i + 1, n - 1)].hot;
+      const u0 = i / m;
+      const u1 = (i + 1) / m;
+      const big = hot ? 1 : shot ? 0.78 : 0.3;
+      if (smoke && !hot) M.ink(pts[i], pts[i + 1], 0.35 + (1 - u0) * 0.9, 0.35 + (1 - u1) * 0.9, u0, u1, [0.09, 0.09, 0.1], 0.37, 0.9);
+      M.tail(pts[i], pts[i + 1], big * (0.35 + 0.65 * u0), big * (0.35 + 0.65 * u1), u0, u1, col(i, hot), col(i + 1, hot), shot || hot ? (smoke ? 1.2 : 5) : 0.9, shot || hot ? 0.85 : 0.6);
+      if (hot && i % 2 === 0) M.fire(pts[i + 1], 0.5 + (1 - u1) * 0.75, 0.25 + (1 - u1) * 0.6, 0.9, (i * 0.21 + v.t) % 1, 0.8);
+    }
   }
 }

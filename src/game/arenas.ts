@@ -27,6 +27,8 @@ export interface Arena {
   tags: string[];
   dust: string;
   stage: number; // circuit stage that unlocks it (0 = from the start)
+  /** BLOCK PARTY's on: after dark, mirror ball, tube men, the lot. */
+  party?: boolean;
 }
 
 export const ARENAS: Arena[] = [

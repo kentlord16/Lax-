@@ -21,6 +21,8 @@ const MAXI = 24;
 
 /** Jersey designs, in the order the shader knows them. */
 export const CUTS = ['Classic', 'Hoops', 'Sash', 'Halves', 'Chevron', 'Pins', 'Yoke', 'Fade', 'Camo', 'Bolt', 'Splat', 'Checks'] as const;
+/** What they're called on the rack. */
+export const CUT_NAMES = ['CLASSIC', 'HOOPS', 'THE SASH', 'HALVES', 'CHEVRON', 'PINSTRIPE', 'THE YOKE', 'FADEAWAY', 'STREET CAMO', 'LIGHTNING', 'PAINT SPLAT', 'CHECKERBOARD'];
 
 /** What a man has on, past the colours. */
 export const F = { GUARD: 1, KNEE_R: 2, KNEE_L: 4, INK_R: 8, INK_L: 16, BAND: 32, TIGHTS: 64 } as const;

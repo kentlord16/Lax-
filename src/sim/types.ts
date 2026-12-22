@@ -147,6 +147,8 @@ export interface P {
   face: number;
   st: number;
   stT: number;
+  /** × how long this dive hangs (moon gravity). */
+  air: number;
   stam: number;
   charge: number;
   cdCheck: number;
@@ -277,8 +279,36 @@ export interface Cfg {
   mods?: [Mods, Mods];
   /** The ball starts gold: the opening goal counts two for whoever gets it. */
   goldStart?: boolean;
+  /** BLOCK PARTY: tonight's silly rules. */
+  house?: House;
   /** The first-minute drills: a script moves everyone but you, there are no clocks, and your shots go in. */
   drill?: { think(s: S, p: P, it: Intent): void; /** Men can leave their feet in this one. */ air?: boolean };
+}
+
+/** House rules, the same for both sides. Everything is optional and off means the ordinary game. */
+export interface House {
+  /** HOT POTATO: the ball's on a fuse this many seconds long. A pass buys two more; when it runs out, whoever has it wears it. */
+  fuse?: number;
+  /** Moon gravity for men: dives start this many times further out and hang about that much longer. */
+  moon?: number;
+  /** × gravity on a loose ball or a pass. */
+  grav?: number;
+  /** Every hit sends him flying. */
+  bump?: boolean;
+  /** × how well shoes bite: under 1 is a slick floor. */
+  grip?: number;
+  /** Both crews are on GRIT all night. */
+  rage?: boolean;
+  /** Rubber boards: men and balls come off them faster than they went in. */
+  rubber?: boolean;
+  /** Every ball is gold. */
+  gold?: boolean;
+  // ---- how it looks: × heads, the ball, both goalies, and each crew's size; and whether the lights are on
+  head?: number;
+  ball?: number;
+  keeper?: number;
+  size?: [number, number];
+  dark?: boolean;
 }
 
 export interface S {
@@ -340,6 +370,8 @@ export interface S {
   /** Goals each side has put in (SNOWBALL and FIRST BLOOD count them), and free saves used up. */
   gn: [number, number];
   fr: [number, number];
+  /** HOT POTATO: how long the ball's got, and who had it last. */
+  fuse: { p: number; t: number } | null;
 }
 
 export const dirOf = (team: number) => (team === 0 ? 1 : -1);

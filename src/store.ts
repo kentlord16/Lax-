@@ -5,6 +5,7 @@ import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, myTie, newCup, recordMine } from './cup';
 import { Foe, Perk, Run, RunSave, bankGame, daySeed, newRun, newRunSave, newlyOpen, winPay } from './run';
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
+import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { TEAMS, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
@@ -94,6 +95,11 @@ export interface Save {
   run?: RunSave;
   /** THE DROP: the free-crate clock. */
   drop?: DropSave;
+  /** BLOCK PARTY: tonight's sheet and the lifetime count. */
+  party?: PartySave;
+  /** Gear bags waiting to be opened (0 plain, 1 gold), and the jersey designs you've earned. */
+  bags?: number[];
+  cuts?: number[];
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -301,6 +307,8 @@ export interface Payout {
   pass?: PassGain;
   /** Personal bests beaten. */
   pbs?: Pb[];
+  /** BLOCK PARTY: what it did for tonight. */
+  night?: PartyGain;
 }
 
 export interface PassGain {
@@ -332,6 +340,8 @@ export interface SettleX {
   flatXp?: number;
   /** A Street Cup tie: bank it in the bracket. */
   cup?: boolean;
+  /** BLOCK PARTY: tonight's sheet, tonight's track. */
+  party?: boolean;
 }
 
 /** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
@@ -580,15 +590,17 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   else if (kind === 'league') lines.push([won ? 'LEAGUE WIN' : r.ot ? 'SUDDEN DEATH POINT' : 'LEAGUE GAME', won ? 70 + diff * 40 : 25]);
   else if (x.run) lines.push([won ? (x.run % 5 === 0 ? 'BEAT THE KING' : `WIN #${x.run}`) : 'TOUGH LOSS', won ? winPay(x.run) : 10]);
   else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
+  else if (x.party) lines.push([won ? 'BLOCK PARTY WIN' : 'BLOCK PARTY', won ? 45 + diff * 25 : 15]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
   if (kind === 'league') leagueLines(lines, r);
   if (x.cup) cupLines(lines, r);
-  if (r.score[0] > 0 && !x.so && !x.run) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
-  if (r.ts[0].hits >= 10) lines.push(['HEAVY HITTER', 20]);
+  const night = x.party ? partyLines(lines, r) : undefined;
+  if (r.score[0] > 0 && !x.so && !x.run && !x.party) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
+  if (r.ts[0].hits >= 10 && !x.party) lines.push(['HEAVY HITTER', 20]);
   if (r.dares) lines.push([r.dares.n > 1 ? `${r.dares.n} DARES` : 'A DARE', r.dares.cash]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
-  if (won && r.score[1] <= (x.run ? 0 : 3) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
+  if (won && r.score[1] <= (x.run || x.party ? 0 : 3) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
   if (kind === 'circuit' && won && firstClear) lines.push(['CIRCUIT STAGE CLEARED', 150 + stage * 50]);
   const st = save.stats;
   st.games++;
@@ -606,9 +618,9 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     st.streak = 0;
     if (kind === 'online') st.onL++;
   }
-  if (kind !== 'online') save.skid = won ? 0 : (save.skid || 0) + 1;
-  // runs are first to five and shootouts are pocket games: neither is a fair fight for a full game's marks
-  const pbs = x.so || x.run ? [] : records(r);
+  if (kind !== 'online' && !x.party) save.skid = won ? 0 : (save.skid || 0) + 1;
+  // runs are first to five, shootouts are pocket games and a party's a party: none is a fair fight for a full game's marks
+  const pbs = x.so || x.run || x.party ? [] : records(r);
   refreshBounties();
   const doneNow: Bounty[] = [];
   for (const b of save.bounties.list) {
@@ -628,7 +640,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     const pb = paybackFor(x.opp.key);
     if (pb) lines.push(['PAYBACK', pb]);
   }
-  const trophies = x.so ? [] : trophyLines(lines, r, kind, diff, x);
+  const trophies = x.so || x.party ? [] : trophyLines(lines, r, kind, diff, x);
   const pass = passXp({ won, qLen: x.qLen ?? 120, goals: r.score[0], online: kind === 'online', bounties: doneNow.length, trophies: trophies.length, flat: x.flatXp });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   betLines(lines, won, kind, x);
@@ -637,7 +649,52 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
   persist();
-  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night };
+}
+
+// ---------------------------------------------------------------- block party
+
+/** Tonight's sheet. */
+export const partyState = (): PartySave => (save.party = partyTick(save.party, today()));
+
+/** What a party game did to tonight's sheet: how many wins now, the best margin, and what it opened. */
+export interface PartyGain {
+  w: number;
+  best: number;
+  newBest: boolean;
+  /** The step of the track it reached, and the jersey design it earned. */
+  step?: (typeof TRACK)[number];
+  cut?: number;
+}
+
+function partyLines(lines: [string, number][], r: MatchResult): PartyGain {
+  const p = partyState();
+  const won = r.winner === 0;
+  const m = r.score[0] - r.score[1];
+  if (!p.w && !p.l) p.nights++;
+  p.log = ((p.log || '') + (won ? 'W' : 'L')).slice(-14);
+  const g: PartyGain = { w: p.w, best: p.best, newBest: false };
+  if (!won) {
+    p.l++;
+    return g;
+  }
+  p.w++;
+  p.wins++;
+  g.w = p.w;
+  g.newBest = m > p.best && p.w > 1;
+  g.best = p.best = Math.max(p.best, m);
+  const st = TRACK.find((q) => q.n === p.w);
+  if (st) {
+    g.step = st;
+    if (st.cash) lines.push([st.n === 1 ? 'FIRST PARTY WIN TONIGHT' : `${st.n} PARTY WINS TONIGHT`, st.cash]);
+    if (st.bag !== undefined) (save.bags ||= []).push(st.bag);
+  }
+  const c = PARTY_CUTS.find((q) => q.n === p.wins);
+  if (c && !(save.cuts ||= []).includes(c.cut)) {
+    save.cuts.push(c.cut);
+    g.cut = c.cut;
+  }
+  return g;
 }
 
 // ---------------------------------------------------------------- winner stays

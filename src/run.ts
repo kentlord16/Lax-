@@ -119,7 +119,7 @@ export interface RunSave {
 
 export const newRunSave = (): RunSave => ({ best: 0, runs: 0, wins: 0 });
 
-function hash(...n: number[]) {
+export function hash(...n: number[]) {
   let h = 2166136261;
   for (const v of n) {
     h ^= v | 0;
@@ -129,7 +129,7 @@ function hash(...n: number[]) {
   return h >>> 0;
 }
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = seed | 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

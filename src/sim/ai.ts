@@ -186,6 +186,31 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
   const front = dir * (gx - p.x);
   const no = nearestOpp(s, p, p.team);
 
+  // HOT POTATO: get rid of it. The better they are the later they'll leave it, and the less often they forget
+  const fz = s.fuse && s.fuse.p === p.id ? s.fuse.t : 99;
+  if (fz < 0.95 && (p.aiCharge <= 0 || fz < 0.2)) {
+    if (p.charge > 0.3 && fz < 0.2) {
+      it.shoot = true;
+      it.aimY = p.aiAim;
+      p.aiCharge = 0;
+      return;
+    }
+    if (rnd(s) < [0.009, 0.017, 0.032, 0.06][lvl]) {
+      const to = pickOutlet(s, p);
+      const m = to >= 0 ? s.P[to] : null;
+      if (m && (dir * p.x < 1 || dir * m.x > 1)) {
+        it.pass = true;
+        it.passTo = to;
+        return;
+      }
+      if (front > 1 && front < 45) {
+        p.aiCharge = 0.35;
+        p.aiAim = bestAim(s, p);
+        it.charge = true;
+        return;
+      }
+    }
+  }
   // mid wind-up: keep loading until the planned release point
   if (p.aiCharge > 0) {
     if (p.charge >= p.aiCharge) {

@@ -82,7 +82,26 @@ export function lightFor(a: Arena): SceneLight {
       : D === 'stands'
         ? ([[0, 48, -22], [0, 48, 22], [40, 48, -22], [40, 48, 22], [80, 48, -22], [80, 48, 22]] as V3[])
         : ([[-70, 46, -HW - 18], [0, 46, -HW - 18], [70, 46, -HW - 18], [-70, 46, HW + 18], [0, 46, HW + 18], [70, 46, HW + 18]] as V3[]);
-  return { ...r, lamps };
+  return a.party ? after({ ...r, lamps }) : { ...r, lamps };
+}
+
+/** The same place once the sun's gone and the music's on. */
+function after(li: SceneLight): SceneLight {
+  const k = (c: V3, f: number, add: V3 = [0, 0, 0]): V3 => [c[0] * f + add[0], c[1] * f + add[1], c[2] * f + add[2]];
+  const day = Math.max(...li.fog) > 0.3;
+  return {
+    ...li,
+    sun: k(li.sun, day ? 0.55 : 0.74),
+    sky: k(li.sky, day ? 0.42 : 0.72, [0.05, 0.02, 0.1]),
+    gnd: k(li.gnd, day ? 0.5 : 0.8, [0.03, 0.01, 0.05]),
+    fog: k(li.fog, day ? 0.12 : 0.8, [0.03, 0.01, 0.06]),
+    top: k(li.top, day ? 0.12 : 0.8, [0.008, 0.004, 0.024]),
+    lampC: k(li.lampC, 1.15),
+    exp: li.exp * (day ? 0.92 : 1),
+    bloom: Math.max(0.24, li.bloom),
+    glow: Math.max(6, li.glow),
+    disco: 1.5,
+  };
 }
 
 /** A soft studio rig for menu portraits. `edge` tints the back light with the crew's colour. */

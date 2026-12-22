@@ -6,6 +6,8 @@ import { Moment, judge, needText } from '../clutch';
 import { clutchResult, clutchScreen } from './clutch';
 import { Foe, TWISTS, cfgForRun, perkById } from '../run';
 import { runResult } from './run';
+import { partyResult, partyScreen } from './party';
+import { Night, cfgForParty } from '../party';
 import { School } from '../school';
 import { Dares } from '../dares';
 import { passPanel } from './pass';
@@ -33,7 +35,7 @@ export const canvas = document.getElementById('game') as HTMLCanvasElement;
 export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
 
 export interface Spec {
-  kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch' | 'cup' | 'run';
+  kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch' | 'cup' | 'run' | 'party';
   teams: [TeamDef, TeamDef];
   arena: Arena;
   diff: number;
@@ -58,6 +60,8 @@ export interface Spec {
   moment?: Moment;
   /** WINNER STAYS: who this is, in the run. */
   foe?: Foe;
+  /** BLOCK PARTY: what's on tonight. */
+  night?: Night;
 }
 
 const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
@@ -184,11 +188,12 @@ export function startDemo() {
 
 let heroKey = '';
 /** One of a crew, close up on a floor: what the home screen and the results stand on. */
-function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '') {
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night) {
   stopMatch();
   const cfg = defaultCfg();
+  if (night) cfg.house = { ...night.big.house, ...night.small.house };
   cfg.human = [false, false];
-  cur = new Match({ canvas, teams: [t, TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, hero: { id: idx, mood } });
+  cur = new Match({ canvas, teams: [t, TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, hero: { id: idx, mood, off: night ? -3 : undefined }, party: night && [night.big, night.small] });
   heroKey = key;
   isDemo = true;
   cur.start();
@@ -204,6 +209,14 @@ export function heroStage() {
   const key = JSON.stringify([c.c1, c.c2, c.abbr, c.roster[best], save.head, save.celly]);
   if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', ARENAS[Math.floor(Math.random() * ARENAS.length)], key);
   return best;
+}
+/** Your best man out on tonight's floor, with tonight's rules done to him. */
+export function partyStage(n: Night, mood: 'home' | 'win' | 'loss' = 'home') {
+  const c = save.crew;
+  let best = 0;
+  for (let k = 1; k < 5; k++) if (overall(c.roster[k]) > overall(c.roster[best])) best = k;
+  const key = JSON.stringify(['party', n.day, n.big.id, mood, c.c1, c.c2, c.cut, c.roster[best]]);
+  if (!(cur && isDemo && heroKey === key)) heroOn(c, best, mood, partyFloor(ARENAS[n.arena], n), key, n);
 }
 /** Tapped him: he does his thing. */
 export const heroShow = () => cur?.show();
@@ -309,17 +322,18 @@ export function begin(spec: Spec) {
     cfg.qLen = spec.qLen;
     cfg.street = !!spec.street;
   } else if (spec.foe) cfg = cfgForRun(save.run!.cur!, spec.foe);
+  else if (spec.night) cfg = cfgForParty(spec.night, spec.diff);
   else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
   // no soft touch when there's money down, on Legend, or in a run everybody plays the same
   if (!spec.online && !spec.foe && !spec.moment && !spec.bet && !spec.challenge && spec.diff < 3) ease(cfg, save.skid || 0);
-  if (spec.three) cfg.three = true;
+  if (spec.three && !spec.night) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
   if (spec.kind === 'cup') cfg.soTie = true;
   const jd = spec.moment ? judge(spec.moment) : null;
   const m = new Match({
     canvas,
     teams: spec.teams,
-    arena: spec.arena,
+    arena: spec.night ? partyFloor(spec.arena, spec.night) : spec.arena,
     cfg,
     mode: spec.online ? spec.online.role : 'local',
     net: spec.online?.link,
@@ -330,8 +344,9 @@ export function begin(spec: Spec) {
     replays: st.replays && !spec.moment,
     stage: spec.moment?.stage,
     run: spec.foe ? runCard(spec.foe) : undefined,
+    party: spec.night ? [spec.night.big, spec.night.small] : undefined,
     // bets from the stands, once somebody knows their way round
-    dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe ? 2 : 4, spec.foe ? 14 : 22),
+    dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe || spec.night ? 2 : 4, spec.foe || spec.night ? 14 : 22),
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
     trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? CUP_LEVELS[save.cup.lvl].name : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
@@ -340,7 +355,7 @@ export function begin(spec: Spec) {
     autoSprint: st.autoSprint,
     vibrate: st.vibrate,
     gameMusic: st.gameMusic,
-    fights: st.fights,
+    fights: st.fights && !spec.night,
     broadcast: st.broadcast,
     celly: save.celly,
     trail: save.trail,
@@ -391,6 +406,9 @@ function tugRow(a: TeamDef, b: TeamDef) {
     );
   };
 }
+
+/** The floor with the party on it: the boards have been painted for tonight. */
+export const partyFloor = (a: Arena, n: Night): Arena => ({ ...a, party: true, logo: 'BLOCK PARTY', tags: ['BLOCK PARTY', n.big.name, 'ONE NIGHT ONLY', n.small.name] });
 
 /** The HUD badges and the opening card for a WINNER STAYS game. */
 function runCard(f: Foe) {
@@ -550,6 +568,7 @@ function postGame(r: MatchResult, spec: Spec) {
     begin(spec);
     return;
   }
+  if (spec.kind === 'party') return r.quit ? partyScreen() : partyResult(r, spec);
   if (r.quit) {
     startDemo();
     if (spec.warm) onlineScreen();
@@ -569,7 +588,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
-  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup' | 'run'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', chWon, circuitDone: first && stage + 1 >= TEAMS.length });
+  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup' | 'run' | 'party'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', chWon, circuitDone: first && stage + 1 >= TEAMS.length });
   if (first) {
     save.circuit = stage + 1;
     persist();
@@ -754,7 +773,7 @@ function leagueNote() {
 }
 
 /** The cash readout ticks from what you had to what you have, after the payout rows land. */
-function countUp(from: number, to: number) {
+export function countUp(from: number, to: number) {
   const el = h('div', { class: 'cash' }, `$${from}`);
   if (to === from) return el;
   const t0 = performance.now() + 700;

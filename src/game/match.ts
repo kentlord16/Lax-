@@ -3,6 +3,7 @@
 import { HEADS, TRAILS, headById, trailById } from '../data/gear';
 import { shortName } from '../data/teams';
 import { leapOk, leapProb, leapU } from '../sim/air';
+import type { Rule } from '../party';
 import { Stage, addGrit, clearChance, createState, fightResult, passTarget, rattleBonus, setOwner, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import type { School } from '../school';
@@ -78,8 +79,10 @@ export interface MatchOpts {
   goal?: string;
   /** WINNER STAYS: both sides' perks for the HUD, and what the opening card says. */
   run?: { mine: Badge[]; theirs: Badge[]; title: string; sub: string };
+  /** BLOCK PARTY: tonight's two rules. */
+  party?: Rule[];
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
-  hero?: { id: number; mood: 'home' | 'win' | 'loss' };
+  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number };
   /** Bets from the stands, one at a time. */
   dares?: Dares;
   /** The first-minute drills instead of a game. */
@@ -142,6 +145,15 @@ export class Match {
   private lead = { x: 0, y: 0 };
   private lab: Labels | null = null;
   private frames: Frame[] = [];
+  /** The ball's last few places, for its tail in a replay. */
+  private tailOf(f: Frame[], pos: number) {
+    const k = Math.floor(pos);
+    const m = f[k]?.ball.mode;
+    if (m !== BM.SHOT && m !== BM.PASS && !f[k]?.ball.hot) return undefined;
+    let a = k;
+    while (a > 0 && k - a < 5 && f[a - 1].ball.mode === m) a--;
+    return f.slice(a, k + 1).map((q) => ({ x: q.ball.x, y: q.ball.y, z: q.ball.z, hot: q.ball.hot }));
+  }
   private replay: { f: Frame[]; pos: number; t: number } | null = null;
   private shotAim = NaN;
   private coach = false;
@@ -191,6 +203,10 @@ export class Match {
   private hoist = -1;
   /** GAME POINT has been called. */
   private gp = false;
+  /** Is this one of tonight's rules? */
+  private has(id: string) {
+    return !!this.o.party?.some((r) => r.id === id);
+  }
   private verdict: Verdict | null = null;
   private resize = () => {
     this.r.resize();
@@ -225,6 +241,12 @@ export class Match {
     if (o.run) {
       this.r.badges = [o.run.mine, o.run.theirs];
       this.r.foCard = [o.run.title, o.run.sub];
+    }
+    if (o.party) {
+      this.r.rules = o.party;
+      this.r.gl?.setRules(o.party.map((q) => q.id));
+      this.r.badges = [o.party.map((q) => ({ id: q.id, name: q.name, n: 1, rar: 1, at: -9, col: q.color })), []];
+      this.r.foCard = ['BLOCK PARTY', `FIRST TO ${o.cfg.first}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`];
     }
     this.r.trail = o.mode === 'demo' ? TRAILS[0] : trailById(o.trail);
     this.ctl = new Controls(o.canvas);
@@ -351,7 +373,7 @@ export class Match {
     const s = this.s;
     const b = s.ball;
     this.frames.push({
-      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay })),
+      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined })),
       ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot, fromTeam: b.fromTeam },
     });
     if (this.frames.length > 200) {
@@ -500,7 +522,7 @@ export class Match {
     const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5;
     const sx = Math.sin(a);
     const cx = Math.cos(a);
-    const off = 0.55;
+    const off = this.o.hero!.off ?? 0.55;
     gl.camOverride = { e: [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off], c: [p.x + sx * off, 4.2, p.y - cx * off] };
   }
 
@@ -725,14 +747,14 @@ export class Match {
         this.prev.a = this.freeze > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
         if (s.phase === PH.FINAL && this.endAt < 0) {
           // a win gets a moment longer for the pile-on
-          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : s.winner === 0 && this.me >= 0 ? (o.run ? 2.7 : 3.2) : 2.6);
+          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : s.winner === 0 && this.me >= 0 ? (o.run || o.party ? 2.7 : 3.2) : 2.6);
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
         }
       }
       if (this.endAt > 0 && this.t >= this.endAt && !this.result) {
         const pg = this.potg;
         // the best goal of the night once more before the results; an overtime winner just replayed is not shown twice
-        if (pg && o.mode === 'local' && o.replays !== false && !o.run && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
+        if (pg && o.mode === 'local' && o.replays !== false && !o.run && !o.party && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
           this.endAt = Infinity;
           this.potgOn = true;
           this.replay = { f: pg.f, pos: 0, t: 0 };
@@ -864,7 +886,13 @@ export class Match {
       const k = rp.pos - i;
       const a = rp.f[i];
       const c = rp.f[Math.min(rp.f.length - 1, i + 1)];
-      P = a.P.map((p, j) => ({ ...p, x: p.x + (c.P[j].x - p.x) * k, y: p.y + (c.P[j].y - p.y) * k, run: p.run + (c.P[j].run - p.run) * k }));
+      P = a.P.map((p, j) => {
+        const q = c.P[j];
+        const m: RP = { ...p, x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, run: p.run + (q.run - p.run) * k };
+        if (q.st === p.st) m.stT = p.stT + (q.stT - p.stT) * k;
+        if (p.fl && q.fl) m.fl = [p.fl[0] + (q.fl[0] - p.fl[0]) * k, p.fl[1] + (q.fl[1] - p.fl[1]) * k, p.fl[2], p.fl[3]];
+        return m;
+      });
       const jump = Math.hypot(c.ball.x - a.ball.x, c.ball.y - a.ball.y) > 8;
       ball = jump ? a.ball : { ...a.ball, x: a.ball.x + (c.ball.x - a.ball.x) * k, y: a.ball.y + (c.ball.y - a.ball.y) * k, z: a.ball.z + (c.ball.z - a.ball.z) * k };
     }
@@ -955,7 +983,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, tail: this.replay ? this.tailOf(this.replay.f, this.replay.pos) : undefined };
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
@@ -1254,6 +1282,7 @@ export class Match {
               this.fx.hype = Math.min(1, this.fx.hype + 0.25);
             }
             const bb = s.ball;
+            if (this.has('cannon')) fx.muzzle(bb.x, bb.y, bb.z, bb.vx, bb.vy);
             const mph = Math.round(Math.hypot(bb.vx, bb.vy, bb.vz) * 0.82);
             this.mph[p.team] = mph;
             if (p.team === 0 && this.me >= 0 && mph >= 95) fx.pop(p.x, p.y, `${mph} MPH`, '#ffffff', 0.62, 4.6);
@@ -1337,7 +1366,7 @@ export class Match {
           this.slowK = 0.32;
           this.goalIdx = this.frames.length;
           // a run keeps moving: only the pretty ones and the winner get a second look
-          const worth = !this.o.run || pretty0 || s.q > 4 || s.score[t] >= (s.cfg.first || 99);
+          const worth = !(this.o.run || this.o.party) || pretty0 || s.q > 4 || s.score[t] >= (s.cfg.first || 99);
           if (worth && this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 : 1.5);
           say(g === 3 ? 'Hat trick!' : pick(GOAL_SAY), true);
           buzz(t === 0 ? [60, 40, 120] : 80);
@@ -1544,9 +1573,10 @@ export class Match {
           }
           break;
         case 'faceoffSet':
+          if (this.o.party && s.tick < 90 && this.me >= 0) setTimeout(() => !this.done && say(this.o.party!.map((q) => q.say).join(' '), true), 450);
           // pick-up rules: one away from it
           if (s.cfg.first && s.q === 4 && !this.gp && this.me >= 0) {
-            const gp = [0, 1].filter((k) => s.score[k] === s.cfg.first! - 1);
+            const gp = [0, 1].filter((k) => s.score[k] >= s.cfg.first! - (s.cfg.house?.gold ? 2 : 1));
             if (gp.length) {
               this.gp = true;
               fx.banner('GAME POINT', gp.length === 2 ? 'NEXT GOAL TAKES IT' : `${this.o.teams[gp[0]].abbr} NEEDS ONE MORE`, '#16171b', '#ffe14a', false, 1.7);
@@ -1606,6 +1636,47 @@ export class Match {
           say(`Penalty. ${String(e.s).toLowerCase()}.`);
           break;
         }
+        case 'tick': {
+          // HOT POTATO: three, two, one
+          const mine = this.me >= 0 && s.fuse && s.P[s.fuse.p]?.team === 0;
+          fx.pop(s.ball.x, s.ball.y, String(e.v), (e.v || 0) > 1 ? '#ffb020' : '#ff4a2a', 1.5 + (3 - (e.v || 0)) * 0.35, 10);
+          sfx('tick', mine ? 1 : 0.6);
+          if (mine) buzz(18);
+          break;
+        }
+        case 'boom': {
+          const o = e.p !== undefined && e.p >= 0 ? s.P[e.p] : null;
+          fx.boom(e.x!, e.y!);
+          if (this.r.gl) this.r.gl.burnt(e.x!, e.y!, o ? o.id : -1);
+          for (const q of s.P)
+            if (q.st === PS.DOWN && Math.hypot(q.x - e.x!, q.y - e.y!) < 9) {
+              fx.fly[q.id] = q === o && !q.gk ? 2 : 1;
+              fx.hitT[q.id] = 0.3;
+            }
+          sfx('bighit');
+          sfx('boards');
+          sfx('thud');
+          this.freeze = 0.12;
+          this.slow = 0.55;
+          this.slowK = 0.4;
+          fx.zoomKick = 1.3;
+          fx.hype = 1;
+          fx.rattle = 1;
+          const gk = !!e.v;
+          fx.pop(e.x!, e.y!, 'BOOM!', '#ffb020', 2.1, 15);
+          if (gk) fx.banner(o!.team === 1 ? pick(['THE GOALIE HAD IT!', 'WRONG ONE TO SAVE!']) : 'YOUR GOALIE HAD IT!', o!.team === 1 ? 'EMPTY NET · GO AND GET IT' : 'EMPTY NET · GET BACK', '#16171b', o!.team === 1 ? '#2bd65b' : '#ff4a3a', false, 1.3);
+          sfx('ooh');
+          say(gk ? pick(['The goalie was holding it!', 'He saved it, and it went off!']) : pick(['Boom!', 'He held it too long!', 'And up he goes!']), true);
+          buzz([120, 40, 80]);
+          break;
+        }
+        case 'boing':
+          if ((e.v || 0) < 7) break;
+          fx.wave(e.x!, e.y!, 8, '#6fd0ff', 1, 0.35);
+          fx.pop(e.x!, e.y!, 'BOING!', '#6fd0ff', 0.9);
+          sfx('bounce', 1);
+          fx.rattle = Math.max(fx.rattle, 0.5);
+          break;
         case 'gold':
           // 3 ON 3: this draw's ball is worth two
           fx.banner('GOLD BALL', 'NEXT GOAL COUNTS TWO', '#16171b', '#ffd23f', false, 1.8);

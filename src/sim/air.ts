@@ -13,13 +13,16 @@ export const LEAP_MIN = 0.2;
 export const LEAP_MAX = 0.88;
 
 /** How far through the dive he is: 0 at take-off, 1 on the floor. */
-export const leapU = (p: { stT: number }) => clamp(1 - p.stT / LEAP_T, 0, 1);
+export const leapU = (p: { stT: number; air?: number }) => clamp(1 - p.stT / (LEAP_T * (p.air || 1)), 0, 1);
 /** How high he is, in feet. */
-export const leapZ = (p: { st: number; stT: number }) => {
+export const leapZ = (p: { st: number; stT: number; air?: number }) => {
   if (p.st !== PS.LEAP) return 0;
   const u = leapU(p);
-  return 4 * LEAP_H * u * (1 - u);
+  return 4 * LEAP_H * (p.air || 1) ** 2 * u * (1 - u);
 };
+/** How far out a dive can start, and how long it hangs, on tonight's floor. */
+export const leapReach = (s: S) => (CREASE_R + 8.5) * (s.cfg.house?.moon ?? 1);
+export const leapAir = (s: S) => Math.sqrt(s.cfg.house?.moon ?? 1) * (s.cfg.house?.moon ? 1.12 : 1);
 
 /** He's close enough, square enough to the net and moving at it fast enough to leave his feet. */
 export function leapOk(s: S, p: P, minV = 15): boolean {
@@ -28,7 +31,7 @@ export function leapOk(s: S, p: P, minV = 15): boolean {
   const gx = dir * GOAL_X - p.x;
   const gy = -p.y;
   const d = Math.hypot(gx, gy);
-  if (dir * gx < 3.5 || d > CREASE_R + 8.5) return false;
+  if (dir * gx < 3.5 || d > leapReach(s)) return false;
   const sp = Math.hypot(p.vx, p.vy);
   return sp >= minV && (p.vx * gx + p.vy * gy) / (sp * d) > 0.5;
 }
@@ -47,6 +50,7 @@ export function leapProb(s: S, p: P, ty: number, u: number): number {
   // somebody on his hip when he went up
   const no = nearestOpp(s, p, p.team);
   if (no.p && !no.p.gk) q -= no.d < 3.6 ? 0.17 : no.d < 6.5 ? 0.08 : 0;
+  if (g.st === PS.DOWN) q += 0.3;
   if (g.tr === 'wall') q -= 0.05;
   if (p.tr === 'clutch' && clutchOn(s)) q += 0.06;
   if (p.hot) q += 0.05;

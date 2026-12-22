@@ -1,6 +1,7 @@
 // Title, main menu, quick-game setup, the Street Circuit ladder, help, settings.
 import { dropChip } from './drop';
 import { nextUp, runLine, runScreen } from './run';
+import { partyCard } from './party';
 import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
@@ -127,6 +128,7 @@ export function mainMenu() {
           h('span', null, next.sub),
           h('i', { class: 'go' }, '▶'),
         ),
+        partyCard(),
         btn('QUICK GAME', playSetup, 'qg', 'any crew, any floor'),
       ),
       h(

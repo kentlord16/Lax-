@@ -11,7 +11,7 @@ export interface Particle {
   max: number;
   size: number;
   color: string;
-  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling)
+  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire
   grav: number;
 }
 
@@ -67,6 +67,12 @@ export class Fx {
   zoomKick = 0;
   /** Goal flares going off along the end boards: where, in which colours, and for how much longer. */
   flares: { pts: { x: number; y: number }[]; cols: string[]; t: number; max: number }[] = [];
+  /** Rings of light or dust running out along the floor. */
+  waves: { x: number; y: number; r: number; t: number; max: number; color: string; k: number }[] = [];
+  wave(x: number, y: number, r: number, color: string, k = 1, t = 0.4) {
+    this.waves.push({ x, y, r, t, max: t, color, k });
+    if (this.waves.length > 8) this.waves.shift();
+  }
 
   private r() {
     return Math.random();
@@ -122,7 +128,7 @@ export class Fx {
         p.vx *= 0.6;
         p.vy *= 0.6;
       }
-      if (p.kind === 2 || p.kind === 5) {
+      if (p.kind === 2 || p.kind >= 5) {
         p.vx *= 0.96;
         p.vy *= 0.96;
       }
@@ -142,6 +148,7 @@ export class Fx {
       this.ghosts[i].life -= dt;
       if (this.ghosts[i].life <= 0) this.ghosts.splice(i, 1);
     }
+    for (let i = this.waves.length - 1; i >= 0; i--) if ((this.waves[i].t -= dt) <= 0) this.waves.splice(i, 1);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 2.2);
     this.hype = Math.max(0, this.hype - dt * 0.18);
@@ -201,6 +208,42 @@ export class Fx {
       const sp = 8 + this.r() * 30;
       this.add({ x, y, z: 2 + this.r() * 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 14 + this.r() * 26, life: 1 + this.r() * 1.3, size: 0.32 + this.r() * 0.2, color: colors[i % colors.length], kind: 3, grav: 30 });
     }
+  }
+
+  /** CANNONS: fire and smoke out of the end of the stick. */
+  muzzle(x: number, y: number, z: number, vx: number, vy: number) {
+    const l = Math.hypot(vx, vy) || 1;
+    const ux = vx / l;
+    const uy = vy / l;
+    for (let i = 0; i < 9; i++) {
+      const v = 5 + this.r() * 20;
+      const hot = i < 4;
+      this.add({ x: x + ux * i * 0.25, y: y + uy * i * 0.25, z, vx: ux * v + (this.r() - 0.5) * 8, vy: uy * v + (this.r() - 0.5) * 8, vz: 1 + this.r() * 5, life: hot ? 0.16 + this.r() * 0.14 : 0.5 + this.r() * 0.5, size: hot ? 0.8 + this.r() * 0.5 : 0.7 + this.r() * 0.6, color: '#c9c4bc', kind: hot ? 6 : 5, grav: -2 });
+    }
+    this.sparks(x, y, z, 7, '#ffd27a', 30);
+    this.kick(0.35);
+  }
+
+  /** The hot potato goes off: a fireball, sparks everywhere, and black smoke that hangs about. */
+  boom(x: number, y: number) {
+    this.sparks(x, y, 4, 46, '#ffd27a', 52);
+    // smoke first, so the fire is in front of it
+    for (let i = 0; i < 13; i++) {
+      const a = this.r() * Math.PI * 2;
+      const v = 3 + this.r() * 13;
+      this.add({ x: x + Math.cos(a), y: y + Math.sin(a), z: 3 + this.r() * 3, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 6 + this.r() * 11, life: 1.1 + this.r() * 1.1, size: 1.5 + this.r() * 1.1, color: i % 2 ? '#3b3836' : '#5c5650', kind: 5, grav: -2 });
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = this.r() * Math.PI * 2;
+      const v = 3 + this.r() * 22;
+      this.add({ x: x + Math.cos(a) * 0.8, y: y + Math.sin(a) * 0.8, z: 2.5 + this.r() * 3.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 3 + this.r() * 17, life: 0.38 + this.r() * 0.42, size: 1.9 + this.r() * 1.5, color: '#ff9a2a', kind: 6, grav: -3 });
+    }
+    for (let i = 0; i < 26; i++) this.ember(x + (this.r() - 0.5) * 6, y + (this.r() - 0.5) * 6, 1 + this.r() * 5);
+    this.thud(x, y, 16, '#8a8078');
+    this.wave(x, y, 19, '#ffb45a', 1, 0.42);
+    this.flash = Math.max(this.flash, 0.6);
+    this.flashColor = '#ffd9a0';
+    this.kick(1.35);
   }
 
   /** Flares and spark fountains at points along the boards (a goal). */

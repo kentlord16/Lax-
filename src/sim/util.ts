@@ -239,7 +239,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   const err = Math.abs(yAtG - g.y);
   // a goalie caught off his angle matters up close; from range he has time to get across
   q += clamp(err - 1.2, -0.9, 3.6) * 0.11 * clamp(1.5 - d / 26, 0.1, 1);
-  if (g.st === PS.DOWN || g.st === PS.BOX) q += 0.3;
+  if (g.st === PS.DOWN || g.st === PS.BOX) q += s.cfg.house?.fuse ? 0.65 : 0.3;
   if (qs) q += 0.08;
   const no = nearestOpp(s, p, p.team);
   if (no.d < 3.5) q -= 0.13;

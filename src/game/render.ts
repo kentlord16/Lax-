@@ -8,6 +8,7 @@ import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeig
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { Fx } from './fx';
 import { PERK_ART, RAR_COL } from '../data/perkart';
+import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
 import type { Dare, Dares } from '../dares';
 import { GL3, sharedGL } from './gl3';
@@ -42,6 +43,9 @@ export interface RP {
   charge: number;
   stam: number;
   lay?: boolean;
+  air?: number;
+  /** In a replay, how he went down: seconds since, seconds in the air (-1 he wasn't), times over, which way. */
+  fl?: [number, number, number, number];
 }
 export interface RB {
   x: number;
@@ -82,6 +86,8 @@ export interface RView {
   brk?: boolean; // someone is in alone: the camera leans in
   /** How fast the game is running against the clock on the wall (slow motion is under 1). */
   k?: number;
+  /** In a replay: where the ball's just been. */
+  tail?: { x: number; y: number; z: number; hot: boolean }[];
 }
 
 function hexRgb(h: string): [number, number, number] {
@@ -169,6 +175,16 @@ export interface Badge {
   n: number;
   rar: number;
   at: number;
+  /** Its own colour, when it isn't a perk. */
+  col?: string;
+}
+
+/** One of tonight's rules, as the opening card shows it. */
+export interface RuleCard {
+  id: string;
+  name: string;
+  d: string;
+  color: string;
 }
 
 export class Renderer {
@@ -205,6 +221,8 @@ export class Renderer {
   badges: [Badge[], Badge[]] | null = null;
   /** What the first draw says instead of FACE-OFF: a title and a line. */
   foCard: [string, string] | null = null;
+  /** BLOCK PARTY: tonight's two rules, for the opening card. */
+  rules: RuleCard[] | null = null;
   /** The dare on now, and what last happened with one. */
   dares: Dares | null = null;
   dareAt: { t: number; k: 'new' | 'up' | 'won' | 'lost'; d: Dare } | null = null;
@@ -1426,7 +1444,7 @@ export class Renderer {
         g.rotate(p.life * 6 + p.y);
         g.fillRect(-w / 2, (-w * 0.3 * Math.abs(fl)) / 2, w, Math.max(1, w * 0.3 * Math.abs(fl) + 1));
         g.restore();
-      } else if (p.kind === 5) {
+      } else if (p.kind >= 5) {
         // flare smoke: a soft puff that swells and thins as it climbs
         const age = 1 - a;
         const r = Math.min(p.size * z * (0.8 + age * 2.6), 90 * this.ui);
@@ -1521,7 +1539,8 @@ export class Renderer {
       g.fillRect(0, 0, W, H);
     }
     const s = v.s;
-    const anyGrit = s.gritT[0] > 0 || s.gritT[1] > 0;
+    // (when it's on all night for everyone it isn't news)
+    const anyGrit = (s.gritT[0] > 0 || s.gritT[1] > 0) && !s.cfg.house?.rage;
     if (anyGrit) {
       const t = s.gritT[0] > 0 ? 0 : 1;
       const rg = !!s.rage?.[t];
@@ -1545,7 +1564,7 @@ export class Renderer {
       for (let x = -ox; x < W; x += 160) for (let y = -oy; y < H; y += 160) g.drawImage(this.grain, x, y);
       g.globalAlpha = 1;
     }
-    if (this.fx.flash > 0) {
+    if (this.fx.flash > 0 && !this.gl?.gl.motes) {
       g.globalAlpha = Math.min(0.75, this.fx.flash);
       g.fillStyle = this.fx.flashColor;
       g.fillRect(0, 0, W, H);
@@ -1998,6 +2017,84 @@ export class Renderer {
     g.restore();
   }
 
+  /** The opening card at a BLOCK PARTY: tonight's rules slam in one after the other. `left` is how long it's still up. */
+  private ruleCard(v: RView, left: number) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const age = v.s.tick / 60;
+    const rs = this.rules!;
+    const out = Math.min(1, left / 0.22);
+    g.textBaseline = 'middle';
+    g.textAlign = 'center';
+    g.globalAlpha = out * Math.min(1, age * 4);
+    g.font = `italic ${Math.round(15 * ui)}px ${FONT}`;
+    g.lineWidth = 5 * ui;
+    g.strokeStyle = '#0c0d10';
+    const top = this.H * 0.13;
+    g.strokeText("TONIGHT'S RULES", this.W / 2, top);
+    g.fillStyle = '#fff';
+    g.fillText("TONIGHT'S RULES", this.W / 2, top);
+    rs.forEach((r, i) => {
+      const t = age - 0.25 - i * 0.55;
+      if (t <= 0) return;
+      const k = Math.min(1, t / 0.16);
+      const over = 1 + Math.max(0, 1 - t / 0.3) * 0.18 + (1 - k) * 0.9;
+      const w = 318 * ui;
+      const h = 54 * ui;
+      const y = top + 44 * ui + i * 60 * ui;
+      g.save();
+      g.globalAlpha = out * k;
+      g.translate(this.W / 2 + (i ? 1 : -1) * (1 - out) * 120 * ui + (i ? 8 : -8) * ui, y);
+      g.scale(over, over);
+      g.transform(1, 0, -0.16, 1, 0, 0);
+      g.fillStyle = 'rgba(8,9,12,0.92)';
+      g.fillRect(-w / 2 + 4 * ui, -h / 2 + 4 * ui, w, h);
+      g.fillStyle = r.color;
+      g.fillRect(-w / 2, -h / 2, w, h);
+      g.fillStyle = 'rgba(8,9,12,0.9)';
+      g.fillRect(-w / 2, -h / 2, 54 * ui, h);
+      g.fillRect(-w / 2 + 54 * ui, h / 2 - 20 * ui, w - 54 * ui, 20 * ui);
+      const p = (this.art[r.id] ??= new Path2D(RULE_ART[r.id] || ''));
+      const z = (34 * ui) / 24;
+      g.save();
+      g.translate(-w / 2 + 27 * ui, 0);
+      g.scale(z, z);
+      g.translate(-12, -12);
+      g.lineWidth = 2;
+      g.lineCap = g.lineJoin = 'round';
+      g.strokeStyle = r.color;
+      g.stroke(p);
+      g.restore();
+      const x0 = -w / 2 + 64 * ui;
+      const room = w - 74 * ui;
+      g.textAlign = 'left';
+      let fs = 25;
+      g.font = `italic ${Math.round(fs * ui)}px ${FONT}`;
+      const tw = g.measureText(r.name).width;
+      if (tw > room) g.font = `italic ${Math.round((fs *= room / tw) * ui)}px ${FONT}`;
+      g.fillStyle = '#101114';
+      g.fillText(r.name, x0, -h / 2 + 18 * ui);
+      fs = 11;
+      g.font = `${Math.round(fs * ui)}px ${FONT}`;
+      const dw = g.measureText(r.d.toUpperCase()).width;
+      if (dw > room) g.font = `${((fs * room) / dw) * ui}px ${FONT}`;
+      g.fillStyle = '#fff';
+      g.fillText(r.d.toUpperCase(), x0, h / 2 - 9.5 * ui);
+      g.restore();
+    });
+    const last = age - 0.25 - rs.length * 0.55;
+    if (last > 0 && this.foCard) {
+      g.globalAlpha = out * Math.min(1, last * 4);
+      g.textAlign = 'center';
+      g.font = `${Math.round(12 * ui)}px ${FONT}`;
+      const y = top + 44 * ui + rs.length * 60 * ui - 6 * ui;
+      g.strokeText(this.foCard[1], this.W / 2, y);
+      g.fillStyle = '#ffe14a';
+      g.fillText(this.foCard[1], this.W / 2, y);
+    }
+    g.globalAlpha = 1;
+  }
+
   /** Perk badges: yours beside the map, theirs by the pause button. A badge jumps and says its name when it does something. */
   private perkRow(v: RView) {
     if (!this.badges || v.replay) return;
@@ -2016,7 +2113,7 @@ export class Renderer {
         const cy = 18 * ui + row * gap;
         const age = v.t - b.at;
         const hit = age >= 0 && age < 1.2 ? 1 - age / 1.2 : 0;
-        const col = RAR_COL[b.rar];
+        const col = b.col || RAR_COL[b.rar];
         g.save();
         g.translate(cx, cy);
         const k = 1 + hit * hit * 0.7;
@@ -2029,7 +2126,7 @@ export class Renderer {
         g.lineWidth = 1.5 * ui;
         g.strokeStyle = col;
         g.stroke();
-        const p = (this.art[b.id] ??= new Path2D(PERK_ART[b.id] || ''));
+        const p = (this.art[b.id] ??= new Path2D(PERK_ART[b.id] || RULE_ART[b.id] || ''));
         const z = (R * 1.25) / 24;
         g.save();
         g.scale(z, z);
@@ -2841,6 +2938,7 @@ export class Renderer {
     const me = v.me >= 0 && !v.replay ? v.P[s.ctrl[v.me]] : null;
     const charging = !!me && me.charge > 0 && v.ball.owner === me.id && v.ball.mode === BM.HELD;
     const look = charging ? this.shotLook(v, me!) : null;
+    this.gl!.trail = this.trail;
     this.gl!.push = v.replay ? 0 : look ? Math.min(1, me!.charge) : v.brk ? 0.55 : 0;
     this.gl!.draw(v, v.dt, {
       ctrl: me && me.st !== PS.BOX ? me.id : -1,
@@ -2849,17 +2947,23 @@ export class Renderer {
       aim: look ? { x0: me!.x, y0: me!.y, x1: look.gx, y1: look.ty, col: look.col } : undefined,
     });
     g.clearRect(0, 0, this.W, this.H);
-    this.lampGlow();
-    this.streaks(v);
+    // the air is drawn in the scene itself where the device can; otherwise it's painted on top here
+    const flat = !this.gl!.gl.motes;
+    if (flat) {
+      this.lampGlow();
+      this.streaks(v);
+    }
     this.passLane(v, me);
-    this.trail3(v);
-    this.ballGlow(v);
-    this.particles();
+    if (flat) {
+      this.trail3(v);
+      this.ballGlow(v);
+      this.particles();
+    }
     this.overhead(v);
     if (me && !v.replay) this.edgeArrow(v, me);
     this.switchFlash(v, me);
     this.popups();
-    this.weather(v);
+    if (flat) this.weather(v);
     this.post(v);
     if (this.lesson) this.lessonCard(v, this.lesson);
     else if (!v.demo && !v.replay) {
@@ -3050,6 +3154,10 @@ export class Renderer {
       g.strokeStyle = '#0c0d10';
       const early = s.fo.early[v.me];
       const card = this.foCard && s.tick < 600 && !live && !early && s.fo.wait >= 1.2 ? this.foCard : null;
+      if (card && this.rules) {
+        this.ruleCard(v, s.fo.wait - 1.2);
+        return;
+      }
       const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : card ? card[0] : 'FACE-OFF';
       const yy = this.gl ? H * 0.25 : H * 0.34;
       g.strokeText(txt, W / 2, yy);

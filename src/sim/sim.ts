@@ -1,7 +1,7 @@
 // The match simulation. Pure state + step(): no DOM, no audio. The presentation
 // layer reads `s.ev` after each step to drive sound, effects and commentary.
 import { aiIntent, teamThink } from './ai';
-import { LEAP_MAX, LEAP_MIN, LEAP_T, leapOk, leapProb, leapU, leapZ } from './air';
+import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapOk, leapProb, leapU, leapZ } from './air';
 import { BUZZER_AT, DEEP_AT, Mods, NOMODS } from './mods';
 import { clutchOn, isPerfect } from './traits';
 import {
@@ -115,6 +115,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
         face: t === 0 ? 0 : Math.PI,
         st: PS.FREE,
         stT: 0,
+        air: 1,
         stam: 1,
         charge: 0,
         cdCheck: 0,
@@ -214,9 +215,10 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     ],
     lastScorer: -1,
     ps: null,
-    gold: !!cfg.goldStart,
+    gold: !!cfg.goldStart || !!cfg.house?.gold,
     gn: [0, 0],
     fr: [0, 0],
+    fuse: null,
     du: null,
     lp: [0, 0],
   };
@@ -245,7 +247,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     nextShooter(s);
   } else {
     setupFaceoff(s);
-    s.fo.wait += 1.2; // a beat longer for the opening draw
+    s.fo.wait += cfg.house ? 2.4 : 1.2; // a beat longer for the opening draw (and to read tonight's rules)
   }
   return s;
 }
@@ -340,7 +342,9 @@ export function setupFaceoff(s: S) {
   s.crossed = false;
   s.phase = PH.FACEOFF;
   s.ps = null;
+  s.fuse = null;
   // 3 ON 3: about one draw in five puts a gold ball in play (and it stays gold until somebody scores)
+  if (s.cfg.house?.gold) s.gold = true;
   if (s.cfg.three && !s.gold && rnd(s) < 0.18) {
     s.gold = true;
     ev(s, { k: 'gold' });
@@ -523,7 +527,7 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   b.z = 5;
   b.vx = Math.cos(an) * sp;
   b.vy = Math.sin(an) * sp;
-  b.vz = 16 * T - 0.5 / Math.max(T, 0.05);
+  b.vz = 16 * (s.cfg.house?.grav ?? 1) * T - 0.5 / Math.max(T, 0.05);
   b.tgt = tgt.id;
   b.from = p.id;
   b.fromTeam = p.team;
@@ -682,7 +686,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
     if (r < 0.1) {
       out = OUT.POST;
       tyy = (ty >= 0 ? 1 : -1) * GOAL_HALF;
-    } else out = r < 0.55 || read > 0 ? OUT.CATCH : OUT.REBOUND;
+      // (nobody holds on to a beach ball)
+    } else out = (r < 0.55 && (s.cfg.house?.ball ?? 1) < 1.5) || read > 0 ? OUT.CATCH : OUT.REBOUND;
     if (read > 0) out = OUT.CATCH;
   }
   b.fs = false;
@@ -861,17 +866,18 @@ function startLeap(s: S, p: P, my: number, oop = false) {
   const lx = gx - dir * 4.4 - p.x;
   const ly = side * 2.5 - p.y;
   const d = Math.hypot(lx, ly) || 1;
-  const v = clamp(d / LEAP_T, 12, 27);
+  p.air = leapAir(s);
+  const v = clamp(d / (LEAP_T * p.air), 12, p.air > 1 ? 36 : 27);
   p.vx = (lx / d) * v;
   p.vy = (ly / d) * v;
   p.face = Math.atan2(p.vy, p.vx);
   p.st = PS.LEAP;
-  p.stT = LEAP_T;
+  p.stT = LEAP_T * p.air;
   p.resolved = false;
   p.charge = 0;
   p.stam = Math.max(0, p.stam - 0.2);
   p.cdDodge = Math.max(p.cdDodge, 0.5);
-  bigChance(s, p, LEAP_T * 0.56);
+  bigChance(s, p, LEAP_T * p.air * 0.56);
   s.lp[p.team]++;
   ev(s, { k: 'leap', p: p.id, t: p.team, v: oop ? 1 : 0 });
 }
@@ -1072,6 +1078,7 @@ function resolveHit(s: S, h: P, v: P) {
   if (h.tr === 'enforcer') force += 14;
   if (v.tr === 'enforcer') force -= 12;
   force += s.cfg.checkBias[h.team] * 60;
+  if (s.cfg.house?.bump) force += 62;
   const M = mod(s, h.team);
   force += M.hit;
   const big = force > 54 || M.bully > 0;
@@ -1089,7 +1096,7 @@ function resolveHit(s: S, h: P, v: P) {
   if (big) {
     v.st = PS.DOWN;
     v.stT = 0.95 + rnd(s) * 0.55 + (nb ? 0.3 : 0);
-    if (sky) v.stT += 0.35;
+    if (sky) v.stT += 0.35 + (s.cfg.house?.moon ? 0.35 : 0);
     v.vx = hx * (sky ? 27 : 20);
     v.vy = hy * (sky ? 27 : 20);
   } else {
@@ -1527,19 +1534,21 @@ function ballTick(s: S) {
   b.x += b.vx * DT;
   b.y += b.vy * DT;
   b.z += b.vz * DT;
-  if (b.mode !== BM.SHOT) b.vz -= 32 * DT;
+  const H = s.cfg.house;
+  if (b.mode !== BM.SHOT) b.vz -= 32 * (H?.grav ?? 1) * DT;
   if (b.z < 0.2) {
     b.z = 0.2;
     if (b.vz < -5) {
-      b.vz = -b.vz * 0.5;
-      b.vx *= 0.86;
-      b.vy *= 0.86;
+      const soft = (H?.ball ?? 1) > 1.5 || H?.rubber;
+      b.vz = -b.vz * (soft ? 0.76 : 0.5);
+      b.vx *= soft ? 0.94 : 0.86;
+      b.vy *= soft ? 0.94 : 0.86;
       ev(s, { k: 'bounce', v: 0, x: b.x, y: b.y });
     } else b.vz = 0;
     if (b.mode === BM.PASS) b.mode = BM.LOOSE;
   }
   if (b.mode === BM.LOOSE && b.z <= 0.21) {
-    const f = 1 - 1.5 * DT;
+    const f = 1 - (H?.rubber ? 0.3 : 1.5) * DT;
     b.vx *= f;
     b.vy *= f;
   }
@@ -1587,8 +1596,9 @@ function ballTick(s: S) {
     const dot = b.vx * n[0] + b.vy * n[1];
     if (dot < 0) {
       const sp = Math.hypot(b.vx, b.vy);
-      b.vx = (b.vx - 2 * dot * n[0]) * 0.62;
-      b.vy = (b.vy - 2 * dot * n[1]) * 0.62;
+      const k = H?.rubber ? Math.min(1.12, 70 / Math.max(1, sp)) : 0.62;
+      b.vx = (b.vx - 2 * dot * n[0]) * k;
+      b.vy = (b.vy - 2 * dot * n[1]) * k;
       if (sp > 14) ev(s, { k: 'bounce', v: 1, x: b.x, y: b.y });
     }
     if (b.mode === BM.PASS) b.mode = BM.LOOSE;
@@ -1863,7 +1873,7 @@ function movePlayer(s: S, p: P, live: boolean) {
   // cut hard: turning against your own momentum bites harder than speeding up
   const sp0 = Math.hypot(p.vx, p.vy);
   const along = sp0 > 1 && mag > 0.1 ? (p.vx * mx + p.vy * my) / (sp0 * mag) : 1;
-  const acc = (p.gk ? 110 : mag > 0.1 ? 78 * (1 + Math.max(0, 0.35 - along) * 0.55) : 84) * DT;
+  const acc = (p.gk ? 110 : mag > 0.1 ? 78 * (1 + Math.max(0, 0.35 - along) * 0.55) : 84) * (p.gk ? 1 : s.cfg.house?.grip ?? 1) * DT;
   if (dl > acc) {
     dvx = (dvx / dl) * acc;
     dvy = (dvy / dl) * acc;
@@ -1907,8 +1917,11 @@ function integrate(s: S, p: P) {
     const dot = p.vx * n[0] + p.vy * n[1];
     if (dot < 0) {
       if (p.st === PS.DOWN && dot < -8) ev(s, { k: 'rattle', x: p.x, y: p.y });
-      p.vx -= dot * n[0] * 1.2;
-      p.vy -= dot * n[1] * 1.2;
+      // (rubber boards throw him back harder than he went in)
+      const back = s.cfg.house?.rubber && dot < -4 ? 2.5 : 1.2;
+      if (back > 2) ev(s, { k: 'boing', p: p.id, x: p.x, y: p.y, v: -dot });
+      p.vx -= dot * n[0] * back;
+      p.vy -= dot * n[1] * back;
     }
   }
   if (p.st === PS.LEAP) return;
@@ -2030,7 +2043,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
             if (!p.resolved && dist(o, p) < 3.1) perk(s, o.team, 'ghost', o.id);
             continue;
           }
-          if (dist(o, p) < 3.1 + Mt.reach * 0.5) {
+          if (dist(o, p) < 3.1 * (s.cfg.house?.size?.[p.team] ?? 1) + Mt.reach * 0.5) {
             p.resolved = true;
             resolveHit(s, p, o);
             break;
@@ -2085,7 +2098,8 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       // straight into somebody set in front of him: both of them know about it
       if (live && u < 0.32)
         for (const o of s.P) {
-          if (o.team === p.team || o.gk || !able(o) || o.st === PS.LEAP || dist(o, p) > 2.4) continue;
+          // (on the moon he's over their heads before they know it)
+          if (o.team === p.team || o.gk || !able(o) || o.st === PS.LEAP || dist(o, p) > 2.4 || leapZ(p) > 4) continue;
           if ((o.x - p.x) * p.vx + (o.y - p.y) * p.vy <= 0) continue;
           if (b.owner === p.id) {
             b.x = p.x;
@@ -2170,6 +2184,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
 
 function collide(s: S) {
   const P = s.P;
+  const big = s.cfg.house?.size;
   for (let i = 0; i < P.length; i++) {
     const a = P[i];
     if (a.st === PS.BOX || a.st === PS.DOWN || a.st === PS.LEAP) continue;
@@ -2180,7 +2195,7 @@ function collide(s: S) {
       const dx = c.x - a.x;
       const dy = c.y - a.y;
       const d = Math.hypot(dx, dy);
-      const min = PR * 2 + (a.gk || c.gk ? 0.3 : 0);
+      const min = big ? PR * (big[a.team] + big[c.team]) : PR * 2 + (a.gk || c.gk ? 0.3 : 0);
       if (d < min && d > 0.001) {
         const push = (min - d) / 2;
         const nx = dx / d;
@@ -2200,6 +2215,68 @@ function collide(s: S) {
 
 /** Somebody's in the air with it: no horn goes till he's let it go. */
 const hanging = (s: S) => s.ball.owner >= 0 && s.P[s.ball.owner].st === PS.LEAP;
+
+/** Tonight's silly rules, once a tick. */
+function houseTick(s: S) {
+  const H = s.cfg.house!;
+  if (H.rage)
+    for (let t = 0; t < 2; t++) {
+      s.gritT[t] = GRIT_TIME;
+      s.grit[t] = 0;
+    }
+  if (!H.fuse) return;
+  const b = s.ball;
+  const o = b.mode === BM.HELD && b.owner >= 0 ? s.P[b.owner] : null;
+  if (!s.fuse) {
+    // lit the moment somebody has it
+    if (!o) return;
+    s.fuse = { p: o.id, t: H.fuse };
+  } else if (o && s.fuse.p !== o.id) {
+    // a pass buys time; taking it off them never hands you a live one
+    const same = s.P[s.fuse.p]?.team === o.team;
+    // (unless it's their goalie, and it was about to go when you shot it)
+    const left = s.fuse.t;
+    s.fuse.t = same ? Math.min(H.fuse, left + 2) : o.gk && left < 2.4 ? Math.min(left, 0.5) : Math.max(left, H.fuse * 0.6);
+    s.fuse.p = o.id;
+  }
+  const was = s.fuse.t;
+  s.fuse.t -= DT;
+  if (s.fuse.t < 3 && Math.ceil(was) !== Math.ceil(s.fuse.t) && s.fuse.t > 0) ev(s, { k: 'tick', v: Math.ceil(s.fuse.t) });
+  if (s.fuse.t > 0 || b.mode === BM.SHOT || b.mode === BM.PASS || o?.st === PS.LEAP) return;
+  // BOOM
+  s.fuse = null;
+  const bx = o ? o.x : b.x;
+  const by = o ? o.y : b.y;
+  if (o) {
+    o.charge = o.aiCharge = 0;
+    o.st = PS.DOWN;
+    o.stT = o.gk ? 2.1 : 1.7;
+    o.vx = o.gk ? 0 : -Math.cos(o.face) * 21;
+    o.vy = o.gk ? 0 : -Math.sin(o.face) * 21;
+  }
+  for (const q of s.P) {
+    // stand too close and you wear it too
+    const d = Math.hypot(q.x - bx, q.y - by);
+    if (q === o || q.gk || !able(q) || d > 8.5) continue;
+    const ux = (q.x - bx) / (d || 1);
+    const uy = (q.y - by) / (d || 1);
+    q.charge = q.aiCharge = 0;
+    q.vx = ux * (d < 5 ? 22 : 13);
+    q.vy = uy * (d < 5 ? 22 : 13);
+    q.st = d < 5 ? PS.DOWN : PS.STAGGER;
+    q.stT = d < 5 ? 1.3 : 0.5;
+  }
+  b.x = bx;
+  b.y = by;
+  b.z = 5;
+  if (o) b.lastTouch = o.id;
+  // up it goes; off a goalie it drops back out in front of his empty net
+  const gk = o?.gk;
+  makeLoose(s, gk ? -dirOf(1 - o.team) * (8 + rnd(s) * 7) : (rnd(s) - 0.5) * 36, (rnd(s) - 0.5) * (gk ? 14 : 36), 24 + rnd(s) * 8);
+  b.noPick = o ? o.id : -1;
+  b.noPickT = o ? 1 : 0;
+  ev(s, { k: 'boom', p: o ? o.id : -1, t: o ? o.team : -1, x: bx, y: by, v: gk ? 1 : 0 });
+}
 
 function rulesTick(s: S) {
   const b = s.ball;
@@ -2459,6 +2536,7 @@ export function step(s: S, inp: [Input, Input]) {
       collide(s);
       ballTick(s);
       if (s.phase !== PH.PLAY || s.cfg.drill) break;
+      if (s.cfg.house) houseTick(s);
       rulesTick(s);
       if (s.phase !== PH.PLAY) break;
       s.clock -= DT;

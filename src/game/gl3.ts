@@ -4,6 +4,7 @@
 // canvas with flat shadows on the floor.
 
 import { CREW_ATTR, CREW_DVS, CREW_FS, CREW_UNI, CREW_VS, Crew, type CrewPack } from './crew3';
+import { Fall, Motes } from './motes3';
 
 export type V3 = [number, number, number];
 export type RGBA = [number, number, number, number];
@@ -298,6 +299,7 @@ uniform vec3 uLamp[6]; uniform vec3 uLampC;
 uniform vec3 uFog; uniform vec3 uTop; uniform vec3 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim;
 uniform float uRef; uniform float uK; uniform float uFloor; uniform vec4 uFl; uniform float uGlow; uniform float uT; uniform float uQ;
 uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS;
+uniform vec4 uSpot[4]; uniform float uDark; uniform float uDisco;
 #ifdef GL2
 uniform sampler2DShadow uSM; uniform mat4 uSMm; uniform float uSMt;
 #endif
@@ -330,6 +332,19 @@ float shade(vec3 w, vec3 n){
   return a / 9.0;
 }
 #endif
+vec3 hue3(float h){ return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+/** Spots off the mirror ball over centre floor, going slowly round the place. */
+vec3 disco(vec3 w, vec3 n){
+  vec3 q = normalize(w - vec3(0.0, 44.0, 0.0));
+  float th = acos(clamp(-q.y, -1.0, 1.0)) / 0.115;
+  float row = floor(th);
+  float m = max(3.0, floor(54.6 * sin((row + 0.5) * 0.115)));
+  float x = ((atan(q.z, q.x) + uT * (0.10 + 0.05 * mod(row, 2.0))) / 6.28319 + row * 0.37) * m;
+  float id = mod(floor(x), m);
+  float s = smoothstep(0.34, 0.15, length(vec2(fract(x), fract(th)) - 0.5));
+  float h = fract(sin(id * 12.9898 + row * 78.233) * 43758.5453);
+  return (0.22 + 0.78 * hue3(h * 9.0 + uT * 0.06)) * s * step(0.38, h) * (0.3 + 0.7 * max(dot(n, -q), 0.0));
+}
 //CREW
 void main(){
   if (uShF > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uShA); return; }
@@ -433,6 +448,13 @@ void main(){
       } else for (int i = 0; i < 6; i++) sp += pow(max(dot(r, normalize(uLamp[i] - vW)), 0.0), 240.0) * 14.0;
       col += F * env * ao * (ev + uLampC * sp);
     }
+    if (uDark > 0.0) {
+      // the lights are out: what a spot falls on, and an edge of colour on everyone else
+      float k = 1.0 - uDark;
+      for (int i = 0; i < 4; i++) k += uSpot[i].w * smoothstep(uSpot[i].z, uSpot[i].z * 0.66, length(vW.xz - uSpot[i].xy));
+      col = col * k + alb * back * ao * uRim * 0.5 * max(0.0, 1.0 - k);
+    }
+    if (uDisco > 0.0) col += alb * disco(vW, n) * uDisco * (0.4 + 0.6 * ao);
 #ifdef CREW
     col += heat.rgb * heat.a * (0.05 + 1.3 * edge);
 #endif
@@ -508,7 +530,7 @@ void main(){
 }`;
 const COMP = `
 uniform sampler2D uA; uniform sampler2D uB; uniform sampler2D uC; uniform sampler2D uDp; uniform float uBl; uniform vec3 uDof; uniform vec2 uNF;
-uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS; uniform vec2 uVg; uniform float uT; varying vec2 vU;
+uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS; uniform vec2 uVg; uniform float uT; uniform vec4 uFlash; varying vec2 vU;
 ${TONE}
 void main(){
   vec3 c = texture2D(uA, vU).rgb;
@@ -523,6 +545,8 @@ void main(){
   vec2 q = vU - 0.5;
   float vg = 1.0 - uVg.x * smoothstep(0.12, 0.62, dot(q, q) * (1.0 + uVg.y));
   c *= uExp * vg;
+  // a flash is light, not paint: what was bright burns out, what was dark takes its colour
+  if (uFlash.a > 0.0) c = c * (1.0 + uFlash.a * 1.1) + uFlash.rgb * uFlash.a * (0.5 - 0.5 * dot(q, q));
   c = grade(tone(c), uLift, uGain, uCS.x, uCS.y);
   // a breath of grain, which also hides banding in the dark gradients
   float r = fract(sin(dot(gl_FragCoord.xy + fract(uT) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
@@ -565,6 +589,11 @@ export interface Light {
   shin: number; // floor highlight tightness and strength
   ks: number;
   bump: number;
+  /** How far down the lights are (0 on .. 1 off), and up to four spots on the floor: x, z, how wide, how bright. */
+  dark?: number;
+  spots?: [number, number, number, number][];
+  /** Mirror-ball spots all over the place. */
+  disco?: number;
 }
 
 export interface Frame {
@@ -584,7 +613,7 @@ interface Tgt {
 
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a: number[] };
 
-const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt'];
+const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco'];
 
 const LMX = 150; // the light map covers this far each way from centre floor
 const LMY = 92;
@@ -677,6 +706,10 @@ export class GL3 {
   private fr!: Frame;
   /** Close-up blur: distance in focus and strength (0 off). Set by the scene each frame. */
   dof: { at: number; k: number } = { at: 60, k: 0 };
+  /** What's in the air. Null where there's no post chain (the HUD canvas paints it instead). */
+  motes: Motes | null = null;
+  /** A burst of light over the whole picture: linear colour and strength. */
+  flash: [number, number, number, number] = [0, 0, 0, 0];
   near = 2;
   far = 3000;
   W = 1;
@@ -766,7 +799,8 @@ export class GL3 {
       this.up = this.prog(PVS, UP, ['uA', 'uPx', 'uW'], ['aP']);
       this.outf = this.prog(PVS, OUTF, ['uA', 'uDp', 'uPx', 'uDof', 'uNF'], ['aP']);
       this.soft = this.prog(PVS, SOFT, ['uA', 'uPx'], ['aP']);
-      this.comp = this.prog(PVS, COMP, ['uA', 'uB', 'uC', 'uDp', 'uBl', 'uDof', 'uNF', 'uExp', 'uLift', 'uGain', 'uCS', 'uVg', 'uT'], ['aP']);
+      this.comp = this.prog(PVS, COMP, ['uA', 'uB', 'uC', 'uDp', 'uBl', 'uDof', 'uNF', 'uExp', 'uLift', 'uGain', 'uCS', 'uVg', 'uT', 'uFlash'], ['aP']);
+      this.motes = new Motes(gl, (a, b, c, d) => this.prog(a, b, c, d));
       this.tri = gl.createBuffer()!;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.tri);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -1093,6 +1127,13 @@ export class GL3 {
     gl.uniform3fv(u.uFogR, li.fogR);
     gl.uniform4f(u.uFl, li.wet, li.shin, li.ks, li.bump);
     gl.uniform1f(u.uGlow, li.glow);
+    gl.uniform1f(u.uDark, li.dark || 0);
+    gl.uniform1f(u.uDisco, li.disco || 0);
+    if (li.dark) {
+      const sp = new Float32Array(16);
+      li.spots?.slice(0, 4).forEach((q, i) => sp.set(q, i * 4));
+      gl.uniform4fv(u.uSpot, sp);
+    }
     gl.uniform1f(u.uT, o.t);
     gl.uniform1f(u.uHype, o.hype);
     gl.uniform1f(u.uShadow, 0);
@@ -1145,6 +1186,14 @@ export class GL3 {
     gl.bindTexture(gl.TEXTURE_2D, a);
     gl.uniform1i(pr.u.uA, 0);
     if (pr.u.uPx) gl.uniform2f(pr.u.uPx, px[0], px[1]);
+  }
+
+  /** Smoke, sparks, rain: over the solid things, behind whatever stands in front of them. */
+  air(vp: M4, amb: V3, t: number, fall?: Fall, at?: V3) {
+    if (!this.motes) return;
+    this.motes.load();
+    if (fall && at) this.motes.fall(fall, vp, at, t);
+    this.motes.draw(vp, amb, this.noise);
   }
 
   /** Resolve, bloom, blur, grade, and put it on the canvas. */
@@ -1223,6 +1272,7 @@ export class GL3 {
     g.uniform2f(u.uCS, li.con, li.sat);
     g.uniform2f(u.uVg, 0.42, 0.35);
     g.uniform1f(u.uT, this.fr.t);
+    g.uniform4fv(u.uFlash, this.flash);
     T();
     g.depthMask(true);
     g.enable(g.DEPTH_TEST);
