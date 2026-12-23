@@ -4,6 +4,7 @@ import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
+import { View, damp } from './cine';
 import { Fx } from './fx';
 import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight } from './light';
@@ -30,21 +31,6 @@ const FOV = (36 * Math.PI) / 180;
 export type Shot = 'body' | 'bust' | 'shirt' | 'lid';
 /** How far off the scorer the goal camera starts; it creeps in from there. */
 const GOAL_DIST = 30;
-
-/** Smooth-damp toward a target (critically damped), carrying velocity in v between frames. */
-function damp(cur: V3, to: V3, v: V3, time: number, dt: number): V3 {
-  const om = 2 / Math.max(0.0001, time);
-  const x = om * Math.min(dt, 0.1);
-  const ex = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
-  const out: V3 = [0, 0, 0];
-  for (let i = 0; i < 3; i++) {
-    const ch = cur[i] - to[i];
-    const tmp = (v[i] + om * ch) * Math.min(dt, 0.1);
-    v[i] = (v[i] - om * tmp) * ex;
-    out[i] = to[i] + (ch + tmp) * ex;
-  }
-  return out;
-}
 
 /** sim (x, y, height) -> GL (x, up, y) */
 const G = (x: number, y: number, z = 0): V3 => [x, z, y];
@@ -326,6 +312,7 @@ export class Scene3 {
   ) {
     for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0 });
     this.li = lightFor(arena);
+    this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
     if (!bare) {
       this.build();
@@ -1121,8 +1108,23 @@ export class Scene3 {
   demo = false;
   private drift = 0;
   camOverride: { e: V3; c: V3 } | null = null;
+  /** The shot a replay or a clip wants, instead of the cameras below; and how wide the lens is when it's one of ours
+   *  (0 as usual). */
+  cine: View | null = null;
+  lens = 0;
+  /** How much of its swing round the scorer the goal camera's already done when it cuts to him. */
+  jump = 0;
+  private fov = FOV;
+  /** Turn the colour and the contrast up or down on everything (1 as it comes). */
+  tone(con: number, sat: number) {
+    this.li.con = this.li0[0] * con;
+    this.li.sat = this.li0[1] * sat;
+  }
+  private li0 = [0, 1];
   /** The man the goal camera is on, if he isn't standing right on the spot it's looking at yet. */
   star = -1;
+  /** The goal camera framed for a clip: how high it looks, how high it stands and how far off it starts. */
+  shot: { at: number; eye: number; far: number } | null = null;
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
   diveSd = -1;
 
@@ -1141,6 +1143,7 @@ export class Scene3 {
       this.orbitS = 0;
       this.orbitTo = 0;
       this.orbitTo = this.clearSwing(f);
+      this.orbitS = this.orbitTo * this.jump;
       this.orbitCk = 0.5;
     }
     this.wasGoal = goal;
@@ -1156,10 +1159,11 @@ export class Scene3 {
       }
       this.orbitS += (this.orbitTo - this.orbitS) * (1 - Math.exp(-dt * 1.7));
       const a = this.orbitA + this.orbitS + Math.sign(this.orbitTo || 1) * t * 0.09;
-      const dist = GOAL_DIST - Math.min(6, t * 2.4);
-      e = [Math.max(-HL - 2, Math.min(HL + 2, f.x - Math.cos(a) * dist)), 6.6, Math.max(-HW - 2, Math.min(HW + 2, f.y - Math.sin(a) * dist))];
+      const q = this.shot;
+      const dist = (q?.far ?? GOAL_DIST) - Math.min(6, t * 2.4);
+      e = [Math.max(-HL - 2, Math.min(HL + 2, f.x - Math.cos(a) * dist)), q?.eye ?? 6.6, Math.max(-HW - 2, Math.min(HW + 2, f.y - Math.sin(a) * dist))];
       // (looking a little over his head, so the banner has the sky to itself)
-      c = [f.x, 7.7, f.y];
+      c = [f.x, q?.at ?? 7.7, f.y];
     } else if (mode === 5) {
       // he's left his feet: on his shoulder, the cage and the goalie dead ahead
       const f = focus || { x: tx, y: ty };
@@ -1202,6 +1206,11 @@ export class Scene3 {
       e = [ex, 41 * zf + lost * 0.6, ty * 0.5];
       c = [x + 14 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
     }
+    if (this.cine) {
+      e = this.cine.e;
+      c = this.cine.c;
+      snap = true;
+    }
     if (this.camOverride) {
       // dev hook for close-up checks of the models
       e = this.camOverride.e;
@@ -1221,7 +1230,8 @@ export class Scene3 {
     }
     const sh = fx.shake * fx.shake * 0.7;
     const ey: V3 = [this.eye[0] + (Math.random() - 0.5) * sh, this.eye[1] + (Math.random() - 0.5) * sh, this.eye[2] + (Math.random() - 0.5) * sh];
-    const proj = perspective(replay ? FOV * 0.92 : FOV, this.W / this.H, 2, 3000);
+    this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (replay ? FOV * 0.92 : FOV);
+    const proj = perspective(this.fov, this.W / this.H, 2, 3000);
     this.vp = mmul(proj, lookAt(ey, this.look, [0, 1, 0]));
   }
 
@@ -1248,7 +1258,7 @@ export class Scene3 {
         const a = this.orbitA + sw + drift;
         const ca = Math.cos(a);
         const sa = Math.sin(a);
-        const D = GOAL_DIST - 5;
+        const D = (this.shot?.far ?? GOAL_DIST) - 5;
         const ex = Math.max(-HL - 2, Math.min(HL + 2, f.x - ca * D));
         const ey = Math.max(-HW - 2, Math.min(HW + 2, f.y - sa * D));
         const room = Math.hypot(ex - f.x, ey - f.y) || 1;
@@ -1304,7 +1314,7 @@ export class Scene3 {
     }
     out[0] = (cx / cw / 2 + 0.5) * this.W;
     out[1] = (0.5 - cy / cw / 2) * this.H;
-    out[2] = this.H / (2 * Math.tan(FOV / 2)) / cw;
+    out[2] = this.H / (2 * Math.tan(this.fov / 2)) / cw;
     return out;
   }
 
@@ -1439,7 +1449,7 @@ export class Scene3 {
     const gT = 0.6 - 0.24 * pace;
     let ph = this.gph[p.id] || 0;
     if (moving) {
-      ph = (ph + ((gT * sp) / (2 * gA * S)) * Math.max(0, Math.min(0.1, dt)) * (v.replay ? 0.6 : 1)) % 1;
+      ph = (ph + ((gT * sp) / (2 * gA * S)) * Math.max(0, Math.min(0.1, dt)) * (v.replay ? v.k ?? 0.6 : 1)) % 1;
       this.gph[p.id] = ph;
     }
     // at a cup lift the rest of the crew celebrate round the man with the trophy
@@ -1450,7 +1460,7 @@ export class Scene3 {
     const ce = celeb ? v.t - this.celAt[p.id] : 0;
     const down = p.st === PS.DOWN;
     const grit = s.gritT[p.team] > 0;
-    const flash = Math.max(0, this.fx.hitT[p.id] || 0) / 0.3;
+    const flash = Math.max(0, p.ht ?? (this.fx.hitT[p.id] || 0)) / 0.3;
     if (p.st === PS.BOX && cr3) {
       // serving time: sat on the box stool, stewing, watching the play
       const bx = v.ball.x - p.x;
@@ -1475,7 +1485,8 @@ export class Scene3 {
     // where the lower hand goes when it isn't on the stick
     let free: V3 | null = null;
     let d: V3 = [0.25, 0.8, 0.65 * h];
-    const shoot = this.fx.shootT[p.id];
+    const shoot = p.sh ?? this.fx.shootT[p.id];
+    const btb = p.bb ?? this.fx.btb[p.id];
     let saveSide = 0;
     let wideSave = 0;
     // how high his hips are when he's in the air, and whether his legs are out behind him
@@ -1643,7 +1654,7 @@ export class Scene3 {
         k1 = 1;
         tw = 0.3 * h;
       }
-    } else if (shoot > 0 && this.fx.btb[p.id]) {
+    } else if (shoot > 0 && btb) {
       // behind the back: hands whip round behind the hip, the head of the stick snaps back past the far shoulder
       const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
       d = mix([0.55, 0.75, 0.45 * h], [-1, 0.05, -0.45 * h], k);
@@ -2567,15 +2578,20 @@ export class Scene3 {
             // low replay / goal cameras: only a man standing in the way fades, and then he really goes
             let cover = big > 1.6 ? 1 : 0;
             for (const [sx, sk] of seen) if (q[2] > sk * 1.12) cover = Math.max(cover, 1 - Math.max(0, Math.min(1, (Math.abs(q[0] - sx) / q[2] - 1.3) / 0.7)));
-            want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * 0.84;
+            want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * (p.gk ? 0.62 : 0.84);
             // it's not the other lot's party: anyone of theirs nearer the lens than the scorer clears right out
             if (v.mode === 3 && star >= 0 && p.team !== (star < 6 ? 0 : 1) && seen.length && q[2] > seen[0][1] * 1.08) want = Math.min(want, 0.08);
+            // and in a clip nobody at all gets between him and the lens
+            // (somebody right up against it fills the picture however faint he is)
+            if (big > 1.15) want = 0;
+            if (this.shot && v.mode === 3 && seen.length && q[2] > seen[0][1] * 1.03 && Math.abs(q[0] - seen[0][0]) / q[2] < 2.6) want = 0;
           }
         }
       }
       const a = (this.ghA[p.id] ??= 1);
-      this.ghA[p.id] = a + (want - a) * Math.min(1, dt * 8);
+      this.ghA[p.id] = a + (want - a) * Math.min(1, dt * (want ? 8 : 16));
       const al = this.ghA[p.id];
+      if (al < 0.03) continue;
       this.figure(al < 0.97 && !gh.full(6000, 18000) ? gh : g, p, v, dt, al < 0.97 ? al : 1);
     }
     if (gl.crew && this.useMdl) {
@@ -2650,14 +2666,13 @@ export class Scene3 {
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
       this.blob(r, p.x, p.y, 2.6, 0.42);
-      if (v.s.gritT[p.team] > 0) {
+      if (v.s.gritT[p.team] > 0 && calm < 0.98) {
         const rg = !!v.s.rage?.[p.team];
         const pu = 0.5 + 0.5 * Math.sin(v.t * (rg ? 14 : 10) + p.id);
         this.ring(r, p.x, p.y, 2.0, 3.2 + pu * 0.6, rgba(rg ? '#ff1e3c' : '#ff7a1a', 0.35 + pu * 0.25));
         if (rg) this.ring(r, p.x, p.y, 3.6 + pu * 0.8, 4.0 + pu * 0.9, rgba('#ffe14a', 0.25 + pu * 0.3));
       }
-      const c = rgba(this.kits[p.team].c1, 0.75 * (1 - 0.75 * calm));
-      this.ring(r, p.x, p.y, 1.75, 2.1, c);
+      if (calm < 0.98) this.ring(r, p.x, p.y, 1.75, 2.1, rgba(this.kits[p.team].c1, 0.75 * (1 - calm)));
       // signature trait at work: a ring in its colour, like a badge lighting up
       const sp = v.replay ? null : v.s.P[p.id];
       if (sp?.tr && traitLive(v.s, sp)) {
@@ -2822,8 +2837,9 @@ export class Scene3 {
     const mapped = gl.castShadows(this.li.L, lo, hi, this.bagB?.n ? [this.casters, this.dyn, this.ghostB, this.bagB] : [this.casters, this.dyn, this.ghostB], v.t);
     // close cameras get a shallow focus, like a long lens at floor level
     // sharp on the man himself, even while he's still running to where the camera's looking
-    const at = this.focus || (v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look);
-    gl.dof = close ? { at: Math.max(12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
+    const cn = this.cine;
+    const at = cn?.at || this.focus || (v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look);
+    gl.dof = close ? { at: Math.max(cn ? 6 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     const gloss = this.refl ? (this.slicks.length ? 0.95 : GLOSS[this.arena.surface]) : 0;

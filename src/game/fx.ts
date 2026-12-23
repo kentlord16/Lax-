@@ -119,6 +119,14 @@ export class Fx {
     if (this.splats.length > 70) this.splats.shift();
   }
 
+  /** Everything in the air gone, and nothing on its way. */
+  clear() {
+    this.parts.length = this.pops.length = this.banners.length = this.ghosts.length = this.trail.length = this.flares.length = this.waves.length = 0;
+    this.due.length = this.bolts.length = this.orbs.length = this.jets.length = this.splats.length = 0;
+    this.shake = this.flash = this.rattle = this.zoomKick = 0;
+    this.net = [0, 0];
+  }
+
   private r() {
     return Math.random();
   }

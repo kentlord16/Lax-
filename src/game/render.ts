@@ -46,6 +46,10 @@ export interface RP {
   air?: number;
   /** In a replay, how he went down: seconds since, seconds in the air (-1 he wasn't), times over, which way. */
   fl?: [number, number, number, number];
+  /** And: what's left of his follow-through, whether it was behind his back, and of the jolt from a hit. */
+  sh?: number;
+  bb?: boolean;
+  ht?: number;
 }
 export interface RB {
   x: number;
@@ -153,6 +157,8 @@ function learnGfx(q: number, k: number) {
     // private browsing: it just measures again next time
   }
 }
+/** How much this phone can take: 2 everything .. 0 the least. */
+export const gfxQ = () => gfx.q;
 export function setGfx(mode: GfxMode, fresh = false) {
   gfx.mode = mode;
   if (mode === 'high') [gfx.q, gfx.k] = [2, 1];

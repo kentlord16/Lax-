@@ -11,6 +11,7 @@ import { Night, cfgForParty } from '../party';
 import { School } from '../school';
 import { Dares } from '../dares';
 import { gains, xpPanel } from './bag';
+import { bank, reelCard } from './clips';
 import { passPanel } from './pass';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
@@ -579,6 +580,7 @@ function postGame(r: MatchResult, spec: Spec) {
     if (lost) toast(`$${lost} BET LOST`);
     spec.bet = 0;
   }
+  bank(r.clips, !!spec.foe && spec.foe.game > 1);
   if (spec.foe) {
     startDemo();
     audio.music('menu');
@@ -690,6 +692,7 @@ function postGame(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'rr' },
+          reelCard(() => (him(), mount(el))),
           pay.pbs?.length
             ? h(
                 'div',

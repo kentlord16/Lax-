@@ -32,43 +32,92 @@ export class AudioSys {
   private voice: SpeechSynthesisVoice | null = null;
   private lastSay = 0;
   private manifestLoaded = false;
+  /** Set on the copy that's writing to a strip of tape: how far along it the next sound goes. */
+  private at = -1;
+
+  /** The desk everything runs through. */
+  private wire(c: BaseAudioContext) {
+    this.ctx = c as AudioContext;
+    this.master = c.createGain();
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    this.master.connect(comp);
+    comp.connect(c.destination);
+    this.sfx = c.createGain();
+    this.mus = c.createGain();
+    this.crowdG = c.createGain();
+    this.crowdG.gain.value = 0;
+    this.sfx.connect(this.master);
+    this.mus.connect(this.master);
+    this.crowdG.connect(this.master);
+    const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = n.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = n;
+    this.drive = c.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = i / 128 - 1;
+      curve[i] = Math.tanh(x * 3.2);
+    }
+    this.drive.curve = curve;
+    this.drive.connect(this.mus);
+  }
 
   /** Call from a user gesture. Safe to call repeatedly. */
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || (window as any).webkitAudioContext;
       if (!AC) return;
-      const c: AudioContext = new AC();
-      this.ctx = c;
-      this.master = c.createGain();
-      const comp = c.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.ratio.value = 6;
-      this.master.connect(comp);
-      comp.connect(c.destination);
-      this.sfx = c.createGain();
-      this.mus = c.createGain();
-      this.crowdG = c.createGain();
-      this.crowdG.gain.value = 0;
-      this.sfx.connect(this.master);
-      this.mus.connect(this.master);
-      this.crowdG.connect(this.master);
-      const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
-      const d = n.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.noise = n;
-      this.drive = c.createWaveShaper();
-      const curve = new Float32Array(256);
-      for (let i = 0; i < 256; i++) {
-        const x = i / 128 - 1;
-        curve[i] = Math.tanh(x * 3.2);
-      }
-      this.drive.curve = curve;
-      this.drive.connect(this.mus);
+      this.wire(new AC());
       this.applyVol();
       this.loadManifest();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx!.state === 'suspended') this.ctx!.resume();
+  }
+
+  /** The time a sound starts from: now, or wherever we are on the tape. */
+  private now() {
+    return this.at >= 0 ? this.at : this.ctx!.currentTime;
+  }
+
+  /**
+   * The same sounds onto a strip of tape instead of out of the speaker, for a clip: `cues` say what plays when,
+   * `crowd` is how loud the place is ([seconds, 0..1], in order), `beat` where the music comes in (-1 never).
+   */
+  async bounce(len: number, cues: { t: number; n: string; vol?: number; rate?: number }[], crowd: [number, number][], beat = -1): Promise<AudioBuffer | null> {
+    const OC = window.OfflineAudioContext || (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    if (!OC) return null;
+    try {
+      const c = new OC(2, Math.ceil(len * 48000), 48000);
+      const a: AudioSys = Object.assign(Object.create(AudioSys.prototype), { files: this.files, musicFiles: {}, seqKind: 'game', crowdOn: false, crowdBase: 0.2 });
+      a.wire(c);
+      a.sfx.gain.value = 0.9;
+      a.mus.gain.value = 0.3;
+      for (const q of cues) {
+        a.at = Math.max(0, q.t);
+        a.play(q.n, { vol: q.vol, rate: q.rate });
+      }
+      if (beat >= 0) {
+        const sl = 60 / 96 / 4;
+        for (let i = 0, t = beat; t < len; t += i++ % 2 === 0 ? sl * 1.14 : sl * 0.86) {
+          a.at = t;
+          a.step(i % 64, 0, sl);
+        }
+      }
+      a.at = 0;
+      a.crowd(true, 1);
+      const g = a.crowdG.gain;
+      g.setValueAtTime(0.0001, 0);
+      for (const [t, k] of crowd) g.linearRampToValueAtTime(0.02 + k * 0.2, t);
+      // and out with the picture
+      a.master.gain.setValueAtTime(1, Math.max(0, len - 0.5));
+      a.master.gain.linearRampToValueAtTime(0.0001, len);
+      return await c.startRendering();
+    } catch {
+      return null;
+    }
   }
 
   /** Silence everything while an ad plays. */
@@ -123,9 +172,15 @@ export class AudioSys {
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
   }
 
+  /** Slower and deeper, or quicker and higher: what `rate` does to a sound that's made rather than played. */
+  private pk = 1;
+
   private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, when = 0, dest?: AudioNode) {
+    f0 *= this.pk;
+    f1 *= this.pk;
+    dur /= this.pk;
     const c = this.ctx!;
-    const t = c.currentTime + when;
+    const t = this.now() + when;
     const o = c.createOscillator();
     const g = c.createGain();
     o.type = type;
@@ -139,8 +194,11 @@ export class AudioSys {
   }
 
   private nz(ftype: BiquadFilterType, f0: number, f1: number, q: number, dur: number, vol: number, when = 0, attack = 0.003, dest?: AudioNode) {
+    f0 *= this.pk;
+    f1 *= this.pk;
+    dur /= this.pk;
     const c = this.ctx!;
-    const t = c.currentTime + when;
+    const t = this.now() + when;
     const s = c.createBufferSource();
     s.buffer = this.noise;
     s.loop = true;
@@ -161,7 +219,7 @@ export class AudioSys {
   /** Play a named effect. */
   play(name: string, o: Opt = {}) {
     const c = this.ctx;
-    if (!c || c.state !== 'running') return;
+    if (!c || (c.state !== 'running' && this.at < 0)) return;
     const v = o.vol ?? 1;
     const file = this.files.get(name);
     if (file) {
@@ -172,9 +230,15 @@ export class AudioSys {
       g.gain.value = v;
       s.connect(g);
       g.connect(this.sfx);
-      s.start();
+      s.start(this.now());
       return;
     }
+    this.pk = o.rate ?? 1;
+    this.synth(name, v, c);
+    this.pk = 1;
+  }
+
+  private synth(name: string, v: number, c: BaseAudioContext) {
     const j = 0.92 + Math.random() * 0.16;
     switch (name) {
       case 'click':
@@ -262,7 +326,7 @@ export class AudioSys {
         break;
       case 'whistle': {
         const cc = c;
-        const t = cc.currentTime;
+        const t = this.now();
         const osc = cc.createOscillator();
         const lfo = cc.createOscillator();
         const lg = cc.createGain();
@@ -438,7 +502,7 @@ export class AudioSys {
     const f = (bar % 2 ? riff2 : riff)[s];
     if (f) {
       const c = this.ctx!;
-      const t = c.currentTime + w;
+      const t = this.now() + w;
       const o = c.createOscillator();
       const fl = c.createBiquadFilter();
       const g = c.createGain();

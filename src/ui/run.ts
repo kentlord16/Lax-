@@ -9,9 +9,10 @@ import { Foe, PERKS, Perk, RAR_NAME, TWISTS, draftFor, foeFor, nextOpen, perkByI
 import { backCost, dailyOpen, persist, runBack, runClose, runGame, runStart, runState, save } from '../store';
 import { between, gamePlayed } from '../ads';
 import { gains } from './bag';
+import { reelCard } from './clips';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, scr, topBar } from './dom';
-import { DIFFS, begin } from './game';
+import { DIFFS, begin, startDemo } from './game';
 import { STAGE_ARENA, mainMenu } from './menus';
 
 /** A perk's badge. */
@@ -313,6 +314,7 @@ function closeOut() {
       h('div', { class: 'esq' }, sq),
       h('div', { class: 'emeta' }, `${run.gf} for · ${run.ga} against · $${run.cash} made`),
       gains(() => mount(el)),
+      reelCard(() => (startDemo(), mount(el))),
     ),
     h(
       'div',

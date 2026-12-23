@@ -6080,3 +6080,275 @@ button.panel {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ------------------------------------------------------------ your goals, as clips */
+.reelc {
+  display: grid;
+  grid-template-columns: 1fr;
+  padding: 0;
+  text-align: left;
+  color: #fff;
+  cursor: pointer;
+  overflow: hidden;
+  border-color: var(--y);
+  min-height: 96px;
+}
+.reelc canvas {
+  grid-area: 1/1;
+  width: 100%;
+  height: 100%;
+  max-height: 118px;
+  object-fit: cover;
+  display: block;
+}
+.reelc > div {
+  grid-area: 1/1;
+  align-self: end;
+  padding: 26px 10px 7px;
+  background: linear-gradient(180deg, transparent, rgba(8, 9, 11, 0.94) 62%);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.reelc small,
+.reelc em {
+  font: 400 11px var(--head);
+  letter-spacing: 1px;
+  color: #c9ccd4;
+}
+.reelc em {
+  color: var(--y);
+}
+.reelc b {
+  font: italic 400 21px/1.1 var(--head);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rplay {
+  grid-area: 1/1;
+  justify-self: end;
+  align-self: start;
+  margin: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding-left: 3px;
+  background: var(--y);
+  color: #111;
+  font-size: 15px;
+  animation: beat 1.6s ease-in-out infinite;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.12);
+  }
+}
+.scr.reels {
+  background: #08090b;
+  display: grid;
+  grid-template-columns: minmax(150px, 23%) 1fr minmax(224px, 29%);
+  gap: 12px;
+  padding: calc(8px + var(--sat)) calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal));
+  overflow: hidden;
+}
+.rglow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.34;
+  pointer-events: none;
+}
+.rleft,
+.rside,
+.rstage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.rleft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.rleft h1 {
+  margin: 2px 0;
+  font: italic 400 clamp(22px, 8vh, 34px)/1 var(--head);
+}
+.rlist {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 10px;
+  transition: opacity 0.2s;
+}
+.rlist.off {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.rlist::-webkit-scrollbar {
+  display: none;
+}
+.rpick {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background: rgba(22, 23, 27, 0.86);
+  border: 2px solid var(--line);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.rpick canvas {
+  width: 74px;
+  height: 44px;
+  object-fit: cover;
+  flex: none;
+}
+.rpick span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rpick b {
+  padding-right: 5px;
+  font: italic 400 14px/1.15 var(--head);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rpick small {
+  font: 400 10.5px var(--head);
+  letter-spacing: 0.6px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.rpick em {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 400 9px var(--head);
+  letter-spacing: 0.6px;
+  background: var(--y);
+  color: #111;
+  padding: 1px 5px;
+}
+.rpick.on {
+  border-color: var(--y);
+}
+.rstage {
+  display: grid;
+  place-items: center;
+}
+.reel {
+  display: block;
+  background: #000;
+  box-shadow:
+    0 0 0 2px #2a2d34,
+    0 14px 50px rgba(0, 0, 0, 0.7);
+  object-fit: contain;
+}
+video.reel {
+  box-shadow:
+    0 0 0 3px var(--y),
+    0 14px 50px rgba(0, 0, 0, 0.7);
+  animation: reelin 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes reelin {
+  from {
+    transform: scale(0.86);
+    opacity: 0;
+  }
+}
+.rside {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: clamp(6px, 2.4vh, 12px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rside > * {
+  flex: none;
+}
+.rops h3 {
+  margin: 0 0 5px;
+  font: 400 13px var(--head);
+  letter-spacing: 1px;
+  color: var(--y);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.rops h3 small {
+  font: 400 11px system-ui, sans-serif;
+  letter-spacing: 0;
+  color: #b9bdc7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.rgrid button {
+  font: 400 13px var(--head);
+  letter-spacing: 0.6px;
+  padding: clamp(5px, 1.9vh, 9px) 6px;
+  background: rgba(22, 23, 27, 0.9);
+  border: 2px solid var(--line);
+  color: #c9ccd4;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rgrid button.on {
+  background: var(--y);
+  border-color: var(--y);
+  color: #111;
+}
+.rcut {
+  background: rgba(18, 19, 23, 0.9);
+  border: 2px solid var(--y);
+  padding: 12px 14px;
+}
+.rcut h3 {
+  margin: 0;
+  font: 400 16px var(--head);
+  letter-spacing: 1px;
+  color: var(--y);
+}
+.rcut.done h3 {
+  font: italic 400 26px/1 var(--head);
+}
+.rcut b {
+  display: block;
+  font: italic 400 46px/1.1 var(--head);
+}
+.rcut .bar {
+  height: 10px;
+  background: #2a2d34;
+  overflow: hidden;
+}
+.rcut .bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--y);
+}
+.rcut p {
+  margin: 7px 0 0;
+  font-size: 12.5px;
+  color: #b9bdc7;
+}

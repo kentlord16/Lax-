@@ -13,6 +13,7 @@ import { Night, PARTY_CLOCK, PARTY_CUTS, Rule, TRACK, guestFor, nextCut, nightFo
 import { bonusCash, partyState, save, settle } from '../store';
 import { adOffer } from './adoffer';
 import { gains } from './bag';
+import { reelCard } from './clips';
 import { brag, btn, h, mount, scr, topBar } from './dom';
 import { lockerScreen } from './locker';
 import { DIFFS, Spec, begin, countUp, partyStage } from './game';
@@ -198,6 +199,7 @@ export function partyResult(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'pside' },
+        reelCard(again),
         h('div', { class: 'panel' }, h('h3', null, 'TONIGHT', h('em', null, `${p.w} W · ${p.l} L${p.best ? ` · BEST +${p.best}` : ''}`)), track(p.w, won), got.newBest ? h('div', { class: 'pnb' }, `BIGGEST WIN TONIGHT · +${got.best}`) : null),
         got.cut !== undefined
           ? h('button', { class: 'panel pfit new', onclick: () => (audio.play('confirm'), lockerScreen(again, 'cut')) }, h('div', null, h('h3', null, 'NEW JERSEY'), h('b', null, CUT_NAMES[got.cut]), h('small', null, 'IN YOUR LOCKER ▶')))
