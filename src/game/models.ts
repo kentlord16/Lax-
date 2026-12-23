@@ -1,4 +1,4 @@
-// Rinkside props and the crowd, built in Blender (tools/blender/append.py). The players are in crew3.ts.
+// Rinkside props, built in Blender (tools/blender/append.py). The players are in crew3.ts, the stands in crowd3.ts.
 
 export interface SkinMesh {
   nv: number;

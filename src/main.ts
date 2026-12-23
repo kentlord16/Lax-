@@ -4,6 +4,7 @@ import './styles.css';
 import { applyAudioSettings, titleScreen } from './ui/menus';
 import { getModels } from './game/models';
 import { getCrew } from './game/crew3';
+import { getCrowd } from './game/crowd3';
 import { getCity } from './game/city3';
 import { save, takeLinkParam } from './store';
 import { setGfx } from './game/render';
@@ -21,6 +22,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureConte
 void getCity();
 void getModels();
 void getCrew();
+void getCrowd();
 initAds();
 
 // Safe-area insets as plain numbers for the canvas-drawn controls.

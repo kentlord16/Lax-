@@ -1546,6 +1546,7 @@ export class Match {
           fx.flashColor = kit.c1;
           fx.kick(1);
           fx.hype = 1;
+          fx.roar(t, 1);
           fx.net[t === 0 ? 1 : 0] = 1;
           // your own way of celebrating, if you've earned one; paper and flares otherwise
           const bl = t === 0 && this.me >= 0 && this.r.gl ? blastById(this.o.blast).id : 'std';
@@ -1643,6 +1644,7 @@ export class Match {
             buzz([40, 30, 80]);
           } else if (p) fx.pop(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
           this.lastShot = '';
+          if (p) fx.roar(p.team, 0.55);
           if (p?.tr === 'wall') this.traitPop(p.id);
           fx.hype = Math.min(1, fx.hype + 0.35);
           fx.kick(0.3);
@@ -1672,6 +1674,7 @@ export class Match {
             if (ours) this.feats.lay++;
             fx.pop(e.x!, e.y!, pick(['SOLD OUT!', 'ATE IT!', 'LAID OUT!']), ours ? '#3cf0ff' : '#ff4a3a', 1.15, 8);
             fx.hype = Math.min(1, fx.hype + 0.45);
+            if (p) fx.roar(p.team, 0.7);
             fx.kick(0.45);
             sfx('cheer', ours || this.me < 0 ? 0.7 : 0.3);
             if (Math.random() < 0.7) say(pick(['He sold out for that one!', 'Laid out and blocked it!', 'What a block!', 'Took one for the team!']), true);
@@ -1775,6 +1778,7 @@ export class Match {
             fx.pop(e.x!, e.y!, sky ? pick((e.v || 0) > 2 ? ['HEAD OVER HEELS!', 'SENT HIM FLYING!', 'WHERE DID HE GO?!'] : ['OFF HIS FEET!', 'LAUNCHED!', 'GOOD NIGHT!']) : boards ? 'INTO THE BOARDS!' : pick(HIT_WORDS), '#ffe14a', sky ? 1.5 : 1.25, sky ? 15 : undefined);
             if (p?.tr === 'enforcer') this.traitPop(p.id);
             fx.hype = Math.min(1, fx.hype + 0.5);
+            if (p) fx.roar(p.team, sky ? 0.74 : 0.6);
             fx.dust(e.x!, e.y!, 8, this.o.arena.dust);
             sfx('ooh', 0.9);
             if (Math.random() < 0.45) say(pick(HIT_SAY));
@@ -1791,6 +1795,7 @@ export class Match {
           const w = e.t!;
           fx.banner(w === 0 ? `${this.nm(e.p!)} WINS THE SCRAP` : `${this.nm(e.p!)} WINS THE SCRAP`, s.P[e.p!].st === PS.BOX ? 'BOTH SIT 30 SECONDS · ' + (w === 0 ? 'YOUR GRIT IS FULL' : 'THEIR GRIT IS FULL') : w === 0 ? 'YOUR GRIT IS FULL' : 'THEIR GRIT IS FULL', '#16171b', w === 0 ? '#2bd65b' : '#ff4a3a', true, 2.4);
           fx.hype = 1;
+          fx.roar(w, 1);
           sfx(w === 0 ? 'cheer' : 'boo');
           break;
         }
@@ -1990,6 +1995,7 @@ export class Match {
         case 'final': {
           const w = e.t!;
           const so = s.so && !s.cfg.shootout ? soTally(s) : null;
+          fx.roar(w, 2);
           if (w === 0 && this.o.trophy && this.me >= 0) {
             // the lift: your top scorer gets the cup, the camera goes to him, gold everywhere
             let best = -1;
@@ -2047,6 +2053,7 @@ export class Match {
           const t = e.t!;
           const rage = e.v === 2;
           if (t === 0) this.feats.grit++;
+          fx.roar(t, rage ? 1 : 0.7);
           if (rage) {
             fx.banner('RAMPAGE!', `${this.o.teams[t].name.toUpperCase()} CAN'T BE STOPPED`, '#b3001e', '#ffe14a', true, 2.2);
             fx.flash = 0.75;

@@ -4,6 +4,7 @@
 // canvas with flat shadows on the floor.
 
 import { CREW_ATTR, CREW_DVS, CREW_FS, CREW_UNI, CREW_VS, Crew, type CrewPack } from './crew3';
+import { Crowd, CROWD_ATTR, CROWD_UNI, CROWD_VS, type Mood } from './crowd3';
 import { Fall, Motes } from './motes3';
 
 export type V3 = [number, number, number];
@@ -687,6 +688,8 @@ export class GL3 {
   private sprog!: Prog;
   private cmain: Prog | null = null;
   private cdepth: Prog | null = null;
+  private stands: Prog | null = null;
+  private view: M4 = new Float32Array(16);
   /** The players' own meshes and shader, once they have arrived (WebGL2 only). */
   crew: Crew | null = null;
   private down!: Prog;
@@ -797,6 +800,7 @@ export class GL3 {
       UNI,
       ['aP', 'aN', 'aU', 'aC', 'aF', 'aO'],
     );
+    this.stands = null;
     const pk = this.crew?.pack;
     if (pk) {
       // after a lost context: everything goes up to the card again
@@ -1078,6 +1082,7 @@ export class GL3 {
     const g2 = this.g2;
     this.li = li;
     this.fr = o;
+    this.view = vp;
     if (!this.direct && g2) {
       this.targets();
       g2.bindFramebuffer(g2.FRAMEBUFFER, this.ms!.fb);
@@ -1363,6 +1368,19 @@ export class GL3 {
     gl.uniform1f(u.uK, 0);
     gl.uniform1f(u.uFloor, 0);
     gl.disable(gl.BLEND);
+  }
+
+  /** Everyone in the stands. */
+  crowd(c: Crowd, m: Mood) {
+    if (!this.g2) return;
+    const pr = (this.stands ??= this.prog(CROWD_VS, FS, [...UNI, ...CROWD_UNI], CROWD_ATTR));
+    const gl = this.gl;
+    this.light(pr, this.view, this.li, this.fr);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, c.signs);
+    gl.uniform1f(pr.u.uUseTex, 1);
+    c.draw(pr.u, m, this.view, this.fr.eye, this.q);
+    gl.useProgram(this.main.p);
   }
 
   /** Every player whose turn it is this frame (see Crew.put). */

@@ -15,7 +15,9 @@ import { BAG_LOOK, BagShow } from './bagshow';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
-import { shortName } from '../data/teams';
+import { Crowd, Fan, getCrowd, Mood, peekCrowd, signSheet } from './crowd3';
+import { shortName, TEAMS } from '../data/teams';
+import { STAGE_ARENA } from '../turf';
 
 const SKINS = ['#f1cdb4', '#dcb193', '#c1926d', '#976a4d', '#6f4b37', '#4c3327'];
 const HAIRS = ['#1a1512', '#2a211b', '#3b2a1e', '#5a3a22', '#8a6a3a', '#c9a35a'];
@@ -237,6 +239,12 @@ export class Scene3 {
   useMdl = true;
   private bm = new Float32Array(21);
   private subs: Sub[] = [];
+  /** Everyone in the stands (WebGL2), how far out of their seats each lot are, and the wave: how far round, how big. */
+  private crowd: Crowd | null = null;
+  private loud: [number, number, number] = [0, 0, 0];
+  private lap = 0;
+  private lapA = 0;
+  private gone = false;
   /** Each man's cloth: where it hangs off him, and how fast it's moving. */
   private sway: { p: V3; v: V3 }[] = [];
   /** Head size (a street rule turns this up). */
@@ -330,6 +338,9 @@ export class Scene3 {
 
   dispose() {
     const gl = this.gl;
+    this.gone = true;
+    this.crowd?.free();
+    this.crowd = null;
     for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB]) if (b) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
@@ -682,43 +693,67 @@ export class Scene3 {
     const dull = ['#2b2d33', '#4a4038', '#5a5f66', '#3a4654', '#6d5a48', '#8a7a6a'].map((s) => rgba(s));
     const hairs = ['#2a211b', '#1a1512', '#5a3a22', '#8a6a3a', '#c9a35a', '#3b3b3b'].map((s) => rgba(s));
     const pants = ['#24262b', '#2f3a4a', '#3a3430', '#1c1d21', '#4a4a50'].map((s) => rgba(s));
-    const fan = (x: number, y: number, z: number, lo = false) => {
+    const live = !!gl.g2;
+    const seats: Fan[] = [];
+    const flags: Fan[] = [];
+    // whose floor is it? they bring more people
+    const own = this.teams.map((t) => STAGE_ARENA[TEAMS.findIndex((q) => q.id === t.id)] === a.id);
+    const lean = own[0] === own[1] ? 0 : own[0] ? 0.22 : -0.22;
+    /** A seat with somebody in it: the first crew's people round the net they shoot at, the other crew's round theirs, and mixed between. */
+    const sit = (x: number, y: number, z: number, row: number) => {
+      const end = Math.abs(x) > HL;
+      const along = x / (HL - 14);
+      const f: [number, number] = end ? [-Math.sign(x), 0] : [0, -Math.sign(y)];
+      const sec = end ? (x > 0 ? 9 : 8) : (y < 0 ? 0 : 4) + Math.min(3, Math.floor((along * 0.5 + 0.5) * 4));
+      const side = R() < 0.26 ? 2 : R() < Math.min(0.94, Math.max(0.06, 0.5 + along * 1.1 + lean)) ? 0 : 1;
+      const cold = a.backdrop === 'pines';
+      const kind = (side === 2 ? [0, 0, 0, 1, 1, 2, 3, 3] : cold ? [0, 0, 1, 1, 1, 1, 3, 4] : [0, 0, 1, 2, 2, 2, 3, 3, 3, 4, 4])[Math.floor(R() * (side === 2 || cold ? 8 : 11))];
+      const an = (R() - 0.5) * 0.3;
+      const skin = Math.floor(R() * 6);
+      const hair = () => hairs[Math.floor(R() * (skin > 2 ? 2 : hairs.length))];
+      const fan: Fan = {
+        at: G(x, y, z),
+        f: [f[0] * Math.cos(an) - f[1] * Math.sin(an), f[0] * Math.sin(an) + f[1] * Math.cos(an)],
+        k: 0.9 + R() * 0.17,
+        kind,
+        side,
+        nerve: side === 2 ? 0.2 + R() * 0.8 : 0.04 + R() * 0.86,
+        ph: R() * 6.28,
+        col: [rgba('#fff'), rgba(SKINS[skin]), pants[Math.floor(R() * pants.length)], hair(), rgba('#fff')],
+        sec,
+      };
+      const dim = (c: RGBA) => mul(c, 0.82 + R() * 0.24);
+      const hat = kind === 1 || kind === 3 || kind === 4;
+      if (side === 2) {
+        fan.col[0] = dim(dull[Math.floor(R() * dull.length)]);
+        fan.col[4] = dim(dull[Math.floor(R() * dull.length)]);
+        if (hat) fan.col[3] = dim(dull[Math.floor(R() * dull.length)]);
+      } else {
+        const kit = this.kits[side];
+        const [c1, c2] = [rgba(kit.c1), rgba(kit.c2)];
+        const flip = R() < 0.24;
+        // jerseys the way the crew wear them (now and then the away one); hoodies and coats mostly in the colours too
+        fan.col[0] = dim(kind < 2 && R() < 0.3 ? dull[Math.floor(R() * dull.length)] : flip ? c2 : c1);
+        fan.col[4] = kind === 4 ? (lum3(c2) > lum3(c1) ? c2 : c1) : flip ? c1 : c2;
+        if (hat) fan.col[3] = dim(R() < 0.6 ? c1 : R() < 0.5 ? c2 : dull[0]);
+      }
+      // a sign here and there, near enough the front to read
+      if (row < 4 && R() < 0.07) {
+        fan.kind = 5;
+        fan.sign = side === 2 ? 6 + Math.floor(R() * 2) : side + 2 * Math.floor(R() * 3);
+        if (hat) fan.col[3] = hair();
+      }
+      seats.push(fan);
+    };
+    const full = live ? Math.min(0.97, a.crowd + 0.18) : a.crowd;
+    const fan = (x: number, y: number, z: number, row = 0) => {
+      if (live) return sit(x, y, z, row);
       const g = og();
       const q = R();
       const col = q < 0.62 ? dull[Math.floor(R() * dull.length)] : q < 0.82 ? rgba(this.kits[0].c1) : rgba(this.kits[1].c1);
       const fl = 10 + Math.floor(R() * 40);
       const sk = rgba(SKINS[Math.floor(R() * 6)]);
       const tall = 0.85 + R() * 0.3;
-      const M = this.mdl;
-      if (M) {
-        // Blender fan facing the rink; a hat now and then in a team colour
-        const pr = R();
-        const nm = pr < 0.55 ? 'fanA' : pr < 0.8 ? 'fanC' : 'fanB';
-        // back rows get the lighter cut of the same pose
-        const mesh = (lo && M.m[nm + 'lo']) || M.m[nm];
-        const fx = Math.abs(x) > HL ? -Math.sign(x) : 0;
-        const fy = fx ? 0 : -Math.sign(y);
-        const rx = fy;
-        const ry = -fx;
-        const hr = R();
-        const cols: RGBA[] = [col, sk, pants[Math.floor(R() * pants.length)], hr < 0.15 ? rgba(this.kits[0].c1) : hr < 0.22 ? rgba(this.kits[1].c1) : hairs[Math.floor(R() * hairs.length)]];
-        const k = 1.32 * tall;
-        if (g.full(mesh.nv, mesh.ni)) return;
-        const base = g.nv;
-        const { pos, nrm, zone } = mesh;
-        for (let i = 0; i < mesh.nv; i++) {
-          const lx = pos[i * 3] * k;
-          const ly = pos[i * 3 + 1] * k;
-          const lz = pos[i * 3 + 2] * k;
-          const nx = nrm[i * 3];
-          const ny = nrm[i * 3 + 1];
-          const nz = nrm[i * 3 + 2];
-          g.vert(G(x + fx * lx + rx * lz, y + fy * lx + ry * lz, z + ly), [fx * nx + rx * nz, ny, fy * nx + ry * nz], -1, -1, cols[zone[i]], fl, mesh.ao[i]);
-        }
-        for (let j = 0; j < mesh.ni; j++) g.i[g.ni + j] = base + mesh.idx[j];
-        g.ni += mesh.ni;
-        return;
-      }
       g.tube(G(x, y, z), G(x, y, z + 2.3 * tall), null, 0.62, 0.5, 0.78, 0.52, mul(col, 0.8), 6, false, fl, col);
       g.ball(G(x, y, z + 2.95 * tall), 0.48, sk, 6, 4, fl);
       const hat = R();
@@ -761,7 +796,7 @@ export class Scene3 {
           const z = 0.4 + r * 1.75;
           run(0, y, z, -sd * (Math.PI / 2), side * 2);
           for (const ex of [-side, side]) og().abox(G(ex, y, z / 2), 0.08, z / 2, 1.35, frame);
-          for (let x = -HL + 14; x < HL - 14; x += 2.5) if (R() < a.crowd) fan(x + (r % 2) * 1.2, y, z, r >= 2);
+          for (let x = -HL + 14; x < HL - 14; x += 2.5) if (R() < full) fan(x + (r % 2) * 1.2, y, z, r);
         }
         // back wall and a guard rail along the top row
         const yb = sd * (HW + 5.5 + (rows - 1) * 2.7 + 1.4);
@@ -780,7 +815,8 @@ export class Scene3 {
         run(-x, 0, z, 0, half * 2);
         for (const sx of [-1, 1]) for (const ey of [-half, half]) og().abox(G(sx * x, ey, z / 2), 1.35, z / 2, 0.08, frame);
         for (let y = -HW + 16; y < HW - 16; y += 2.5) {
-          if (R() < a.crowd) fan(x, y + (r % 2) * 1.2, z, r >= 1);
+          if (R() < full) fan(x, y + (r % 2) * 1.2, z, r);
+          if (live && R() < full) fan(-x, y + (r % 2) * 1.2, z, r);
         }
       }
     };
@@ -795,7 +831,7 @@ export class Scene3 {
           const y = sd * (HW + 5.5 + r * 2.7);
           const z = 0.4 + r * 1.75;
           og().abox(G(0, y, z / 2), HL - 12, z / 2, 1.35, mul(stepC, 1 - r * 0.04));
-          for (let x = -HL + 14; x < HL - 14; x += 2.5) if (R() < a.crowd) fan(x + (r % 2) * 1.2, y, z);
+          for (let x = -HL + 14; x < HL - 14; x += 2.5) if (R() < full) fan(x + (r % 2) * 1.2, y, z, r);
         }
       }
       // behind the far net
@@ -805,11 +841,39 @@ export class Scene3 {
         og().abox(G(x, 0, z / 2), 1.35, z / 2, HW - 14, mul(stepC, 1 - r * 0.04));
         og().abox(G(-x, 0, z / 2), 1.35, z / 2, HW - 14, mul(stepC, 1 - r * 0.04));
         for (let y = -HW + 16; y < HW - 16; y += 2.5) {
-          if (R() < a.crowd) fan(x, y + (r % 2) * 1.2, z);
+          if (R() < full) fan(x, y + (r % 2) * 1.2, z, r);
         }
       }
     };
-    stand(a.backdrop === 'stands' ? 8 : a.crowd > 0.5 ? 5 : 3, a.backdrop === 'stands');
+    const rows = a.backdrop === 'stands' ? 8 : a.crowd > 0.5 ? 5 : 3;
+    stand(rows, a.backdrop === 'stands');
+    if (live) {
+      // the big flags, from the back row: each crew's over its own people
+      for (const t of [0, 1])
+        for (const sd of [-1, 1])
+          for (let i = 0; i < 2; i++) {
+            const x = (t ? -1 : 1) * (26 + i * 34 + R() * 12);
+            const kit = this.kits[t];
+            flags.push({
+              at: G(x, sd * (HW + 5.5 + (rows - 1) * 2.7), 0.4 + (rows - 1) * 1.75 + 2.6),
+              f: [0, -sd], k: 1.1, kind: 0, side: t as 0 | 1, nerve: 0, ph: R() * 6.28, sec: 10,
+              col: [rgba(kit.c1), rgba('#fff'), rgba('#fff'), rgba('#fff'), rgba(kit.c2)],
+            });
+          }
+      const star = (t: number) => {
+        const p = this.teams[t].roster.slice(0, 5).sort((p, q) => q.a.sht + q.a.pow - p.a.sht - p.a.pow)[0];
+        return `#${p?.num ?? 1}`;
+      };
+      const nm = (t: number) => this.teams[t].name.replace(/^The /, '').toUpperCase();
+      const make = () => {
+        const pk = peekCrowd();
+        if (!pk || this.gone || !gl.g2) return;
+        const c = signSheet([nm(0), nm(1)], [star(0), star(1)], [[this.kits[0].c1, this.kits[0].c2], [this.kits[1].c1, this.kits[1].c2]], FONT2, R);
+        this.crowd = new Crowd(gl.g2, pk, seats, flags, gl.texture(c));
+      };
+      if (peekCrowd()) make();
+      else getCrowd().then(make);
+    }
 
     // rinkside: both benches with the subs sat on them, the penalty boxes and the timekeeper's table between
     if (this.mdl) {
@@ -2541,6 +2605,27 @@ export class Scene3 {
     gl.men();
   }
 
+  /** What the stands are doing: who's up, what they're watching, and the wave. */
+  private mood(v: RView, dt: number): Mood {
+    const { fx, loud } = this;
+    const s = v.s;
+    // the last minute of a close one: nobody can sit down
+    const late = s.phase === PH.PLAY && !this.demo && s.q >= 3 && s.clock < 40 && Math.abs(s.score[0] - s.score[1]) < 2;
+    const base = late ? 0.52 : this.arena.party ? 0.36 : 0.05;
+    for (const t of [0, 1, 2] as const) {
+      const glum = t === 2 ? 0 : fx.glum[t];
+      const to = Math.min(1, Math.max(base * (1 - glum), fx.cheer[t], fx.hype * 0.52 * (1 - glum)));
+      // up in a flash, down in their own time
+      loud[t] += (to - loud[t]) * (1 - Math.exp(-dt * (to > loud[t] ? 7 : 1.3)));
+    }
+    const wave = s.phase === PH.QEND && !this.demo;
+    if (wave || this.lapA > 0.01) this.lap += dt * 0.24;
+    this.lapA = Math.max(0, Math.min(1, this.lapA + (wave ? dt * 2 : -dt * 1.5)));
+    if (!this.lapA) this.lap = 0.1;
+    const m = this.star >= 0 && v.mode === 3 ? v.P[this.star] : null;
+    return { up: loud, ball: m ? [m.x, 4, m.y, 0.8] : [s.ball.x, s.ball.z, s.ball.y, 0.85], wave: [this.lap, this.lapA], head: this.headK };
+  }
+
   draw(v: RView, dt: number, ex: Extra) {
     const gl = this.gl;
     if (gl.lost) return;
@@ -2842,6 +2927,7 @@ export class Scene3 {
     gl.dof = close ? { at: Math.max(cn ? 6 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
+    if (this.crowd) gl.crowd(this.crowd, this.mood(v, dt));
     const gloss = this.refl ? (this.slicks.length ? 0.95 : GLOSS[this.arena.surface]) : 0;
     if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5], ...(this.bagB?.n ? ([[this.bagB, 5]] as [Batch, number][]) : [])], gloss);
     else gl.floor(this.floorB);

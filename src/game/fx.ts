@@ -56,6 +56,19 @@ export class Fx {
   flash = 0;
   flashColor = '#fff';
   hype = 0; // crowd excitement 0..1
+  /** On top of that, each crew's own people and everyone else: on their feet, or (the first two) with nothing to cheer. */
+  cheer: [number, number, number] = [0, 0, 0];
+  glum: [number, number] = [0, 0];
+  /** Something for team `t`'s people to get up for. A big one sits the others down. */
+  roar(t: number, v = 1) {
+    if (t !== 0 && t !== 1) return;
+    this.cheer[t] = Math.max(this.cheer[t], v);
+    this.cheer[2] = Math.max(this.cheer[2], v * 0.6);
+    if (v < 0.75) return;
+    this.glum[t] = 0;
+    this.glum[1 - t] = 1;
+    this.cheer[1 - t] = 0;
+  }
   rattle = 0; // glass / fence shake
   net: [number, number] = [0, 0]; // net ripple per end (index 0 = -x goal)
   shootT: number[] = new Array(12).fill(0);
@@ -234,6 +247,8 @@ export class Fx {
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 2.2);
     this.hype = Math.max(0, this.hype - dt * 0.18);
+    for (let i = 0; i < 3; i++) this.cheer[i] = Math.max(0, this.cheer[i] - dt * 0.15);
+    for (let i = 0; i < 2; i++) this.glum[i] = Math.max(0, this.glum[i] - dt * 0.17);
     this.rattle = Math.max(0, this.rattle - dt * 2);
     this.zoomKick = Math.max(0, this.zoomKick - dt * 1.5);
     this.net[0] = Math.max(0, this.net[0] - dt * 1.4);

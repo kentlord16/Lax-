@@ -186,6 +186,7 @@ export class Theatre {
       fx.flashColor = i ? '#ffffff' : kit.c1;
       fx.kick(i ? 0.5 : 1);
       fx.hype = 1;
+      fx.roar(d > 0 ? 0 : 1, 1);
       if (blast !== 'std') blastAt(fx, blast, d * GOAL_X, 0, -d, cols);
       else fx.confetti(d * (GOAL_X - 3), 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a']);
     });
