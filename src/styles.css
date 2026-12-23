@@ -607,68 +607,84 @@ button {
   background: #000;
   flex-direction: row;
   overflow: hidden;
+  --strip: calc(26px + var(--sab));
 }
 .versus .side {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0 5vw;
-  position: relative;
+  position: absolute;
+  top: 0;
+  bottom: var(--strip);
+  width: 54%;
+  overflow: hidden;
   animation: slam 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
-.versus .side.b {
-  text-align: right;
-  align-items: flex-end;
-  animation-name: slamr;
-  clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%);
-  margin-left: -6vw;
-}
 .versus .side.a {
-  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+  left: 0;
+  clip-path: polygon(0 0, 100% 0, 85% 100%, 0 100%);
+}
+.versus .side.b {
+  right: 0;
+  animation-name: slamr;
+  clip-path: polygon(15% 0, 100% 0, 100% 100%, 0 100%);
 }
 @keyframes slam {
   from {
     transform: translateX(-100%);
   }
 }
-/* stripes, a spotlight and a team-colour band give each half some texture */
+/* stripes and a spotlight give each half some texture */
 .versus .side::before {
   content: '';
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.22), transparent 62%),
+    radial-gradient(ellipse at 50% 38%, rgba(255, 255, 255, 0.3), transparent 60%),
     repeating-linear-gradient(-62deg, rgba(0, 0, 0, 0.1) 0 14px, transparent 14px 34px),
-    linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.35));
+    linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 30%, transparent 55%, rgba(0, 0, 0, 0.35));
   pointer-events: none;
 }
+/* a light runs across them once they've landed */
 .versus .side::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 10px;
-  background: var(--c2);
-  box-shadow: 0 -3px 0 rgba(0, 0, 0, 0.5);
+  inset: 0;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.34) 50%, transparent 58%);
+  mix-blend-mode: overlay;
+  transform: translateX(-100%);
+  animation: vsweep 0.9s 0.55s ease-out both;
+  pointer-events: none;
 }
-.versus .side > * {
-  position: relative;
+@keyframes vsweep {
+  to {
+    transform: translateX(100%);
+  }
 }
 .versus .side .hero {
   position: absolute;
   bottom: 0;
-  height: 92%;
-  aspect-ratio: 3 / 4;
+  height: 100%;
+  aspect-ratio: 1.12;
   pointer-events: none;
-  animation: rise 0.5s 0.15s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9)) drop-shadow(0 10px 16px rgba(0, 0, 0, 0.45));
+  animation: vrise 0.45s 0.12s cubic-bezier(0.2, 1.2, 0.4, 1) both, vpush 4s 0.57s ease-out forwards;
 }
 .versus .side.a .hero {
-  right: 6%;
+  left: calc(42% - 56vh * 0.92);
+  transform-origin: 50% 100%;
 }
 .versus .side.b .hero {
-  left: 12%;
+  right: calc(42% - 56vh * 0.92);
+  transform-origin: 50% 100%;
+}
+@keyframes vrise {
+  from {
+    transform: translateY(24%);
+    opacity: 0;
+  }
+}
+@keyframes vpush {
+  to {
+    transform: scale(1.045);
+  }
 }
 @keyframes rise {
   from {
@@ -678,22 +694,21 @@ button {
 }
 .versus .side .mark {
   position: absolute;
-  top: 50%;
-  transform: translateY(-54%);
+  top: 2vh;
   font-family: var(--head);
   font-style: italic;
-  font-size: 46vh;
+  font-size: 58vh;
   line-height: 1;
-  opacity: 0.1;
+  opacity: 0.12;
   pointer-events: none;
   letter-spacing: -0.04em;
   animation: drift 3.2s linear;
 }
 .versus .side.a .mark {
-  left: 2vw;
+  left: 1vw;
 }
 .versus .side.b .mark {
-  right: 2vw;
+  right: 1vw;
   animation-direction: reverse;
 }
 @keyframes drift {
@@ -709,41 +724,112 @@ button {
     transform: translateX(100%);
   }
 }
+/* name, number and stars on a plate across the bottom */
+.versus .who {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 34px 13% 9px calc(16px + var(--sal));
+  color: #fff;
+  background: linear-gradient(180deg, transparent, rgba(6, 7, 10, 0.82) 42%, rgba(6, 7, 10, 0.94));
+  animation: rise 0.36s 0.3s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.versus .side.b .who {
+  flex-direction: row-reverse;
+  text-align: right;
+  padding: 34px calc(16px + var(--sar)) 9px 13%;
+}
+.versus .who > div:last-child {
+  min-width: 0;
+  flex: 1;
+}
 .versus h2 {
   font-family: var(--head);
   font-style: italic;
   font-weight: 400;
-  font-size: clamp(30px, 12vh, 64px);
+  font-size: clamp(24px, 9.4vh, 58px);
   margin: 0;
-  line-height: 0.9;
+  line-height: 1.02;
   text-transform: uppercase;
-  text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+  text-shadow: 2px 3px 0 #000;
 }
 .versus .hood {
   font-family: var(--mark);
-  font-size: clamp(13px, 4.4vh, 20px);
-  opacity: 0.9;
+  font-size: clamp(12px, 4vh, 20px);
+  line-height: 1.1;
+  color: color-mix(in srgb, var(--c1) 45%, #fff);
+  text-shadow: 1px 1px 0 #000;
 }
 .versus .o {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: clamp(48px, 15.5vh, 84px);
+  aspect-ratio: 1;
+  background: var(--c1);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55);
+  transform: skewX(-7deg);
   font-family: var(--head);
-  font-size: clamp(16px, 5vh, 24px);
-  margin-top: 6px;
-  opacity: 0.95;
+  line-height: 1;
+}
+.versus .o b {
+  font-weight: 400;
+  font-size: clamp(24px, 8.4vh, 46px);
+  color: #fff;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.75);
+}
+.versus .o small {
+  font-size: clamp(8px, 2.4vh, 12px);
+  letter-spacing: 1.4px;
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.75);
 }
 .versus .mid {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 40%;
   transform: translate(-50%, -50%) rotate(-8deg);
   font-family: var(--head);
   font-style: italic;
-  font-size: clamp(50px, 22vh, 120px);
+  font-size: clamp(56px, 26vh, 150px);
   color: #fff;
   text-shadow:
     5px 5px 0 #000,
-    -2px -2px 0 #000;
+    -2px -2px 0 #000,
+    0 0 30px rgba(0, 0, 0, 0.5);
   z-index: 3;
-  animation: pop 0.5s 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+  animation: pop 0.42s 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+}
+/* the ring it makes when it lands */
+.versus .mid::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.1em;
+  aspect-ratio: 1;
+  margin: -0.55em;
+  border: 0.09em solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+  animation: vring 0.5s 0.42s ease-out;
+}
+@keyframes vring {
+  from {
+    transform: scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
 }
 @keyframes pop {
   from {
@@ -753,41 +839,59 @@ button {
 }
 .versus .where {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(10px + var(--sab));
-  text-align: center;
+  left: 50%;
+  top: calc(8px + var(--sat));
+  transform: translateX(-50%) skewX(-10deg);
+  white-space: nowrap;
   z-index: 3;
+  background: rgba(8, 9, 12, 0.86);
+  border-bottom: 2px solid var(--y);
+  padding: 4px 16px 3px;
   font-family: var(--head);
   letter-spacing: 1px;
-  font-size: 14px;
-  text-shadow: 2px 2px 0 #000;
+  font-size: 13px;
+  animation: fade 0.3s 0.35s backwards;
 }
 .versus .where b {
   color: var(--y);
   font-weight: 400;
 }
-.versus .where span {
-  display: block;
-  font-family: system-ui, sans-serif;
-  font-size: 12px;
-  color: #ddd;
-  letter-spacing: 0;
-  margin-top: 2px;
-}
-
-.versus .tapgo {
+.versus .vtip {
   position: absolute;
-  right: calc(14px + var(--sar));
-  bottom: calc(46px + var(--sab));
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--strip);
+  padding: 0 calc(14px + var(--sar)) var(--sab) calc(16px + var(--sal));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #0b0c0f;
+  color: #d9dce3;
+  font-size: 12.5px;
   z-index: 3;
+}
+.versus .vtip b {
   font-family: var(--head);
-  font-size: 13px;
+  font-weight: 400;
   letter-spacing: 1px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  border-left: 3px solid var(--y);
-  padding: 4px 10px;
+  color: #111;
+  background: var(--y);
+  padding: 0 7px;
+  transform: skewX(-10deg);
+}
+.versus .vtip span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.versus .tapgo {
+  font-family: var(--head);
+  font-style: normal;
+  letter-spacing: 1px;
+  color: var(--y);
+  white-space: nowrap;
   animation:
     fade 0.3s 0.7s backwards,
     tapPulse 0.9s 1s ease-in-out infinite alternate;
@@ -1672,7 +1776,7 @@ input[type='color'] {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(12px + var(--sat));
+  top: calc(40px + var(--sat));
   z-index: 3;
   display: flex;
   justify-content: center;
@@ -2091,13 +2195,13 @@ input[type='color'] {
 /* ---- signature traits */
 .versus .trs {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  margin-top: 4px;
   font-size: clamp(10px, 3vh, 13px);
 }
 .versus .side.b .trs {
-  align-items: flex-end;
+  justify-content: flex-end;
 }
 .versus .trs span {
   background: rgba(10, 11, 14, 0.78);
@@ -2615,11 +2719,12 @@ input.codein {
   background: var(--g);
   padding: 1px 5px;
 }
-.passstrip em.dot {
+.passstrip em.can {
   background: none;
   color: var(--g);
-  font-size: 10px;
-  animation: blink 1.2s steps(2) infinite;
+  border: 1px solid currentColor;
+  font-size: 10.5px;
+  white-space: nowrap;
 }
 .passstrip .arr {
   color: var(--dim);
@@ -7582,10 +7687,13 @@ video.reel {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 2px 18px;
+  gap: 2px 5px;
 }
 .vjobs > div {
   color: #dfe2ea;
+  background: rgba(8, 9, 12, 0.72);
+  padding: 2px 9px 2px 7px;
+  transform: skewX(-10deg);
 }
 
 /* ------------------------------------------------------------ one of theirs comes over */

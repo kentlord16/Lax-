@@ -31,7 +31,7 @@ const FONT = '"Anton", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
 /** What a menu picture is of: all of him, head and shoulders, the shirt, or just the helmet. */
-export type Shot = 'body' | 'bust' | 'shirt' | 'lid';
+export type Shot = 'body' | 'bust' | 'fight' | 'shirt' | 'lid';
 /** How far off the scorer the goal camera starts; it creeps in from there. */
 const GOAL_DIST = 30;
 
@@ -1683,9 +1683,11 @@ export class Scene3 {
         tilt = this.downDir[p.id] * (Math.PI / 2 - 0.06) * Math.min(1, s3 * 1.5) + turn * s3;
         if (u >= 1) tilt -= turn;
         hipH = (4.1 * (1 - s3) + 0.75 * s3) * hs + (this.flips[p.id] ? 4.2 : 2.9) * 4 * u * (1 - u);
+        // one hand's still got the stick, the other's grabbing at air
         const fl = Math.sin(v.t * 17) * 0.4;
-        B = [0.5, 5.4 + fl, 0.9 * h];
-        d = [0.4, 1, 0.6 * h + fl];
+        B = [0.45, 4.3 + fl * 0.5, 0.95 * h];
+        d = [0.25, 0.95, 0.75 * h + fl * 0.5];
+        free = [0.45, 5.2 - fl, -2.0 * h];
         trail = -0.7;
         // the thump comes when he lands, not when he's hit
         if (u0 < 0.97 && u >= 0.97) {
@@ -1703,15 +1705,16 @@ export class Scene3 {
       hipH = (4.1 * (1 - land) + 0.75 * land) * hs + leapZ(p);
       lean = -0.12;
       trail = 1;
+      // (the low hand stays out in front of his chin: behind his head, the arm would have to go through it)
       if (has) {
-        B = [-0.1, 5.7, 0.35 * h];
-        d = [-0.55, 0.85, 0.4 * h];
-        tw = 0.45 * h;
+        B = [0.72, 5.3, 0.12 * h];
+        d = [-0.5, 0.72, 0.78 * h];
+        tw = 0.5 * h;
       } else if (shoot > 0) {
         const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
-        B = mix([-0.1, 5.7, 0.35 * h], [1.15, 5.1, -0.1 * h], k);
-        d = mix([-0.55, 0.85, 0.4 * h], [0.85, 0.55, -0.35 * h], k);
-        tw = 0.45 * h * (1 - 2 * k);
+        B = mix([0.72, 5.3, 0.12 * h], [1.15, 5.1, -0.1 * h], k);
+        d = mix([-0.5, 0.72, 0.78 * h], [0.85, 0.55, -0.35 * h], k);
+        tw = 0.5 * h * (1 - 2 * k);
       } else {
         // nothing in it: reaching for the one on its way, or for the floor
         B = [0.85, 5.5, 0.1 * h];
@@ -2655,7 +2658,7 @@ export class Scene3 {
     const def = this.teams[p.team].roster[p.id % 6];
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
     // how high up him it looks, how far back it stands, how far above that the camera is
-    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9] }[shot];
+    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9] }[shot];
     const ty = at * S;
     const dist = far * S * (p.gk ? 1.08 : 1);
     this.look = [0, ty, 0];

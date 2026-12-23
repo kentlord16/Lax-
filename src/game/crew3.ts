@@ -188,7 +188,8 @@ void jersey(int part, vec2 q, inout vec3 c){
   float hem = mix(3.22, 3.12, uGk);
   float wid = mix(1.0, 1.16, uGk);
   bool slv = part == 3;
-  float left = vTg.w < 0.0 ? 1.0 : 0.0;
+  float left = slv && q.x > 2.0 ? 1.0 : 0.0;
+  q.x -= left * 4.0;
   float az = abs(q.x);
   float cuff = mix(0.90, 1.74, uGk);
   // the top of the body where the sleeve is sewn on: its seam is drawn, not left to the triangles
@@ -341,9 +342,11 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
     vec2 b = (m.rg * 2.0 - 1.0) * (fl > 5.5 && fl < 6.5 ? 1.8 : 1.0);
     vec3 t = normalize(vTg.xyz - n * dot(n, vTg.xyz));
     n = normalize(n * sqrt(max(0.06, 1.0 - dot(b, b))) + t * b.x + cross(n, t) * vTg.w * b.y);
-    ao *= 0.12 + 0.88 * cav * sqrt(cav);
-    // the seams between hard pads are dark cloth
-    if (z == ${C.GLOVE} || z == ${C.HELM} || z == ${C.PAD}) c.rgb *= 0.22 + 0.78 * smoothstep(0.12, 0.50, cav);
+    // the seams between hard pads are dark cloth (between fingers they're small, and black ones look like bits missing)
+    float lo = z == ${C.GLOVE} ? 0.45 : 0.12;
+    ao *= lo + (1.0 - lo) * cav * sqrt(cav);
+    if (z == ${C.GLOVE}) c.rgb *= 0.46 + 0.54 * smoothstep(0.05, 0.55, cav);
+    else if (z == ${C.HELM} || z == ${C.PAD}) c.rgb *= 0.22 + 0.78 * smoothstep(0.12, 0.50, cav);
   }
   if (!front) { n = -n; ao *= 0.3; }
   heat = kit(1);

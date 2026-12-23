@@ -3139,6 +3139,10 @@ export class Renderer {
     g.restore();
   }
 
+  /** How far the banner's slid down out of the way (0..1), and when it was last looked at. */
+  private bDrop = 0;
+  private bT = 0;
+
   private banners(v: RView) {
     const b = this.fx.banners[0];
     const g = this.ctx;
@@ -3151,12 +3155,20 @@ export class Renderer {
       const inn = Math.min(1, age / 0.22);
       const out = b.life < 0.25 ? b.life / 0.25 : 1;
       const e = 1 - Math.pow(1 - inn, 3);
-      const bh = (b.big ? 54 : 34) * ui;
-      const y = b.low ? H * 0.83 : this.gl ? H * (b.big ? 0.255 : 0.24) : H * (b.big ? 0.28 : 0.25);
+      // it slams in across the top, then once the camera's down with the scorers it gets out of their faces
+      const want = this.gl && b.big && !b.low && v.mode === 3 && age > 0.7 ? 1 : 0;
+      if (age < 0.12) this.bDrop = 0;
+      else this.bDrop += (want - this.bDrop) * (1 - Math.exp(-Math.max(0, Math.min(0.1, v.t - this.bT)) * 9));
+      this.bT = v.t;
+      const dr = this.bDrop;
+      const small = 1 - dr * 0.26;
+      const bh = (b.big ? 54 : 34) * ui * small;
+      const y0 = this.gl ? H * (b.big ? 0.255 : 0.24) : H * (b.big ? 0.28 : 0.25);
+      const y = b.low ? H * 0.83 : y0 + (H - 58 * ui - y0) * dr;
       const tc = lum2(b.color) > 0.62 ? '#111' : '#fff';
       g.font = `italic ${Math.round((b.big ? 42 : 22) * ui)}px ${FONT}`;
-      const tw = g.measureText(b.text).width;
-      const pw = Math.min(W - 40 * ui, tw + (b.big ? 110 : 64) * ui);
+      const tw = g.measureText(b.text).width * small;
+      const pw = Math.min(W - 40 * ui, tw + (b.big ? 110 : 64) * ui * small);
       const x0 = W / 2 - pw / 2;
       g.save();
       g.globalAlpha = out;
@@ -3194,7 +3206,7 @@ export class Renderer {
       // the word punches in
       const pop = age < 0.18 ? 1.7 - (age / 0.18) * 0.7 : age < 0.3 ? 1 + Math.sin(((age - 0.18) / 0.12) * Math.PI) * 0.06 : 1;
       g.translate(W / 2 + (1 - e) * W * 0.3, y + 1);
-      g.scale(pop, pop);
+      g.scale(pop * small, pop * small);
       g.lineWidth = 6;
       g.strokeStyle = 'rgba(0,0,0,0.5)';
       g.strokeText(b.text, 0, 0);

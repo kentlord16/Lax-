@@ -360,6 +360,10 @@ export class Fx {
 
   /** Flares and spark fountains at points along the boards (a goal). */
   flare(pts: { x: number; y: number }[], cols: string[], t = 2.6) {
+    // white smoke under floodlights is a hole in the picture: a pale crew's burns in their other colour
+    const pale = (c: string) => /^#[0-9a-f]{6}$/i.test(c) && Math.min(parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)) > 165;
+    const dyed = cols.filter((c) => !pale(c));
+    cols = dyed.length ? dyed : ['#9fb4d8', '#c9ccd6'];
     this.flares.push({ pts, cols, t, max: t });
   }
 

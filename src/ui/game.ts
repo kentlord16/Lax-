@@ -324,10 +324,24 @@ export function play(spec: Spec, again = false) {
   if (spec.bet && spec.bet > save.cash) spec.bet = 0;
   const [a, b] = spec.teams;
   const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
+  // each crew's top player, rendered in kit, squares up behind their name
+  const side = (t: TeamDef, k: string) => {
+    const cv = h('canvas', { class: 'hero' });
+    let best = 0;
+    for (let i = 1; i < 5; i++) if (overall(t.roster[i]) > overall(t.roster[best])) best = i;
+    requestAnimationFrame(() => portrait(cv, t, best, false, false, k === 'a' ? -0.5 : 0.8, 'fight'));
+    return h(
+      'div',
+      { class: `side ${k}`, style: `background:${t.c1};color:${tc(t.c1)};--c1:${t.c1};--c2:${t.c2}` },
+      h('div', { class: 'mark' }, t.abbr),
+      cv,
+      h('div', { class: 'who' }, h('div', { class: 'o' }, h('b', null, String(teamOverall(t))), h('small', null, 'OVR')), h('div', null, h('div', { class: 'hood' }, t.hood), h('h2', null, t.name), traitLine(t))),
+    );
+  };
   const el = scr(
     'versus',
-    h('div', { class: 'side a', style: `background:${a.c1};color:${tc(a.c1)};--c2:${a.c2}` }, h('div', { class: 'mark' }, a.abbr), h('div', { class: 'hood' }, a.hood), h('h2', null, a.name), h('div', { class: 'o' }, `${teamOverall(a)} OVR`), traitLine(a)),
-    h('div', { class: 'side b', style: `background:${b.c1};color:${tc(b.c1)};--c2:${b.c2}` }, h('div', { class: 'mark' }, b.abbr), h('div', { class: 'hood' }, b.hood), h('h2', null, b.name), h('div', { class: 'o' }, `${teamOverall(b)} OVR`), traitLine(b)),
+    side(a, 'a'),
+    side(b, 'b'),
     h('div', { class: 'mid' }, 'VS'),
     h(
       'div',
@@ -336,8 +350,8 @@ export function play(spec: Spec, again = false) {
       spec.kind === 'cup' && save.cup
         ? `  ·  ${CUP_LEVELS[save.cup.lvl].name} ${ROUND_NAMES[save.cup.round]}  ·  LEVEL AT THE HORN GOES TO A SHOOTOUT`
         : `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.raid ? `TURF WAR · ${DIFFS[spec.diff]}` : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
-      h('span', null, 'TIP: ' + TIPS[Math.floor(Math.random() * TIPS.length)]),
     ),
+    h('div', { class: 'vtip' }, h('b', null, 'TIP'), h('span', null, TIPS[Math.floor(Math.random() * TIPS.length)]), spec.kind !== 'online' ? h('i', { class: 'tapgo' }, 'TAP TO PLAY ▶') : null),
     h(
       'div',
       { class: 'stakes' },
@@ -345,16 +359,7 @@ export function play(spec: Spec, again = false) {
       spec.kind === 'league' && save.league ? h('span', null, `${DIVS[save.league.div]} · ROUND ${save.league.played + 1}`) : null,
       spec.bet ? h('span', { class: 'bet' }, spec.kind === 'online' ? `$${spec.bet} EACH · WINNER TAKES $${spec.bet * 2}` : `$${spec.bet} ON IT · A WIN PAYS +$${Math.round(spec.bet * (spec.odds ?? 1))}`) : null,
     ),
-    spec.kind !== 'online' ? h('div', { class: 'tapgo' }, 'TAP TO PLAY') : null,
   );
-  // each crew's top player, rendered in kit, squares up beside the VS
-  for (const [i, t] of [a, b].entries()) {
-    const cv = h('canvas', { class: 'hero' });
-    el.querySelector(i ? '.side.b' : '.side.a')!.prepend(cv);
-    let best = 0;
-    for (let k = 1; k < 5; k++) if (overall(t.roster[k]) > overall(t.roster[best])) best = k;
-    requestAnimationFrame(() => portrait(cv, t, best, false, false));
-  }
   mount(el);
   audio.play('bighit', { vol: 0.7 });
   setTimeout(() => audio.play('boards', { vol: 0.5 }), 300);

@@ -37,7 +37,7 @@ export function passStrip(onOpen: () => void) {
     h(
       'div',
       { class: 'psm' },
-      h('div', null, h('span', { class: 'psl' }, 'STREET PASS'), h('b', null, done ? 'MAXED' : `TIER ${t}`), (P.boost || 0) > 0 ? h('em', null, '2X') : boostReady() ? h('em', { class: 'dot' }, '●') : null),
+      h('div', null, h('span', { class: 'psl' }, 'STREET PASS'), h('b', null, done ? 'MAXED' : `TIER ${t}`), (P.boost || 0) > 0 ? h('em', null, '2X') : boostReady() ? h('em', { class: 'can' }, '2X ›') : null),
       h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(0.03, tierProgress(P.xp)) * 100}%` })),
     ),
     done ? h('span', { class: 'arr' }, '›') : rewardPic(REWARDS[t]),

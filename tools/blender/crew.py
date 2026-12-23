@@ -574,7 +574,8 @@ def sleeve_coords(P, J):
     q = PR - sh; b = q @ d
     r = q - b[:, None] * d
     a = np.arctan2(r @ f, r @ o) * .43
-    return np.stack([a * s, b], 1)
+    # (the left arm's is filed 4 along, so the kit can tell the two apart)
+    return np.stack([a * s + (s < 0) * 4, b], 1)
 
 
 def gather(ob, key, J, pre_at, side=1):
