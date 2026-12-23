@@ -2,7 +2,7 @@
 import { audio } from '../game/audio';
 import { CUTS, Clip, CutId } from '../game/clip';
 import { LOOKS, LookId } from '../game/clipart';
-import { Take, canShoot, shoot } from '../game/rec';
+import { Take, canShoot, canTakeTime, shoot } from '../game/rec';
 import { gfxQ } from '../game/render';
 import { Shape, Theatre } from '../game/theatre';
 import { shareUrl } from '../store';
@@ -136,7 +136,7 @@ export function theatreScreen(back: () => void) {
     const T = th;
     T.onCue = null;
     T.set(keep);
-    const big = gfxQ() > 1;
+    const big = gfxQ() > 1 && canTakeTime();
     T.size(big ? 1080 : 720, big ? 0.84 : 1);
     const c = kept[i];
     let got: Take | null = null;

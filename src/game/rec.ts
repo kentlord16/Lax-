@@ -28,6 +28,9 @@ interface Codecs {
 const LIVE = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 const liveType = () => (typeof MediaRecorder === 'undefined' ? '' : LIVE.find((t) => MediaRecorder.isTypeSupported(t)) || '');
 
+/** Frame by frame, sound and all: as big as you like. Otherwise it's filmed as it plays, so it has to keep up. */
+export const canTakeTime = () => typeof VideoEncoder !== 'undefined' && typeof AudioEncoder !== 'undefined';
+
 /** Is there any way to make a video on this device? */
 export function canShoot(): boolean {
   return typeof VideoEncoder !== 'undefined' || (!!liveType() && 'captureStream' in HTMLCanvasElement.prototype);
@@ -199,7 +202,8 @@ function live(o: Shoot, ctx: AudioContext | null): Promise<Take | null> {
 
 export async function shoot(o: Shoot, ctx: AudioContext | null): Promise<Take | null> {
   const c = await codecs(o.cv.width, o.cv.height, o.fps);
-  if (c)
+  // (iPhones could do the pictures long before they could do the sound: a clip nobody can hear isn't worth the wait)
+  if (c && (c.audio || !o.sound || !liveType()))
     try {
       return await byFrame(o, c);
     } catch (e) {
