@@ -2743,7 +2743,12 @@ function finalTick(s: S) {
   }
   cx = clamp(cx, -HL + 12, HL - 12);
   cy = clamp(cy, -HW + 8, HW - 8);
-  mob.forEach((p, i) => {
+  // round the back of him, open towards the middle of the floor, where a camera has room to see his face. From one side
+  // to the other as they come, so nobody has to cross
+  const back = Math.hypot(cx, cy) > 14 ? Math.atan2(cy, cx) : w === 0 ? 0 : Math.PI;
+  const across = (p: P) => (p.y - cy) * Math.cos(back) - (p.x - cx) * Math.sin(back);
+  const mates = mob.filter((p) => !(ls && p.id === ls.id && ls.team === w)).sort((a, b) => across(a) - across(b) || a.id - b.id);
+  mob.forEach((p) => {
     if (p.st === PS.LEAP) return;
     if (p.st === PS.DOWN) {
       p.stT -= DT;
@@ -2751,15 +2756,17 @@ function finalTick(s: S) {
       return;
     }
     const centre = ls && p.id === ls.id && ls.team === w;
-    const a = (i / mob.length) * Math.PI * 2 + 0.7;
-    const r = centre ? 0 : 3.6;
+    const i = mates.indexOf(p);
+    const a = back + (mates.length > 1 ? ((i / (mates.length - 1)) * 2 - 1) * 1.85 : 0.9);
+    const r = centre ? 0 : 3.8;
     steerTo(p, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 21);
     if (centre || Math.hypot(p.x - (cx + Math.cos(a) * r), p.y - (cy + Math.sin(a) * r)) < 3) p.st = PS.CELEB;
   });
   const g = goalieOf(s, w);
   if (g.st !== PS.BOX && s.pt > 0.25) g.st = PS.CELEB;
-  // the losers: heads down, off toward their bench
-  const bx = (1 - w === 0 ? -1 : 1) * 24;
+  // the losers: heads down, off toward their bench, and quicker about it while they're in the way of the pile
+  let bx = (1 - w === 0 ? -1 : 1) * 24;
+  if (Math.hypot(bx - cx, HW - 6 - cy) < 30) bx = cx > 0 ? -34 : 34;
   s.P.forEach((p, i) => {
     if (p.team === w || p.gk || p.st === PS.BOX || p.st === PS.LEAP) return;
     if (p.st === PS.DOWN) {
@@ -2768,7 +2775,19 @@ function finalTick(s: S) {
       return;
     }
     if (p.st === PS.CELEB) p.st = PS.FREE;
-    steerTo(p, bx + ((i % 6) - 2) * 4, HW - 6, 6);
+    const tx = bx + ((i % 6) - 2) * 4 - p.x;
+    const ty = HW - 6 - p.y;
+    const L = Math.hypot(tx, ty);
+    const d = Math.hypot(p.x - cx, p.y - cy) || 0.01;
+    const ox = (p.x - cx) / d;
+    const oy = (p.y - cy) / d;
+    const near = clamp((23 - d) / 8, 0, 1);
+    let ux = L > 0.6 ? tx / L : 0;
+    let uy = L > 0.6 ? ty / L : 0;
+    const out = near * (1.3 - Math.min(0, ux * ox + uy * oy));
+    ux += ox * out;
+    uy += oy * out;
+    steerTo(p, clamp(p.x + ux * 8, -HL + 5, HL - 5), clamp(p.y + uy * 8, -HW + 4, HW - 4), 5.5 + 9 * near);
   });
 }
 

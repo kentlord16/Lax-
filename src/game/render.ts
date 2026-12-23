@@ -1434,7 +1434,7 @@ export class Renderer {
       const a = Math.min(1, p.life / p.max);
       const x = q[0];
       const y = q[1];
-      if (p.kind === 1) {
+      if (p.kind === 1 || p.kind === 8) {
         g.strokeStyle = p.color;
         g.globalAlpha = a;
         g.lineWidth = Math.max(1.5, p.size * z);

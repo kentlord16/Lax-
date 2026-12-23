@@ -11,7 +11,7 @@ export interface Particle {
   max: number;
   size: number;
   color: string;
-  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire, 7 paint
+  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire, 7 paint, 8 a star off a rocket
   grav: number;
 }
 
@@ -71,6 +71,8 @@ export class Fx {
     this.glum[1 - t] = 1;
     this.cheer[1 - t] = 0;
   }
+  /** The whole place making something of it (0..1): headlights flashing, lamps, lights on wires. */
+  glee = 0;
   /** Cameras going off in the stands: how many (0 none .. 1 all of them). */
   snaps = 0;
   rattle = 0; // glass / fence shake
@@ -230,6 +232,12 @@ export class Fx {
       if (p.kind === 2 || p.kind === 5 || p.kind === 6) {
         p.vx *= 0.96;
         p.vy *= 0.96;
+      } else if (p.kind === 8) {
+        // out fast, then hanging on the air
+        const k = Math.exp(-dt * 2.5);
+        p.vx *= k;
+        p.vy *= k;
+        p.vz *= k;
       }
     }
     for (let i = this.pops.length - 1; i >= 0; i--) {
@@ -251,6 +259,7 @@ export class Fx {
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 2.2);
     this.hype = Math.max(0, this.hype - dt * 0.18);
+    this.glee = Math.max(0, this.glee - dt * 0.24);
     for (let i = 0; i < 3; i++) this.cheer[i] = Math.max(0, this.cheer[i] - dt * 0.15);
     for (let i = 0; i < 2; i++) this.glum[i] = Math.max(0, this.glum[i] - dt * 0.17);
     this.rattle = Math.max(0, this.rattle - dt * 2);

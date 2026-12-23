@@ -146,6 +146,8 @@ interface Pose {
   ls: number; // lay-out side, held for the length of the slide
   pf: number;
   hy: number;
+  /** How far his head's hung. */
+  nod: number;
   /** Longest dodge time seen this dodge: a wall spin starts longer. */
   dm: number;
   /** How far the lower hand has let go of the stick, 0..1. */
@@ -234,6 +236,7 @@ export class Scene3 {
   private men: readonly { id: number; x: number; y: number; team: number }[] = [];
   /** The scorer turning to play to the lens. */
   private showS = 0;
+  private mateS: number[] = new Array(12).fill(0);
   private wasGoal = false;
   private time = 0;
   private tex: WebGLTexture[] = [];
@@ -327,7 +330,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0 });
     this.li = lightFor(arena);
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
@@ -1845,9 +1848,9 @@ export class Scene3 {
         tw = 0.25 * h + st * 0.05;
       }
     } else if (celeb) {
-      // nobody drops to a knee on the run
+      // nobody drops to a knee on the run, or in the picture at the end
       const st3 = this.styles?.[p.id] ?? (p.id + s.score[0] + s.score[1]) % 3;
-      const style = moving && st3 === 2 ? 1 : st3;
+      const style = s.phase === PH.FINAL && p.id === s.lastScorer ? 0 : (moving || s.phase === PH.FINAL) && st3 === 2 ? 1 : st3;
       if (style === 0) {
         // both arms up: the stick in one, a fist going in the other
         B = [0.25, 5.75, 0.75 * h];
@@ -1952,6 +1955,45 @@ export class Scene3 {
       crouch = 0.5;
       lean = 0.78 + br;
     }
+    // it went in, or it's all over, and not for them
+    let nod = 0;
+    if (!v.replay && !has && !down && !leap && (p.st === PS.FREE || (p.gk && s.phase !== PH.PLAY && p.st !== PS.CELEB && p.st !== PS.BOX))) {
+      const by = v.P[s.lastScorer];
+      const sunk = s.phase === PH.FINAL ? s.winner === 1 - p.team : s.phase === PH.GOAL && !!by && by.team !== p.team && s.pt < (s.cfg.first ? 2.7 : 3.5);
+      const way = (p.id + s.score[0] + s.score[1]) % 3;
+      if (sunk && p.gk) {
+        B = [0.75, 2.75, 0.55 * h];
+        d = [0.6, -0.8, 0.2 * h];
+        nod = 1;
+        crouch = 0.1;
+        lean = 0.3;
+        kn = saveSide = wideSave = 0;
+      } else if (sunk && way === 0 && !moving) {
+        // bent over, hands on his knees
+        const br = Math.sin(v.t * 4.5 + p.id) * 0.04;
+        B = [0.75, 2.85 + br, -0.25 * h];
+        d = [0.55, -0.75, 0.35 * h];
+        crouch = 0.5;
+        lean = 0.78 + br;
+        nod = 0.7;
+      } else if (sunk && way === 1) {
+        // a glove to his helmet, stick dragging
+        B = [0.3, 3.05, 0.95 * h];
+        d = [0.42, -0.85, 0.3 * h];
+        free = [0.62, 6.15, -0.42 * h];
+        lean = 0.12;
+        crouch = 0.05;
+        nod = 0.7;
+      } else if (sunk) {
+        // arms hanging, looking at his shoes
+        B = [0.3, 3.05, 0.95 * h];
+        d = [0.42, -0.85, 0.3 * h];
+        free = [0.15, 2.95, -1.0 * h];
+        lean = 0.2;
+        crouch = 0.05;
+        nod = 1;
+      }
+    }
     if (moving && !has && !p.gk && !foC && p.st === PS.FREE && shoot <= 0) {
       // carry rhythm: hands and stick ride the stride instead of hanging still
       const amp = Math.min(1, sp / 18);
@@ -2038,6 +2080,11 @@ export class Scene3 {
       const w = ce < 0.05 ? -this.showS : Math.atan2(Math.sin(a - this.showS), Math.cos(a - this.showS)) * Math.min(1, dt * 4.5);
       this.showS += w;
       spin = this.showS;
+    } else if (v.mode === 3 && celeb && s.phase === PH.FINAL && this.hoist < 0 && !this.camOverride && !p.gk) {
+      // and at the end so does everybody round him, near enough
+      const a = Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x) - p.face + (p.id % 2 ? 0.4 : -0.4);
+      this.mateS[p.id] = ce < 0.05 ? 0 : this.mateS[p.id] + Math.atan2(Math.sin(a - this.mateS[p.id]), Math.cos(a - this.mateS[p.id])) * Math.min(1, dt * 3.5);
+      spin = this.mateS[p.id];
     }
     if (cel === 'spin') spin += (1 - (1 - Math.min(1, ce / 1.3)) ** 2) * Math.PI * 4;
     if (lift) {
@@ -2138,10 +2185,11 @@ export class Scene3 {
       const lx = Math.cos(p.face) * bx + Math.sin(p.face) * by;
       const lz = -Math.sin(p.face) * bx + Math.cos(p.face) * by;
       const want = down || celeb || has ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
-      P.hy += (want - P.hy) * Math.min(1, dt * 6);
+      P.hy += (want * (1 - nod) - P.hy) * Math.min(1, dt * 6);
+      P.nod += (nod - P.nod) * Math.min(1, dt * 4);
     }
     const neck: V3 = [C[0] + 0.05, C[1] + 0.1, 0];
-    const head: V3 = [C[0] + 0.14 + lean * 0.25, C[1] + 0.8 + (moving ? 0 : Math.sin(v.t * 2.3 + p.id) * 0.03), 0];
+    const head: V3 = [C[0] + 0.14 + lean * 0.25 + P.nod * 0.44, C[1] + 0.8 - P.nod * 0.16 + (moving ? 0 : Math.sin(v.t * 2.3 + p.id) * 0.03), 0];
     // stick, then the arms out to it
     const b0 = P.b.slice() as V3;
     b0[1] += hipY - 3.05 + crouch * 0.4;
@@ -2813,7 +2861,7 @@ export class Scene3 {
             for (const [sx, sk] of seen) if (q[2] > sk * 1.12) cover = Math.max(cover, 1 - Math.max(0, Math.min(1, (Math.abs(q[0] - sx) / q[2] - 1.3) / 0.7)));
             want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * (p.gk ? 0.62 : 0.84);
             // it's not the other lot's party: anyone of theirs nearer the lens than the scorer clears right out
-            if (v.mode === 3 && star >= 0 && p.team !== (star < 6 ? 0 : 1) && seen.length && q[2] > seen[0][1] * 1.08) want = Math.min(want, 0.08);
+            if (v.mode === 3 && star >= 0 && p.team !== (star < 6 ? 0 : 1) && seen.length && q[2] > seen[0][1] * (v.s.phase === PH.FINAL ? 0.94 : 1.08)) want = Math.min(want, 0.08);
             // and in a clip nobody at all gets between him and the lens
             // (somebody right up against it fills the picture however faint he is)
             if (big > 1.15) want = 0;
@@ -2973,6 +3021,12 @@ export class Scene3 {
       }
       if (Math.random() < dt * 5) this.fx.ember(br.x, br.y, 3.2);
     }
+    if (this.set && this.fx.glee > 0.05 && !this.li.dark) {
+      const k = Math.min(1, this.fx.glee * 1.6);
+      for (const [i, q] of this.set.jumps.entries()) if (Math.sin(this.time * 19 + i * 2.1) > 0) this.pool(r, q.x, q.y, q.r, rgba(q.hex, 0.34 * k));
+    }
+    // a rocket coming apart lights the floor up in its colour
+    for (const q of this.fx.orbs) if (q.z > 11) this.pool(r, q.x * 0.62, q.y * 0.62, 44, rgba(q.color, 0.3 * (q.t / q.max)));
     // phones and flashbulbs going off in the stands when the place is loud
     const hype = this.fx.hype;
     if (hype > 0.4 && this.arena.crowd > 0) {
@@ -3194,9 +3248,11 @@ export class Scene3 {
           M.puff([q.p[0] + Math.sin(t * 0.4 + i * 2.1 + q.ph * 9) * e * 1.6 + e * e * 5, q.p[1] + e * q.h, q.p[2] + e * e * 2.4], q.r * (0.7 + e * 3.4), [q.c[0] * out, q.c[1] * out, q.c[2] * out], Math.sin(Math.PI * Math.min(1, e * 1.1 + 0.06)) * 0.34, (i * 0.23 + q.ph) % 1, i + e * 1.1);
         }
       if (out > 0.3) {
-        for (const q of S.bulbs) M.glow(q.p, 1.25, q.c, 0.4 * out);
+        const joy = Math.min(1, fx.glee * 1.6);
+        // lights on wires run along; headlights flash
+        S.bulbs.forEach((q, i) => M.glow(q.p, 1.25 + joy * 0.6 * Math.max(0, Math.sin(t * 11 - i * 0.9)), q.c, (0.4 + joy * 0.9 * Math.max(0, Math.sin(t * 11 - i * 0.9))) * out));
         for (const q of S.flares) {
-          const on = q.blink ? Math.max(0, Math.sin((t / q.blink + q.ph) * Math.PI)) ** 4 : 1;
+          const on = q.blink ? Math.max(0, Math.sin((t / q.blink + q.ph) * Math.PI)) ** 4 : q.joy ? 1 + joy * (Math.sin(t * 19 + (q.ph % 0.74 > 0.36 ? Math.PI : 0)) > 0 ? 1.1 : -0.8) : 1;
           if (on > 0.03) M.star(q.p, q.r * (0.6 + 0.4 * on), sc(q.c, on * 1.3), 0.75 * out);
         }
         for (const q of S.movers)
@@ -3370,6 +3426,13 @@ export class Scene3 {
       if (k === 1) {
         const s = 0.05;
         M.streak(G(p.x - p.vx * s, p.y - p.vy * s, Math.max(0, p.z - p.vz * s)), G(p.x, p.y, p.z), p.size * 0.42, glow(p.color, 7), Math.min(1, a * 1.7));
+      } else if (k === 8) {
+        // white hot, then its own colour, then crackling out
+        const s = 0.05 + (1 - a) * 0.13;
+        const tw = a < 0.42 ? 0.35 + 0.65 * Math.abs(Math.sin(p.life * 37 + p.size * 91 + p.vx)) : 1;
+        const c = glow(p.color, 5.5 * tw);
+        const hot = Math.max(0, (a - 0.8) / 0.2) * 6;
+        M.streak(G(p.x - p.vx * s, p.y - p.vy * s, p.z - p.vz * s), G(p.x, p.y, p.z), p.size * 0.75, [c[0] + hot, c[1] + hot, c[2] + hot], Math.min(1, a * 2));
       } else if (k === 3) {
         // paper: tumbles, and catches the light as it turns
         const s = p.life * 7 + p.y;

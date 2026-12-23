@@ -20,7 +20,7 @@ import { BagShow } from './bagshow';
 import { CUP_LOOK, CupSet, CupShow } from './cupshow';
 import { Fight } from './fight';
 import { Fx } from './fx';
-import { blastAt, blastShow } from './gearfx';
+import { blastAt, blastShow, skyShow } from './gearfx';
 import type { V3 } from './gl3';
 import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
@@ -605,6 +605,9 @@ export class Match {
       fx.sound?.('horn', 0.7, 1);
       fx.sound?.('cheer', 1, 1);
       fx.sound?.('win', 0.8, 1);
+      fx.glee = 1;
+      this.rockets(9);
+      this.skyT = this.t + 4.6;
       if (o.vibrate !== false) o.audio.buzz([80, 40, 80, 40, 160]);
       if (o.trophy) {
         o.audio.say('Champions! Lift it up!', true);
@@ -616,6 +619,11 @@ export class Match {
       fx.cheer[0] = Math.max(fx.cheer[0], 0.8);
       fx.snaps += ((q.t < 5 ? 1 : 0.3) - fx.snaps) * Math.min(1, dt);
       q.n -= dt;
+      if (this.t > this.skyT) {
+        this.skyT = this.t + 1.6 + Math.random() * 1.8;
+        fx.glee = 1;
+        this.rockets(1 + Math.floor(Math.random() * 2));
+      }
       if (q.n <= 0) {
         // paper keeps coming down on them
         q.n = q.t < 5 ? 0.5 : 2.6;
@@ -777,6 +785,23 @@ export class Match {
     }
   }
 
+  /** Fireworks where the camera's looking (paper, under a roof). */
+  private rockets(n: number) {
+    const gl = this.r.gl;
+    const f = this.lift ? { x: 0, y: 0 } : this.s.P[this.o.hero ? this.o.hero.id : this.s.lastScorer];
+    if (!gl || !f) return;
+    const v = gl.viewDir(this.o.hero || this.lift ? undefined : f, 1.2);
+    const { c1, c2 } = this.r.kits[0];
+    // their colours, and a gold one: nothing white or black, which don't look like anything up there
+    const dyed = [c1, c2].filter((c) => {
+      const q = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+      return Math.max(...q) - Math.min(...q) > 60;
+    });
+    const roof = this.o.arena.backdrop === 'tunnel' || this.o.arena.backdrop === 'stands';
+    skyShow(this.fx, f.x, f.y, v[0], v[1], roof ? [c1, c2, '#ffe14a'] : [...dyed, ...dyed, '#ffb52e', '#ff4a5e'], n, roof);
+  }
+  private skyT = 0.6;
+
   /** Him doing his celebration (a tap on the home screen, or every so often on his own). */
   show() {
     this.showT = 0;
@@ -803,6 +828,11 @@ export class Match {
       gl.camOverride = { e: [d, 6.1 + Math.sin(this.t * 0.3) * 0.12, y * 0.34 + Math.sin(this.t * 0.21) * 0.5], c: [0, 1.75, y * 0.13] };
       gl.focus = [0, 4, y];
       return;
+    }
+    if (mood === 'win' && this.t > this.skyT) {
+      this.skyT = this.t + 1.5 + Math.random() * 1.6;
+      this.fx.glee = 1;
+      this.rockets(1 + Math.floor(Math.random() * 2));
     }
     if (this.o.hero!.still) return this.stillCam();
     if (this.o.hero!.duo !== undefined) return this.duoCam(dt);
@@ -1840,6 +1870,7 @@ export class Match {
           fx.flashColor = kit.c1;
           fx.kick(1);
           fx.hype = 1;
+          fx.glee = t === 0 || this.me < 0 ? 1 : 0.3;
           fx.roar(t, 1);
           fx.net[t === 0 ? 1 : 0] = 1;
           // your own way of celebrating, if you've earned one; paper and flares otherwise
@@ -1886,6 +1917,8 @@ export class Match {
           const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (e.s?.includes('deep') ? 'FROM DOWNTOWN, COUNTS TWO  ·  ' : e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
+          // the ones worth a few rockets
+          if (t === 0 && this.me >= 0 && (g === 3 || links >= 3 || s.q > 4 || head === 'RAMPAGE GOAL!')) fx.later(0.7, () => this.rockets(3));
           const pretty0 = links >= 2 || heat || /gold|deep|rage|btb|air/.test(e.s || '');
           this.goalN++;
           const pts = Math.max(1, s.score[t] - this.had[t]);
@@ -2312,7 +2345,11 @@ export class Match {
           }
           fx.banner(this.me < 0 ? 'FINAL' : w === 0 ? 'YOU WIN!' : 'YOU LOSE', `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), kits[w].c1, kits[w].c2, true, 3);
           sfx(w === 0 ? 'win' : 'lose');
-          if (w === 0) sfx('cheer');
+          if (w === 0) {
+            sfx('cheer');
+            fx.glee = 1;
+            if (this.me >= 0) this.rockets(8);
+          }
           break;
         }
         case 'foWhistle':

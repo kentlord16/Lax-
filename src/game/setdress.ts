@@ -78,7 +78,9 @@ export interface Stage {
   haze: Batch;
   movers: Mover[];
   /** Lamps seen head on, and what blinks. */
-  flares: { p: V3; r: number; c: V3; blink?: number; ph: number }[];
+  flares: { p: V3; r: number; c: V3; blink?: number; ph: number; joy?: boolean }[];
+  /** Where light jumps on the ground when somebody scores: headlights, mostly. */
+  jumps: { x: number; y: number; r: number; hex: string }[];
   /** Party lights. */
   bulbs: { p: V3; c: V3 }[];
   /** Chimneys, grates, fryers. */
@@ -200,6 +202,7 @@ class Dresser {
   flares: Stage['flares'] = [];
   vents: Stage['vents'] = [];
   bulbs: Stage['bulbs'] = [];
+  jumps: Stage['jumps'] = [];
   /** Flat roofs, seen from above. */
   tar = '#2b2522';
   cells: Record<string, Cell> = {};
@@ -265,7 +268,8 @@ class Dresser {
       const n: V3 = [Math.cos(f), 0, Math.sin(f)];
       const c = o.tint || [1, 1, 1, 1];
       this.s.quad(G(x - rx, y - ry, z + h), G(x + rx, y + ry, z + h), G(x + rx, y + ry, z), G(x - rx, y - ry, z), c, o.flag ?? UNLIT, uv, n);
-      if (o.both) this.s.quad(G(x + rx * 1.001, y + ry * 1.001, z + h), G(x - rx, y - ry, z + h), G(x - rx, y - ry, z), G(x + rx, y + ry, z), c, o.flag ?? UNLIT, uv, [-n[0], 0, -n[2]]);
+      const [bx, by] = [x - n[0] * 0.08, y - n[2] * 0.08];
+      if (o.both) this.s.quad(G(bx + rx, by + ry, z + h), G(bx - rx, by - ry, z + h), G(bx - rx, by - ry, z), G(bx + rx, by + ry, z), c, o.flag ?? UNLIT, uv, [-n[0], 0, -n[2]]);
     });
   }
   /** The same, on the front, side or back of a piece. */
@@ -294,9 +298,9 @@ class Dresser {
     this.g.abox(G(x, y, (z0 + z1) / 2), hx, (z1 - z0) / 2, hy, rgba(col), flag);
   }
 
-  flare(p: [number, number, number], r: number, hex: string, k = 1, blink?: number) {
+  flare(p: [number, number, number], r: number, hex: string, k = 1, blink?: number, joy = false) {
     const c = rgba(hex);
-    this.flares.push({ p: G(...p), r, c: [c[0] ** 2.2 * k, c[1] ** 2.2 * k, c[2] ** 2.2 * k], blink, ph: this.flares.length * 0.37 });
+    this.flares.push({ p: G(...p), r, c: [c[0] ** 2.2 * k, c[1] ** 2.2 * k, c[2] ** 2.2 * k], blink, ph: this.flares.length * 0.37, joy });
   }
   vent(p: [number, number, number], r: number, c: V3, h = 16) {
     this.vents.push({ p: G(...p), r, c, h, ph: this.vents.length * 0.41 });
@@ -337,9 +341,11 @@ class Dresser {
     for (const s of [-1, 1]) {
       const p = this.at(it, nose, up, s * side);
       const q = this.at(it, nose + len, up * 0.6, s * side * 1.7);
-      this.flare(p, 4.2, hex, 1);
+      this.flare(p, 4.2, hex, 1, undefined, true);
       this.beam(p, q, 0.5, 5, hex, 0.1);
     }
+    const [x, y] = this.at(it, nose + 9 + len * 0.3, 0, 0);
+    this.jumps.push({ x, y, r: 13, hex });
   }
   /** Towers all round, their feet at `z`; `neon` runs up the corner of every third one. */
   city(n: number, r0: number, r1: number, cells: string[], h0: number, h1: number, z: number, tint: RGBA, o: { gap?: (an: number) => boolean; neon?: string[]; wide?: number } = {}) {
@@ -428,7 +434,7 @@ class Dresser {
       return { b: keep(gl.batch(fill(q.items)[0] ?? new Geo(1, 3))), beam: bg.ni ? keep(gl.batch(bg)) : null, at: q.at, lamps: q.lamps, m: new Float32Array(16), on: false };
     });
     return {
-      chunks, movers, water, tex, batches, wet: this.wet, flares: this.flares, vents: this.vents, bulbs: this.bulbs,
+      chunks, movers, water, tex, batches, wet: this.wet, flares: this.flares, vents: this.vents, bulbs: this.bulbs, jumps: this.jumps,
       plain: keep(gl.batch(this.g)), signs: keep(gl.batch(this.s, st)), ground: keep(gl.batch(gg, gt)), haze: keep(gl.batch(this.hz)),
     };
   }
@@ -490,7 +496,8 @@ const PLANS: Record<string, Plan> = {
     const west = (a: number) => Math.cos(a) > 0.955;
     d.city(22, 520, 760, ['t0', 't1', 't2'], 150, 420, 0, night, { gap: west, wide: 1.7 });
     d.city(18, 330, 430, ['t0', 't2'], 60, 130, 0, night, { gap: west, wide: 1.3 });
-    d.g.ball([1130, 300, -40], 78, d.lamp('#ffcf8a', d.a.party ? 2 : 6), 18, 12, GLOW);
+    d.g.ball([1130, 290, -40], 66, d.lamp('#ffb457', d.a.party ? 1.4 : 3.4), 20, 14, GLOW);
+    d.flare([1120, -40, 290], 420, '#ff9a3c', d.a.party ? 0.35 : 0.9);
 
     // the corner by the net: three cars with their lights on it
     const cols = ['#b3261e', '#2f5fa0', '#d8a028'];
@@ -573,7 +580,7 @@ const PLANS: Record<string, Plan> = {
     if (boat) {
       d.flare(d.at(boat, 0, 98, -62), 7, '#ff3a26', 1.4, 1.1);
       for (const z of [-69, -55]) d.flare(d.at(boat, 0, 88.6, z), 6, '#fff0c4', 1.2);
-      for (let i = 0; i < 5; i++) d.flare(d.at(boat, 17.4, 27, -34 + i * 22), 4.4, '#ffd890', 1);
+      for (let i = 0; i < 5; i++) d.flare(d.at(boat, 17.4, 27, -34 + i * 22), 4.4, '#ffd890', 1, undefined, true);
     }
     const cr = d.put('crane', 126, -78, 0, { a: '#c9661e', b: '#d8a028', c: '#2f6480', white: '#cfd4d6', lit: 0.5 });
     if (cr) {
@@ -588,7 +595,8 @@ const PLANS: Record<string, Plan> = {
     d.tag(bar, 'grub', 0, 10.2, 4.2, 13, 3.6, PI / 2);
     if (bar) {
       d.put('can', ...d.at(bar, 0.6, 0, -3).slice(0, 2) as [number, number], deg(118), { z: 8.65, a: '#a8442c' });
-      d.flare(d.at(bar, 0, 6.4, 5), 11, '#ffb868', 0.8);
+      d.flare(d.at(bar, 0, 6.4, 5), 11, '#ffb868', 0.8, undefined, true);
+      d.jumps.push({ x: 113, y: 41, r: 15, hex: '#ffa040' });
       d.vent(d.at(bar, 7, 8.6, -2), 0.9, [0.62, 0.64, 0.68], 14);
     }
     const seat = d.put('can', 128, -46, deg(58), { a: '#3f7a4e' });
@@ -778,7 +786,9 @@ const PLANS: Record<string, Plan> = {
       const a = (i / 12) * PI * 2;
       const [x, y] = [130 + Math.cos(a) * 24, -62 + Math.sin(a) * 24];
       d.g.abox(G(x, y, 0.3), 0.4, 0.3, 0.4, d.lamp('#3cf0ff', 5), GLOW);
+      if (i % 2) d.flare([x, y, 0.8], 2.6, '#3cf0ff', 0.8, undefined, true);
     }
+    d.jumps.push({ x: 130, y: -62, r: 24, hex: '#3cf0ff' }, { x: 116, y: 50, r: 16, hex: '#ff3fa4' });
     const tw = d.put('tower', 129, 54, deg(208), { a: '#7a1a4a', wood: '#5a4238', d: '#4a4460', stone: '#6a6284', white: '#d8d4e4' });
     d.tag(tw, 'sky', 4.7, 14.6, 8, 13, 5.3);
     if (tw) {

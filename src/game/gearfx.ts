@@ -286,24 +286,46 @@ const BILLS = ['#5f8f52', '#7fae6b', '#a9cf95', '#86b374'];
 const R = Math.random;
 
 /** One rocket going up and coming apart. */
-function shell(fx: Fx, x: number, y: number, z: number, cols: string[]) {
+function shell(fx: Fx, x: number, y: number, z: number, cols: string[], big = 1) {
   const T = 0.42;
-  for (let i = 0; i < 5; i++) fx.add({ x, y, z: Math.max(0, z - 26 - i * 1.6), vx: 0, vy: 0, vz: 26 / T, life: T, size: 0.22, color: '#ffe9a8', kind: 1, grav: 0 });
+  for (let i = 0; i < 5; i++) fx.add({ x, y, z: Math.max(0, z - 26 - i * 1.6), vx: 0, vy: 0, vz: 26 / T, life: T, size: 0.24 * big, color: '#ffe9a8', kind: 1, grav: 0 });
   fx.later(T, () => {
     const c = cols[Math.floor(R() * cols.length)];
     const c2 = R() < 0.5 ? '#ffffff' : cols[Math.floor(R() * cols.length)];
-    const v0 = 17 + R() * 10;
-    for (let i = 0; i < 44; i++) {
+    const v0 = (30 + R() * 14) * big;
+    // some are one ball of stars, some have a smaller one inside, some fall like a willow
+    const way = R();
+    const N = 46;
+    for (let i = 0; i < N; i++) {
       // even all round the ball
-      const u = 1 - (2 * (i + 0.5)) / 44;
+      const u = 1 - (2 * (i + 0.5)) / N;
       const a = i * 2.39996;
       const s = Math.sqrt(1 - u * u);
-      const v = v0 * (0.92 + R() * 0.16);
-      fx.add({ x, y, z, vx: Math.cos(a) * s * v, vy: Math.sin(a) * s * v, vz: u * v + 3, life: 0.8 + R() * 0.55, size: 0.3, color: i % 3 ? c : c2, kind: 1, grav: 9 });
+      const inner = way > 0.4 && way < 0.75 && i % 3 === 0;
+      const v = v0 * (0.92 + R() * 0.16) * (inner ? 0.5 : 1);
+      const wil = way >= 0.75;
+      fx.add({ x, y, z, vx: Math.cos(a) * s * v, vy: Math.sin(a) * s * v, vz: u * v + 3, life: (0.95 + R() * 0.5) * (wil ? 1.45 : 1), size: 0.34 * big, color: wil ? (i % 4 ? '#ffd27a' : c) : inner ? c2 : i % 5 ? c : c2, kind: 8, grav: wil ? 15 : 10 });
     }
-    fx.orb(x, y, z, 9, c, 0.3);
+    fx.orb(x, y, z, 6.5 * big, c, 0.3);
     fx.sound?.('bighit', 0.35, 1.5 + R() * 0.4);
   });
+}
+
+/** Rockets over the street, the way `ux, uy` is looking from (x, y). Indoors it comes down as paper. */
+export function skyShow(fx: Fx, x: number, y: number, ux: number, uy: number, cols: string[], n = 7, roof = false, every = 0.32) {
+  const at = (far: number, side: number): [number, number] => [x + ux * far - uy * side, y + uy * far + ux * side];
+  if (roof) {
+    for (let i = 0; i < n * 26; i++) {
+      const [px, py] = at(4 + R() * 46, (R() * 2 - 1) * 26);
+      fx.add({ x: px, y: py, z: 15 + R() * 22 + (i / n) * 0.9, vx: (R() - 0.5) * 7, vy: (R() - 0.5) * 7, vz: -3 - R() * 3, life: 3.4 + R() * 2, size: 0.4 + R() * 0.25, color: cols[i % cols.length], kind: 3, grav: 3.4 });
+    }
+    return;
+  }
+  for (let k = 0; k < n; k++)
+    fx.later(0.05 + k * every + R() * 0.14, () => {
+      const far = 58 + R() * 40;
+      shell(fx, ...at(far, (R() * 2 - 1) * far * 0.46), (far + 14) * (0.1 + R() * 0.1) + 9, [...cols, '#ffe14a'], 1.35);
+    });
 }
 
 function strike(fx: Fx, x: number, y: number, big = 1) {
