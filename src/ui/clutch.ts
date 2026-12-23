@@ -1,15 +1,16 @@
 // Clutch Moments: the chapter board, the briefing card and the three-star results.
 import { CHAPTERS, MOMENTS, Moment, needText, starCount } from '../clutch';
 import { TEAMS } from '../data/teams';
+import { lum } from '../game/render';
 import { ARENAS } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { MatchResult } from '../game/match';
 import { save, settleClutch } from '../store';
 import { between, gamePlayed } from '../ads';
-import { btn, h, modal, mount, scr, topBar } from './dom';
-import { DIFFS, Spec, begin } from './game';
+import { btn, cut, h, ico, mount, roll, scr, topBar } from './dom';
+import { DIFFS, Spec, begin, momentStage, ranked, standOn } from './game';
 import { mainMenu } from './menus';
-import { passPanel } from './pass';
+import { rewardName } from './pass';
 
 const best = (id: string) => save.clutch?.[id] || 0;
 const stars = (n: number, cls = '') => h('span', { class: 'cstars ' + cls }, [0, 1, 2].map((i) => h('i', { class: i < n ? 'on' : '' }, '★')));
@@ -29,81 +30,129 @@ export function clutchLine() {
 
 const clockTxt = (c: number) => `${Math.floor(c / 60)}:${String(Math.ceil(c) % 60).padStart(2, '0')}`;
 
-/** Q4 · 0:40 · 3–4 · YOUR BALL */
-function situation(m: Moment) {
+/** What else there is to know about it: whose ball, who's short, the rules. */
+function tags(m: Moment) {
   const g = m.stage;
-  const opp = TEAMS.find((t) => t.id === m.opp)!;
-  const ball = g.ball === 0 ? 'YOUR BALL' : g.ball === 1 ? 'THEIR BALL' : g.ball === 2 ? 'PENALTY SHOT' : 'FACE-OFF';
-  const box = g.box ? (g.box[1] ? ` · THEY'RE A MAN${g.box[1] > 1 ? ' TWO' : ''} DOWN` : g.box[0] ? ` · YOU'RE ${g.box[0] > 1 ? 'TWO MEN' : 'A MAN'} DOWN` : '') : '';
-  return `${g.q > 4 ? 'OT' : 'Q' + g.q} · ${clockTxt(g.clock)} · ${g.score[0]}–${g.score[1]} v ${opp.abbr} · ${ball}${box}${m.three ? ' · 3 ON 3' : ''}`;
+  const l = [g.ball === 0 ? 'YOUR BALL' : g.ball === 1 ? 'THEIR BALL' : g.ball === 2 ? 'PENALTY SHOT' : 'FACE-OFF'];
+  if (g.box?.[1]) l.push(`THEY'RE ${g.box[1] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
+  if (g.box?.[0]) l.push(`YOU'RE ${g.box[0] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
+  if (g.sc) l.push(`${g.sc} ON THE SHOT CLOCK`);
+  if (m.three) l.push('3 ON 3');
+  l.push(DIFFS[m.diff]);
+  return l;
 }
 
-export function clutchScreen() {
+let chap = -1;
+const want = new Map<number, number>();
+
+/** The board: the moment you've picked, held still on its own floor behind everything, what it asks down the left, and the
+ *  rest of its chapter along the bottom. */
+export function clutchScreen(on?: Moment) {
   const total = starCount(save.clutch);
-  const el = scr(
-    'solid clutch',
-    topBar('CLUTCH MOMENTS', mainMenu, h('div', { class: 'season' }, `★ ${total} / ${MOMENTS.length * 3}`)),
-    h(
-      'div',
-      { class: 'body' },
-      h('p', { class: 'note', style: 'margin:0 0 6px' }, 'One situation. One shot at it. Pull it off for a star; hit the bonus goals for three.'),
-      CHAPTERS.map((ch) => {
-        const open = total >= ch.need;
-        const got = ch.moments.reduce((n, m) => n + best(m.id), 0);
+  const isOpen = (c: number) => total >= CHAPTERS[c].need;
+  // where to start: what's asked for, else the first one that's open with stars still on it
+  const nextIn = (c: number) => {
+    const q = CHAPTERS[c].moments.findIndex((m) => momentOpen(m) && best(m.id) < 3);
+    return q < 0 ? 0 : q;
+  };
+  if (on) {
+    chap = CHAPTERS.findIndex((c) => c.moments.includes(on));
+    want.set(chap, CHAPTERS[chap].moments.indexOf(on));
+  } else if (chap < 0) {
+    const c = CHAPTERS.findIndex((x, k) => isOpen(k) && x.moments.some((m) => best(m.id) < 3));
+    chap = c < 0 ? 0 : c;
+  }
+  if (!want.has(chap)) want.set(chap, nextIn(chap));
+  const now = () => CHAPTERS[chap].moments[want.get(chap) ?? nextIn(chap)];
+
+  const tabsEl = h('div', { class: 'cltabs' });
+  const info = h('div', { class: 'clinfo' });
+  const cards = h('div', { class: 'clcards' });
+  const go = h('div', { class: 'clgo' });
+  let at = 0;
+  const stage = (soon = false) => {
+    clearTimeout(at);
+    const m = now();
+    if (soon) return momentStage(m, -0.17);
+    at = window.setTimeout(() => el.isConnected && cut(() => el.isConnected && momentStage(now(), -0.17), '#07080a', 130), 260);
+  };
+  const draw = () => {
+    const m = now();
+    const opp = TEAMS.find((t) => t.id === m.opp)!;
+    const ok = momentOpen(m);
+    const n = best(m.id);
+    const g = m.stage;
+    const ink = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
+    tabsEl.replaceChildren(
+      ...CHAPTERS.map((ch, k) => {
+        const got = ch.moments.reduce((q, x) => q + best(x.id), 0);
         return h(
-          'div',
-          { class: 'chap' + (open ? '' : ' shut') },
-          h('h3', null, ch.name, h('em', null, open ? `★ ${got} / ${ch.moments.length * 3}` : `🔒 ${ch.need - total} MORE ★ TO OPEN`)),
-          h(
-            'div',
-            { class: 'mgrid6' },
-            ch.moments.map((m, i) => {
-              const ok = momentOpen(m);
-              const opp = TEAMS.find((t) => t.id === m.opp)!;
-              return h(
-                'button',
-                {
-                  class: 'mcard' + (ok ? '' : ' lock') + (best(m.id) === 3 ? ' gold' : ''),
-                  onclick: () => {
-                    if (!ok) return audio.play('back');
-                    audio.play('click');
-                    brief(m);
-                  },
-                },
-                h('small', null, `${i + 1}`),
-                h('b', null, m.name),
-                h('span', { class: 'opp', style: `background:${opp.c1}` }, opp.abbr),
-                ok ? stars(best(m.id)) : h('span', { class: 'cstars' }, '🔒'),
-              );
-            }),
-          ),
+          'button',
+          {
+            class: (k === chap ? 'on' : '') + (isOpen(k) ? '' : ' shut'),
+            onclick: () => {
+              if (k === chap) return;
+              audio.play('click');
+              chap = k;
+              if (!want.has(k)) want.set(k, nextIn(k));
+              draw();
+              stage();
+            },
+          },
+          h('b', null, ch.name),
+          h('small', null, isOpen(k) ? `★ ${got} / ${ch.moments.length * 3}` : [ico('lock'), `${ch.need - total} MORE ★`]),
         );
       }),
-    ),
-  );
-  mount(el);
-}
-
-function brief(m: Moment) {
-  modal(
-    m.name,
-    [
-      h('p', { class: 'mbrief' }, m.brief),
-      h('p', { class: 'msit' }, situation(m), ` · ${DIFFS[m.diff]}`),
+    );
+    info.classList.remove('in');
+    void info.offsetWidth;
+    info.classList.add('in');
+    info.replaceChildren(
+      h('h2', null, m.name),
       h(
         'div',
-        { class: 'mgoals' },
-        h('div', null, stars(1), h('span', null, needText(m))),
-        h('div', null, stars(2), h('span', null, m.stars[0].d)),
-        h('div', null, stars(3), h('span', null, m.stars[1].d)),
+        { class: 'clbug' },
+        h('span', { style: `background:${save.crew.c1};color:${ink(save.crew.c1)}` }, save.crew.abbr, h('b', null, g.score[0])),
+        h('i', null, h('small', null, g.q > 4 ? 'OT' : 'Q' + g.q), clockTxt(g.clock)),
+        h('span', { style: `background:${opp.c1};color:${ink(opp.c1)}` }, h('b', null, g.score[1]), opp.abbr),
       ),
-      best(m.id) ? h('p', { class: 'note', style: 'text-align:center' }, 'Your best: ', stars(best(m.id))) : null,
-    ],
-    [
-      ['BACK', () => {}, 'ghost'],
-      ['PLAY', () => playMoment(m), 'pri'],
-    ],
-  );
+      h('div', { class: 'cltags' }, tags(m).map((x, k) => h('span', { class: k ? '' : 'a' }, x))),
+      h('p', null, m.brief),
+      h(
+        'div',
+        { class: 'clwant' },
+        [needText(m), m.stars[0].d, m.stars[1].d].map((x, k) => h('div', { class: n > k ? 'on' : '' }, h('i', null, '★'), x)),
+      ),
+    );
+    cards.replaceChildren(
+      ...CHAPTERS[chap].moments.map((x, k) => {
+        const o = TEAMS.find((t) => t.id === x.opp)!;
+        const free = momentOpen(x);
+        return h(
+          'button',
+          {
+            class: 'clc' + (x === m ? ' on' : '') + (free ? '' : ' lock') + (best(x.id) === 3 ? ' gold' : ''),
+            style: `--c:${o.c1}`,
+            onclick: () => {
+              if (x === now()) return free ? (audio.unlock(), audio.play('confirm'), playMoment(x)) : audio.play('back');
+              audio.play('click');
+              want.set(chap, k);
+              draw();
+              stage();
+            },
+          },
+          h('small', null, k + 1),
+          h('b', null, x.name),
+          free ? stars(best(x.id)) : ico('lock'),
+        );
+      }),
+    );
+    go.replaceChildren(ok ? btn('PLAY ▶', () => playMoment(m), 'pri big') : h('div', { class: 'clshut' }, isOpen(chap) ? ['Get a star on ', h('b', null, CHAPTERS[chap].moments[CHAPTERS[chap].moments.indexOf(m) - 1]?.name ?? ''), ' first'] : [h('b', null, `${CHAPTERS[chap].need - total} more ★`), ' opens this chapter']));
+  };
+  const el = scr('live clutch2', topBar('CLUTCH MOMENTS', mainMenu, tabsEl, h('div', { class: 'season' }, `★ ${total} / ${MOMENTS.length * 3}`)), info, h('div', { class: 'clbar' }, cards, go));
+  stage(true);
+  draw();
+  mount(el);
 }
 
 export function playMoment(m: Moment) {
@@ -121,55 +170,53 @@ export function clutchResult(r: MatchResult, spec: Spec) {
   const res = settleClutch(m, v);
   if (v.won) gamePlayed();
   const n = v.stars.filter(Boolean).length;
-  const idx = MOMENTS.indexOf(m);
-  const next = MOMENTS[idx + 1];
+  const next = MOMENTS[MOMENTS.indexOf(m) + 1];
   const nextOpen = next && momentOpen(next);
   const lines = [needText(m), m.stars[0].d, m.stars[1].d];
-  const el = scr(
-    'solid cres',
-    h(
-      'div',
-      { class: 'chead' },
-      h('h1', { class: v.won ? 'ok' : '' }, v.won ? (n === 3 ? 'ICE COLD' : 'CLUTCH!') : v.why),
-      h('div', { class: 'cname' }, m.name, h('small', null, `${r.score[0]}–${r.score[1]}` + (v.took >= 1 ? ` · ${Math.round(v.took)}s` : ''))),
-    ),
-    h(
-      'div',
-      { class: 'body' },
+  // whoever did the most of it, out on the floor it happened on
+  const man = ranked(r, spec).find((x) => x.t === 0 && x.i < 5)!;
+  standOn(save.crew, man.i, v.won ? 'win' : 'loss', spec.arena, -0.13);
+  const xp = res.pass.to - res.pass.from;
+  // a step for each star, then the money
+  const done = 0.55 + n * 0.32;
+  const star = (k: number) => {
+    const el = h('i', { class: v.stars[k] ? 'on' : '', style: `--d:${0.45 + k * 0.32}s` }, '★');
+    if (v.stars[k]) setTimeout(() => el.isConnected && (audio.play('net', { rate: 1 + k * 0.18 }), audio.play('cash', { vol: 0.5, rate: 0.9 + k * 0.16 })), (0.45 + k * 0.32) * 1000 + 120);
+    return el;
+  };
+  const cash = res.total ? h('b', { class: 'cvcash' }, '$0') : null;
+  if (cash) roll(cash, 0, res.total, done * 1000 + 250, 600, '+$');
+  const tier = res.pass.got[res.pass.got.length - 1];
+  mount(
+    scr(
+      'live clres' + (v.won ? ' won' : ''),
       h(
         'div',
-        { class: 'row', style: 'gap:12px;align-items:stretch' },
+        { class: 'cvl' },
+        h('small', { class: 'cvname' }, m.name, h('em', null, `${r.score[0]} – ${r.score[1]}` + (v.took >= 1 ? ` · ${Math.round(v.took)}s` : ''))),
+        h('h1', { class: v.won ? 'ok' : '' }, v.won ? (n === 3 ? 'ICE COLD' : 'CLUTCH!') : v.why),
+        h('div', { class: 'cvstars' }, [0, 1, 2].map(star)),
+        h('div', { class: 'cvwant' }, lines.map((l, k) => h('div', { class: v.stars[k] ? 'ok' : '' }, h('i', null, '★'), l))),
         h(
           'div',
-          { class: 'panel grow cbig' },
-          h('div', { class: 'bigstars' }, [0, 1, 2].map((i) => h('i', { class: v.stars[i] ? 'on' : '', style: `animation-delay:${0.25 + i * 0.32}s` }, '★'))),
-          lines.map((l, i) => h('div', { class: 'cgoal' + (v.stars[i] ? ' ok' : '') }, h('b', null, v.stars[i] ? '✔' : '✕'), l)),
-          res.now > res.prev ? h('p', { class: 'ok', style: 'text-align:center;margin:6px 0 0' }, 'NEW BEST') : res.prev ? h('p', { class: 'note', style: 'text-align:center;margin:6px 0 0' }, 'Best: ', stars(res.prev)) : null,
-        ),
-        h(
-          'div',
-          { class: 'col grow', style: 'gap:8px' },
-          res.lines.length
-            ? h(
-                'div',
-                { class: 'panel' },
-                h('h3', null, 'PAYOUT'),
-                res.lines.map(([l, a], i) => h('div', { class: 'pay', style: `animation-delay:${0.9 + i * 0.18}s` }, h('span', null, l), h('b', null, `+$${a}`))),
-              )
-            : null,
-          passPanel(res.pass),
+          { class: 'cvpay', style: `animation-delay:${done}s` },
+          cash,
+          xp ? h('span', null, `+${xp} XP`) : null,
+          res.now > res.prev && res.prev ? h('span', { class: 'y' }, 'NEW BEST') : null,
+          tier ? h('span', { class: 'y' }, `PASS TIER ${tier.tier}: ${rewardName(tier.r)}`) : null,
+          res.lines.find(([l]) => l.endsWith('EVERY STAR')) ? h('span', { class: 'y' }, 'CHAPTER CLEARED +$500') : null,
         ),
       ),
-    ),
-    h(
-      'div',
-      { class: 'foot' },
-      btn('ALL MOMENTS', () => between('clutch', clutchScreen), 'ghost'),
-      btn('RETRY', () => playMoment(m), v.won && nextOpen ? '' : 'pri'),
-      v.won && nextOpen ? btn('NEXT MOMENT', () => between('clutch', () => { clutchScreen(); brief(next); }), 'pri') : null,
+      h(
+        'div',
+        { class: 'cvfoot' },
+        btn('ALL MOMENTS', () => between('clutch', () => clutchScreen(m)), 'ghost'),
+        h('div', { class: 'grow' }),
+        // lost it: straight back in. won it with stars left: either. all three: on to the next
+        v.won && n === 3 && nextOpen ? null : btn('RETRY ↻', () => playMoment(m), v.won && nextOpen ? '' : 'pri big'),
+        v.won && nextOpen ? btn('NEXT ▶', () => between('clutch', () => clutchScreen(next)), 'pri big', next.name) : null,
+      ),
     ),
   );
-  mount(el);
   audio.play(v.won ? 'win' : 'lose');
-  if (res.total) setTimeout(() => audio.play('cash'), 1000);
 }

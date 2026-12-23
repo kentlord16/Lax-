@@ -17,15 +17,15 @@ import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
 import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
-import { btn, cut, h, modal, mount, picker, roll, scr, seg, sting, toast, topBar } from './dom';
+import { btn, cut, h, ico, modal, mount, picker, roll, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroShow, heroStage, play, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
-import { ICON } from '../data/icons';
 import { leagueLine, leagueScreen } from './league';
+import { playSetup } from './quick';
 import { canInstall, install, installNudge } from './install';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
-import { TROPHIES } from '../trophies';
+import { trophyScreen } from './stickers';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 
 export function applyAudioSettings() {
@@ -142,7 +142,7 @@ export function mainMenu(floor?: Arena) {
       titles(save.league) ? h('div', { class: 'hstat ttl', title: 'League titles' }, `★${titles(save.league)}`) : null,
       st.streak > 1 ? h('div', { class: 'hstat hot' }, h('small', null, 'STREAK'), `${st.streak}W`) : null,
       cashEl,
-      iconBtn('trophy', 'Trophies', trophyScreen, `${trophyCount()}`),
+      iconBtn('trophy', 'Stickers', trophyScreen, `${trophyCount()}`),
       iconBtn('help', 'How to play', howTo),
       iconBtn('gear', 'Settings', settingsScreen),
     ),
@@ -229,20 +229,14 @@ export function mainMenu(floor?: Arena) {
 /** One mode on the home screen: icon, name, where you're up to, and a flag when something's waiting. */
 function tile(icon: string, name: string, sub: string, go: () => void, pip = '', cls = '') {
   const el = h('button', { class: 'tile ' + cls + (pip ? ' lit' : ''), onclick: () => (audio.unlock(), audio.play('click'), go()) });
-  el.append(svg(icon), h('b', null, name), h('small', null, sub));
+  el.append(ico(icon), h('b', null, name), h('small', null, sub));
   if (pip) el.append(h('i', { class: 'pip' }, pip));
-  return el;
-}
-
-function svg(icon: string) {
-  const el = h('span', { class: 'ic' });
-  el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON[icon]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   return el;
 }
 
 function iconBtn(icon: string, title: string, go: () => void, n = '') {
   const el = h('button', { class: 'iconbtn', title, 'aria-label': title, onclick: () => (audio.unlock(), audio.play('click'), go()) });
-  el.append(svg(icon));
+  el.append(ico(icon));
   if (n && n !== '0') el.append(h('em', null, n));
   return el;
 }
@@ -282,7 +276,7 @@ function leagueBtn() {
 
 /** Clutch Moments, flagged until the first one is played. */
 function clutchBtn() {
-  return tile('clutch', 'CLUTCH', clutchLine(), clutchScreen, !save.clutch && save.stats.games >= 1 ? 'NEW' : '');
+  return tile('clutch', 'CLUTCH', clutchLine(), () => clutchScreen(), !save.clutch && save.stats.games >= 1 ? 'NEW' : '');
 }
 
 /** My Crew, flagged once a signature trait is affordable and there's room for one. */
@@ -325,122 +319,6 @@ export function arenaUnlocked(a: Arena) {
   return a.stage === 0 || save.circuit > a.stage;
 }
 
-function teamCard(t: TeamDef): HTMLDivElement {
-  return h(
-    'div',
-    { class: 'teamcard' },
-    h('div', { class: 'stripe', style: `background:${t.c1}` }),
-    h('div', { class: 'stripe2', style: `background:${t.c2}` }),
-    h('div', { class: 'ovr' }, teamOverall(t), h('small', null, 'OVR')),
-    h('h2', null, t.name),
-    h('p', null, t.hood),
-    h('p', null, t.blurb || ''),
-  );
-}
-
-export function playSetup() {
-  startDemo();
-  const teams = allTeams();
-  const L = save.last;
-  let a = Math.max(0, teams.findIndex((t) => t.id === L.team));
-  let b = Math.max(0, teams.findIndex((t) => t.id === L.opp));
-  if (b === a) b = (a + 1) % teams.length;
-  const open = ARENAS.filter(arenaUnlocked);
-  let arena = open.find((x) => x.id === L.arena) || open[0];
-  const cardA = h('div');
-  const cardB = h('div');
-  let bet = 0;
-  const odds = () => betOdds(L.diff, teamOverall(teams[a]), teamOverall(teams[b]));
-  const bp = betPicker(odds, 0, (v) => (bet = v));
-  const draw = () => {
-    cardA.replaceChildren(teamCard(teams[a]));
-    cardB.replaceChildren(teamCard(teams[b]));
-    bp.refresh();
-  };
-  draw();
-  const start = () => {
-    if (a === b) {
-      toast('PICK TWO DIFFERENT CREWS');
-      return;
-    }
-    L.team = teams[a].id;
-    L.opp = teams[b].id;
-    L.arena = arena.id;
-    persist();
-    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, diff: L.diff, qLen: L.qlen, street: L.street || !!L.three || !!L.so, three: !!L.three && !L.so, shootout: !!L.so, bet, odds: odds() });
-  };
-  const el = scr(
-    '',
-    topBar('PLAY NOW', mainMenu),
-    h(
-      'div',
-      { class: 'body' },
-      h(
-        'div',
-        { class: 'row' },
-        h(
-          'div',
-          { class: 'col grow' },
-          h('div', { class: 'lbl' }, 'YOU'),
-          picker(teams, a, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`, t.c1, t.c2], (_t, i) => {
-            a = i;
-            draw();
-          }, teamPic),
-          cardA,
-        ),
-        h('div', { class: 'vs' }, 'VS'),
-        h(
-          'div',
-          { class: 'col grow' },
-          h('div', { class: 'lbl' }, 'THEM'),
-          picker(teams, b, (t) => [t.name, `${teamOverall(t)} OVR · ${t.hood}`, t.c1, t.c2], (_t, i) => {
-            b = i;
-            draw();
-          }, teamPic),
-          cardB,
-        ),
-      ),
-      h(
-        'div',
-        { class: 'row', style: 'margin-top:10px;flex-wrap:wrap' },
-        h(
-          'div',
-          { class: 'col grow', style: 'min-width:220px' },
-          h('div', { class: 'lbl' }, 'WHERE'),
-          picker(open, open.indexOf(arena), (x) => [x.name, x.sub, x.line, x.floor], (x) => (arena = x)),
-          open.length < ARENAS.length ? h('div', { class: 'note tall' }, `${ARENAS.length - open.length} more spots unlock in the Street Circuit.`) : null,
-        ),
-        h(
-          'div',
-          { class: 'col grow', style: 'min-width:220px' },
-          h('div', { class: 'lbl' }, 'DIFFICULTY'),
-          seg(DIFFS.map((d, i) => [d, i] as [string, number]), L.diff, (v) => {
-            L.diff = v;
-            bp.refresh();
-          }),
-          h(
-            'div',
-            { class: 'row' },
-            h('div', { class: 'col grow' }, h('div', { class: 'lbl' }, 'QUARTER MINUTES'), seg([['1', 60], ['2', 120], ['3', 180], ['4', 240]] as [string, number][], L.qlen, (v) => (L.qlen = v))),
-            h(
-              'div',
-              { class: 'col grow', title: 'League: penalties and back-court are called. Street: no whistles for hits. 3 ON 3: street rules, three runners a side, and gold balls worth two. SHOOTOUT: just penalty shots, five each, then sudden death.' },
-              h('div', { class: 'lbl' }, 'RULES'),
-              seg([['LEAGUE', 'league'], ['STREET', 'street'], ['3 ON 3', 'three'], ['SHOOTOUT', 'so']] as [string, string][], L.so ? 'so' : L.three ? 'three' : L.street ? 'street' : 'league', (v) => {
-                L.street = v !== 'league';
-                L.three = v === 'three';
-                L.so = v === 'so';
-              }),
-            ),
-          ),
-        ),
-      ),
-    ),
-    h('div', { class: 'foot' }, bp.el, btn('DROP THE BALL', start, 'pri big')),
-  );
-  mount(el);
-}
-
 /** A new player's first game: the easiest crew, Rookie, short quarters, on the home floor. */
 /** Out of the drills and straight into something real: a run, one game at a time. */
 function firstGame() {
@@ -451,7 +329,6 @@ function firstGame() {
 }
 
 /** A crew's lead player, in kit, inside a picker. */
-const teamPic = (t: TeamDef, cv: HTMLCanvasElement) => portrait(cv, t, 1, false);
 
 // ---------------------------------------------------------------- help
 
@@ -526,39 +403,6 @@ export function howToBody(): HTMLDivElement {
 
 function howTo() {
   mount(scr('', topBar('HOW TO PLAY', mainMenu, btn('RUN THE DRILLS', () => beginSchool(mainMenu), 'pri sm')), h('div', { class: 'body' }, howToBody())));
-}
-
-/** The trophy case: what you've won, what's left and what each pays. */
-function trophyScreen() {
-  const st = save.stats;
-  const career = { games: st.games, goals: st.goals, best: st.best, onW: st.onW, stars: starTotal(), held: save.turf?.held || 0 };
-  const have = save.trophies || {};
-  const list = TROPHIES.slice().sort((a, b) => (have[b.id] ? 1 : 0) - (have[a.id] ? 1 : 0));
-  mount(
-    scr(
-      '',
-      topBar('TROPHIES', mainMenu, h('div', { class: 'tcount' }, `${trophyCount()} / ${TROPHIES.length}`)),
-      h(
-        'div',
-        { class: 'body' },
-        h(
-          'div',
-          { class: 'tgrid' },
-          list.map((t) => {
-            const got = !!have[t.id];
-            const pr = !got && t.prog ? t.prog(career) : null;
-            return h(
-              'div',
-              { class: 'troph' + (got ? ' got' : '') },
-              h('div', { class: 'cup' }, got ? '★' : '☆'),
-              h('div', { class: 'grow' }, h('b', null, t.name), h('span', null, t.text), pr ? h('div', { class: 'bar' }, h('i', { style: `width:${(pr[0] / pr[1]) * 100}%` })) : null),
-              h('em', null, got ? 'WON' : `$${t.cash}`),
-            );
-          }),
-        ),
-      ),
-    ),
-  );
 }
 
 // ---------------------------------------------------------------- settings

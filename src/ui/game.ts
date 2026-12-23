@@ -34,7 +34,9 @@ import { brag, btn, h, modal, mount, root, scr, seg, sting, toast } from './dom'
 import { leagueScreen } from './league';
 import { circuitScreen, turfPanel } from './citymap';
 import { poachScreen } from './poach';
-import { howToBody, mainMenu, playSetup } from './menus';
+import { howToBody, mainMenu } from './menus';
+import { playSetup } from './quick';
+import { sticker } from './stickers';
 import { p2p } from '../game/p2p';
 import { hangUp, onlineScreen, rematch, rematchDirect } from './online';
 import { repPanel } from './rank';
@@ -222,12 +224,13 @@ export function cityStage(look: BlockLook[]): City | null {
 
 let heroKey = '';
 /** One of a crew, close up on a floor: what the home screen and the results stand on. */
-function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; cups?: CupSet } = {}, foe?: TeamDef) {
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet } = {}, foe?: TeamDef, set?: Moment) {
   stopMatch();
   const cfg = defaultCfg();
   if (night) cfg.house = { ...night.big.house, ...night.small.house };
   cfg.human = [false, false];
-  cur = new Match({ canvas, teams: [t, foe ?? TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...x }, party: night && [night.big, night.small] });
+  if (set?.three) cfg.three = true;
+  cur = new Match({ canvas, stage: set?.stage, teams: [t, foe ?? TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...x }, party: night && [night.big, night.small] });
   heroKey = key;
   isDemo = true;
   cur.start();
@@ -245,8 +248,8 @@ export function bestMan() {
 const anyFloor = () => ARENAS[Math.floor(Math.random() * ARENAS.length)];
 /** Somebody from your crew on his own out there, to dress up or cheer on (a copy: nothing sticks until it's saved), with
  *  a gear bag in front of him if there's one to open. The match is handed back so the screen can run it. */
-export function soloStage(o: { id?: number; bag?: number; left: number }): Match {
-  heroOn({ ...save.crew }, o.id ?? bestMan(), 'home', anyFloor(), '', undefined, { bag: o.bag, left: o.left, solo: true });
+export function soloStage(o: { id?: number; bag?: number; left: number; far?: number }): Match {
+  heroOn({ ...save.crew }, o.id ?? bestMan(), 'home', anyFloor(), '', undefined, { bag: o.bag, left: o.left, far: o.far, solo: true });
   return cur!;
 }
 
@@ -271,6 +274,21 @@ export const heroShow = () => cur?.show();
 export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number) {
   const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, left]);
   if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left });
+}
+
+/** A clutch moment, held still the second before it starts. */
+export function momentStage(m: Moment, left: number) {
+  const key = 'moment ' + m.id;
+  if (cur && isDemo && heroKey === key) return;
+  heroOn({ ...save.crew }, 0, 'home', ARENAS.find((a) => a.id === m.arena) || ARENAS[0], key, undefined, { still: true, left }, TEAMS.find((t) => t.id === m.opp), m);
+}
+
+/** The best runner of any crew. */
+export const topMan = (t: TeamDef) => [0, 1, 2, 3, 4].reduce((q, i) => (overall(t.roster[i]) > overall(t.roster[q]) ? i : q), 0);
+/** Two crews squared up on a floor, best man to best man. The match is handed back so the screen can change who's in it. */
+export function duoStage(a: TeamDef, b: TeamDef, arena: Arena, x: { left?: number; far?: number } = {}): Match {
+  heroOn({ ...a }, topMan(a), 'home', arena, '', undefined, { duo: topMan(b), ...x }, { ...b });
+  return cur!;
 }
 
 /** The Street Cup: all four stood out on the floor, the one you're playing for next to your man, or a crew lifting it. The
@@ -374,7 +392,8 @@ export function play(spec: Spec, again = false) {
   };
   const t0 = performance.now();
   if (spec.kind !== 'online') el.addEventListener('pointerdown', () => performance.now() - t0 > (again ? 250 : 700) && go());
-  setTimeout(go, spec.kind === 'online' ? 2800 : again ? 1300 : 3200);
+  // (from Play Now they've been stood looking at the pair of them already)
+  setTimeout(go, spec.kind === 'online' ? 2800 : again ? 1300 : spec.kind === 'quick' ? 2200 : 3200);
 }
 
 export function begin(spec: Spec) {
@@ -600,7 +619,7 @@ function quickSettings(m: Match, online: boolean) {
   );
 }
 
-function ranked(r: MatchResult, spec: Spec) {
+export function ranked(r: MatchResult, spec: Spec) {
   const list: { p: PlayerDef; t: number; i: number; sc: number; line: string }[] = [];
   r.stats.forEach((s, i) => {
     const t = i < 6 ? 0 : 1;
@@ -644,11 +663,7 @@ function postGame(r: MatchResult, spec: Spec) {
     else mainMenu();
     return;
   }
-  if (spec.moment) {
-    startDemo();
-    audio.music('menu');
-    return clutchResult(r, spec);
-  }
+  if (spec.moment) return clutchResult(r, spec);
   const won = r.winner === 0;
   const stage = spec.stage ?? 0;
   const first = spec.kind === 'circuit' && won && save.circuit === stage;
@@ -766,8 +781,8 @@ function postGame(r: MatchResult, spec: Spec) {
             ? h(
                 'div',
                 { class: 'panel tnew' },
-                h('h3', null, pay.trophies.length > 1 ? 'NEW TROPHIES' : 'NEW TROPHY'),
-                pay.trophies.map((t) => h('div', { class: 'troph got' }, h('div', { class: 'cup' }, '★'), h('div', { class: 'grow' }, h('b', null, t.name), h('span', null, t.text)), h('em', null, `+$${t.cash}`))),
+                h('h3', null, pay.trophies.length > 1 ? 'NEW STICKERS' : 'NEW STICKER'),
+                pay.trophies.map((t) => h('div', { class: 'troph got' }, sticker(t.id), h('div', { class: 'grow' }, h('b', null, t.name), h('span', null, t.text)), h('em', null, `+$${t.cash}`))),
               )
             : null,
           pay.rep ? repPanel(pay.rep) : null,

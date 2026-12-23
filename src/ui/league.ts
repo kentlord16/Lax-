@@ -1,15 +1,14 @@
 // The weekly league: this week's table, your next game, and what's at stake.
 import { TEAMS, teamById, teamOverall } from '../data/teams';
 import { arenaById } from '../game/arenas';
-import { portrait } from '../game/render';
-import { DIVS, DIV_DIFF, DIV_HARD, DOWN, LEAGUE_QLEN, League, UP, betOdds, daysLeft, myGame, ordinal, prizeFor, standings, titles } from '../league';
+import { BETS, DIVS, DIV_DIFF, DIV_HARD, DOWN, LEAGUE_QLEN, League, UP, betOdds, daysLeft, myGame, ordinal, prizeFor, standings, titles } from '../league';
 import type { TeamDef } from '../sim/types';
 import { currentLeague, save, takeSeasonEnd } from '../store';
-import { btn, h, mount, scr, topBar } from './dom';
-import { DIFFS, play, startDemo } from './game';
+import { btn, cycler, h, mount, scr, topBar } from './dom';
+import { DIFFS, bestMan, duoStage, play, standOn } from './game';
 import { STAGE_ARENA } from '../turf';
 import { arenaUnlocked, mainMenu } from './menus';
-import { betPicker, rankBadge, seasonCard } from './rank';
+import { rankBadge, seasonCard } from './rank';
 
 export const leagueTeam = (id: string): TeamDef => (id === 'mine' ? save.crew : teamById(id) || TEAMS[0]);
 
@@ -32,18 +31,17 @@ export function leagueLine(): string {
 }
 
 export function leagueScreen() {
-  startDemo();
   const L = currentLeague();
   const end = takeSeasonEnd();
   if (end) seasonCard(end);
   const rows = standings(L);
-  const crewOvr = teamOverall(save.crew);
   const diff = DIV_DIFF[L.div];
   const k = L.played;
   const g = myGame(L, k);
   const top = L.div < DIVS.length - 1;
   const days = daysLeft();
-  const chip = (t: TeamDef) => h('span', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` });
+  const pos = rows.findIndex((r) => r.i === 0);
+  const flag = (t: TeamDef) => h('span', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` });
   const table = h(
     'table',
     { class: 'table' },
@@ -51,15 +49,16 @@ export function leagueScreen() {
     h(
       'tbody',
       null,
-      rows.map((r, pos) => {
+      rows.map((r, at) => {
         const t = leagueTeam(r.id);
-        const zone = pos < UP && top ? ' upz' : pos >= DOWN && L.div > 0 ? ' dnz' : '';
+        const zone = at < UP && top ? ' upz' : at >= DOWN && L.div > 0 ? ' dnz' : '';
         const gd = r.gf - r.ga;
+        const next = g && (r.i === (g.a === 0 ? g.b : g.a)) ? ' foe' : '';
         return h(
           'tr',
-          { class: (r.i === 0 ? 'me' : '') + zone },
-          h('td', null, pos + 1),
-          h('td', { class: 'nm' }, chip(t), t.name, r.i === 0 ? h('em', null, 'YOU') : null),
+          { class: (r.i === 0 ? 'me' : '') + zone + next },
+          h('td', null, at + 1),
+          h('td', { class: 'nm' }, flag(t), t.name, r.i === 0 ? h('em', null, 'YOU') : next ? h('em', { class: 'nx' }, 'NEXT') : null),
           h('td', null, r.gp),
           h('td', null, r.w),
           h('td', null, r.l),
@@ -70,73 +69,62 @@ export function leagueScreen() {
       }),
     ),
   );
-  let side: HTMLElement;
+  let head: HTMLElement;
+  let foot: HTMLElement;
   if (g) {
     const opp = leagueTeam(L.ids[g.a === 0 ? g.b : g.a]);
     const ar = venue(L, k);
     const hard = DIV_HARD[L.div];
-    const odds = () => betOdds(hard, crewOvr, teamOverall(opp));
+    const odds = () => betOdds(hard, teamOverall(save.crew), teamOverall(opp));
     let bet = 0;
-    const bp = betPicker(odds, 0, (v) => (bet = v));
-    const cv = h('canvas', { class: 'opp' });
-    requestAnimationFrame(() => portrait(cv, opp, 1, false));
-    const go = () => play({ kind: 'league', teams: [save.crew, opp], arena: ar, diff, hard, qLen: LEAGUE_QLEN, street: false, bet, odds: odds() });
-    side = h(
+    const stakes = BETS.filter((x) => x <= save.cash);
+    const bc = cycler('SIDE BET', stakes.map((x) => (x ? `$${x}` : 'NONE')), 0, (i) => {
+      bet = stakes[i];
+      pays();
+    }, 'qbet');
+    const pays = () => (bc.el.dataset.sub = bet ? `WIN PAYS +$${Math.round(bet * odds())}` : `PAYS ×${odds()}`);
+    pays();
+    duoStage(save.crew, opp, ar, { left: -0.172, far: 4.5 });
+    head = h(
       'div',
-      { class: 'panel nextup' },
-      h('h3', null, `ROUND ${k + 1} OF ${L.rounds.length}`, h('small', null, g.a === 0 ? 'HOME' : 'AWAY')),
-      h(
-        'div',
-        { class: 'matchup' },
-        cv,
-        h('div', { class: 'grow' }, h('h4', null, opp.name), h('p', null, `${teamOverall(opp)} OVR · ${opp.hood}`), h('p', null, `${ar.name} · ${DIFFS[diff]}`)),
-      ),
-      bp.el,
-      h('div', { class: 'foot', style: 'margin-top:8px' }, btn('PLAY ▶', go, 'pri big')),
+      { class: 'lgnext' },
+      h('small', null, `ROUND ${k + 1} OF ${L.rounds.length} · ${g.a === 0 ? 'HOME' : 'AWAY'}`),
+      h('h2', { class: opp.name.length > 14 ? 'long' : '' }, h('i', null, 'V'), opp.name),
+      h('p', null, h('b', null, `${teamOverall(opp)} OVR`), ` · ${ar.name} · ${DIFFS[diff]}`),
     );
+    foot = h('div', { class: 'lgfoot' }, bc.el, btn('PLAY ▶', () => play({ kind: 'league', teams: [save.crew, opp], arena: ar, diff, hard, qLen: LEAGUE_QLEN, street: false, bet, odds: odds() }), 'pri big'));
   } else {
-    const pos = rows.findIndex((r) => r.i === 0);
-    side = h(
-      'div',
-      { class: 'panel tape nextup' },
-      h('h3', null, 'ALL SEVEN PLAYED'),
-      h('p', null, `You're ${ordinal(pos + 1)} going into the last ${days === 1 ? 'day' : `${days} days`}. The table locks Sunday night: prizes and promotion land when you open the game next week.`),
-      h('p', { class: 'note' }, 'Meanwhile: circuit, bounties and online all pay.'),
-    );
+    standOn(save.crew, bestMan(), pos < UP ? 'win' : 'home', arenaById(save.last.arena), -0.2);
+    head = h('div', { class: 'lgnext' }, h('small', null, 'ALL SEVEN PLAYED'), h('h2', null, `${ordinal(pos + 1).toUpperCase()} PLACE`), h('p', null, `${days === 1 ? 'Last day' : `${days} days to go`}. The table locks Sunday night; prizes and promotion land when you open the game next week.`));
+    foot = h('div', { class: 'lgfoot' }, h('p', { class: 'note' }, 'Meanwhile the Circuit, bounties and online all pay.'));
   }
-  const el = scr(
-    'league',
-    topBar(['LEAGUE', h('small', null, `${DIVS[L.div]} · ${days === 1 ? 'last day' : `${days} days left`}`)], mainMenu, rankBadge(save.rep), h('div', { class: 'cash' }, `$${save.cash}`)),
-    h(
-      'div',
-      { class: 'body' },
+  mount(
+    scr(
+      'live lgx',
+      topBar(['LEAGUE', h('small', null, `${DIVS[L.div]} · ${days === 1 ? 'last day' : `${days} days left`}`)], mainMenu, h('div', { class: 'grow' }), rankBadge(save.rep), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
-        { class: 'row' },
-        h('div', { class: 'panel grow tablep' }, table, h('p', { class: 'note legend' }, top ? h('span', { class: 'upk' }, `Top ${UP} up`) : null, L.div > 0 ? h('span', { class: 'dnk' }, `bottom 2 down`) : null, `Win 2 pts · sudden-death loss 1 · games you skip are played without you`)),
+        { class: 'lgleft' },
+        table,
+        h('p', { class: 'note legend' }, top ? h('span', { class: 'upk' }, `Top ${UP} up`) : null, L.div > 0 ? h('span', { class: 'dnk' }, 'bottom 2 down') : null, 'Win 2 · sudden-death loss 1'),
         h(
           'div',
-          { class: 'col', style: 'width:min(330px,44vw);flex:none' },
-          side,
-          h(
-            'div',
-            { class: 'panel prizes' },
-            h('h3', null, 'PRIZE MONEY'),
-            h('div', { class: 'pz' }, [0, 1, 2, 3].map((p) => h('span', null, h('small', null, ordinal(p + 1)), `$${prizeFor(L.div, p)}`))),
-            titles(L) ? h('div', { class: 'cups' }, h('small', null, 'TITLES'), DIVS.map((d, i) => (L.cups?.[i] ? `${d.replace('DIVISION ', 'DIV ')}${L.cups[i] > 1 ? ` ×${L.cups[i]}` : ''}` : '')).filter(Boolean).join(' · ')) : null,
-            lastRound(L),
-          ),
+          { class: 'lgpz' },
+          [0, 1, 2, 3].map((p) => h('span', { class: p === pos ? 'on' : '' }, h('small', null, ordinal(p + 1)), `$${prizeFor(L.div, p)}`)),
+          titles(L) ? h('em', null, `${titles(L)} TITLE${titles(L) > 1 ? 'S' : ''}`) : null,
         ),
+        lastRound(L),
       ),
+      head,
+      foot,
     ),
   );
-  mount(el);
 }
 
 /** Around the league: the round just finished. */
 function lastRound(L: League) {
   const k = L.played - 1;
-  if (k < 0) return h('p', { class: 'note' }, 'First matchday of the week. Every game of the round is settled when you play yours.');
+  if (k < 0) return h('p', { class: 'note' }, 'First matchday of the week. The rest of the round is played when you play yours.');
   return h(
     'div',
     { class: 'around' },

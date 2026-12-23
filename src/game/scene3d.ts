@@ -341,6 +341,13 @@ export class Scene3 {
     getModels().then((m) => (this.mdl = m));
   }
 
+  /** Different people in different kits, from the next frame. */
+  rekit(teams: [TeamDef, TeamDef], kits: [Kit, Kit]) {
+    this.teams = teams;
+    this.kits = kits;
+    this.gl.retex(this.atlas, this.numbers());
+  }
+
   dispose() {
     const gl = this.gl;
     this.gone = true;
@@ -1408,6 +1415,8 @@ export class Scene3 {
   float: { x: number; y: number; z: number; r: number } | null = null;
   /** One man under one light, for the locker. */
   solo = false;
+  /** Two captains toe to toe. */
+  duo = false;
   /** What the lens is sharp on, when it isn't the man himself. */
   focus: V3 | null = null;
   /** The cups, when they're stood out to be looked at. */
@@ -2947,6 +2956,21 @@ export class Scene3 {
       this.li.spots = [[b.x, b.y, 7.4, 1.15 * on + b.heat], [0, 0, 9, 0.12 + 0.93 * b.gone]];
       this.li.r1c = mix3([c[0] * k + 0.25, c[1] * k + 0.25, c[2] * k + 0.25], [1.5, 1.6, 1.9], b.gone);
       this.li.r2c = mix3([c[0] * k * 0.7 + 0.2, c[1] * k * 0.7 + 0.25, c[2] * k * 0.7 + 0.35], [0.9, 1.1, 1.7], b.gone);
+    }
+    else if (this.duo) {
+      // two captains toe to toe, each with his own colours on his back
+      const c = (t: number, k: number): V3 => {
+        const q = rgba(this.kits[t].c1);
+        const w = Math.max(q[0], q[1], q[2], 0.12);
+        return [(q[0] / w) * k + 0.32, (q[1] / w) * k + 0.32, (q[2] / w) * k + 0.36];
+      };
+      this.li.dark = 0.5;
+      this.li.disco = 0;
+      this.li.spots = [[0.5, 0, 9.5, 0.72]];
+      this.li.r1 = [-0.55, 0.42, 0.72];
+      this.li.r2 = [-0.55, 0.42, -0.72];
+      this.li.r1c = c(0, 1.45);
+      this.li.r2c = c(1, 1.45);
     }
     else if (this.solo) {
       this.li.dark = 0.6;

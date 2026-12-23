@@ -884,6 +884,16 @@ export class GL3 {
     return t;
   }
 
+  /** The same texture with something else printed on it. */
+  retex(t: WebGLTexture, src: HTMLCanvasElement) {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, this.g2 ? this.g2.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
   /** The light map: how much (and what colour) lamp light reaches each part of the ground. Mid grey is 1x. */
   setLightMap(src: HTMLCanvasElement | null) {
     const gl = this.gl;

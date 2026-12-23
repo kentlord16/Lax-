@@ -80,6 +80,8 @@ export interface RView {
   potg?: string;
   /** Clutch Moment objective. */
   goal?: string;
+  /** The moment's been called one way or the other: no stat cards over the top of it. */
+  called?: boolean;
   demo: boolean;
   hint: string;
   dt: number;
@@ -272,6 +274,13 @@ export class Renderer {
     this.kits = makeKits(teams);
     for (let i = 0; i < 400; i++) this.crowdSeed.push(Math.random());
     this.resize();
+  }
+
+  /** Different crews out there (a menu showing you who's who). */
+  rekit(teams: [TeamDef, TeamDef]) {
+    this.teams = teams;
+    this.kits = makeKits(teams);
+    this.gl?.rekit(teams, this.kits);
   }
 
   /** Switch to the 3D view. False (and nothing changes) if the device has no WebGL. */
@@ -3056,7 +3065,7 @@ export class Renderer {
   /** Between quarters: the score and how the teams stack up, on a card that slides in. */
   private breakCard(v: RView) {
     const s = v.s;
-    if (s.phase !== PH.QEND || v.replay || v.demo) return;
+    if (s.phase !== PH.QEND || v.replay || v.demo || v.called) return;
     const g = this.ctx;
     const ui = this.ui;
     const life = 3 - s.pt; // card runs for the 3 s break

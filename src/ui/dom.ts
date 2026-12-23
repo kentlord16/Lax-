@@ -1,4 +1,5 @@
 // Tiny DOM helpers for the menus (no framework).
+import { ICON } from '../data/icons';
 import { audio } from '../game/audio';
 import { shareUrl } from '../store';
 
@@ -234,4 +235,38 @@ export function picker<T>(items: T[], idx: number, render: (v: T) => [string, st
   }
   draw();
   return h('div', { class: 'pick' }, h('button', { class: 'arrow', onclick: () => mv(-1) }, '◀'), val, h('button', { class: 'arrow', onclick: () => mv(1) }, '▶'));
+}
+
+/** A setting you tap on to move along: its name, what it's on, and a pip for each thing it could be. */
+export function cycler(label: string, opts: string[], at: number, on: (i: number) => void, cls = '') {
+  let i = Math.max(0, at);
+  const b = h('b');
+  const pips = h('i', { class: 'qpips' }, opts.map(() => h('u')));
+  const el = h('button', { class: 'qchip ' + cls, 'aria-label': label }, h('small', null, label), b, pips);
+  const draw = () => {
+    b.textContent = opts[i];
+    [...pips.children].forEach((p, k) => p.classList.toggle('on', k === i));
+  };
+  el.addEventListener('click', () => {
+    if (opts.length < 2) return void audio.play('back');
+    audio.play('click');
+    set((i + 1) % opts.length);
+    on(i);
+  });
+  const set = (v: number) => {
+    i = v;
+    draw();
+    el.classList.remove('tick');
+    void el.offsetWidth;
+    el.classList.add('tick');
+  };
+  draw();
+  return { el, set };
+}
+
+/** One of the line icons. */
+export function ico(icon: string) {
+  const el = h('span', { class: 'ic' });
+  el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON[icon]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return el;
 }

@@ -93,7 +93,7 @@ export interface MatchOpts {
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
   /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold. `left` stands him that much of the screen's
    *  width left of the middle; `solo` puts the lights down on everything else. */
-  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean; cups?: CupSet };
+  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet };
   /** The ball you play with and what goes off when you score (data/gear). */
   ball?: string;
   blast?: string;
@@ -129,6 +129,8 @@ const HIT_SAY = ['Oh! He got wrecked!', 'Leveled!', 'Somebody check on him!', 'T
 const SAVE_SAY = ['Denied!', 'Robbery!', 'What a stop!'];
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const bestSide = bestAim;
+/** Two captains toe to toe: how far each stands from the middle. */
+const DUO = 3.05;
 
 export class Match {
   s: S;
@@ -247,7 +249,7 @@ export class Match {
       o.cfg.drill = o.school;
       o.school.set(this.s);
     }
-    if (o.hero) this.pose(o.hero.cups?.mode === 'shelf' ? -1 : o.hero.id, o.hero.mood);
+    if (o.hero && !o.hero.still) this.pose(o.hero.cups?.mode === 'shelf' ? -1 : o.hero.id, o.hero.mood);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
     this.r.persp = true;
@@ -276,7 +278,10 @@ export class Match {
     this.fx.sound = (n, vol, rate) => {
       if (!this.quiet || o.hero) o.audio.play(n as Parameters<AudioSys['play']>[0], { vol, rate });
     };
-    if (this.r.gl) this.r.gl.solo = !!o.hero?.solo;
+    if (this.r.gl) {
+      this.r.gl.solo = !!o.hero?.solo;
+      this.r.gl.duo = o.hero?.duo !== undefined;
+    }
     if (o.hero?.cups) {
       const q = o.hero.cups;
       if (this.r.gl) {
@@ -672,7 +677,14 @@ export class Match {
     const back = [0, 1, 2, 3, 4].filter((k) => k !== id).slice(0, 2);
     // (-1 is nobody: the floor's for something else)
     const at: Record<number, [number, number, number]> = id < 0 ? {} : { [id]: [0, 0, 0.35] };
-    if (id >= 0 && !this.o.hero?.cups) {
+    const duo = this.o.hero?.duo;
+    if (duo !== undefined) {
+      // squared up to the other lot's best, each with two of his own at his back
+      at[id] = [0, DUO, -0.42];
+      at[6 + duo] = [0, -DUO, 0.42];
+      back.forEach((k, n) => (at[k] = [-10 - n * 3, DUO + 1.8 + n * 5.4, -0.25]));
+      [0, 1, 2, 3, 4].filter((k) => k !== duo).slice(0, 2).forEach((k, n) => (at[6 + k] = [-10 - n * 3, -DUO - 1.8 - n * 5.4, 0.25]));
+    } else if (id >= 0 && !this.o.hero?.cups) {
       at[back[0]] = [-13, -9, 0.5];
       at[back[1]] = [-15, 8, 0.1];
     }
@@ -732,7 +744,7 @@ export class Match {
     gl.float = null;
     gl.head = headById(w.head);
     gl.ball = ballById(w.ball);
-    gl.trail = trailById(w.trail);
+    this.r.trail = gl.trail = trailById(w.trail);
   }
   /** Show him in something: put it on him, or set it going. */
   private orbit = false;
@@ -751,7 +763,7 @@ export class Match {
       gl.ball = ballById(id);
       gl.float = { x: 3.6, y: -2.1, z: 5.2, r: 0.85 };
     } else if (k === 'trail') {
-      gl.trail = trailById(id);
+      this.r.trail = gl.trail = trailById(id);
       this.orbit = true;
     } else {
       const f = this.s.P[h.id];
@@ -792,6 +804,8 @@ export class Match {
       gl.focus = [0, 4, y];
       return;
     }
+    if (this.o.hero!.still) return this.stillCam();
+    if (this.o.hero!.duo !== undefined) return this.duoCam(dt);
     // a turn now and then
     this.showT += dt;
     const on = mood !== 'loss' && this.showT > 0 && this.showT < 2.4;
@@ -802,14 +816,16 @@ export class Match {
     // tall screens stand further back; wide ones put him right of the menu
     const wide = Math.min(2.3, Math.max(1.2, this.r.W / this.r.H));
     const a = 0.42 + Math.sin(this.t * 0.22) * 0.16;
-    const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5;
+    const back = this.o.hero!.far ?? 0;
+    const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5 + back;
     const sx = Math.sin(a);
     const cx = Math.cos(a);
     const L = this.o.hero!.left;
     const off = L !== undefined ? L * (this.r.W / this.r.H) * 0.65 * d : this.o.hero!.off ?? 0.55;
     const e: V3 = [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off];
     // (dressing him up: he stands a little lower, clear of the title)
-    const c: V3 = [p.x + sx * off, this.o.hero!.solo || q ? 4.8 : 4.2, p.y - cx * off];
+    // (stood further back, there's something along the bottom to keep his feet out of)
+    const c: V3 = [p.x + sx * off, back ? 2.9 : this.o.hero!.solo || q ? 4.8 : 4.2, p.y - cx * off];
     if (gl.float) {
       gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
       gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;
@@ -832,6 +848,78 @@ export class Match {
     gl.camOverride = { e, c };
     gl.focus = b && this.camK < 0.5 ? [b.x, 1.2, b.y] : null;
   }
+  /** A situation, held just as it starts, with the camera drifting round it. */
+  private stillCam() {
+    const gl = this.r.gl;
+    if (!gl) return;
+    const s = this.s;
+    const wide = this.r.W / this.r.H;
+    const at = s.ps ? s.P[s.ps.p] : null;
+    // which end it's all happening at (the draw's in the middle)
+    const end = s.phase === PH.FACEOFF ? 0 : at ? 1 : s.poss === 1 ? -1 : 1;
+    const w = Math.sin(this.t * 0.13) * (at ? 0.2 : end ? 0.42 : 0.9) + (at ? 0.16 : end ? 0.1 : 0.6);
+    // (one man and a goalie: stood at his shoulder, looking down the barrel)
+    const [cx, d, up] = at ? [at.x + 15, 36, 10] : end ? [end * 68, 47, 19.5] : [0, 33, 11];
+    const fx = Math.cos(w) * (end || 1);
+    const fy = Math.sin(w);
+    // (the briefing's down the left: everything sits right of the middle)
+    const off = (this.o.hero!.left ?? 0) * wide * 0.65 * d;
+    const rx = -fy * off;
+    const ry = fx * off;
+    gl.camOverride = { e: [cx - fx * d + rx, up, -fy * d + ry], c: [cx + rx, 1.6, ry] };
+    gl.focus = null;
+  }
+  /** Two captains toe to toe: a new one jogs in from the side and plants. */
+  private inT: [number, number] = [9, 9];
+  private duoCam(dt: number) {
+    const gl = this.r.gl;
+    const { id, duo } = this.o.hero!;
+    const n = 0.55;
+    for (const t of [0, 1]) {
+      const p = this.s.P[t ? 6 + duo! : id];
+      const sd = t ? -1 : 1;
+      const was = this.inT[t];
+      if (was > n + 1) continue;
+      const k = Math.min(1, (this.inT[t] += dt) / n);
+      const far = 1 - k;
+      p.x = -far * far * 3;
+      p.y = sd * (DUO + far * far * 7.5);
+      p.vy = k < 1 ? (-sd * 2 * far * 7.5) / n : 0;
+      p.vx = k < 1 ? (2 * far * 3) / n : 0;
+      // (eyes where he's going, then round to the lens)
+      p.face = sd * -(0.42 + Math.min(1, far * 1.7) * 0.9);
+      if (was < n && k >= 1) {
+        this.fx.dust(p.x + 0.3, p.y, 5, this.o.arena.dust);
+        this.o.audio.play('thud', { vol: 0.35, rate: 1.25 });
+      }
+    }
+    if (!gl) return;
+    const wide = this.r.W / this.r.H;
+    const far = this.o.hero!.far ?? 0;
+    const d = (18.8 + far) * Math.max(1, 2.05 / wide);
+    const off = -(this.o.hero!.left ?? 0) * wide * 0.65 * d;
+    const up = far ? 2.7 : 3.3;
+    gl.camOverride = { e: [d, 3.1 + Math.sin(this.t * 0.31) * 0.15, Math.sin(this.t * 0.23) * 1.1 + off], c: [0, up, off] };
+    gl.focus = [0, 4, 0];
+  }
+  /** Somebody else stands in on one side: his crew, his kit, and he comes jogging in. */
+  swapTeam(t: 0 | 1, team: TeamDef, idx: number) {
+    const o = this.o;
+    o.teams = t ? [o.teams[0], team] : [team, o.teams[1]];
+    this.r.rekit(o.teams);
+    if (t) o.hero!.duo = idx;
+    else o.hero!.id = idx;
+    this.pose(o.hero!.id, 'home');
+    this.inT[t] = 0;
+    this.duoCam(0);
+  }
+
+  /** The same crew with something about it changed: colours, a name, a number. */
+  redress(team: TeamDef) {
+    this.o.teams = [team, this.o.teams[1]];
+    this.r.rekit(this.o.teams);
+  }
+
   /** His celebration, right now. */
   celly(id: string) {
     if (this.r.gl) {
@@ -1140,7 +1228,7 @@ export class Match {
           this.inp[1] = o.mode === 'host' ? this.guestIn : noInput();
           this.snap();
           // (they've been told where to stand)
-          if (this.lift?.in) continue;
+          if (this.lift?.in || o.hero?.still) continue;
           step(s, this.inp);
           if (s.ev.length) {
             this.events(s.ev);
@@ -1423,7 +1511,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam };
     if (this.orbit) this.flyRound(v, dt);
     {
       const li = this.lastIn;
