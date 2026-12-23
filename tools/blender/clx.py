@@ -1,7 +1,7 @@
 # Reading and writing the prop packs (public/models/props.bin, bag.bin).
 # CLX4: 'CLX4', then gzip of: u32 meta length, JSON meta, then per mesh its 16-byte vertices (pos i16x3 /2048, normal
 # i8x3 /127, bone0, bone1, weight, zone, u, v, occlusion) stored a byte plane at a time, and its u16 indices as steps
-# from one to the next, low bytes then high. (CLX3 was the same laid out plainly; it still reads.)
+# from one to the next, low bytes then high. A mesh too big for that range is stored small, with its scale as 'k'. (CLX3 was the same laid out plainly; it still reads.)
 import gzip, json, struct
 
 
@@ -23,7 +23,7 @@ def read(path):
                 at = (at + raw[o + i] + (raw[o + ni + i] << 8)) & 65535
                 idx.append(at)
             o += 2 * ni
-            out.append({'name': e['name'], 'v': v, 'i': idx})
+            out.append({'name': e['name'], 'v': v, 'i': idx, **({'k': e['k']} if 'k' in e else {})})
         return meta, out
     assert magic in (b'CLX2', b'CLX3'), 'not a model pack'
     st = 16 if magic == b'CLX3' else 15
@@ -49,7 +49,7 @@ def read(path):
 
 def write(path, meta, meshes):
     meta = dict(meta)
-    meta['meshes'] = [{'name': m['name'], 'nv': len(m['v']), 'ni': len(m['i'])} for m in meshes]
+    meta['meshes'] = [{'name': m['name'], 'nv': len(m['v']), 'ni': len(m['i']), **({'k': m['k']} if 'k' in m else {})} for m in meshes]
     blob = bytearray()
     for m in meshes:
         rec = b''.join(struct.pack('<3h3b7B', *q) for q in m['v'])

@@ -4,6 +4,8 @@
 import { HL, HW } from '../sim/types';
 import type { Arena } from './arenas';
 import { LM_HALF, Light, V3, norm } from './gl3';
+import { soft } from './setart';
+import { POOLS } from './setdress';
 
 type Rig = Omit<Light, 'lamps'> & {
   /** Lamp light away from the pools, and at their middle, as a share of the key light. */
@@ -131,21 +133,21 @@ export function lightMap(a: Arena): HTMLCanvasElement {
   // everything past the stands reads the edge of the map
   g.fillStyle = v(r.far);
   g.fillRect(0, 0, c.width, c.height);
-  g.save();
-  g.filter = `blur(${7 * S}px)`;
-  g.fillStyle = v(r.out);
-  g.fillRect(22 * S, 17 * S, c.width - 44 * S, c.height - 34 * S);
-  g.restore();
-  g.setTransform(S, 0, 0, S, mx * S, my * S);
+  soft(g, c.width, c.height, 11 * S, (q) => {
+    q.transform(S, 0, 0, S, mx * S, my * S);
+    q.fillStyle = v(r.out);
+    q.fillRect(-128, -75, 256, 150);
+  });
   // the floor itself, easing off into the stands
-  g.save();
-  g.filter = `blur(${5 * S}px)`;
-  g.fillStyle = v(r.base);
-  g.beginPath();
-  g.roundRect?.(-HL - 1, -HW - 1, HL * 2 + 2, HW * 2 + 2, 20);
-  if (!g.roundRect) g.rect(-HL, -HW, HL * 2, HW * 2);
-  g.fill();
-  g.restore();
+  soft(g, c.width, c.height, 7 * S, (q) => {
+    q.transform(S, 0, 0, S, mx * S, my * S);
+    q.fillStyle = v(r.base);
+    q.beginPath();
+    if (q.roundRect) q.roundRect(-HL - 1, -HW - 1, HL * 2 + 2, HW * 2 + 2, 20);
+    else q.rect(-HL, -HW, HL * 2, HW * 2);
+    q.fill();
+  });
+  g.setTransform(S, 0, 0, S, mx * S, my * S);
   // pools under the lamps
   g.save();
   const add = r.pool - r.base;
@@ -171,17 +173,38 @@ export function lightMap(a: Arena): HTMLCanvasElement {
     }
   }
   g.restore();
+  // headlights, shop windows, a stove: whatever the set round the floor throws on it
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  for (const [x, y, rx, ry, turn, k] of POOLS[a.id] || []) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(turn);
+    g.scale(rx, ry);
+    const at = (f: number) => `rgba(${k.map((q) => Math.round(Math.min(1, q / 2) * 255)).join(',')},${f})`;
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, at(1));
+    gr.addColorStop(0.4, at(0.7));
+    gr.addColorStop(1, at(0));
+    g.fillStyle = gr;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+  }
+  g.restore();
   if (r.spill) {
     // neon off the boards, washing a few feet onto the floor
     g.save();
     g.globalCompositeOperation = 'lighter';
-    g.filter = `blur(${4 * S}px)`;
-    g.strokeStyle = r.spill;
-    g.globalAlpha = 0.5;
-    g.lineWidth = 7;
-    g.beginPath();
-    g.roundRect?.(-HL + 1, -HW + 1, HL * 2 - 2, HW * 2 - 2, 20);
-    g.stroke();
+    soft(g, c.width, c.height, 6 * S, (q) => {
+      q.transform(S, 0, 0, S, mx * S, my * S);
+      q.strokeStyle = r.spill!;
+      q.globalAlpha = 0.5;
+      q.lineWidth = 7;
+      q.beginPath();
+      if (q.roundRect) q.roundRect(-HL + 1, -HW + 1, HL * 2 - 2, HW * 2 - 2, 20);
+      else q.rect(-HL + 1, -HW + 1, HL * 2 - 2, HW * 2 - 2);
+      q.stroke();
+    });
     g.restore();
   }
   return c;

@@ -66,7 +66,7 @@ void main(){
   } else if (k < 7.5) {
     float g = exp(-r2 * 34.0) * 1.6 + exp(-r2 * 7.0) * 0.32 + exp(-r2 * 2.4) * 0.07;
     float s = exp(-abs(q.y) * 34.0) * exp(-abs(q.x) * 4.2) + exp(-abs(q.x) * 34.0) * exp(-abs(q.y) * 4.2);
-    a *= max(g + s * 0.5 - 0.008, 0.0);
+    a *= max(g + s * 0.5 - 0.008, 0.0) * (1.0 - smoothstep(0.4, 1.0, sqrt(r2)));
   } else if (k < 8.5) {
     float w = 1.0 - abs(q.y); float n = texture2D(uNz, vec2(q.x * 0.2 + sd, q.y * 0.06)).r;
     a *= smoothstep(0.0, 0.7, w + (n - 0.5) * 0.9) * q.x * smoothstep(0.0, 0.3, q.x);

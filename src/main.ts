@@ -6,6 +6,7 @@ import { getModels } from './game/models';
 import { getCrew } from './game/crew3';
 import { getCrowd } from './game/crowd3';
 import { getCity } from './game/city3';
+import { getSet } from './game/setdress';
 import { save, takeLinkParam } from './store';
 import { setGfx } from './game/render';
 import './ui/install';
@@ -23,6 +24,7 @@ void getCity();
 void getModels();
 void getCrew();
 void getCrowd();
+void getSet();
 initAds();
 
 // Safe-area insets as plain numbers for the canvas-drawn controls.

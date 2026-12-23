@@ -8,6 +8,8 @@ export interface SkinMesh {
   zone: Uint8Array; // which colour of the list it's drawn with
   ao: Float32Array; // baked soft shade, 1 = open
   idx: Uint16Array;
+  /** A piece too big for the file's numbers is stored this many times too small. */
+  k?: number;
 }
 
 export interface PlayerModels {
@@ -23,7 +25,7 @@ async function parseModels(buf: ArrayBuffer): Promise<PlayerModels> {
   const meta = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + ml)));
   let o = 4 + ml;
   const m: Record<string, SkinMesh> = {};
-  for (const e of meta.meshes as { name: string; nv: number; ni: number }[]) {
+  for (const e of meta.meshes as { name: string; nv: number; ni: number; k?: number }[]) {
     // a plane of bytes at a time: x lo, x hi, y lo, y hi, z lo, z hi, normal, two bones, weight, zone, u, v, shade
     const n = e.nv;
     const pos = new Float32Array(n * 3);
@@ -40,7 +42,7 @@ async function parseModels(buf: ArrayBuffer): Promise<PlayerModels> {
     const idx = new Uint16Array(e.ni);
     for (let i = 0, at = 0; i < e.ni; i++) idx[i] = at = (at + raw[o + i] + (raw[o + e.ni + i] << 8)) & 65535;
     o += e.ni * 2;
-    m[e.name] = { nv: n, ni: e.ni, pos, nrm, zone, ao, idx };
+    m[e.name] = { nv: n, ni: e.ni, pos, nrm, zone, ao, idx, k: e.k };
   }
   return { m };
 }

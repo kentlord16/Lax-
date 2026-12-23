@@ -644,8 +644,8 @@ type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a
 
 const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv'];
 
-const LMX = 150; // the light map covers this far each way from centre floor
-const LMY = 92;
+const LMX = 200; // the light map covers this far each way from centre floor
+const LMY = 130;
 export const LM_HALF: [number, number] = [LMX, LMY];
 
 /** Tiling noise: RG a fine normal, B soft blobs (puddles, folds, clouds), A grain. */
@@ -716,6 +716,7 @@ export class GL3 {
   private soft!: Prog;
   private comp!: Prog;
   private aniso: any;
+  private most = 1;
   private white!: WebGLTexture;
   private grey!: WebGLTexture;
   private noise!: WebGLTexture;
@@ -769,10 +770,14 @@ export class GL3 {
       this.blur = [];
       this.tq = -1;
       this.init();
+      this.gen++;
       this.lost = false;
       this.onRestore?.();
     });
   }
+
+  /** Goes up each time the context is lost and comes back with nothing in it. */
+  gen = 0;
 
   /** Take in the players' meshes. Safe to call again with the same pack. */
   setCrew(pack: CrewPack | null) {
@@ -841,6 +846,8 @@ export class GL3 {
       else this.hdr = [g2.RGBA8, g2.RGBA, g2.UNSIGNED_BYTE];
     }
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    // (asked once: every question put to the driver holds everything up while it answers)
+    this.most = this.aniso ? Math.min(8, gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1) : 1;
     const px = (c: number[]) => {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -880,7 +887,7 @@ export class GL3 {
     const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-    if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1));
+    if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, this.most);
     return t;
   }
 
@@ -1330,6 +1337,34 @@ export class GL3 {
     gl.uniform1f(this.main.u.uFloor, 1);
     this.draw(b);
     gl.uniform1f(this.main.u.uFloor, 0);
+  }
+
+  /** The ground past the boards: shaded like the floor, with puddles and polish of its own, and gone by its edges. */
+  ground(b: Batch, fl: [number, number, number, number]) {
+    const gl = this.gl;
+    const u = this.main.u;
+    const li = this.li;
+    gl.uniform4f(u.uFl, ...fl);
+    gl.uniform1f(u.uFloor, 1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.bind(b);
+    gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_SHORT, 0);
+    gl.disable(gl.BLEND);
+    gl.uniform1f(u.uFloor, 0);
+    gl.uniform4f(u.uFl, li.wet, li.shin, li.ks, li.bump);
+  }
+
+  /** A batch somewhere other than where it was built. (Its shading turns with it only as far as the eye can tell.) */
+  moved(b: Batch, m: M4, add = false) {
+    const gl = this.gl;
+    const u = this.main.u;
+    gl.uniformMatrix4fv(u.uSh, false, m);
+    gl.uniform1f(u.uShadow, 1);
+    gl.uniform1f(u.uWv, 0);
+    this.draw(b, add, false, add);
+    gl.uniform1f(u.uShadow, 0);
+    gl.uniformMatrix4fv(u.uSh, false, this.shM);
   }
 
   /**

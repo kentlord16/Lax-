@@ -38,6 +38,8 @@ export interface Fan {
   sec: number;
   /** What's on his sign. */
   sign?: number;
+  /** Sat on something he can't get up off: a car, a box, the edge of a loft. */
+  still?: boolean;
 }
 
 async function load(url: string): Promise<CrowdPack | null> {
@@ -84,7 +86,8 @@ uniform mat4 uVP; uniform float uT; uniform vec3 uEye;
 uniform vec4 uUp; uniform vec4 uPv; uniform vec4 uBall; uniform vec2 uWave; uniform float uFlag; uniform float uHd;
 out vec3 vN; out vec2 vU; out vec4 vC; out float vF; out float vD; out vec3 vW; out float vO;
 void main(){
-  float side = floor(iB.w), nerve = iB.w - side;
+  float side = floor(iB.w), nerve = iB.w - side, can = 1.0;
+  if (side > 3.5) { side -= 4.0; can = 0.0; }
   float loud = side < 0.5 ? uUp.x : side < 1.5 ? uUp.y : uUp.z;
   float up = smoothstep(nerve, nerve + 0.2, loud * 1.2);
   if (uWave.y > 0.0) {
@@ -92,6 +95,7 @@ void main(){
     float a = abs(fract(atan(iA.z * 2.0, iA.x) / 6.28319 - uWave.x + 0.5) - 0.5);
     up = max(up, smoothstep(0.08, 0.02, a) * uWave.y);
   }
+  up *= can;
   float beat = uT * (6.0 + nerve * 3.0) + iA.w;
   int z = int(aM.x + 0.5);
   vec3 p; vec3 n; float ao; vec2 f = iB.xy;
@@ -190,7 +194,7 @@ export class Crowd {
     const F = new Float32Array(raw);
     const U = new Uint8Array(raw);
     all.forEach((q, i) => {
-      F.set([...q.at, q.ph, q.f[0], q.f[1], q.k, q.side + Math.min(0.98, Math.max(0, q.nerve))], (i * IST) / 4);
+      F.set([...q.at, q.ph, q.f[0], q.f[1], q.k, q.side + (q.still ? 4 : 0) + Math.min(0.98, Math.max(0, q.nerve))], (i * IST) / 4);
       q.col.forEach((c, j) => U.set([c[0] * 255, c[1] * 255, c[2] * 255, j ? 255 : q.sign || 0], i * IST + 32 + j * 4));
     });
     const ib = buf(g.ARRAY_BUFFER, F);
@@ -277,7 +281,7 @@ export class Crowd {
 }
 
 /** Is any of this box in the picture? */
-function seen(m: M4, lo: V3, hi: V3): boolean {
+export function seen(m: M4, lo: V3, hi: V3): boolean {
   let out = 63;
   for (let i = 0; i < 8; i++) {
     const x = i & 1 ? hi[0] : lo[0];

@@ -16,7 +16,8 @@ import { CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, cupCol
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
-import { Crowd, Fan, getCrowd, Mood, peekCrowd, signSheet } from './crowd3';
+import { Crowd, Fan, getCrowd, Mood, peekCrowd, seen, signSheet } from './crowd3';
+import { dress, getSet, peekSet, Perch, PERCHES, Stage, strike } from './setdress';
 import { shortName, TEAMS } from '../data/teams';
 import { STAGE_ARENA } from '../turf';
 
@@ -197,6 +198,9 @@ function rnd(seed: number) {
 
 export class Scene3 {
   private statics: Batch[] = [];
+  /** The plain surroundings a scene starts with if it must, and the real ones (setdress.ts). */
+  private plain: Batch[] = [];
+  private set: Stage | null = null;
   private floorB!: Batch;
   /** Off when the frame-time watchdog has had to shrink the canvas a lot. */
   refl = true;
@@ -353,7 +357,9 @@ export class Scene3 {
     this.gone = true;
     this.crowd?.free();
     this.crowd = null;
-    for (const b of [...this.statics, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB]) if (b) gl.free(b);
+    if (this.set) strike(gl, this.set);
+    this.set = null;
+    for (const b of [...this.statics, ...this.plain, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB]) if (b) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
   }
@@ -520,11 +526,14 @@ export class Scene3 {
     const a = this.arena;
     const R = rnd(a.id.length * 131 + a.id.charCodeAt(0) * 17);
     const geos: Geo[] = [new Geo()];
+    // whatever's only there until the set arrives
+    const rough: Geo[] = peekSet() ? [] : [new Geo()];
+    let cur = geos;
     const og = () => {
-      let g = geos[geos.length - 1];
+      let g = cur[cur.length - 1];
       if (g.full(600, 1800)) {
         g = new Geo();
-        geos.push(g);
+        cur.push(g);
       }
       return g;
     };
@@ -564,11 +573,11 @@ export class Scene3 {
         g.tri(i0, i1, i2);
         g.tri(i0, i2, i3);
       }
-      g.quad([-900, -0.08, -900], [900, -0.08, -900], [900, -0.08, 900], [-900, -0.08, 900], rgba(a.ground), LIT, undefined, [0, 1, 0]);
       const ap = mul(rgba(a.ground), 1.3);
       const ax = HL + 5;
       const ay = HW + 4.4;
-      g.quad([-ax, -0.05, -ay], [ax, -0.05, -ay], [ax, -0.05, ay], [-ax, -0.05, ay], [ap[0] + 0.03, ap[1] + 0.03, ap[2] + 0.03, 1], LIT, undefined, [0, 1, 0]);
+      for (const q of rough) q.quad([-900, -0.08, -900], [900, -0.08, -900], [900, -0.08, 900], [-900, -0.08, 900], rgba(a.ground), LIT, undefined, [0, 1, 0]);
+      for (const q of rough) q.quad([-ax, -0.05, -ay], [ax, -0.05, -ay], [ax, -0.05, ay], [-ax, -0.05, ay], [ap[0] + 0.03, ap[1] + 0.03, ap[2] + 0.03, 1], LIT, undefined, [0, 1, 0]);
     }
 
     // floor
@@ -712,10 +721,10 @@ export class Scene3 {
     const own = this.teams.map((t) => STAGE_ARENA[TEAMS.findIndex((q) => q.id === t.id)] === a.id);
     const lean = own[0] === own[1] ? 0 : own[0] ? 0.22 : -0.22;
     /** A seat with somebody in it: the first crew's people round the net they shoot at, the other crew's round theirs, and mixed between. */
-    const sit = (x: number, y: number, z: number, row: number) => {
+    const sit = (x: number, y: number, z: number, row: number, face?: number) => {
       const end = Math.abs(x) > HL;
       const along = x / (HL - 14);
-      const f: [number, number] = end ? [-Math.sign(x), 0] : [0, -Math.sign(y)];
+      const f: [number, number] = face !== undefined ? [Math.cos(face), Math.sin(face)] : end ? [-Math.sign(x), 0] : [0, -Math.sign(y)];
       const sec = end ? (x > 0 ? 9 : 8) : (y < 0 ? 0 : 4) + Math.min(3, Math.floor((along * 0.5 + 0.5) * 4));
       const side = R() < 0.26 ? 2 : R() < Math.min(0.94, Math.max(0.06, 0.5 + along * 1.1 + lean)) ? 0 : 1;
       const cold = a.backdrop === 'pines';
@@ -750,7 +759,8 @@ export class Scene3 {
         if (hat) fan.col[3] = dim(R() < 0.6 ? c1 : R() < 0.5 ? c2 : dull[0]);
       }
       // a sign here and there, near enough the front to read
-      if (row < 4 && R() < 0.07) {
+      if (face !== undefined) fan.still = true;
+      else if (row < 4 && R() < 0.07) {
         fan.kind = 5;
         fan.sign = side === 2 ? 6 + Math.floor(R() * 2) : side + 2 * Math.floor(R() * 3);
         if (hat) fan.col[3] = hair();
@@ -880,11 +890,13 @@ export class Scene3 {
       const make = () => {
         const pk = peekCrowd();
         if (!pk || this.gone || !gl.g2) return;
+        // a few have found somewhere better
+        if (peekSet()) for (const [x, y, z, f] of PERCHES[a.id] || []) sit(x, y, z, 9, f);
         const c = signSheet([nm(0), nm(1)], [star(0), star(1)], [[this.kits[0].c1, this.kits[0].c2], [this.kits[1].c1, this.kits[1].c2]], FONT2, R);
         this.crowd = new Crowd(gl.g2, pk, seats, flags, gl.texture(c));
       };
-      if (peekCrowd()) make();
-      else getCrowd().then(make);
+      if (peekCrowd() && peekSet()) make();
+      else Promise.all([getCrowd(), getSet()]).then(make);
     }
 
     // rinkside: both benches with the subs sat on them, the penalty boxes and the timekeeper's table between
@@ -970,7 +982,9 @@ export class Scene3 {
         }
 
     const D = a.backdrop;
-    if (D === 'skyline' || D === 'neon') {
+    cur = rough;
+    if (!rough.length) this.dressUp();
+    else if (D === 'skyline' || D === 'neon') {
       for (let i = 0; i < 46; i++) {
         const an = (i / 46) * Math.PI * 2 + R() * 0.1;
         const rad = 230 + R() * 170;
@@ -1053,6 +1067,9 @@ export class Scene3 {
       }
     }
 
+    cur = geos;
+    if (rough.length) getSet().then(() => this.dressUp());
+
     // shafts of light falling from the lamps
     {
       const hz = new Geo(1200, 3600);
@@ -1101,6 +1118,55 @@ export class Scene3 {
     }
 
     for (const g of geos) this.statics.push(gl.batch(g, null));
+    for (const g of rough) this.plain.push(gl.batch(g, null));
+  }
+
+  /** Light on the ground, gone by its edge. */
+  private pool(g: Geo, x: number, y: number, rad: number, c: RGBA) {
+    if (g.full(40, 120)) return;
+    const n: V3 = [0, 1, 0];
+    const mid = g.vert(G(x, y, 0.05), n, -1, -1, c, UNLIT);
+    const half: RGBA = [c[0], c[1], c[2], c[3] * 0.36];
+    const none: RGBA = [c[0], c[1], c[2], 0];
+    const N = 18;
+    const at = g.nv;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      g.vert(G(x + Math.cos(a) * rad * 0.5, y + Math.sin(a) * rad * 0.5, 0.05), n, -1, -1, half, UNLIT);
+      g.vert(G(x + Math.cos(a) * rad, y + Math.sin(a) * rad, 0.05), n, -1, -1, none, UNLIT);
+    }
+    for (let i = 0; i < N; i++) {
+      const p = at + i * 2;
+      const q = at + ((i + 1) % N) * 2;
+      g.tri(mid, p, q);
+      g.tri(p, p + 1, q + 1);
+      g.tri(p, q + 1, q);
+    }
+  }
+
+  /** The real place goes up round the floor, and the plain one comes down. */
+  private dressUp() {
+    const pk = peekSet();
+    const { gl, arena } = this;
+    if (!pk || this.gone || this.set) return;
+    this.set = dress(gl, arena, pk, rnd(arena.id.charCodeAt(1) * 977 + 5), this.li.glow, gl.q);
+    if (!this.set) return;
+    for (const b of this.plain) gl.free(b);
+    this.plain = [];
+  }
+
+  /** What's round the floor: only as much of it as can be seen. */
+  private around(S: Stage) {
+    const { gl } = this;
+    for (const c of S.chunks) if (seen(this.vp, c.lo, c.hi)) gl.draw(c.b);
+    gl.draw(S.plain);
+    gl.draw(S.signs);
+    for (const q of S.movers) {
+      q.on = q.at(this.time, q.m);
+      if (q.on) gl.moved(q.b, q.m);
+    }
+    gl.ground(S.ground, S.wet);
+    if (S.water) gl.ground(S.water, [-1, 26, 0.16, 1.6]);
   }
 
   /** Knotted string, four diamonds to a side. */
@@ -2890,7 +2956,7 @@ export class Scene3 {
       if (gl.motes) {
         if (Math.random() < dt * 5) this.fx.ember(br.x, br.y, 3.2);
         const fl = 0.75 + 0.25 * Math.sin(v.t * 12.4 + br.ph) * Math.sin(v.t * 5.3 + br.ph);
-        this.ring(r, br.x, br.y, 0, 7 + fl * 1.5, rgba('#ff8a2a', 0.13 + fl * 0.06));
+        this.pool(r, br.x, br.y, 9 + fl * 1.5, rgba('#ff8a2a', 0.26 + fl * 0.1));
         continue;
       }
       const t = v.t * 1.7 + br.ph;
@@ -3051,6 +3117,8 @@ export class Scene3 {
     gl.dof = close ? { at: Math.max(cn ? 6 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
+    for (const s of this.plain) gl.draw(s);
+    if (this.set) this.around(this.set);
     if (this.crowd) gl.crowd(this.crowd, this.mood(v, dt));
     const gloss = this.refl ? (this.slicks.length ? 0.95 : GLOSS[this.arena.surface]) : 0;
     if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5], ...shown.map((q): [Batch, number] => [q, 7])], gloss);
@@ -3074,7 +3142,13 @@ export class Scene3 {
     gl.rim(0);
     gl.draw(this.signB);
     gl.draw(this.netB, true);
-    if (!this.li.dark) gl.draw(this.hazeB, true, false, true);
+    if (!this.li.dark) {
+      gl.draw(this.hazeB, true, false, true);
+      if (this.set) {
+        gl.draw(this.set.haze, true, false, true);
+        for (const q of this.set.movers) if (q.on && q.beam) gl.moved(q.beam, q.m, true);
+      }
+    }
     gl.draw(this.glassB, true, true);
     this.air(v, dt);
     gl.end();
@@ -3110,6 +3184,29 @@ export class Scene3 {
           const p = G(x - (x * 0.4 * 2.6) / l, y - (y * 2.6) / l, 47.3);
           M.star(p, 15 + this.arena.dark * 14, sc(c, k), 0.8);
         }
+    }
+
+    const S = this.set;
+    if (S) {
+      for (const q of S.vents)
+        for (let i = 0; i < 7; i++) {
+          const e = (t * 0.13 + i / 7 + q.ph) % 1;
+          M.puff([q.p[0] + Math.sin(t * 0.4 + i * 2.1 + q.ph * 9) * e * 1.6 + e * e * 5, q.p[1] + e * q.h, q.p[2] + e * e * 2.4], q.r * (0.7 + e * 3.4), [q.c[0] * out, q.c[1] * out, q.c[2] * out], Math.sin(Math.PI * Math.min(1, e * 1.1 + 0.06)) * 0.34, (i * 0.23 + q.ph) % 1, i + e * 1.1);
+        }
+      if (out > 0.3) {
+        for (const q of S.bulbs) M.glow(q.p, 1.25, q.c, 0.4 * out);
+        for (const q of S.flares) {
+          const on = q.blink ? Math.max(0, Math.sin((t / q.blink + q.ph) * Math.PI)) ** 4 : 1;
+          if (on > 0.03) M.star(q.p, q.r * (0.6 + 0.4 * on), sc(q.c, on * 1.3), 0.75 * out);
+        }
+        for (const q of S.movers)
+          if (q.on)
+            for (const l of q.lamps) {
+              const m = q.m;
+              const [x, y, z] = l.p;
+              M.star([m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]], l.r, l.c, 0.8 * out);
+            }
+      }
     }
 
     // smoke and dust go under the bright things
