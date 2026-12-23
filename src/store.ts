@@ -5,7 +5,7 @@ import { GEAR, Gear, GearKind, gearOf } from './data/gear';
 import { Pick, addXp, train, xpFrom } from './level';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
-import { CUP_LEVELS, Cup, ME, ROUND_NAMES, myTie, newCup, recordMine } from './cup';
+import { CUP_LEVELS, Cup, ME, ROUND_NAMES, holderOf, myTie, newCup, recordMine } from './cup';
 import { Foe, Perk, Run, RunSave, bankGame, daySeed, newRun, newRunSave, newlyOpen, winPay } from './run';
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
@@ -95,6 +95,8 @@ export interface Save {
   /** The Street Cup in progress (or just finished), and cups won at each level. */
   cup?: Cup;
   cups?: number[];
+  /** Who holds each of them: 'mine', or the crew that won the last one you were in. */
+  held?: (string | null)[];
   /** WINNER STAYS: the run in progress, the best one, and today's daily. */
   run?: RunSave;
   /** THE DROP: the free-crate clock. */
@@ -1078,6 +1080,8 @@ export function openDrop(early = false): { items: DropItem[]; pass?: PassGain } 
 
 const crewOvr = (id: string) => (id === ME ? teamOverall(save.crew) : teamOverall(TEAMS.find((t) => t.id === id) ?? save.crew));
 
+export const cupHolder = (lvl: number) => holderOf(lvl, save.held, save.cups?.[lvl] || 0);
+
 export function cupEnter(lvl: number) {
   save.cup = newCup(lvl, (Math.random() * 1e9) | 0);
   persist();
@@ -1096,6 +1100,7 @@ function cupLines(lines: [string, number][], r: MatchResult) {
   const won = r.winner === 0;
   recordMine(c, r.score[0], r.score[1], won, r.so, crewOvr);
   const L = CUP_LEVELS[c.lvl];
+  if (c.champ) (save.held ||= [null, null, null, null])[c.lvl] = c.champ;
   if (won) lines.push([round === 2 ? `${L.name}: CHAMPIONS` : `CUP ${ROUND_NAMES[round]} WON`, L.prize[round]]);
   if (c.champ === ME) {
     const t = (save.cups ||= [0, 0, 0, 0]);

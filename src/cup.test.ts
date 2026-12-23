@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUP_LEVELS, ME, myTie, newCup, recordMine, simTie } from './cup';
+import { CUP_LEVELS, ME, holderOf, myRun, myTie, newCup, recordMine, simTie } from './cup';
 import { TEAMS, teamOverall } from './data/teams';
 
 const ovr = (id: string) => (id === ME ? 70 : teamOverall(TEAMS.find((t) => t.id === id)!));
@@ -12,6 +12,26 @@ describe('street cup', () => {
       const b = L.pool.map(ovr);
       expect([...b].sort((x, y) => x - y)).toEqual(b);
     }
+  });
+
+  it('whoever won the last one holds it', () => {
+    // nobody's played for it yet: the best crew in the draw's got it
+    expect(holderOf(0, undefined, 0)).toBe(CUP_LEVELS[0].pool[6]);
+    // lifted before anybody was counting
+    expect(holderOf(0, undefined, 2)).toBe(ME);
+    // and losing one hands it over
+    expect(holderOf(0, ['vipers', null], 2)).toBe('vipers');
+    expect(holderOf(1, ['vipers', null], 0)).toBe(CUP_LEVELS[1].pool[6]);
+  });
+
+  it('your road through it is your wins, in order', () => {
+    let c = newCup(0, 4);
+    c = recordMine(c, 5, 3, true, undefined, ovr);
+    c = recordMine(c, 4, 4, true, [3, 2], ovr);
+    c = recordMine(c, 2, 6, false, undefined, ovr);
+    expect(c.out).toBe(2);
+    expect(myRun(c).map((t) => [t.sa, t.sb])).toEqual([[5, 3], [4, 4]]);
+    expect(c.champ).not.toBe(ME);
   });
 
   it('three wins lifts it', () => {

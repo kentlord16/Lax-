@@ -1,13 +1,30 @@
-# Reading and writing the prop pack (public/models/props.bin).
-# CLX3: 'CLX3', u32 meta length, JSON meta, then per mesh 16-byte vertices (pos i16x3 /2048, normal i8x3 /127,
-# bone0, bone1, weight, zone, u, v, occlusion) and u16 indices, padded to 4 bytes.
-# CLX2 is the same without the occlusion byte; it reads back as fully lit.
-import json, struct
+# Reading and writing the prop packs (public/models/props.bin, bag.bin).
+# CLX4: 'CLX4', then gzip of: u32 meta length, JSON meta, then per mesh its 16-byte vertices (pos i16x3 /2048, normal
+# i8x3 /127, bone0, bone1, weight, zone, u, v, occlusion) stored a byte plane at a time, and its u16 indices as steps
+# from one to the next, low bytes then high. (CLX3 was the same laid out plainly; it still reads.)
+import gzip, json, struct
 
 
 def read(path):
     buf = open(path, 'rb').read()
     magic = buf[:4]
+    if magic == b'CLX4':
+        raw = gzip.decompress(buf[4:])
+        ml = struct.unpack('<I', raw[:4])[0]
+        meta = json.loads(raw[4:4 + ml])
+        o, out = 4 + ml, []
+        for e in meta['meshes']:
+            nv, ni = e['nv'], e['ni']
+            p = [raw[o + k * nv:o + (k + 1) * nv] for k in range(16)]
+            o += 16 * nv
+            v = [list(struct.unpack('<3h3b7B', bytes(p[k][i] for k in range(16)))) for i in range(nv)]
+            idx, at = [], 0
+            for i in range(ni):
+                at = (at + raw[o + i] + (raw[o + ni + i] << 8)) & 65535
+                idx.append(at)
+            o += 2 * ni
+            out.append({'name': e['name'], 'v': v, 'i': idx})
+        return meta, out
     assert magic in (b'CLX2', b'CLX3'), 'not a model pack'
     st = 16 if magic == b'CLX3' else 15
     ml = struct.unpack('<I', buf[4:8])[0]
@@ -35,12 +52,16 @@ def write(path, meta, meshes):
     meta['meshes'] = [{'name': m['name'], 'nv': len(m['v']), 'ni': len(m['i'])} for m in meshes]
     blob = bytearray()
     for m in meshes:
-        for q in m['v']:
-            blob += struct.pack('<3h3b7B', *q)
-        blob += struct.pack('<%dH' % len(m['i']), *m['i'])
-        if len(blob) % 4:
-            blob += b'\0' * (4 - len(blob) % 4)
+        rec = b''.join(struct.pack('<3h3b7B', *q) for q in m['v'])
+        for k in range(16): blob += rec[k::16]
+        lo, hi, at = bytearray(), bytearray(), 0
+        for q in m['i']:
+            d = (q - at) & 65535
+            at = q
+            lo.append(d & 255)
+            hi.append(d >> 8)
+        blob += lo + hi
     mj = json.dumps(meta, separators=(',', ':')).encode()
-    mj += b' ' * ((4 - len(mj) % 4) % 4)
-    open(path, 'wb').write(b'CLX3' + struct.pack('<I', len(mj)) + mj + bytes(blob))
-    return 8 + len(mj) + len(blob)
+    z = gzip.compress(struct.pack('<I', len(mj)) + mj + bytes(blob), 9, mtime=0)
+    open(path, 'wb').write(b'CLX4' + z)
+    return 4 + len(z)

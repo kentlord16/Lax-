@@ -296,13 +296,18 @@ def glight():
     objs.append(pipe(ring, 0.025, METAL, 4, closed=True))
     return objs
 
-def lathe(prof, zone, n=28):
-    """Surface of revolution round the game's y axis from a (radius, height) profile, smooth shaded."""
+def lathe(prof, zone, n=28, out=False):
+    """Surface of revolution round the game's y axis from a (radius, height) profile, smooth shaded. `out` turns it to face outward
+    whichever way the profile was drawn."""
     bm = bmesh.new()
     vs = [bm.verts.new(B((r, h, 0))) for r, h in prof]
     es = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
     bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1), angle=math.tau, steps=n, use_merge=True)
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
+    if out:
+        bm.normal_update()
+        c = sum((q.calc_center_median() for q in bm.faces), Vector()) / len(bm.faces)
+        if sum((q.calc_center_median() - c).dot(q.normal) * q.calc_area() for q in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     me = bpy.data.meshes.new('lathe'); bm.to_mesh(me); bm.free()
     o = bpy.data.objects.new('lathe', me)
     bpy.context.collection.objects.link(o)
@@ -311,28 +316,189 @@ def lathe(prof, zone, n=28):
     o['zone'] = zone
     return o
 
+def turned(f, n, m, zone, smooth=True):
+    """A skin round the y axis: f(u, v) -> (radius, height) for u once round, v up; n round, m up."""
+    bm = bmesh.new()
+    rows = []
+    for j in range(m + 1):
+        row = []
+        for i in range(n):
+            a = i / n * math.tau
+            r, y = f(i / n, j / m)
+            row.append(bm.verts.new(B((r * math.cos(a), y, r * math.sin(a)))))
+        rows.append(row)
+    for j in range(m):
+        for i in range(n):
+            k = (i + 1) % n
+            bm.faces.new((rows[j][i], rows[j][k], rows[j + 1][k], rows[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    for q in bm.faces: q.smooth = smooth
+    me = bpy.data.meshes.new('turned'); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('turned', me)
+    bpy.context.collection.objects.link(o)
+    o['zone'] = zone
+    return o
+
 def cup():
-    """The Street Cup: a gold bowl with a rolled lip on a knotted stem, two looping handles, on a stepped
-    octagonal plinth with a white name band. Origin at the foot of the plinth, 2.3 ft tall; the handles
-    span 1.4 ft so a player's hands close on them in a hoist."""
+    """The Street Cup: a trash can, plated, with the dents left in. It stands on a lump of kerb with the winners' plates
+    screwed to it and a chain round its neck; big looped handles, a lid that never sat straight, a lacrosse ball for a
+    knob and the holder's colour on the shield. Origin at its foot, 2.3 ft tall; the handles span 1.5 ft and close on a
+    player's hands at the belly (y 1.3) in a hoist. Zones: 0 the can's metal, 1 the fittings' metal, 2 dark, 3 white, 4 the
+    holder's colour, 5 concrete."""
+    ST = 5
     objs = []
-    # plinth: dark, two steps, a white band between them (zone 3) for the engraving
-    objs.append(cyl((0, 0, 0), (0, 0.16, 0), 0.4, DARK, 8))
-    objs.append(cyl((0, 0.16, 0), (0, 0.27, 0), 0.34, WHITE, 8))
-    objs.append(cyl((0, 0.27, 0), (0, 0.38, 0), 0.3, DARK, 8))
-    # the metal: foot, stem with a knot, the bowl flaring to a rolled lip, back down inside to a floor
-    prof = [(0.0, 0.38), (0.25, 0.38), (0.27, 0.41), (0.2, 0.46), (0.12, 0.52), (0.085, 0.62), (0.085, 0.72),
-            (0.15, 0.77), (0.15, 0.82), (0.085, 0.87), (0.09, 0.98), (0.17, 1.06), (0.3, 1.16), (0.4, 1.3),
-            (0.46, 1.48), (0.49, 1.68), (0.52, 1.84), (0.56, 1.9), (0.54, 1.94), (0.5, 1.92), (0.45, 1.78),
-            (0.4, 1.56), (0.25, 1.4), (0.0, 1.38)]
-    objs.append(lathe(prof, METAL, 32))
-    # a band round the bowl's belly in team trim
-    band = [(0.465, 1.5), (0.475, 1.54), (0.48, 1.6), (0.47, 1.64)]
-    objs.append(lathe([(r + 0.012, h) for r, h in band], TRIM, 32))
-    # handles: a loop each side, out from the upper bowl, round and back in low
-    for sgn in (-1, 1):
-        pts = [(0, 1.76, sgn * 0.49), (0, 1.8, sgn * 0.64), (0, 1.66, sgn * 0.72), (0, 1.42, sgn * 0.66), (0, 1.3, sgn * 0.42)]
-        objs.append(pipe(rounded(pts, 0.1, 4), 0.045, METAL, 8))
+    # the kerb: a rough-cut block, corners knocked off, two stubs of rebar left in it
+    import random
+    rnd = random.Random(8)
+    k = box((0, 0.19, 0), (0.42, 0.19, 0.42), ST, 0.05, 1)
+    bpy.context.view_layer.objects.active = k
+    bm = bmesh.new(); bm.from_mesh(k.data)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
+    for v in bm.verts:
+        p = G(v.co)
+        o = 0.022 if p[1] > 0.02 else 0.0
+        v.co += Vector((rnd.uniform(-o, o), rnd.uniform(-o, o), rnd.uniform(-o, o) * 0.7))
+    bm.to_mesh(k.data); bm.free()
+    for q in k.data.polygons: q.use_smooth = False
+    objs.append(k)
+    for z, t in ((0.24, 0.5), (-0.3, 0.2)):
+        objs.append(cyl((-0.3, 0.26, z), (-0.36 - t * 0.14, 0.52, z + 0.05), 0.022, DARK, 5))
+    # the plates, one to a side, with a screw in each corner
+    for a in range(4):
+        c, s_ = round(math.cos(a * math.pi / 2)), round(math.sin(a * math.pi / 2))
+        half = (0.012, 0.085, 0.26) if c else (0.26, 0.085, 0.012)
+        objs.append(box((c * 0.436, 0.2, s_ * 0.436), half, TEAM))
+        half = (0.012, 0.05, 0.2) if c else (0.2, 0.05, 0.012)
+        objs.append(box((c * 0.447, 0.2, s_ * 0.447), half, DARK, 0.0))
+        half = (0.012, 0.012, 0.15) if c else (0.15, 0.012, 0.012)
+        for y in (0.222, 0.178):
+            objs.append(box((c * 0.453, y, s_ * 0.453), half, TEAM, 0.0))
+    # foot and stem
+    objs.append(lathe([(0.0, 0.375), (0.27, 0.375), (0.29, 0.4), (0.27, 0.43), (0.17, 0.47), (0.12, 0.54), (0.11, 0.62), (0.12, 0.68), (0.2, 0.73), (0.3, 0.75), (0.0, 0.75)], TEAM, 24, True))
+    # a chain slung round it
+    n = 15
+    for i in range(n):
+        a = i / n * math.tau
+        y = 0.585 + 0.028 * math.sin(a * 2 + 0.6)
+        r = 0.185
+        c, sn = math.cos(a), math.sin(a)
+        t = (-sn, 0.0, c)
+        u = (c * 0.25, 1.0, sn * 0.25) if i % 2 else (c, 0.12, sn)
+        L = math.sqrt(sum(q * q for q in u)); u = tuple(q / L for q in u)
+        pts = []
+        for j in range(7):
+            q = j / 7 * math.tau
+            e, f = math.cos(q) * 0.054, math.sin(q) * 0.034
+            pts.append((r * c + t[0] * e + u[0] * f, y + t[1] * e + u[1] * f, r * sn + t[2] * e + u[2] * f))
+        objs.append(pipe(pts, 0.0125, TEAM, 4, True))
+    # the can: ribs pressed into it, two hoops, wider at the top, and three good dents
+    dents = [(0.13, 0.36, 0.16, 0.075), (0.62, 0.62, 0.13, 0.06), (0.84, 0.22, 0.12, 0.05)]
+    def body(u, v):
+        y = 0.75 + v * 1.0
+        r = 0.31 + 0.115 * v
+        rib = min(1, max(0, (v - 0.1) / 0.05)) * min(1, max(0, (0.88 - v) / 0.05))
+        hoop = math.exp(-((v - 0.5) / 0.022) ** 2)
+        r += 0.011 * math.cos(u * math.tau * 18) * rib * (1 - hoop) + 0.02 * hoop
+        for du, dv, w, k in dents:
+            x = abs(u - du); x = min(x, 1 - x)
+            r -= k * math.exp(-((x * 2.3 / w) ** 2 + ((v - dv) / (w * 1.25)) ** 2))
+        return r, y
+    objs.append(turned(body, 72, 20, METAL))
+    # rolled rims top and bottom, and the dark inside showing under the lid
+    objs.append(lathe([(0.3, 0.74), (0.33, 0.745), (0.345, 0.775), (0.325, 0.805), (0.3, 0.8)], TEAM, 28, True))
+    objs.append(lathe([(0.415, 1.72), (0.45, 1.725), (0.468, 1.755), (0.45, 1.787), (0.415, 1.785), (0.4, 1.74)], TEAM, 32, True))
+    objs.append(lathe([(0.41, 1.70), (0.0, 1.70)], DARK, 16))
+    # the lid, never quite on straight: a dome with a pressed ring, and the ball for a knob
+    lid = lathe([(0.478, 1.775), (0.488, 1.79), (0.478, 1.812), (0.44, 1.83), (0.37, 1.87), (0.33, 1.878), (0.3, 1.9), (0.22, 1.945), (0.1, 1.975), (0.0, 1.98)], METAL, 32, True)
+    skirt = lathe([(0.47, 1.73), (0.478, 1.775)], TEAM, 32, True)
+    neck = lathe([(0.13, 1.965), (0.09, 1.99), (0.075, 2.03), (0.1, 2.05)], TEAM, 12, True)
+    top = lathe([(0.0, 2.02)] + [(0.135 * math.sin(i / 9 * math.pi), 2.155 - 0.135 * math.cos(i / 9 * math.pi)) for i in range(1, 9)] + [(0.0, 2.29)], WHITE, 16, True)
+    tilt([lid, skirt, neck, top], (0, 1.79, 0), 0.075)
+    objs += [lid, skirt, neck, top]
+    # handles: out from under the rim, round, curling back in to the belly
+    for s_ in (-1, 1):
+        pts = [(0, 1.62, s_ * 0.415), (0, 1.74, s_ * 0.56), (0, 1.72, s_ * 0.72), (0, 1.5, s_ * 0.755), (0, 1.26, s_ * 0.66), (0, 1.1, s_ * 0.5), (0, 1.14, s_ * 0.365)]
+        objs.append(pipe(rounded(pts, 0.12, 3), 0.048, TEAM, 8))
+        for y, z in ((1.62, 0.418), (1.14, 0.362)):
+            objs.append(cyl((0, y, s_ * (z - 0.02)), (0, y, s_ * (z + 0.03)), 0.085, TEAM, 10))
+    # the holder's shield on the front, bolted on, a star on it
+    sh = [(-0.17, 0.2), (0.17, 0.2), (0.18, 0.0), (0.12, -0.15), (0.0, -0.24), (-0.12, -0.15), (-0.18, 0.0)]
+    def plate(pts, x0, x1, zone):
+        bm = bmesh.new()
+        A = [bm.verts.new(B((x0, 1.4 + y, z))) for z, y in pts]
+        C = [bm.verts.new(B((x1, 1.4 + y, z))) for z, y in pts]
+        bm.faces.new(C); bm.faces.new(list(reversed(A)))
+        for i in range(len(pts)):
+            j = (i + 1) % len(pts)
+            bm.faces.new((A[i], A[j], C[j], C[i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        me = bpy.data.meshes.new('plate'); bm.to_mesh(me); bm.free()
+        o = bpy.data.objects.new('plate', me); bpy.context.collection.objects.link(o)
+        o['zone'] = zone
+        return o
+    objs.append(plate([(z * 1.16, y * 1.13) for z, y in sh], 0.36, 0.432, TEAM))
+    objs.append(plate(sh, 0.40, 0.447, TRIM))
+    st = []
+    for i in range(10):
+        a = math.pi / 2 + i * math.pi / 5
+        r = 0.118 if i % 2 == 0 else 0.05
+        st.append((r * math.cos(a), r * math.sin(a) + 0.01))
+    objs.append(plate(st, 0.44, 0.462, WHITE))
+    return objs
+
+def spool():
+    """A cable reel stood on end, the street's idea of a plinth: two ends of rough planks on a slatted core, bolts through
+    them, the last few turns of cable still on it. Origin on the floor, 2.05 ft tall, 2.7 ft across."""
+    import random
+    rnd = random.Random(4)
+    objs = []
+    R, T = 1.35, 0.15
+    for y0, lay in ((0.0, 0.2), (1.9, 1.1)):
+        # planks: a disc cut in five, each its own height, edges knocked about
+        w = 2 * R / 5
+        for i in range(5):
+            z0, z1 = -R + i * w + 0.012, -R + (i + 1) * w - 0.012
+            dy = rnd.uniform(-0.012, 0.012)
+            pts = []
+            m = 7
+            for k in range(m):
+                z = z0 + (z1 - z0) * k / (m - 1)
+                pts.append((math.sqrt(max(0.0, R * R - z * z)) + rnd.uniform(-0.02, 0.012), z))
+            loop = pts + [(-x + rnd.uniform(-0.012, 0.012), z) for x, z in reversed(pts)]
+            ca, sa = math.cos(lay), math.sin(lay)
+            bm = bmesh.new()
+            lo = [bm.verts.new(B((x * ca - z * sa, y0 + dy, x * sa + z * ca))) for x, z in loop]
+            hi = [bm.verts.new(B((x * ca - z * sa, y0 + T + dy, x * sa + z * ca))) for x, z in loop]
+            bm.faces.new(hi); bm.faces.new(list(reversed(lo)))
+            n = len(loop)
+            for k in range(n):
+                j = (k + 1) % n
+                bm.faces.new((lo[k], lo[j], hi[j], hi[k]))
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+            me = bpy.data.meshes.new('plank'); bm.to_mesh(me); bm.free()
+            o = bpy.data.objects.new('plank', me); bpy.context.collection.objects.link(o)
+            o['zone'] = WOOD
+            objs.append(o)
+        # bolts and their washers
+        for k in range(4):
+            a = 0.5 + k * math.pi / 2
+            x, z = math.cos(a) * 0.5, math.sin(a) * 0.5
+            y = y0 + (T if y0 > 1 else -0.02)
+            objs.append(cyl((x, y - 0.02, z), (x, y + 0.045, z), 0.075, METAL, 6))
+    # the core, in staves
+    for k in range(12):
+        a = k / 12 * math.tau
+        o = box((0.66, 1.02, 0), (0.05, 0.88, 0.155), WOOD)
+        o.rotation_euler = (0, 0, a)
+        _sel(o)
+        bpy.ops.object.transform_apply(location=True, rotation=True)
+        objs.append(o)
+    # what's left of the cable
+    for k in range(4):
+        pts = [(math.cos(q / 20 * math.tau) * 0.78, 0.25 + k * 0.155 + 0.02 * math.sin(q / 20 * math.tau * 2 + k), math.sin(q / 20 * math.tau) * 0.78) for q in range(20)]
+        objs.append(pipe(pts, 0.078, DARK, 6, True))
+    pts = [(math.cos(q / 11 * 2.6) * (0.86 + q * 0.012), 0.66 - q * 0.05, math.sin(q / 11 * 2.6) * (0.86 + q * 0.012)) for q in range(12)]
+    objs.append(pipe(pts, 0.078, DARK, 6))
     return objs
 
 def barrel():
@@ -419,4 +585,4 @@ def export(objs):
         bm.free()
     return verts, idx
 
-ALL = ('bench', 'stool', 'crate', 'table', 'lamp', 'goal', 'bleach', 'sclock', 'glight', 'cup', 'barrel', 'speaker', 'woofer')
+ALL = ('bench', 'stool', 'crate', 'table', 'lamp', 'goal', 'bleach', 'sclock', 'glight', 'cup', 'spool', 'barrel', 'speaker', 'woofer')

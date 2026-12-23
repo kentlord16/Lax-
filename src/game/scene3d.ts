@@ -12,6 +12,7 @@ import { Fall, Motes, glow } from './motes3';
 import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, splat, tubeMan } from './partyfx';
 import { paintBall } from './gearfx';
 import { BAG_LOOK, BagShow } from './bagshow';
+import { CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, cupCols } from './cupshow';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
@@ -290,8 +291,12 @@ export class Scene3 {
   private freeAt: V3[] = [];
   /** The goal celebration your scorer does (team 0 in this view). */
   celly = 'mix';
-  /** The player hoisting the cup at the final horn, or -1. */
+  /** The player with the cup, or -1; which cup; and how far up he's got it (0 at his chest .. 1 over his head). */
   hoist = -1;
+  cupLvl = 2;
+  up = 1;
+  /** How each of the crew round him is taking it (0 arms up, 1 stick overhead, 2 on a knee), when it's a set piece. */
+  styles: Record<number, number> | null = null;
   private liftAt = -1;
   /** The stick heads your side carries. */
   head: Head = HEADS[0];
@@ -1405,6 +1410,68 @@ export class Scene3 {
   solo = false;
   /** What the lens is sharp on, when it isn't the man himself. */
   focus: V3 | null = null;
+  /** The cups, when they're stood out to be looked at. */
+  cups: CupShow | null = null;
+  private gCup: Geo | null = null;
+  private cupB: Batch | null = null;
+  private cupDraw() {
+    const b = this.cups;
+    const cup = this.mdl?.m.prop_cup;
+    const reel = this.mdl?.m.prop_spool;
+    if (!b?.cups.length || !cup || !reel) {
+      if (this.cupB) this.cupB.n = 0;
+      return;
+    }
+    const n = b.cups.length;
+    const g = (this.gCup ||= new Geo(n * (cup.nv + reel.nv) + 8, n * (cup.ni + reel.ni) + 24));
+    g.reset();
+    for (const c of b.cups) {
+      const k = 1 + c.on * 0.09;
+      const h = c.on * b.heat * b.heat;
+      const cols = cupCols(c.lvl, c.holder).map((q): RGBA => [q[0] + (1.7 - q[0]) * h, q[1] + (1.7 - q[1]) * h, q[2] + (1.7 - q[2]) * h, 1]);
+      this.prop(g, reel, c.x, c.y, c.lvl * 1.3 + 0.4, SPOOL_COLS, REEL_K);
+      this.prop(g, cup, c.x, c.y, c.a, cols, CUP_K * k, -1, REEL_TOP, CUP_MAT);
+    }
+    if (this.cupB) this.gl.upload(this.cupB, g);
+    else this.cupB = this.gl.batch(g, null, true);
+  }
+
+  /** Light coming round something from behind, turning. */
+  private raysAt(M: Motes, mid: V3, c: V3, n: number, l: number, a: number, t: number) {
+    const f = [this.look[0] - this.eye[0], this.look[1] - this.eye[1], this.look[2] - this.eye[2]] as V3;
+    const fw = sc(f, 1 / (len(f) || 1));
+    const rt = norm([-fw[2], 0, fw[0]]);
+    const up: V3 = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]];
+    const at = add(mid, sc(fw, 2.4));
+    for (let i = 0; i < n; i++) {
+      const q = (i / n) * Math.PI * 2 + t * 0.22;
+      const w = 1 + 0.35 * Math.sin(t * 2.2 + i * 2.6);
+      const d = add(sc(rt, Math.cos(q)), sc(up, Math.sin(q)));
+      M.tail(add(at, sc(d, l * w)), at, 1.15, 0.12, 0, 1, sc(c, 1.5), sc(c, 2.4), 0, a);
+    }
+  }
+
+  /** Cameras going off all round the stands. */
+  private snapAt: { p: V3; t: number }[] = [];
+  private flashes(M: Motes, dt: number) {
+    const k = this.fx.snaps;
+    if (k > 0 && Math.random() < k * dt * 26) {
+      const row = Math.random() * 4;
+      const end = Math.random() < 0.45;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      // (the end behind the man the camera's on gets most of them)
+      const x = end ? Math.sign(this.look[0] - this.eye[0] || 1) * (HL + 7 + row * 2.7) : (Math.random() - 0.5) * 2 * (HL - 16);
+      const y = end ? (Math.random() - 0.5) * 2 * (HW - 10) : side * (HW + 6 + row * 2.7);
+      this.snapAt.push({ p: G(x, y, 4.6 + row * 1.75), t: 0.13 + Math.random() * 0.1 });
+    }
+    for (const q of this.snapAt) {
+      q.t -= dt;
+      const e = Math.max(0, Math.min(1, q.t / 0.1));
+      M.star(q.p, 7 + e * 6, [5, 5.4, 6.4], e);
+    }
+    this.snapAt = this.snapAt.filter((q) => q.t > 0);
+  }
+
   private gBag: Geo | null = null;
   private bagB: Batch | null = null;
   /** Its points at the moment, somewhere between zipped and open. */
@@ -1517,7 +1584,7 @@ export class Scene3 {
       this.gph[p.id] = ph;
     }
     // at a cup lift the rest of the crew celebrate round the man with the trophy
-    const celeb = p.st === PS.CELEB || (this.hoist >= 0 && this.hoist !== p.id && s.phase === PH.FINAL && p.team === 0 && !p.gk);
+    const celeb = p.st === PS.CELEB || (this.hoist >= 0 && this.hoist !== p.id && this.up > 0.55 && s.phase === PH.FINAL && p.team === 0 && !p.gk);
     const cel = celeb && p.id === s.lastScorer && p.team === 0 ? this.celly : 'mix';
     if (celeb && (!(this.celAt[p.id] >= 0) || this.celAt[p.id] > v.t)) this.celAt[p.id] = v.t;
     if (!celeb && this.celAt[p.id] >= 0) this.celAt[p.id] = -1;
@@ -1561,11 +1628,14 @@ export class Scene3 {
     // the cup over his head, both hands on the handles, pumping it to the crowd
     const lift = this.hoist === p.id && s.phase === PH.FINAL && !down && !!this.mdl?.m.prop_cup;
     if (lift) {
-      const pump = Math.abs(Math.sin(v.t * 3.2));
-      B = [0.35, 7.3 + pump * 0.3, -0.675];
-      d = [0, 0, 1];
-      crouch = 0.05 + (1 - pump) * 0.1;
-      lean = -0.1;
+      // held to his chest till it goes up, a dip of the knees first, then pumping it
+      const u = this.up;
+      const pump = Math.abs(Math.sin(v.t * 3.2)) * Math.max(0, u * 4 - 3);
+      const e = u * u * (3 - 2 * u);
+      B = [1.05 - 0.6 * e + Math.sin(e * Math.PI) * 0.45, 4.05 + 3.52 * e + pump * 0.26, -0.675 * h];
+      d = [0, 0, h];
+      crouch = 0.05 + (u >= 1 ? (1 - pump) * 0.1 : Math.sin(Math.min(1, u * 2.4) * Math.PI) * 0.3);
+      lean = 0.06 - 0.16 * e;
       tilt = 0;
     } else if (down) {
       // the fall: gravity takes him (slow start, fast finish), a bounce off the floor, then he lies there
@@ -1698,7 +1768,7 @@ export class Scene3 {
       }
     } else if (celeb) {
       // nobody drops to a knee on the run
-      const st3 = (p.id + s.score[0] + s.score[1]) % 3;
+      const st3 = this.styles?.[p.id] ?? (p.id + s.score[0] + s.score[1]) % 3;
       const style = moving && st3 === 2 ? 1 : st3;
       if (style === 0) {
         // both arms up: the stick in one, a fist going in the other
@@ -1903,7 +1973,7 @@ export class Scene3 {
     const sf = Math.sin(p.face + spin);
     const ct = Math.cos(tilt);
     const st = Math.sin(tilt);
-    const jump = celeb && cel === 'mix' && (p.id + s.score[0] + s.score[1]) % 3 === 0 ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
+    const jump = celeb && cel === 'mix' && (this.styles?.[p.id] ?? (p.id + s.score[0] + s.score[1]) % 3) === 0 ? Math.abs(Math.sin(v.t * 11 + p.id)) * 1.1 : 0;
     const cr = Math.cos(P.roll);
     const sr = Math.sin(P.roll);
     // laid on his side, the body rests on its own width instead of sinking into the floor
@@ -2054,8 +2124,8 @@ export class Scene3 {
       // no stick in the photo: the cup sits between his hands, handles in his gloves
       const mid = add(b0, sc(dn, 0.675));
       const k = 1.15;
-      // hands round the belly of the bowl, so the plinth clears his helmet
-      this.rigid(g, this.mdl!.m.prop_cup, [mid[0], mid[1] - 1.3 * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, O, [rgba('#f2c230'), rgba(kit.c1), rgba('#1c1d21'), rgba('#ecebe4'), rgba(kit.c1), rgba('#7a5230'), rgba('#ffffff')]);
+      // hands low on the handles, so the kerb clears his helmet
+      this.rigid(g, this.mdl!.m.prop_cup, [mid[0], mid[1] - (1.22 - this.up * 0.24) * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, O, cupCols(this.cupLvl, kit.c1), -1, CUP_MAT);
     }
     this.pocket[p.id] = W(add(add(hb, sc(dn, hl * 0.6)), sc(Zf, cr3 ? -0.12 : 0)));
     const hot = !!s.P?.[p.id]?.hot;
@@ -2451,9 +2521,9 @@ export class Scene3 {
   }
 
   /** A rigid prop on the floor at (x, y), its local x pointing along `face`. */
-  private prop(g: Geo, mesh: SkinMesh | undefined, x: number, y: number, face: number, cols: RGBA[], k = 1, glow = -1, z = 0) {
+  private prop(g: Geo, mesh: SkinMesh | undefined, x: number, y: number, face: number, cols: RGBA[], k = 1, glow = -1, z = 0, mats = PROP_MAT) {
     if (!mesh) return;
-    this.rigid(g, mesh, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], this.yaw(face), k, [x, z, y], cols, glow);
+    this.rigid(g, mesh, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], this.yaw(face), k, [x, z, y], cols, glow, mats);
   }
 
   /** Live shot-clock digits: red seven-segment bars on the housing's face, unlit segments faintly there. */
@@ -2492,7 +2562,7 @@ export class Scene3 {
   }
 
   /** A model placed by a frame in local space: o + X*x + Y*y + Z*z. `glow`: a zone that gives off light (lamp glass). */
-  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], glow = -1) {
+  private rigid(g: Geo, mesh: SkinMesh, o: V3, X: V3, Y: V3, Z: V3, Wd: (l: V3) => V3, S: number, O: V3, cols: RGBA[], glow = -1, mats = PROP_MAT) {
     if (g.full(mesh.nv, mesh.ni)) return;
     const bm = this.bm;
     const ax = [Wd(X), Wd(Y), Wd(Z)];
@@ -2533,7 +2603,7 @@ export class Scene3 {
       V[o + 9] = col[1];
       V[o + 10] = col[2];
       V[o + 11] = col[3];
-      V[o + 12] = zi === glow ? GLOW : PROP_MAT[zi] ?? LIT;
+      V[o + 12] = zi === glow ? GLOW : mats[zi] ?? LIT;
       V[o + 13] = ao[i];
 
     }
@@ -2843,7 +2913,26 @@ export class Scene3 {
     top.reset();
     if (this.arena.party) this.dressing(top, v, ex);
     this.bagDraw();
-    if (this.bag) {
+    this.cupDraw();
+    const cs = this.cups;
+    if (cs && cs.mode !== 'lift') {
+      const c = cs.cups.find((q) => q.on > 0.5) ?? cs.cups[0];
+      const g3 = rgba(CUP_LOOK[c.lvl].glow);
+      this.li.disco = 0;
+      if (cs.mode === 'shelf') {
+        // a light over each of them, all but one turned down
+        const k = 0.9 + cs.heat * 3;
+        this.li.dark = 0.9;
+        this.li.spots = cs.cups.map((q) => [q.x, q.y, 3.6 + q.on * 1.6, 0.17 + q.on * (0.5 + cs.heat * 0.8)]);
+        this.li.r1c = [g3[0] * k + 0.35, g3[1] * k + 0.35, g3[2] * k + 0.4];
+        this.li.r2c = [g3[0] * k * 0.6 + 0.35, g3[1] * k * 0.6 + 0.4, g3[2] * k * 0.6 + 0.55];
+      } else {
+        this.li.dark = 0.6;
+        this.li.spots = [[0, 0, 8, 0.9], [c.x, c.y, 4.2, 0.12]];
+        this.li.r1c = [1.4, 1.5, 1.8];
+        this.li.r2c = [g3[0] * 1.2 + 0.2, g3[1] * 1.2 + 0.25, g3[2] * 1.2 + 0.4];
+      }
+    } else if (this.bag) {
       // the house lights go down, and what's on the bag lights up everything round it
       const b = this.bag;
       const c = rgba(BAG_LOOK[b.tier].glow);
@@ -2919,7 +3008,15 @@ export class Scene3 {
       lo[0] = lo[2] = -10;
       hi[0] = hi[2] = 10;
     }
-    const mapped = gl.castShadows(this.li.L, lo, hi, this.bagB?.n ? [this.casters, this.dyn, this.ghostB, this.bagB] : [this.casters, this.dyn, this.ghostB], v.t);
+    if (cs?.cups.length) {
+      const c = cs.cups;
+      lo[0] = Math.min(lo[0], c[0].x - 4);
+      hi[0] = Math.max(hi[0], c[0].x + 4);
+      lo[2] = Math.min(lo[2], c[c.length - 1].y - 4);
+      hi[2] = Math.max(hi[2], c[0].y + 4);
+    }
+    const shown = [this.bagB, this.cupB].filter((q): q is Batch => !!q?.n);
+    const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB, ...shown], v.t);
     // close cameras get a shallow focus, like a long lens at floor level
     // sharp on the man himself, even while he's still running to where the camera's looking
     const cn = this.cine;
@@ -2929,7 +3026,7 @@ export class Scene3 {
     for (const s of this.statics) gl.draw(s);
     if (this.crowd) gl.crowd(this.crowd, this.mood(v, dt));
     const gloss = this.refl ? (this.slicks.length ? 0.95 : GLOSS[this.arena.surface]) : 0;
-    if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5], ...(this.bagB?.n ? ([[this.bagB, 5]] as [Batch, number][]) : [])], gloss);
+    if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5], ...shown.map((q): [Batch, number] => [q, 7])], gloss);
     else gl.floor(this.floorB);
     gl.draw(this.aoB, true);
     gl.draw(this.boardB, false, true);
@@ -2944,7 +3041,7 @@ export class Scene3 {
     gl.draw(this.topB);
     gl.rim(1);
     gl.draw(this.dyn);
-    if (this.bagB?.n) gl.draw(this.bagB);
+    for (const q of shown) gl.draw(q);
     gl.men();
     if (this.ghostB.n) gl.ghost(this.ghostB);
     gl.rim(0);
@@ -3060,27 +3157,35 @@ export class Scene3 {
       M.ring(q.x, q.y, q.r * (0.15 + 0.85 * (1 - (1 - e) * (1 - e))), glow(q.color, 3 * q.k), (1 - e) * (1 - e) * 0.8);
     }
 
+    this.flashes(M, dt);
+    const show = this.cups;
+    if (show && show.mode !== 'lift' && this.cupB?.n) {
+      // the light it stands in, and what comes back off it
+      for (const q of show.cups) {
+        if (q.on < 0.04) continue;
+        const c = glow(CUP_LOOK[q.lvl].glow);
+        const mid = G(q.x, q.y, REEL_TOP + 1.9);
+        const side = show.mode === 'side';
+        if (!side) this.raysAt(M, mid, c, 11, 6.5 + q.lvl * 0.8, (0.1 + q.lvl * 0.025 + show.heat * 0.2) * q.on, t);
+        M.glow(mid, 4.6 + show.heat * 3, sc(c, 1 + show.heat * 2.5), ((side ? 0.03 : 0.07) + q.lvl * 0.012 + show.heat * 0.4) * q.on);
+        M.tail(G(q.x, q.y, 21), G(q.x, q.y, REEL_TOP - 1), 0.7, 3.2, 0.7, 1, sc(c, 0.7), sc(c, 0.5), 0, 0.09 * q.on);
+        // a glint going round the rim
+        const a = t * 1.3 + q.lvl;
+        const g1 = Math.max(0, Math.sin(t * 1.9 + q.lvl)) ** 10;
+        if (g1 > 0.05) M.star(G(q.x + Math.cos(a) * 0.4 + 0.75, q.y + Math.sin(a) * 0.75, REEL_TOP + 3.05), 1.5 * g1, [1.6, 1.6, 1.5], g1 * q.on * 0.7);
+      }
+    }
+    if (this.hoist >= 0 && this.up > 0.9 && v.s.phase === PH.FINAL && v.P[this.hoist]) {
+      const p = v.P[this.hoist];
+      const c = glow(CUP_LOOK[this.cupLvl].glow);
+      this.raysAt(M, G(p.x, p.y, 10.4), c, 13, 11, 0.12, t);
+    }
     const bag = this.bag;
     if (bag && bag.gone < 1 && bag.shut) {
       const c = glow(BAG_LOOK[bag.tier].glow);
       const on = 1 - bag.gone;
       const mid = G(bag.x, bag.y, bag.z + 0.95);
-      if (bag.rays > 0) {
-        // light coming round it from behind, turning
-        const f = [this.look[0] - this.eye[0], this.look[1] - this.eye[1], this.look[2] - this.eye[2]] as V3;
-        const l = len(f) || 1;
-        const fw = sc(f, 1 / l);
-        const rt = norm([-fw[2], 0, fw[0]]);
-        const up: V3 = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]];
-        const at = add(mid, sc(fw, 2.4));
-        const n = 9 + bag.tier * 2;
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2 + t * 0.22;
-          const w = 1 + 0.35 * Math.sin(t * 2.2 + i * 2.6);
-          const d = add(sc(rt, Math.cos(a)), sc(up, Math.sin(a)));
-          M.tail(add(at, sc(d, (7 + bag.tier * 1.6) * w)), at, 1.15, 0.12, 0, 1, sc(c, 1.5), sc(c, 2.4), 0, 0.26 * bag.rays * on * (0.6 + 0.4 * bag.heat));
-        }
-      }
+      if (bag.rays > 0) this.raysAt(M, mid, c, 9 + bag.tier * 2, 7 + bag.tier * 1.6, 0.26 * bag.rays * on * (0.6 + 0.4 * bag.heat), t);
       M.glow(mid, 4.2 + bag.tier * 0.8 + bag.heat * 3, sc(c, 1.3 + bag.heat * 3), (0.14 + bag.tier * 0.07 + bag.heat * 0.5) * on);
       if (bag.open > 0.02) {
         // and straight up out of the top of it

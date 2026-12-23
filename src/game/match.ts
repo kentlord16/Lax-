@@ -17,6 +17,7 @@ import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
 import { BagShow } from './bagshow';
+import { CUP_LOOK, CupSet, CupShow } from './cupshow';
 import { Fight } from './fight';
 import { Fx } from './fx';
 import { blastAt, blastShow } from './gearfx';
@@ -92,7 +93,7 @@ export interface MatchOpts {
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
   /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold. `left` stands him that much of the screen's
    *  width left of the middle; `solo` puts the lights down on everything else. */
-  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean };
+  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean; cups?: CupSet };
   /** The ball you play with and what goes off when you score (data/gear). */
   ball?: string;
   blast?: string;
@@ -102,8 +103,8 @@ export interface MatchOpts {
   job?: { i: number; had: boolean };
   /** The first-minute drills instead of a game. */
   school?: School;
-  /** A cup final: win it and your top scorer lifts the trophy at the horn. */
-  trophy?: string;
+  /** A cup final, and which cup: win it and your top scorer lifts it at the horn. */
+  trophy?: { name: string; lvl: number };
   onPause?: () => void;
 }
 
@@ -246,7 +247,7 @@ export class Match {
       o.cfg.drill = o.school;
       o.school.set(this.s);
     }
-    if (o.hero) this.pose(o.hero.id, o.hero.mood);
+    if (o.hero) this.pose(o.hero.cups?.mode === 'shelf' ? -1 : o.hero.id, o.hero.mood);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
     this.r.persp = true;
@@ -276,6 +277,14 @@ export class Match {
       if (!this.quiet || o.hero) o.audio.play(n as Parameters<AudioSys['play']>[0], { vol, rate });
     };
     if (this.r.gl) this.r.gl.solo = !!o.hero?.solo;
+    if (o.hero?.cups) {
+      const q = o.hero.cups;
+      if (this.r.gl) {
+        this.cups = this.r.gl.cups = new CupShow(this.fx, q.mode, q.lvl, q.holders);
+        this.r.gl.cupLvl = q.lvl;
+      }
+      if (q.mode === 'lift') this.lift = { t: q.up ? 5 : 0.7, cap: o.hero.id, in: false, up: !!q.up, n: 0 };
+    }
     if (o.hero?.bag !== undefined && this.r.gl) {
       this.bag = this.r.gl.bag = new BagShow(this.fx, o.hero.bag);
       this.camK = this.camTo = 0;
@@ -288,6 +297,7 @@ export class Match {
       if (!this.done && this.me >= 0) o.onPause?.();
     };
     this.ctl.onTap = () => {
+      this.liftSkip();
       if (this.replay && this.replay.t > (this.potgOn ? 0.6 : 0.35)) this.endReplay();
     };
     this.resize();
@@ -501,11 +511,171 @@ export class Match {
     return i;
   }
 
+  /** The cups, when they're what you've come to look at. */
+  cups: CupShow | null = null;
+  /** Everybody in for the lift: him in the middle with it held to his chest, two on a knee, the rest at his shoulders, your own
+   *  people behind them. The other lot have gone in. */
+  private crewIn(cap: number) {
+    const s = this.s;
+    const run = [0, 1, 2, 3, 4].filter((k) => k !== cap);
+    // (towards the lens, across the screen, how he takes it)
+    const at: Record<number, [number, number, number]> = { [cap]: [0, 0, 1], [run[0]]: [-1.8, -3.5, 1], [run[1]]: [-1.8, 3.5, 0], [run[2]]: [0.5, -5.9, 2], [run[3]]: [0.5, 5.9, 2], 5: [-2.6, 7.3, 0] };
+    const gl = this.r.gl;
+    if (gl) gl.styles = {};
+    for (const p of s.P) {
+      const a = at[p.id];
+      p.vx = p.vy = 0;
+      p.charge = 0;
+      p.lay = false;
+      if (a) {
+        // they face the far end, so the end you shoot at is behind them in the picture
+        p.x = -a[0];
+        p.y = a[1];
+        p.face = Math.PI + a[1] * 0.045;
+        p.st = PS.FREE;
+        p.box = 0;
+        if (gl) gl.styles![p.id] = a[2];
+      } else {
+        p.st = PS.BOX;
+        p.box = 1e9;
+        p.x = (p.team ? 14 : -14) + (p.team ? 1 : -1) * (p.id % 6) * 4;
+        p.y = -HW - 3.5;
+        p.face = Math.PI / 2;
+      }
+    }
+    s.ball.mode = BM.DEAD;
+    s.ball.owner = -1;
+    s.ball.x = -60;
+    s.ball.y = 20;
+    s.ball.z = -6;
+    s.lastScorer = cap;
+    s.phase = PH.FINAL;
+    s.ev.length = 0;
+    this.hoist = cap;
+    if (gl) {
+      gl.hoist = cap;
+      gl.up = 0;
+    }
+    this.snap();
+  }
+  private liftFrom = 0;
+  /** The lift: how long it's been going, and what's been done. */
+  private lift: { t: number; cap: number; in: boolean; up: boolean; n: number } | null = null;
+  private lifting(dt: number) {
+    const q = this.lift!;
+    const { fx, o } = this;
+    const gl = this.r.gl;
+    const was = q.t;
+    q.t += dt;
+    const at = (t: number) => was < t && q.t >= t;
+    const T = o.teams[0];
+    const L = CUP_LOOK[gl?.cupLvl ?? o.trophy?.lvl ?? 2];
+    if (!q.in) {
+      q.in = true;
+      this.crewIn(q.cap);
+      fx.banners.length = 0;
+      fx.cheer[0] = 0.35;
+      if (!q.up) {
+        fx.flash = 0.9;
+        fx.flashColor = '#ffffff';
+      }
+    }
+    // it goes quiet; a drum under it, quicker and quicker
+    if (q.t < 1.5) {
+      if (at(0.35) || at(0.65) || at(0.9) || at(1.1) || at(1.25) || at(1.37)) fx.sound?.('thud', 0.35 + q.t * 0.35, 0.75 + q.t * 0.25);
+      if (gl) gl.up = 0;
+    } else if (gl) gl.up = Math.min(1, (q.t - 1.5) / 0.42);
+    if (at(1.86)) {
+      q.up = true;
+      const cols = [L.glow, '#ffffff', T.c1, T.c2];
+      fx.roar(0, 2);
+      fx.flash = 0.5;
+      fx.flashColor = '#fff6dc';
+      fx.kick(0.8);
+      fx.hype = 1;
+      fx.snaps = 1;
+      for (const y of [-11, 11]) fx.cannon(-2, y, -0.08, -y * 0.035, cols, 90);
+      fx.wave(0, 0, 26, L.glow, 1.6, 0.7);
+      fx.later(0.16, () => fx.wave(0, 0, 38, T.c1, 1.1, 0.8));
+      fx.sound?.('horn', 0.7, 1);
+      fx.sound?.('cheer', 1, 1);
+      fx.sound?.('win', 0.8, 1);
+      if (o.vibrate !== false) o.audio.buzz([80, 40, 80, 40, 160]);
+      if (o.trophy) {
+        o.audio.say('Champions! Lift it up!', true);
+        fx.banner('CHAMPIONS!', `${o.trophy.name}  ·  ${T.abbr} ${this.s.score[0]} – ${this.s.score[1]} ${o.teams[1].abbr}`, '#ffd23f', T.c1, true, 5.4, true);
+      }
+    }
+    if (q.up) {
+      fx.hype = Math.max(fx.hype, 0.85);
+      fx.cheer[0] = Math.max(fx.cheer[0], 0.8);
+      fx.snaps += ((q.t < 5 ? 1 : 0.3) - fx.snaps) * Math.min(1, dt);
+      q.n -= dt;
+      if (q.n <= 0) {
+        // paper keeps coming down on them
+        q.n = q.t < 5 ? 0.5 : 2.6;
+        fx.confetti(-2 + (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 22, [L.glow, '#ffffff', T.c1, T.c2], q.t < 5 ? 26 : 34);
+      }
+    }
+  }
+  /** Low in front of them, creeping in; then back and up with it as it goes over his head. */
+  private liftCamera(dt: number) {
+    const gl = this.r.gl;
+    if (!gl || !this.lift) return;
+    const t = this.lift.t;
+    const k = t < 1.5 ? 0 : 1 - Math.exp(-(t - 1.5) * 2.6);
+    const wide = this.r.W / this.r.H;
+    // on a tall screen they need more room either side
+    const room = Math.max(1, 1.95 / Math.max(1, wide));
+    const d = (13.4 - Math.min(1.5, t) * 1.5 + k * 12.2) * room;
+    const a = 0.17 - Math.min(1.5, t) * 0.1 - k * 0.05 + Math.sin(Math.max(0, t - 1.5) * 0.24) * 0.3 * k;
+    const left = this.o.hero?.left ?? 0;
+    if (this.film) {
+      // hold still
+      const q = 24.5 * Math.max(1, (this.film.w / this.film.h) / Math.max(0.6, wide));
+      gl.camOverride = { e: [-q, 4.6, 1.1], c: [0, 5.35, 0.35] };
+      gl.focus = [0, 5, 0];
+      return;
+    }
+    const off = -left * wide * 0.65 * d;
+    const h = 3.9 + k * 0.3;
+    const e: V3 = [-Math.cos(a) * d - Math.sin(a) * off, h, Math.sin(a) * d - Math.cos(a) * off];
+    // (on a menu there's a title along the top: leave it some sky)
+    const c: V3 = [-Math.sin(a) * off, 5.3 + k * (this.o.hero ? 1.75 : 1.05), -Math.cos(a) * off];
+    gl.camOverride = { e, c };
+    gl.focus = [0, 5, 0];
+    void dt;
+  }
+  /** Where a cup's reel meets the floor, on the glass (null if there's no 3D to put it in). */
+  cupAt(i: number): [number, number] | null {
+    const c = this.cups?.cups[i];
+    if (!c || !this.r.gl) return null;
+    const q = this.r.gl.project(c.x, c.y, 0, this.at3);
+    return [q[0], q[1]];
+  }
+  private at3: number[] = [0, 0, 0];
+  /** The team photo: everybody square on, cropped `w` by `h`, handed over once it's been drawn. */
+  photo(w: number, h: number): Promise<HTMLCanvasElement | null> {
+    if (!this.r.gl || !this.lift) return Promise.resolve(null);
+    return new Promise((ok) => (this.film = { w, h, ok }));
+  }
+  private film: { w: number; h: number; ok: (c: HTMLCanvasElement | null) => void } | null = null;
+
+  /** On to the results, once it's been up a moment. */
+  private liftSkip() {
+    if (this.lift && this.lift.t > 2.6 && this.o.mode === 'local' && this.endAt > this.t) this.endAt = this.t;
+  }
+
   /** Him out front, two of the crew behind him, the rest sat down. Ball in his stick at home; spent, hands on his knees, after a loss. */
   private pose(id: number, mood: string) {
     const s = this.s;
     const back = [0, 1, 2, 3, 4].filter((k) => k !== id).slice(0, 2);
-    const at: Record<number, [number, number, number]> = { [id]: [0, 0, 0.35], [back[0]]: [-13, -9, 0.5], [back[1]]: [-15, 8, 0.1] };
+    // (-1 is nobody: the floor's for something else)
+    const at: Record<number, [number, number, number]> = id < 0 ? {} : { [id]: [0, 0, 0.35] };
+    if (id >= 0 && !this.o.hero?.cups) {
+      at[back[0]] = [-13, -9, 0.5];
+      at[back[1]] = [-15, 8, 0.1];
+    }
     for (const p of s.P) {
       const a = at[p.id];
       p.vx = p.vy = 0;
@@ -521,7 +691,7 @@ export class Match {
         p.face = Math.PI / 2;
       }
     }
-    if (mood === 'home') setOwner(s, id);
+    if (mood === 'home' && id >= 0) setOwner(s, id);
     else {
       s.ball.mode = BM.DEAD;
       // everybody watches the ball: leave it out past the lens
@@ -599,10 +769,29 @@ export class Match {
   show() {
     this.showT = 0;
   }
+  private shelfY = NaN;
   private heroCam(dt: number) {
     const gl = this.r.gl;
     const { id, mood } = this.o.hero!;
     const p = this.s.P[id];
+    if (this.lift) {
+      this.lifting(dt);
+      this.liftCamera(dt);
+      return;
+    }
+    const q = this.cups;
+    q?.tick(dt);
+    if (q?.mode === 'shelf' && gl) {
+      // square on to the four of them, leaning towards the one you've picked
+      const want = q.cups[q.sel].y;
+      this.shelfY = Number.isNaN(this.shelfY) ? want : this.shelfY + (want - this.shelfY) * Math.min(1, dt * 3.4);
+      const wide = this.r.W / this.r.H;
+      const d = 21.5 * Math.max(0.82, 2.05 / wide) - q.heat * 0.7;
+      const y = this.shelfY;
+      gl.camOverride = { e: [d, 6.1 + Math.sin(this.t * 0.3) * 0.12, y * 0.34 + Math.sin(this.t * 0.21) * 0.5], c: [0, 1.75, y * 0.13] };
+      gl.focus = [0, 4, y];
+      return;
+    }
     // a turn now and then
     this.showT += dt;
     const on = mood !== 'loss' && this.showT > 0 && this.showT < 2.4;
@@ -620,7 +809,7 @@ export class Match {
     const off = L !== undefined ? L * (this.r.W / this.r.H) * 0.65 * d : this.o.hero!.off ?? 0.55;
     const e: V3 = [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off];
     // (dressing him up: he stands a little lower, clear of the title)
-    const c: V3 = [p.x + sx * off, this.o.hero!.solo ? 4.75 : 4.2, p.y - cx * off];
+    const c: V3 = [p.x + sx * off, this.o.hero!.solo || q ? 4.8 : 4.2, p.y - cx * off];
     if (gl.float) {
       gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
       gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;
@@ -950,6 +1139,8 @@ export class Match {
           } else this.inp[0] = sim;
           this.inp[1] = o.mode === 'host' ? this.guestIn : noInput();
           this.snap();
+          // (they've been told where to stand)
+          if (this.lift?.in) continue;
           step(s, this.inp);
           if (s.ev.length) {
             this.events(s.ev);
@@ -970,16 +1161,16 @@ export class Match {
         }
         if (n >= 6) this.acc = 0;
         this.prev.a = this.freeze > 0 ? 1 : Math.max(0, Math.min(1, this.acc / DT));
-        if (s.phase === PH.FINAL && this.endAt < 0) {
+        if (s.phase === PH.FINAL && this.endAt < 0 && !o.hero) {
           // a win gets a moment longer for the pile-on
-          this.endAt = this.t + (this.hoist >= 0 ? 6.2 : s.winner === 0 && this.me >= 0 ? (o.run || o.party ? 2.7 : 3.2) : 2.6);
+          this.endAt = this.t + (this.hoist >= 0 ? 10.6 : s.winner === 0 && this.me >= 0 ? (o.run || o.party ? 2.7 : 3.2) : 2.6);
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
         }
       }
       if (this.endAt > 0 && this.t >= this.endAt && !this.result) {
         const pg = this.potg;
         // the best goal of the night once more before the results; an overtime winner just replayed is not shown twice
-        if (pg && o.mode === 'local' && o.replays !== false && !o.run && !o.party && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
+        if (pg && o.mode === 'local' && o.replays !== false && !o.run && !o.party && !this.lift && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
           this.endAt = Infinity;
           this.potgOn = true;
           this.showAgain(pg.f, pg.at, pg.p);
@@ -1013,6 +1204,17 @@ export class Match {
       this.ambient(dt);
     }
     this.render(dt);
+    if (this.film) {
+      const { w, h, ok } = this.film;
+      this.film = null;
+      const from = this.r.gl?.gl.canvas ?? this.r.canvas;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const k = Math.min(from.width / w, from.height / h);
+      c.getContext('2d')?.drawImage(from, (from.width - w * k) / 2, (from.height - h * k) / 2, w * k, h * k, 0, 0, w, h);
+      ok(c);
+    }
     const q = this.clipPend;
     if (q && q.pic > 0 && this.t >= q.pic && !this.replay) {
       // a still of him while the camera's on him (the picture's only there to copy until this frame's done)
@@ -1154,7 +1356,7 @@ export class Match {
     r.padR = this.me >= 0 && this.ctl.touchUsed ? Math.max(0, GOAL_X + ((this.ctl.lefty ? 150 : 235) * r.ui) / r.cam.z - (HL + 9)) : 0;
     const three = !!r.gl;
     r.touch = this.ctl.touchUsed;
-    const liftCam = !this.replay && s.phase === PH.FINAL && this.hoist >= 0;
+    const liftCam = !this.replay && s.phase === PH.FINAL && !!this.lift && this.t >= this.liftFrom;
     // a win: down to the pile on the last scorer
     const winCam = !this.replay && !liftCam && s.phase === PH.FINAL && s.winner === 0 && this.me >= 0 && P[s.lastScorer]?.team === 0 && !P[s.lastScorer].gk && !s.so;
     const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0) || liftCam || winCam;
@@ -1179,6 +1381,10 @@ export class Match {
     }
     if (r.gl) r.gl.star = mode === 3 && !liftCam ? s.lastScorer : -1;
     if (this.o.hero) this.heroCam(dt);
+    else if (liftCam) {
+      this.lifting(dt);
+      this.liftCamera(dt);
+    }
     if (r.gl) {
       const q = this.replay;
       // before he shoots it's about whoever has it; after, it's about him
@@ -1217,7 +1423,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0 };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam };
     if (this.orbit) this.flyRound(v, dt);
     {
       const li = this.lastIn;
@@ -1997,24 +2203,23 @@ export class Match {
           const so = s.so && !s.cfg.shootout ? soTally(s) : null;
           fx.roar(w, 2);
           if (w === 0 && this.o.trophy && this.me >= 0) {
-            // the lift: your top scorer gets the cup, the camera goes to him, gold everywhere
+            // a moment to lose their minds in, then everybody in: your top scorer lifts it
             let best = -1;
             for (const p of s.P) if (p.team === 0 && !p.gk && (best < 0 || s.stats[p.id].g > s.stats[best].g)) best = p.id;
             this.hoist = best;
-            if (this.r.gl) this.r.gl.hoist = best;
-            const hp = s.P[best];
-            if (hp) {
-              fx.confetti(hp.x, hp.y, ['#ffd23f', '#fff3b0', '#ffffff', kits[0].c1], 140);
-              setTimeout(() => !this.result && fx.confetti(hp.x, hp.y, ['#ffd23f', '#ffffff', kits[0].c2], 100), 900);
-            }
-            fx.banner('CHAMPIONS!', `${this.o.trophy}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
+            this.lift = { t: 0, cap: best, in: false, up: false, n: 0 };
+            this.liftFrom = this.t + 2.1;
+            if (this.r.gl) this.r.gl.cupLvl = this.o.trophy.lvl;
+            const hp = s.P[s.lastScorer >= 0 && s.lastScorer < 5 ? s.lastScorer : best];
+            if (hp) fx.confetti(hp.x, hp.y, ['#ffd23f', '#fff3b0', '#ffffff', kits[0].c1], 140);
+            fx.banner("THAT'S THE CUP!", `${this.o.trophy.name}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
             fx.flash = 0.6;
             fx.flashColor = '#ffe38a';
             fx.hype = 1;
             sfx('win');
             sfx('cheer');
-            say('Champions! Lift it up!', true);
-            buzz([80, 40, 80, 40, 160]);
+            say('That is it! It is all over!', true);
+            buzz([60, 40, 60]);
             break;
           }
           fx.banner(this.me < 0 ? 'FINAL' : w === 0 ? 'YOU WIN!' : 'YOU LOSE', `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), kits[w].c1, kits[w].c2, true, 3);

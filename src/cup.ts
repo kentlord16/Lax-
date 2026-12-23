@@ -41,6 +41,13 @@ export const CUP_LEVELS: CupLevel[] = [
 export const ROUND_NAMES = ['QUARTER-FINAL', 'SEMI-FINAL', 'FINAL'];
 export const ME = 'mine';
 
+/** Whose colours are on it: whoever won the last one you played in, you if you've lifted it before anybody was counting, and
+ *  until then the best crew in its draw. */
+export const holderOf = (lvl: number, held: (string | null | undefined)[] | undefined, lifted: number) => held?.[lvl] || (lifted > 0 ? ME : CUP_LEVELS[lvl].pool[CUP_LEVELS[lvl].pool.length - 1]);
+
+/** The ties you've won so far, first to last. */
+export const myRun = (c: Cup) => c.rounds.map((r) => r[0]).filter((t) => t.a === ME && t.w === ME);
+
 function rng(seed: number) {
   let r = seed >>> 0 || 1;
   return () => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296);

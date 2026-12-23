@@ -1,120 +1,277 @@
-// The Street Cup screen: pick a level, see the bracket, play your next tie, lift it.
-import { CUP_LEVELS, Cup, ME, ROUND_NAMES, Tie, myTie } from '../cup';
-import { TEAMS } from '../data/teams';
+// The Street Cup screen: four cups stood out on the floor, the draw for the one you're in, and whoever ends up lifting it.
+import { CUP_LEVELS, Cup, ME, ROUND_NAMES, Tie, myRun, myTie } from '../cup';
+import { TEAMS, overall, shortName } from '../data/teams';
 import { ARENAS } from '../game/arenas';
 import { audio } from '../game/audio';
-import { lum } from '../game/render';
-import { cupDrop, cupEnter, save } from '../store';
+import { CUP_LOOK } from '../game/cupshow';
+import type { Match } from '../game/match';
+import { lum, portrait } from '../game/render';
+import { TRAITS } from '../sim/traits';
 import type { TeamDef } from '../sim/types';
-import { btn, h, mount, scr, seg, topBar } from './dom';
-import { Spec, play } from './game';
+import { cupDrop, cupEnter, cupHolder, save } from '../store';
 import { STAGE_ARENA } from '../turf';
+import { btn, h, mount, scr, sting, topBar } from './dom';
+import { DIFFS, Spec, cupStage, play } from './game';
 import { arenaUnlocked, mainMenu } from './menus';
+import { takePhoto } from './photo';
 
 const crew = (id: string): TeamDef => (id === ME ? save.crew : TEAMS.find((t) => t.id === id) || save.crew);
 const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
+const nick = (id: string) => (id === ME ? 'YOU' : crew(id).abbr);
+const lifted = () => (save.cups || []).reduce((a, b) => a + b, 0);
+/** Whose colours are on each of them. */
+const shields = () => CUP_LEVELS.map((_, i) => crew(cupHolder(i)).c1);
+const chip = (id: string) => h('i', { class: 'cchip', style: `background:${crew(id).c1};color:${tc(crew(id).c1)}` }, nick(id));
 
 export function cupLine() {
   const c = save.cup;
   const t = c && myTie(c);
   if (t) return `${ROUND_NAMES[c!.round].toLowerCase()} v ${crew(t.b).abbr}`;
-  const won = (save.cups || []).reduce((a, b) => a + b, 0);
+  const won = lifted();
   return won ? `${won} cup${won > 1 ? 's' : ''} lifted` : '8-crew knockout';
 }
 
-function side(id: string, score: number | undefined, win: boolean, so?: number) {
-  const t = crew(id);
-  return h(
-    'div',
-    { class: 'bside' + (win ? ' w' : '') + (id === ME ? ' me' : '') },
-    h('i', { style: `background:${t.c1};color:${tc(t.c1)}` }, t.abbr),
-    h('span', null, id === ME ? 'YOU' : t.name.toUpperCase()),
-    h('b', null, score === undefined ? '' : String(score), so !== undefined ? h('small', null, `(${so})`) : null),
-  );
-}
-
-function tieBox(t: Tie | undefined, k: string) {
-  if (!t) return h('div', { class: 'btie empty ' + k }, h('div', { class: 'bside' }, h('span', null, '—')), h('div', { class: 'bside' }, h('span', null, '—')));
-  return h('div', { class: 'btie ' + k + (t.a === ME || t.b === ME ? ' mine' : '') }, side(t.a, t.sa, t.w === t.a, t.so?.[0]), side(t.b, t.sb, t.w === t.b, t.so?.[1]));
-}
-
-/** A cup trophy, drawn. */
-function trophy() {
+/** For a device with no 3D: a cup, drawn. */
+function trophy(l: number) {
+  const L = CUP_LOOK[l];
   const el = h('div', { class: 'trophy' });
-  el.innerHTML = `<svg viewBox="0 0 120 140" width="100%" height="100%"><defs><linearGradient id="tg" x1="0" x2="1"><stop offset="0" stop-color="#8a6510"/><stop offset=".45" stop-color="#ffe38a"/><stop offset=".6" stop-color="#f2c230"/><stop offset="1" stop-color="#8a6510"/></linearGradient></defs><path d="M30 14h60v26c0 22-12 38-30 40-18-2-30-18-30-40z" fill="url(#tg)"/><path d="M30 22H14c0 18 8 28 20 30M90 22h16c0 18-8 28-20 30" fill="none" stroke="url(#tg)" stroke-width="7"/><rect x="53" y="80" width="14" height="22" fill="url(#tg)"/><path d="M36 102h48l6 16H30z" fill="url(#tg)"/><rect x="26" y="118" width="68" height="12" fill="#2a2d33"/><text x="60" y="52" text-anchor="middle" font-family="Anton,Impact" font-size="15" fill="#5a400a">CUP</text></svg>`;
+  el.innerHTML = `<svg viewBox="0 0 120 140" width="100%" height="100%"><g fill="none" stroke="${L.fit}" stroke-width="7"><path d="M30 28C4 26 8 72 38 74M90 28c26-2 22 44-8 46"/></g><path d="M28 22h64l-7 66H35z" fill="${L.can}"/><path d="M24 14h72v10H24zM38 88h44v7H38zM52 95h16v14H52z" fill="${L.fit}"/><path d="M30 109h60v24H30z" fill="#8d8983"/><circle cx="60" cy="9" r="7" fill="#f6f3ea"/></svg>`;
   return el;
 }
 
 export function cupScreen() {
   const c = save.cup;
-  const won = save.cups || [];
-  // the first level you haven't lifted yet
-  let lvl = c ? c.lvl : 0;
-  if (!c) while (lvl < 3 && (won[lvl] || 0) > 0) lvl++;
-  const draw = () => {
-    const live = c && myTie(c);
-    const L = CUP_LEVELS[c ? c.lvl : lvl];
-    const R = c ? c.rounds : [];
-    const champ = c?.champ;
-    const body = h(
-      'div',
-      { class: 'body cupb' },
-      c
-        ? null
-        : h(
-            'div',
-            { class: 'cupsel' },
-            seg(CUP_LEVELS.map((x, i) => [x.name.replace(' CUP', ''), i] as [string, number]), lvl, (v) => {
-              lvl = v;
-              draw();
-            }),
-            h('p', { class: 'note' }, `Eight crews, one bracket, ${L.name === 'LEGEND CUP' ? 'the toughest in the city' : 'three games'}. Win the quarter (+$${L.prize[0]}), the semi (+$${L.prize[1]}) and the final (+$${L.prize[2]}). Level at the horn? It goes to a shootout.`, won[lvl] ? h('b', { style: 'color:var(--y)' }, `  You've lifted this one ${won[lvl]}×.`) : null),
-          ),
-      h(
-        'div',
-        { class: 'bracket' },
-        h('div', { class: 'bcol' }, h('small', null, 'QUARTER-FINALS'), [0, 1, 2, 3].map((i) => tieBox(c ? R[0][i] : undefined, 'q'))),
-        h('div', { class: 'bcol' }, h('small', null, 'SEMI-FINALS'), [0, 1].map((i) => tieBox(R[1]?.[i], 's'))),
-        h('div', { class: 'bcol' }, h('small', null, 'FINAL'), tieBox(R[2]?.[0], 'f')),
-        h(
-          'div',
-          { class: 'bcol champ' + (champ === ME ? ' gold' : '') },
-          h('small', null, 'CHAMPION'),
-          trophy(),
-          champ ? h('div', { class: 'cname' }, champ === ME ? 'YOU!' : crew(champ).name.toUpperCase()) : h('div', { class: 'cname dim' }, '?'),
-        ),
-      ),
-    );
-    const foot = h(
-      'div',
-      { class: 'foot' },
-      c && !live ? btn('NEW CUP', () => { cupDrop(); cupScreen(); }, '') : null,
-      c && live ? btn('WALK AWAY', () => { cupDrop(); cupScreen(); }, 'ghost') : null,
-      live
-        ? btn(`PLAY THE ${ROUND_NAMES[c!.round]}  v ${crew(live.b).abbr}`, () => playTie(c!), 'pri')
-        : c
-          ? null
-          : btn(`ENTER THE ${L.name}`, () => {
-              cupEnter(lvl);
-              audio.play('confirm');
-              cupScreen();
-            }, 'pri'),
-    );
-    const head = champ === ME ? `${L.name} CHAMPIONS!` : c?.out !== undefined ? `OUT IN THE ${ROUND_NAMES[c.out]}` : L.name;
-    mount(scr('solid cup' + (champ === ME ? ' won' : ''), topBar(head, mainMenu, h('div', { class: 'season' }, `TOTAL CUPS ${won.reduce((a, b) => a + b, 0)}`)), body, foot));
-    if (champ === ME) audio.play('cheer');
-  };
-  draw();
+  if (!c) return shelf();
+  if (c.champ === ME) return champions(c);
+  if (myTie(c)) return draw(c);
+  beaten(c);
 }
 
-function playTie(c: Cup) {
-  const t = myTie(c)!;
-  const opp = crew(t.b);
-  const L = CUP_LEVELS[c.lvl];
-  // the final is on their floor if it's open to you, the earlier rounds anywhere you've unlocked
+// ---------------------------------------------------------------- the four of them
+
+function shelf(at?: number) {
+  const won = save.cups || [];
+  // the first one you've never had
+  let lvl = at ?? CUP_LEVELS.findIndex((_, i) => !won[i]);
+  if (lvl < 0) lvl = CUP_LEVELS.findIndex((_, i) => cupHolder(i) !== ME);
+  if (lvl < 0) lvl = 3;
+  const m = cupStage('shelf', { lvl, holders: shields(), left: 0 });
+  m.cups?.pick(lvl);
+  const flat = !m.cups;
+  const cols = CUP_LEVELS.map((L, i) =>
+    h(
+      'button',
+      { class: 'cupcol', onclick: () => pick(i) },
+      flat ? trophy(i) : null,
+      h('b', null, L.name.replace(' CUP', '')),
+      cupHolder(i) === ME ? h('span', { class: 'ours' }, `YOURS${won[i] > 1 ? ` · LIFTED ×${won[i]}` : ''}`) : h('span', null, 'HELD BY ', chip(cupHolder(i))),
+    ),
+  );
+  const terms = h('div', { class: 'cupterms' });
+  const foot = h('div', { class: 'cupgo' });
+  const pick = (i: number) => {
+    if (i < 0 || i > 3 || i === lvl) return;
+    lvl = i;
+    m.cups?.pick(i);
+    audio.play('boards', { vol: 0.35, rate: 1.5 - i * 0.12 });
+    tell();
+  };
+  const tell = () => {
+    const L = CUP_LEVELS[lvl];
+    cols.forEach((c, i) => c.classList.toggle('on', i === lvl));
+    el.style.setProperty('--glow', CUP_LOOK[lvl].glow);
+    terms.replaceChildren(
+      h('div', { class: 'cupway' }, L.prize.map((p, i) => h('span', null, h('small', null, ['QUARTER', 'SEMI', 'FINAL'][i]), h('b', null, `+$${p}`)))),
+      h('div', { class: 'cupdraw' }, h('small', null, `IN THE DRAW · ${DIFFS[L.diff]}`), h('div', null, [ME, ...L.pool].map(chip))),
+    );
+    const mine = cupHolder(lvl) === ME;
+    foot.replaceChildren(
+      ...[
+        won[lvl] ? btn('TEAM PHOTO', () => photoOf(lvl), 'ghost') : null,
+        btn(mine ? `DEFEND THE ${L.name} ▶` : `ENTER THE ${L.name} ▶`, enter, 'pri big'),
+      ].filter((x): x is HTMLButtonElement => !!x),
+    );
+  };
+  const enter = () => {
+    cupEnter(lvl);
+    sting(cupScreen, CUP_LOOK[lvl].glow);
+  };
+  let x0 = 0;
+  const el = scr(
+    'live cupx' + (flat ? ' flat' : ''),
+    topBar('THE STREET CUP', mainMenu, h('div', { class: 'season' }, 'EIGHT CREWS · THREE GAMES · ONE CUP')),
+    h('div', { class: 'cupcols' }, cols),
+    h('div', { class: 'cupbar' }, terms, foot),
+  );
+  // a swipe along the row works as well as a tap
+  el.addEventListener('pointerdown', (e) => (x0 = e.clientX));
+  el.addEventListener('pointerup', (e) => Math.abs(e.clientX - x0) > 46 && pick(lvl + (e.clientX < x0 ? 1 : -1)));
+  mount(el);
+  tell();
+  follow(el, m, cols);
+}
+
+/** Keep each one's name under its reel while the camera moves. */
+function follow(el: HTMLElement, m: Match, cols: HTMLElement[]) {
+  if (!m.cups) return;
+  const step = () => {
+    if (!el.isConnected) return;
+    cols.forEach((c, i) => {
+      const q = m.cupAt(i);
+      if (q) c.style.transform = `translate(${q[0].toFixed(1)}px, ${q[1].toFixed(1)}px) translateX(-50%)`;
+    });
+    requestAnimationFrame(step);
+  };
+  step();
+}
+
+/** Get everybody back out for a picture with one you've lifted. */
+function photoOf(lvl: number) {
+  const m = cupStage('lift', { lvl, holders: shields(), left: 0, up: true });
+  const el = scr('live cupx shot', topBar(CUP_LEVELS[lvl].name, () => shelf(lvl)), h('div', { class: 'cupgo' }, btn('SAY CHEESE', () => void takePhoto(m, save.crew, lvl, `LIFTED ${save.cups![lvl] > 1 ? `${save.cups![lvl]} TIMES` : 'ONCE'} AND COUNTING`), 'pri big')));
+  mount(el);
+}
+
+// ---------------------------------------------------------------- the draw
+
+function side(id: string | undefined, score: number | undefined, won: boolean | undefined, so?: number) {
+  if (!id) return h('div', { class: 'bs' }, h('i', { class: 'cchip none' }, '?'), h('b'));
+  return h('div', { class: 'bs' + (won ? ' w' : won === false ? ' l' : '') + (id === ME ? ' me' : '') }, chip(id), so !== undefined ? h('small', null, `(${so})`) : null, h('b', null, score === undefined ? '' : String(score)));
+}
+function tie(t: Tie | undefined, cls: string, d = 0) {
+  const w = t?.w;
+  return h('div', { class: 'bc' + (w === ME ? ' ours' : '') }, h('div', { class: `bt ${cls}`, style: d ? `--d:${d}s` : undefined }, side(t?.a, t?.sa, w ? w === t!.a : undefined, t?.so?.[0]), side(t?.b, t?.sb, w ? w === t!.b : undefined, t?.so?.[1])));
+}
+
+/** What you'd seen of it last time, so what's new can come in one at a time. */
+let seen = '';
+function bracket(c: Cup) {
+  const R = c.rounds;
+  const over = !!c.champ;
+  const upTo = over ? 3 : c.round;
+  const key = `${c.seed}:${upTo}`;
+  const fresh = seen !== key;
+  seen = key;
+  const now = myTie(c);
+  const col = (r: number, n: number) =>
+    h(
+      'div',
+      { class: `brc r${r}` },
+      h('small', null, ['QUARTERS', 'SEMIS', 'FINAL'][r]),
+      h(
+        'div',
+        null,
+        Array.from({ length: n }, (_, i) => {
+          const t = R[r]?.[i];
+          // the round just gone comes in a score at a time, then who that puts through
+          const late = fresh && t ? (r === upTo - 1 ? 0.12 + i * 0.14 : r === upTo ? 0.8 + i * 0.12 : 0) : 0;
+          return tie(t, (t ? '' : 'empty ') + (t && t === now ? 'now ' : '') + (late ? 'late' : ''), late);
+        }),
+      ),
+    );
+  return h('div', { class: 'brk' }, col(0, 4), col(1, 2), col(2, 1));
+}
+
+const arenaOf = (c: Cup) => {
+  const opp = myTie(c)!.b;
+  // the final's on their floor if it's open to you, the earlier rounds anywhere you've unlocked
   const open = ARENAS.filter((a) => arenaUnlocked(a));
-  const home = ARENAS.find((a) => a.id === STAGE_ARENA[TEAMS.indexOf(opp)]);
-  const arena = c.round === 2 && home && arenaUnlocked(home) ? home : open[(c.seed + c.round) % open.length] || ARENAS[0];
-  const spec: Spec = { kind: 'cup', teams: [save.crew, opp], arena, diff: L.diff, qLen: 90, street: false };
-  play(spec);
+  const home = ARENAS.find((a) => a.id === STAGE_ARENA[TEAMS.findIndex((t) => t.id === opp)]);
+  return c.round === 2 && home && arenaUnlocked(home) ? home : open[(c.seed + c.round) % open.length] || ARENAS[0];
+};
+const best = (t: TeamDef) => [0, 1, 2, 3, 4].reduce((a, k) => (overall(t.roster[k]) > overall(t.roster[a]) ? k : a), 0);
+
+function draw(c: Cup) {
+  const L = CUP_LEVELS[c.lvl];
+  const opp = crew(myTie(c)!.b);
+  const arena = arenaOf(c);
+  const m = cupStage('side', { lvl: c.lvl, holders: shields(), left: 0.33, foe: opp, arena });
+  const star = opp.roster[best(opp)];
+  const pic = h('canvas', { class: 'npic' });
+  const hold = cupHolder(c.lvl);
+  const go = () => {
+    const spec: Spec = { kind: 'cup', teams: [save.crew, opp], arena, diff: L.diff, qLen: 90, street: false };
+    play(spec);
+  };
+  mount(
+    scr(
+      'live cupx',
+      topBar(L.name, mainMenu),
+      h('span', { class: 'cupon' }, hold === ME ? 'YOURS TO DEFEND' : ['HELD BY ', chip(hold)]),
+      h(
+        'div',
+        { class: 'cuppan', style: `--glow:${CUP_LOOK[c.lvl].glow}` },
+        bracket(c),
+        h(
+          'div',
+          { class: 'cupnext', style: `--c1:${opp.c1}` },
+          pic,
+          h('div', null, h('small', null, `${ROUND_NAMES[c.round]} · ${arena.name}`), h('b', null, opp.name.toUpperCase()), h('span', null, `#${star.num} ${shortName(star.name).toUpperCase()}`, star.trait ? h('em', { style: `color:${TRAITS[star.trait].color}` }, ` ★ ${TRAITS[star.trait].name}`) : null)),
+          h('div', { class: 'npay' }, h('small', null, 'WIN PAYS'), h('b', null, `+$${L.prize[c.round]}`)),
+        ),
+        h('div', { class: 'cupgo' }, btn('WALK AWAY', () => (cupDrop(), sting(() => shelf(c.lvl))), 'ghost'), btn(`PLAY THE ${ROUND_NAMES[c.round]} ▶`, go, 'pri big')),
+      ),
+    ),
+  );
+  void m;
+  portrait(pic, opp, best(opp), false, false, 0.42, 'bust');
+}
+
+// ---------------------------------------------------------------- somebody lifts it
+
+function beaten(c: Cup) {
+  const L = CUP_LEVELS[c.lvl];
+  const t = crew(c.champ!);
+  cupStage('lift', { lvl: c.lvl, holders: shields(), left: 0.27, team: t, idx: best(t), up: true });
+  mount(
+    scr(
+      'live cupx',
+      topBar(c.out === 2 ? 'BEATEN IN THE FINAL' : `OUT IN THE ${ROUND_NAMES[c.out ?? 0]}`, () => (cupDrop(), mainMenu())),
+      h(
+        'div',
+        { class: 'cuppan', style: `--glow:${CUP_LOOK[c.lvl].glow}` },
+        bracket(c),
+        h('div', { class: 'cupnext', style: `--c1:${t.c1}` }, h('div', null, h('small', null, `${L.name} · LIFTED BY`), h('b', null, t.name.toUpperCase()), h('span', null, 'Their colours are on it now. Go and get it back.'))),
+        h(
+          'div',
+          { class: 'cupgo' },
+          btn('ALL FOUR CUPS', () => (cupDrop(), sting(() => shelf(c.lvl))), 'ghost'),
+          btn('ONE MORE GO ▶', () => {
+            cupEnter(c.lvl);
+            sting(cupScreen, CUP_LOOK[c.lvl].glow);
+          }, 'pri big'),
+        ),
+      ),
+    ),
+  );
+}
+
+function champions(c: Cup) {
+  const L = CUP_LEVELS[c.lvl];
+  const run = myRun(c);
+  const m = cupStage('lift', { lvl: c.lvl, holders: shields(), left: 0.25 });
+  const line = run.map((t, i) => `${['QF', 'SF', 'FINAL'][i]} ${t.sa}–${t.sb} ${crew(t.b).abbr}`).join('   ·   ');
+  const n = save.cups?.[c.lvl] || 1;
+  const next = Math.min(3, c.lvl + 1);
+  mount(
+    scr(
+      'live cupx won',
+      topBar(L.name, () => (cupDrop(), mainMenu())),
+      h(
+        'div',
+        { class: 'cuppan champs', style: `--glow:${CUP_LOOK[c.lvl].glow}` },
+        h('small', null, n > 1 ? `THAT'S ${n} OF THESE` : 'YOUR FIRST ONE'),
+        h('h1', null, 'CHAMPIONS!'),
+        h('div', { class: 'cwins' }, run.map((t, i) => h('div', { style: `--d:${0.25 + i * 0.16}s` }, h('small', null, ROUND_NAMES[i]), h('b', null, `${t.sa}–${t.sb}`, t.so ? h('em', null, ` (${t.so[0]}–${t.so[1]})`) : null), chip(t.b), h('span', null, `+$${L.prize[i]}`)))),
+        h('p', null, 'Your colours are on it till somebody takes it off you.'),
+        h(
+          'div',
+          { class: 'cupgo' },
+          btn('TEAM PHOTO', () => void takePhoto(m, save.crew, c.lvl, line)),
+          btn(c.lvl < 3 ? 'NEXT CUP ▶' : 'ALL FOUR CUPS ▶', () => (cupDrop(), sting(() => shelf(next), CUP_LOOK[next].glow)), 'pri big'),
+        ),
+      ),
+    ),
+  );
+  audio.play('cheer');
 }

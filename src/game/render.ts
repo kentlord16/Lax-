@@ -93,6 +93,8 @@ export interface RView {
   k?: number;
   /** 0 in play .. 1 when there's nothing to press: the markers and the map get out of the picture. */
   calm?: number;
+  /** The game's done and this is for show: nothing on the glass but the picture. */
+  show?: boolean;
   /** In a replay: where the ball's just been. */
   tail?: { x: number; y: number; z: number; hot: boolean }[];
 }
@@ -3037,7 +3039,7 @@ export class Renderer {
     if (flat) this.weather(v);
     this.post(v);
     if (this.lesson) this.lessonCard(v, this.lesson);
-    else if (!v.demo && !v.replay) {
+    else if (!v.demo && !v.replay && !v.show) {
       this.hud(v);
       this.perkRow(v);
       this.dareChip(v);
@@ -3150,7 +3152,7 @@ export class Renderer {
       const out = b.life < 0.25 ? b.life / 0.25 : 1;
       const e = 1 - Math.pow(1 - inn, 3);
       const bh = (b.big ? 54 : 34) * ui;
-      const y = this.gl ? H * (b.big ? 0.255 : 0.24) : H * (b.big ? 0.28 : 0.25);
+      const y = b.low ? H * 0.83 : this.gl ? H * (b.big ? 0.255 : 0.24) : H * (b.big ? 0.28 : 0.25);
       const tc = lum2(b.color) > 0.62 ? '#111' : '#fff';
       g.font = `italic ${Math.round((b.big ? 42 : 22) * ui)}px ${FONT}`;
       const tw = g.measureText(b.text).width;

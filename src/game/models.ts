@@ -15,30 +15,31 @@ export interface PlayerModels {
 }
 
 /** The file format is described in tools/blender/clx.py. */
-export function parseModels(buf: ArrayBuffer): PlayerModels {
-  const dv = new DataView(buf);
-  if (dv.getUint32(0, false) !== 0x434c5833) throw new Error('bad model file'); // 'CLX3'
-  const ml = dv.getUint32(4, true);
-  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, ml)));
-  let o = 8 + ml;
+async function parseModels(buf: ArrayBuffer): Promise<PlayerModels> {
+  if (new DataView(buf).getUint32(0, false) !== 0x434c5834) throw new Error('bad model file'); // 'CLX4'
+  const z = new Blob([new Uint8Array(buf, 4)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const raw = new Uint8Array(await new Response(z).arrayBuffer());
+  const ml = new DataView(raw.buffer).getUint32(0, true);
+  const meta = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + ml)));
+  let o = 4 + ml;
   const m: Record<string, SkinMesh> = {};
   for (const e of meta.meshes as { name: string; nv: number; ni: number }[]) {
+    // a plane of bytes at a time: x lo, x hi, y lo, y hi, z lo, z hi, normal, two bones, weight, zone, u, v, shade
     const n = e.nv;
     const pos = new Float32Array(n * 3);
     const nrm = new Float32Array(n * 3);
-    const zone = new Uint8Array(n);
+    for (let k = 0; k < 3; k++)
+      for (let i = 0, a = o + k * 2 * n, b = o + (6 + k) * n; i < n; i++) {
+        pos[i * 3 + k] = ((raw[a + i] | (raw[a + n + i] << 8)) << 16) / 65536 / 2048;
+        nrm[i * 3 + k] = ((raw[b + i] << 24) >> 24) / 127;
+      }
+    const zone = raw.slice(o + 12 * n, o + 13 * n);
     const ao = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 3; k++) pos[i * 3 + k] = dv.getInt16(o + k * 2, true) / 2048;
-      for (let k = 0; k < 3; k++) nrm[i * 3 + k] = dv.getInt8(o + 6 + k) / 127;
-      zone[i] = dv.getUint8(o + 12);
-      ao[i] = dv.getUint8(o + 15) / 255;
-      o += 16;
-    }
+    for (let i = 0, a = o + 15 * n; i < n; i++) ao[i] = raw[a + i] / 255;
+    o += 16 * n;
     const idx = new Uint16Array(e.ni);
-    for (let i = 0; i < e.ni; i++) idx[i] = dv.getUint16(o + i * 2, true);
+    for (let i = 0, at = 0; i < e.ni; i++) idx[i] = at = (at + raw[o + i] + (raw[o + e.ni + i] << 8)) & 65535;
     o += e.ni * 2;
-    if (o % 4) o += 4 - (o % 4);
     m[e.name] = { nv: n, ni: e.ni, pos, nrm, zone, ao, idx };
   }
   return { m };
@@ -48,7 +49,7 @@ export async function loadModels(url = 'models/props.bin'): Promise<PlayerModels
   try {
     const r = await fetch(url);
     if (!r.ok) return null;
-    return parseModels(await r.arrayBuffer());
+    return await parseModels(await r.arrayBuffer());
   } catch {
     return null;
   }

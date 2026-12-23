@@ -17,6 +17,7 @@ import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
 import { Match, MatchResult, NetLink } from '../game/match';
+import type { CupMode, CupSet } from '../game/cupshow';
 import { Peer, net } from '../game/net';
 import { gfxQ, gfxScale, lum, portrait } from '../game/render';
 import { type BlockLook, City, cityNow } from '../game/city3';
@@ -219,12 +220,12 @@ export function cityStage(look: BlockLook[]): City | null {
 
 let heroKey = '';
 /** One of a crew, close up on a floor: what the home screen and the results stand on. */
-function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean } = {}) {
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; cups?: CupSet } = {}, foe?: TeamDef) {
   stopMatch();
   const cfg = defaultCfg();
   if (night) cfg.house = { ...night.big.house, ...night.small.house };
   cfg.human = [false, false];
-  cur = new Match({ canvas, teams: [t, TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...x }, party: night && [night.big, night.small] });
+  cur = new Match({ canvas, teams: [t, foe ?? TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...x }, party: night && [night.big, night.small] });
   heroKey = key;
   isDemo = true;
   cur.start();
@@ -268,6 +269,15 @@ export const heroShow = () => cur?.show();
 export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number) {
   const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, left]);
   if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left });
+}
+
+/** The Street Cup: all four stood out on the floor, the one you're playing for next to your man, or a crew lifting it. The
+ *  match is handed back so the screen can run it. */
+export function cupStage(mode: CupMode, o: { lvl: number; holders: string[]; left: number; team?: TeamDef; idx?: number; foe?: TeamDef; arena?: Arena; up?: boolean }): Match {
+  const t = o.team ?? save.crew;
+  const key = JSON.stringify(['cup', mode, mode === 'shelf' ? 0 : [o.lvl, o.idx, o.foe?.id, o.arena?.id], t.id, t.c1, t.c2, t.abbr, o.holders]);
+  if (!(cur && isDemo && heroKey === key)) heroOn({ ...t }, o.idx ?? bestMan(), 'home', o.arena ?? anyFloor(), key, undefined, { left: o.left, cups: { mode, lvl: o.lvl, holders: o.holders, up: o.up } }, o.foe);
+  return cur!;
 }
 
 const TIPS = [
@@ -399,7 +409,7 @@ export function begin(spec: Spec) {
     dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe || spec.night ? 2 : 4, spec.foe || spec.night ? 14 : 22),
     job: spec.kind === 'circuit' ? { i: spec.stage ?? 0, had: !!(blockStars(spec.stage ?? 0) & 4) } : undefined,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
-    trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? CUP_LEVELS[save.cup.lvl].name : undefined,
+    trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? { name: CUP_LEVELS[save.cup.lvl].name, lvl: save.cup.lvl } : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
     zoom: st.zoom,
     lefty: st.lefty,
@@ -656,7 +666,9 @@ function postGame(r: MatchResult, spec: Spec) {
   // your man of the match (a runner), on the floor it happened on
   const rank = ranked(r, spec);
   const star = rank.find((x) => x.t === 0 && x.i < 5)!;
-  const him = () => heroOn(a, star.i, won ? 'win' : 'loss', spec.arena);
+  // (or the whole crew with the cup, if that's what it was for)
+  const lift = spec.kind === 'cup' && won && save.cup?.champ === 'mine' ? save.cup.lvl : -1;
+  const him = () => (lift >= 0 ? void cupStage('lift', { lvl: lift, holders: [], left: 0, team: a, idx: star.i, arena: spec.arena, up: true }) : heroOn(a, star.i, won ? 'win' : 'loss', spec.arena));
   him();
   const row = tugRow(a, b);
   // what the game paid, and the rewarded offer under it: a broken streak back, or the winnings doubled
@@ -681,8 +693,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const brk = (f: () => void) => () => between('results', f);
   const chLink = r.forfeit ? null : challengeFor(r, spec);
   const ts = r.ts;
-  const cupWon = spec.kind === 'cup' && won && save.cup?.champ === 'mine';
-  const head = cupWon ? 'CHAMPIONS!' : first ? 'THE BLOCK IS YOURS' : spec.raid && !r.forfeit ? (won ? 'HELD IT!' : 'THEY GOT IN') : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
+  const head = lift >= 0 ? 'CHAMPIONS!' : first ? 'THE BLOCK IS YOURS' : spec.raid && !r.forfeit ? (won ? 'HELD IT!' : 'THEY GOT IN') : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
     if (spec.kind === 'circuit') {
       if (first) poachScreen(b, () => sting(() => circuitScreen({ took: stage }), a.c1, b.c1));

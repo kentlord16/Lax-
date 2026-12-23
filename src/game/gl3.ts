@@ -18,6 +18,7 @@ export const UNLIT = 1;
 export const SKY = 2; // the dome
 export const METAL = 3;
 export const GLOSS = 4; // helmet shells, painted plastic
+export const PLATE = 7; // polished metal: trophies
 export const SKIN = 5;
 export const CLOTH = 6;
 export const GLOW = 8; // lamps, neon, digits: brighter than white, so they bloom
@@ -410,6 +411,8 @@ void main(){
     else if (cloth) {
       shin = 9.0; ks = 0.025; wrap = 0.12;
     }
+    bool plate = fl > 6.5 && fl < 7.5;
+    if (plate) { alb *= 0.16; shin = 90.0; ks = 0.4; }
     float nl = dot(n, uL);
     float sh = 1.0;
 #ifdef GL2
@@ -436,10 +439,25 @@ void main(){
     lit += back * (0.25 + 0.75 * uRim) * ao;
     col = alb * lit;
     // highlights
-    vec3 F = (fl > 2.5 && fl < 3.5) ? c.rgb * 0.9 : vec3(ks + (1.0 - ks) * f5 * (shin > 40.0 ? 0.6 : 0.12));
+    vec3 F = (fl > 2.5 && fl < 3.5) || plate ? c.rgb * 0.9 : vec3(ks + (1.0 - ks) * f5 * (shin > 40.0 ? 0.6 : 0.12));
     float nh = max(dot(n, normalize(v + uL)), 0.0);
     col += key * sh * F * pow(nh, shin) * (shin + 6.0) * 0.045 * max(nl, 0.0);
     col += uRim * 0.05 * edge * (uSky + key * 0.3) * (cloth ? 1.0 : 0.5);
+    if (plate) {
+      // polished: next to no colour of its own, only what it's stood in. A dark floor, the glow along the horizon, a
+      // sky, and two tall lights that keep either side of whoever's looking
+      vec3 r = reflect(-v, n);
+      float q = dot(normalize(r.xz + 1e-4), normalize(vec2(-v.z, v.x) + 1e-4));
+      float b = dot(normalize(r.xz + 1e-4), normalize(v.xz + 1e-4));
+      vec3 white = mix(vec3(dot(key, vec3(0.333))), key, 0.35) + uSky * 0.4;
+      vec3 room = mix(uGnd * 0.22 + uFog * 0.08, uSky * 0.75 + uTop * 0.5, smoothstep(-0.1, 0.75, r.y));
+      room += (uFog * 0.7 + white * 0.16) * exp(-r.y * r.y * 34.0);
+      float tall = smoothstep(-0.35, -0.05, r.y) * smoothstep(0.95, 0.6, r.y);
+      room += white * tall * (smoothstep(0.70, 0.80, q) * smoothstep(-0.3, 0.15, b) * 1.15 + smoothstep(0.9, 0.96, -q) * 0.55);
+      room += white * smoothstep(0.86, 0.93, r.y) * 0.9;
+      room += (uR1c * pow(max(dot(r, uR1), 0.0), 6.0) + uR2c * pow(max(dot(r, uR2), 0.0), 6.0)) * 0.5;
+      col += mix(c.rgb, vec3(1.0), f5 * 0.6) * room * (0.25 + 0.75 * ao) * (0.55 + 0.45 * sh);
+    }
     if (env > 0.0) {
       vec3 r = reflect(-v, n);
       vec3 ev = mix(uFog * 1.2 + uGnd * 0.4, uTop * 1.3 + uSky * 0.25, clamp(r.y * 1.6, 0.0, 1.0));

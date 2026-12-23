@@ -35,6 +35,8 @@ export interface Banner {
   life: number;
   max: number;
   big: boolean;
+  /** Along the bottom, out of the way of what's going on. */
+  low?: boolean;
 }
 
 export interface Ghost {
@@ -69,6 +71,8 @@ export class Fx {
     this.glum[1 - t] = 1;
     this.cheer[1 - t] = 0;
   }
+  /** Cameras going off in the stands: how many (0 none .. 1 all of them). */
+  snaps = 0;
   rattle = 0; // glass / fence shake
   net: [number, number] = [0, 0]; // net ripple per end (index 0 = -x goal)
   shootT: number[] = new Array(12).fill(0);
@@ -307,6 +311,17 @@ export class Fx {
     }
   }
 
+  /** A paper cannon: out of the floor and up in one go, leaning (lx, ly). */
+  cannon(x: number, y: number, lx: number, ly: number, colors: string[], n = 80) {
+    for (let i = 0; i < n; i++) {
+      const v = 26 + this.r() * 30;
+      const a = this.r() * Math.PI * 2;
+      const w = this.r() * 0.3;
+      this.add({ x, y, z: 0.6, vx: (lx + Math.cos(a) * w) * v, vy: (ly + Math.sin(a) * w) * v, vz: v, life: 1.6 + this.r() * 1.7, size: 0.3 + this.r() * 0.22, color: colors[i % colors.length], kind: 3, grav: 30 });
+    }
+    for (let i = 0; i < 7; i++) this.add({ x, y, z: 0.5, vx: lx * 9 + (this.r() - 0.5) * 5, vy: ly * 9 + (this.r() - 0.5) * 5, vz: 8 + this.r() * 14, life: 0.35 + this.r() * 0.35, size: 0.6 + this.r() * 0.7, color: '#8d939c', kind: 2, grav: -2 });
+  }
+
   /** CANNONS: fire and smoke out of the end of the stick. */
   muzzle(x: number, y: number, z: number, vx: number, vy: number) {
     const l = Math.hypot(vx, vy) || 1;
@@ -359,9 +374,9 @@ export class Fx {
     if (this.pops.length > 8) this.pops.shift();
   }
 
-  banner(text: string, sub: string, color: string, color2: string, big = false, life = 2.2) {
+  banner(text: string, sub: string, color: string, color2: string, big = false, life = 2.2, low = false) {
     if (big) this.banners.length = 0;
-    this.banners.push({ text, sub, color, color2, life, max: life, big });
+    this.banners.push({ text, sub, color, color2, life, max: life, big, low });
     if (this.banners.length > 3) this.banners.splice(1, 1);
   }
 
