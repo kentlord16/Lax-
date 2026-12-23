@@ -2,7 +2,7 @@
 import { TEAMS, teamById, teamOverall } from '../data/teams';
 import { arenaById } from '../game/arenas';
 import { portrait } from '../game/render';
-import { DIVS, DIV_DIFF, DOWN, LEAGUE_QLEN, League, UP, betOdds, daysLeft, myGame, ordinal, prizeFor, standings, titles } from '../league';
+import { DIVS, DIV_DIFF, DIV_HARD, DOWN, LEAGUE_QLEN, League, UP, betOdds, daysLeft, myGame, ordinal, prizeFor, standings, titles } from '../league';
 import type { TeamDef } from '../sim/types';
 import { currentLeague, save, takeSeasonEnd } from '../store';
 import { btn, h, mount, scr, topBar } from './dom';
@@ -74,12 +74,13 @@ export function leagueScreen() {
   if (g) {
     const opp = leagueTeam(L.ids[g.a === 0 ? g.b : g.a]);
     const ar = venue(L, k);
-    const odds = () => betOdds(diff, crewOvr, teamOverall(opp));
+    const hard = DIV_HARD[L.div];
+    const odds = () => betOdds(hard, crewOvr, teamOverall(opp));
     let bet = 0;
     const bp = betPicker(odds, 0, (v) => (bet = v));
     const cv = h('canvas', { class: 'opp' });
     requestAnimationFrame(() => portrait(cv, opp, 1, false));
-    const go = () => play({ kind: 'league', teams: [save.crew, opp], arena: ar, diff, qLen: LEAGUE_QLEN, street: false, bet, odds: odds() });
+    const go = () => play({ kind: 'league', teams: [save.crew, opp], arena: ar, diff, hard, qLen: LEAGUE_QLEN, street: false, bet, odds: odds() });
     side = h(
       'div',
       { class: 'panel nextup' },

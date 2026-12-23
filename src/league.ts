@@ -86,7 +86,9 @@ export function repDelta(rep: number, g: RepGame): number {
     else if (g.kind === 'league') d *= 1.2;
     // beating the computer on an easy setting stops paying once you've climbed
     if (g.kind !== 'online' && g.diff < Math.min(3, Math.floor(t * 0.75))) d *= 0.5;
-    if (g.qLen < 120) d *= 0.7;
+    // (a shootout's over in two minutes, a quick game in five)
+    if (g.qLen < 60) d *= 0.7;
+    else if (g.qLen < 90) d *= 0.85;
     return Math.round(d);
   }
   const loss = (g.kind === 'online' ? 10 : 8) + t * 5;
@@ -98,7 +100,9 @@ export function repDelta(rep: number, g: RepGame): number {
 export const DIVS = ['DIVISION 5', 'DIVISION 4', 'DIVISION 3', 'DIVISION 2', 'DIVISION 1'];
 /** Computer difficulty in each division. */
 export const DIV_DIFF = [0, 1, 1, 2, 3];
-export const LEAGUE_QLEN = 120;
+/** And what that really plays like: the crews up there are better to begin with. */
+export const DIV_HARD = [0.2, 0.7, 1.1, 1.6, 2.3];
+export const LEAGUE_QLEN = 90;
 const PRIZES = [600, 400, 250, 150, 75, 75, 0, 0];
 /** Top two go up, bottom two go down. */
 export const UP = 2;

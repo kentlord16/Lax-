@@ -55,6 +55,8 @@ export interface Save {
   bounties: { day: string; list: Bounty[] };
   online: { id: string; secret: string };
   last: { team: string; opp: string; arena: string; diff: number; qlen: number; street: boolean; three?: boolean; so?: boolean };
+  /** Moved to the shorter quick game. */
+  q60?: boolean;
   seenIntro: boolean;
   /** Ladder points, every game counts. */
   rep: number;
@@ -147,7 +149,7 @@ function fresh(): Save {
     settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, broadcast: true, gfx: 'auto', server: '' },
     bounties: { day: '', list: [] },
     online: { id: rid(12), secret: rid(24) },
-    last: { team: 'mine', opp: 'rats', arena: 'lot', diff: 0, qlen: 120, street: false },
+    last: { team: 'mine', opp: 'rats', arena: 'lot', diff: 0, qlen: 60, street: false },
     seenIntro: false,
     rep: 0,
     repPeak: 0,
@@ -165,6 +167,11 @@ function load(): Save {
     if (raw) {
       const s = JSON.parse(raw) as Save;
       const f = fresh();
+      // quick games got shorter: anybody still on the old default moves with it, once
+      if (!s.q60) {
+        s.q60 = true;
+        if (s.last?.qlen === 120) s.last.qlen = 60;
+      }
       return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals } };
     }
   } catch {
@@ -271,16 +278,16 @@ interface BountyDef {
 }
 
 const BOUNTY_POOL: BountyDef[] = [
-  { id: 'goals', text: (n) => `Score ${n} goals`, goals: [12, 18, 25], reward: 120, val: (r) => r.score[0], sum: true },
-  { id: 'hits', text: (n) => `Land ${n} hits`, goals: [15, 25], reward: 100, val: (r) => r.ts[0].hits, sum: true },
+  { id: 'goals', text: (n) => `Score ${n} goals`, goals: [10, 15, 20], reward: 120, val: (r) => r.score[0], sum: true },
+  { id: 'hits', text: (n) => `Land ${n} hits`, goals: [15, 22], reward: 100, val: (r) => r.ts[0].hits, sum: true },
   { id: 'steals', text: (n) => `Force ${n} takeaways`, goals: [10, 16], reward: 100, val: (r) => r.ts[0].ta, sum: true },
   { id: 'draws', text: (n) => `Win ${n} face-offs`, goals: [8, 12], reward: 90, val: (r) => r.ts[0].fo, sum: true },
   { id: 'wins', text: (n) => `Win ${n} games`, goals: [2, 3], reward: 150, val: (r) => (r.winner === 0 ? 1 : 0), sum: true },
   { id: 'blow', text: (n) => `Win a game by ${n}+`, goals: [3, 5], reward: 130, val: (r) => (r.winner === 0 ? r.score[0] - r.score[1] : 0), sum: false },
-  { id: 'big', text: (n) => `Score ${n}+ in one game`, goals: [8, 10], reward: 130, val: (r) => r.score[0], sum: false },
+  { id: 'big', text: (n) => `Score ${n}+ in one game`, goals: [6, 8], reward: 130, val: (r) => r.score[0], sum: false },
   { id: 'wall', text: (n) => `Hold them to ${n} or fewer and win`, goals: [4, 3], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
   { id: 'hat', text: (n) => `Get a hat trick with one player (${n} goals)`, goals: [3], reward: 110, val: (r) => Math.max(...r.stats.slice(0, 6).map((s) => s.g)), sum: false },
-  { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [15, 25], reward: 90, val: (r) => r.ts[0].saves, sum: true },
+  { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [12, 20], reward: 90, val: (r) => r.ts[0].saves, sum: true },
   { id: 'air', text: (n) => `Score ${n} goals in mid-air`, goals: [2, 4], reward: 140, val: (r) => r.x?.airg || 0, sum: true },
   { id: 'rob', text: (n) => `Read ${n} shooters on your goalie`, goals: [4, 7], reward: 110, val: (r) => r.x?.read || 0, sum: true },
 ];

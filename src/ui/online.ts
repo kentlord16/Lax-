@@ -122,7 +122,7 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
     started = true;
     const stake = Math.max(0, Math.floor(info.stake || 0));
     const r = info.rules;
-    play({ kind: 'online', teams: [mine, theirs], arena: arenaById(info.arena), diff: 2, qLen: 120, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p } });
+    play({ kind: 'online', teams: [mine, theirs], arena: arenaById(info.arena), diff: 2, qLen: 90, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p } });
   };
   link.onMsg = (m) => {
     if (m?.t === 'team') {
@@ -268,7 +268,7 @@ function directBody(): HTMLElement {
       'div',
       { style: 'text-align:center;padding:10px' },
       looking ? h('div', { class: 'spinner' }) : null,
-      h('p', { class: 'note' }, looking ? ['Looking for somebody to run with… ', h('span', { class: 'p2psince' }, `${Math.floor(p2p.since)}s`)] : 'Plays anyone else looking right now, phone to phone. Two-minute quarters, league rules.'),
+      h('p', { class: 'note' }, looking ? ['Looking for somebody to run with… ', h('span', { class: 'p2psince' }, `${Math.floor(p2p.since)}s`)] : 'Plays anyone else looking right now, phone to phone. 90-second quarters, league rules.'),
       looking ? h('p', { class: 'note' }, 'Nobody yet? Warm up against the computer: the search keeps running and the game swaps over the moment somebody turns up. Or send a friend a room code from PLAY A FRIEND.') : null,
       h(
         'div',
@@ -506,7 +506,7 @@ function draw() {
         'div',
         { style: 'text-align:center;padding:10px' },
         searching ? h('div', { class: 'spinner' }) : null,
-        h('p', { class: 'note' }, searching ? 'Looking for somebody to run with…' : `${net.onlineCount} on the floor right now. Two-minute quarters, league rules. Every game moves your ladder rating.`),
+        h('p', { class: 'note' }, searching ? 'Looking for somebody to run with…' : `${net.onlineCount} on the floor right now. 90-second quarters, league rules. Every game moves your ladder rating.`),
         btn(
           searching ? 'CANCEL' : 'FIND A GAME',
           () => {

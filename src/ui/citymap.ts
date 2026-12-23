@@ -7,7 +7,7 @@ import { type BlockLook, type City, neonOf } from '../game/city3';
 import { portrait } from '../game/render';
 import { TRAITS } from '../sim/traits';
 import { type TurfGain, blockStars, cutADay, cutWaiting, nextMile, payStars, persist, raidOn, save, starTotal, takeCut } from '../store';
-import { BLOCKS, STAGE_ARENA, STAGE_DIFF, count, cutOf, mileText, raidDiff, raidPay, starText, toHeldBag } from '../turf';
+import { BLOCKS, BLOCK_QLEN, STAGE_ARENA, STAGE_DIFF, count, cutOf, hardOf, mileText, raidDiff, raidPay, starText, toHeldBag } from '../turf';
 import { adOffer } from './adoffer';
 import { btn, cut, h, mount, roll, scr, toast, topBar } from './dom';
 import { DIFFS, cityStage, play, startDemo } from './game';
@@ -29,7 +29,7 @@ export const starRow = (m: number, cls = '') => h('span', { class: 'bstars ' + c
 
 /** A game for a block: theirs, on their floor. Or yours, with them at the door. */
 export function playBlock(i: number, war = false) {
-  play({ kind: 'circuit', teams: [save.crew, TEAMS[i]], arena: arenaById(STAGE_ARENA[i]), diff: war ? raidDiff(i) : STAGE_DIFF[i], qLen: war ? 60 : 120, street: war, stage: i, raid: war });
+  play({ kind: 'circuit', teams: [save.crew, TEAMS[i]], arena: arenaById(STAGE_ARENA[i]), diff: war ? raidDiff(i) : STAGE_DIFF[i], hard: hardOf(i, war), qLen: war ? 60 : BLOCK_QLEN, street: war, stage: i, raid: war });
 }
 
 /** What the home screen says about it. */

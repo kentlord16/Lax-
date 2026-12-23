@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
 import { cfgForDifficulty, createState, defaultCfg, ease, step } from './sim';
 import { PH, noInput } from './types';
+import { rung } from './util';
 
 function play(a: number, b: number, seed: number, lvl: [number, number] = [2, 2]) {
   const cfg = defaultCfg();
@@ -53,6 +54,15 @@ describe('balance', () => {
   });
   it('difficulty config builds', () => {
     expect(cfgForDifficulty(3, 120, false).lvl[1]).toBe(3);
+    // and anywhere in between
+    const a = cfgForDifficulty(1, 90, false), m = cfgForDifficulty(1.4, 90, false), z = cfgForDifficulty(2, 90, false);
+    expect(m.lvl[1]).toBeCloseTo(1.4);
+    expect(rung([1, 2, 4, 8], 1.5)).toBe(3);
+    expect(rung([1, 2, 4, 8], 3)).toBe(8);
+    expect(m.spdMul[1]).toBeGreaterThan(a.spdMul[1]);
+    expect(m.spdMul[1]).toBeLessThan(z.spdMul[1]);
+    expect(m.shotBias[0]).toBeLessThan(a.shotBias[0]);
+    expect(m.shotBias[0]).toBeGreaterThan(z.shotBias[0]);
   });
 
   it('goes easier on a losing skid, but never as easy as the level below', () => {

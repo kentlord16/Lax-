@@ -59,6 +59,7 @@ import {
   pushFromCrease,
   pushFromGoals,
   rnd,
+  rung,
   shotProb,
 } from './util';
 
@@ -77,24 +78,28 @@ export function defaultCfg(): Cfg {
   };
 }
 
-/** Difficulty 0..3 (Rookie, Pro, All-Star, Legend) for a human on team 0 against the CPU. */
 /** On a losing skid the other crew comes down half a step a loss after the first, up to three. Never turns a level into the one below. */
 export function ease(c: Cfg, skid: number): Cfg {
   const k = Math.max(0, Math.min(3, skid - 1));
   c.shotBias = [c.shotBias[0] + k * 0.005, c.shotBias[1] - k * 0.004];
   c.checkBias = [c.checkBias[0] + k * 0.004, c.checkBias[1] - k * 0.005];
   c.spdMul = [c.spdMul[0], c.spdMul[1] - k * 0.004];
+  c.lvl = [c.lvl[0], Math.max(0, c.lvl[1] - k * 0.12)];
   return c;
 }
 
+/** Difficulty 0..3 (Rookie, Pro, All-Star, Legend) for a human on team 0 against the CPU. Anywhere in between works too:
+ *  everything about them slides from one to the next. */
 export function cfgForDifficulty(diff: number, qLen: number, street: boolean): Cfg {
   const c = defaultCfg();
+  const lo = Math.max(0, Math.min(3, Math.floor(diff)));
+  const at = (l: number[]) => (lo < 3 ? l[lo] + (l[lo + 1] - l[lo]) * (diff - lo) : l[3]);
   c.qLen = qLen;
   c.street = street;
-  c.lvl = [2, diff];
-  c.shotBias = [[0.07, 0.03, 0, -0.03][diff], [-0.06, -0.03, 0, 0.04][diff]];
-  c.checkBias = [[0.06, 0.03, 0, -0.03][diff], [-0.08, -0.04, 0, 0.05][diff]];
-  c.spdMul = [1, [0.93, 0.98, 1.0, 1.04][diff]];
+  c.lvl = [2, Math.max(0, Math.min(3, diff))];
+  c.shotBias = [at([0.07, 0.03, 0, -0.03]), at([-0.06, -0.03, 0, 0.04])];
+  c.checkBias = [at([0.06, 0.03, 0, -0.03]), at([-0.08, -0.04, 0, 0.05])];
+  c.spdMul = [1, at([0.93, 0.98, 1.0, 1.04])];
   return c;
 }
 
@@ -353,7 +358,7 @@ export function setupFaceoff(s: S) {
   s.fo.live = 0;
   s.fo.r = [-1, -1];
   s.fo.early = [false, false];
-  for (let t = 0; t < 2; t++) s.fo.ai[t] = 0.2 + rnd(s) * 0.22 + [0.24, 0.13, 0.05, 0][s.cfg.lvl[t]];
+  for (let t = 0; t < 2; t++) s.fo.ai[t] = 0.2 + rnd(s) * 0.22 + rung([0.24, 0.13, 0.05, 0], s.cfg.lvl[t]);
   ev(s, { k: 'faceoffSet' });
 }
 
@@ -888,7 +893,7 @@ function bigChance(s: S, p: P, len: number) {
   const lvl = s.cfg.lvl[s.cfg.human[g] ? p.team : g];
   const y = s.cfg.human[p.team] ? 0 : Math.sign(p.aiAim) || 1;
   // the better they are the longer they hold their nerve, and a goalie who's seen this move waits on it
-  const wait = [0.22, 0.32, 0.42, 0.5][lvl] + (s.cfg.human[g] ? 0 : Math.min(0.2, s.lp[p.team] * 0.03));
+  const wait = rung([0.22, 0.32, 0.42, 0.5], lvl) + (s.cfg.human[g] ? 0 : Math.min(0.2, s.lp[p.team] * 0.03));
   const my = s.prev[g].my;
   s.du = { p: p.id, y, at: len * wait, rd: 0, t: 0, len, held: Math.abs(my) > 0.4 ? Math.sign(my) : 0 };
   if (s.cfg.human[g]) ev(s, { k: 'chance', p: p.id, t: p.team, v: len });
@@ -918,7 +923,7 @@ function duelTick(s: S, inp: [Input, Input]) {
       const first = d.rd === 0;
       d.rd = Math.sign(my);
       // going before he shows it lets a good one change his mind
-      if (first && d.t < d.at && d.y === d.rd && !s.cfg.human[a.team] && rnd(s) < [0.15, 0.4, 0.65, 0.8][s.cfg.lvl[a.team]]) {
+      if (first && d.t < d.at && d.y === d.rd && !s.cfg.human[a.team] && rnd(s) < rung([0.15, 0.4, 0.65, 0.8], s.cfg.lvl[a.team])) {
         d.y = -d.y;
         a.aiAim = -a.aiAim;
       }
@@ -1635,7 +1640,7 @@ function ballTick(s: S) {
         const swing = o.st === PS.CHECK;
         if (dist(o, b) < (o.gk ? 3.3 : swing ? 3.7 : 2.9)) {
           b.miss |= 1 << o.id;
-          let pi = 0.17 + (o.a.def - 70) * 0.004 + [-0.08, -0.03, 0, 0.05][s.cfg.lvl[o.team]];
+          let pi = 0.17 + (o.a.def - 70) * 0.004 + rung([-0.08, -0.03, 0, 0.05], s.cfg.lvl[o.team]);
           const mine = s.cfg.human[o.team] && s.ctrl[o.team] === o.id;
           if (mine) pi += 0.3;
           if (swing) pi += 0.18;
@@ -1679,7 +1684,7 @@ function ballTick(s: S) {
               // caught it up there: one motion, in or not
               const in0 = s.prev[t];
               const g = goalieOf(s, 1 - t);
-              const aim = human ? aimOf(in0) : s.cfg.human[1 - t] && s.du ? s.du.y * 0.85 : (g.y > 0 ? -0.85 : 0.85) * (rnd(s) < [0.55, 0.65, 0.75, 0.85][s.cfg.lvl[t]] ? 1 : -1);
+              const aim = human ? aimOf(in0) : s.cfg.human[1 - t] && s.du ? s.du.y * 0.85 : (g.y > 0 ? -0.85 : 0.85) * (rnd(s) < rung([0.55, 0.65, 0.75, 0.85], s.cfg.lvl[t]) ? 1 : -1);
               doShot(s, o, 0.8, aim, true, human && Number.isFinite(in0.az) ? in0.az! : NaN);
             } else if (human && qsT > 0.02) {
               if (dg < 45 && dir * (dir * GOAL_X - o.x) > 1) {
@@ -1690,7 +1695,7 @@ function ballTick(s: S) {
               const lvl = s.cfg.lvl[t];
               const aim = bestAim(s, o);
               const est = shotProb(s, o, 0.85, aim * GOAL_HALF * AIM_REACH, true);
-              if (est > [0.26, 0.24, 0.22, 0.2][lvl]) doShot(s, o, 0.72 + rnd(s) * 0.25, aim * (0.7 + rnd(s) * 0.3), true);
+              if (est > rung([0.26, 0.24, 0.22, 0.2], lvl)) doShot(s, o, 0.72 + rnd(s) * 0.25, aim * (0.7 + rnd(s) * 0.3), true);
             }
           } else {
             ev(s, { k: 'bobble', p: o.id });
@@ -2090,7 +2095,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         if (!human && !s.cfg.human[1 - p.team]) {
           // he's watched where the goalie went (some see it better than others)
           const g = goalieOf(s, 1 - p.team);
-          if (rnd(s) < [0.4, 0.55, 0.68, 0.8][s.cfg.lvl[p.team]]) aim = (g.y > 0 ? -1 : 1) * Math.abs(aim);
+          if (rnd(s) < rung([0.4, 0.55, 0.68, 0.8], s.cfg.lvl[p.team])) aim = (g.y > 0 ? -1 : 1) * Math.abs(aim);
         }
         doShot(s, p, 0.8, aim, false, human && Number.isFinite(I.az) ? I.az! : NaN);
         p.aiCharge = 0;

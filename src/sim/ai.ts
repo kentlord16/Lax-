@@ -1,7 +1,7 @@
 // CPU brains: team-level assignments plus per-player intents.
 import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
 import { leapOk, leapProb } from './air';
-import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, shotProb } from './util';
+import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, rung, shotProb } from './util';
 
 const LV = {
   think: [0.45, 0.3, 0.2, 0.14],
@@ -195,7 +195,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
       p.aiCharge = 0;
       return;
     }
-    if (rnd(s) < [0.009, 0.017, 0.032, 0.06][lvl]) {
+    if (rnd(s) < rung([0.009, 0.017, 0.032, 0.06], lvl)) {
       const to = pickOutlet(s, p);
       const m = to >= 0 ? s.P[to] : null;
       if (m && (dir * p.x < 1 || dir * m.x > 1)) {
@@ -235,7 +235,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
     go(it, p, gx - dir * 12, Math.sin(s.ps.t * 2.1 + p.id) * 9);
     return;
   }
-  if (s.ps === null && leapOk(s, p, 17) && p.think - DT <= 0 && (no.d > 3.4 || rnd(s) < 0.4) && rnd(s) < LV.leap[lvl]) {
+  if (s.ps === null && leapOk(s, p, 17) && p.think - DT <= 0 && (no.d > 3.4 || rnd(s) < 0.4) && rnd(s) < rung(LV.leap, lvl)) {
     const y = rnd(s) < 0.5 ? -1 : 1;
     if (leapProb(s, p, y * 2.6, 0.55) > 0.3) {
       it.leap = true;
@@ -248,14 +248,14 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
   p.planT -= DT;
   const offHalf = dir * p.x > 2;
   if (p.think <= 0) {
-    p.think = LV.think[lvl] * (0.7 + rnd(s) * 0.6);
-    const thr = LV.shootThr[lvl];
+    p.think = rung(LV.think, lvl) * (0.7 + rnd(s) * 0.6);
+    const thr = rung(LV.shootThr, lvl);
     const aim = bestAim(s, p);
     const est = shotProb(s, p, 0.9, aim * GOAL_HALF * AIM_REACH, false);
     if (offHalf) {
       const picky = s.sc > 24 ? 0.14 : s.sc > 17 ? 0.07 : s.sc > 9 ? 0.02 : -0.06;
       if ((s.sc < 2.5 && front > 1) || (est > thr + picky && rnd(s) < 0.75)) {
-        const tight = [0.45, 0.3, 0.18, 0.1][lvl];
+        const tight = rung([0.45, 0.3, 0.18, 0.1], lvl);
         p.aiCharge = clamp(0.93 - tight + rnd(s) * tight * 2, 0.35, 1.2);
         if (s.sc < 2.5) p.aiCharge = Math.min(p.aiCharge, 0.5);
         p.aiAim = aim * (0.7 + rnd(s) * 0.3) * (rnd(s) < 0.12 * (3 - lvl) ? -1 : 1);
@@ -283,13 +283,13 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
           om = m;
         }
       }
-      if (bm && be > thr + picky * 0.7 && rnd(s) < LV.passIQ[lvl] * 0.75) {
+      if (bm && be > thr + picky * 0.7 && rnd(s) < rung(LV.passIQ, lvl) * 0.75) {
         it.pass = true;
         it.passTo = bm.id;
         bm.qs = true;
         return;
       }
-      if (om && ((no.d < 5 && rnd(s) < 0.15 + 0.3 * LV.passIQ[lvl]) || rnd(s) < 0.1)) {
+      if (om && ((no.d < 5 && rnd(s) < 0.15 + 0.3 * rung(LV.passIQ, lvl)) || rnd(s) < 0.1)) {
         it.pass = true;
         it.passTo = om.id;
         return;
@@ -318,7 +318,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
         }
       }
     }
-    if (no.d < 4.4 && p.cdDodge <= 0 && p.stam > 0.25 && rnd(s) < LV.dodge[lvl] * 0.18) {
+    if (no.d < 4.4 && p.cdDodge <= 0 && p.stam > 0.25 && rnd(s) < rung(LV.dodge, lvl) * 0.18) {
       it.dodge = true;
     }
   }
@@ -394,7 +394,7 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   ux /= ul;
   uy /= ul;
   // pressing crowds the ball; packing it in gives the shooters room but clogs the slot
-  const gap = (onBall ? LV.gap[lvl] : clamp(3.5 + 0.1 * dist(m, b), 3.5, 9)) * (onBall ? (press > 0 ? 0.85 : press < 0 ? 1.1 : 1) : press > 0 ? 1.15 : 1);
+  const gap = (onBall ? rung(LV.gap, lvl) : clamp(3.5 + 0.1 * dist(m, b), 3.5, 9)) * (onBall ? (press > 0 ? 0.85 : press < 0 ? 1.1 : 1) : press > 0 ? 1.15 : 1);
   let tx = m.x + ux * Math.min(gap, ul - 2);
   let ty = m.y + uy * Math.min(gap, ul - 2);
   if (!onBall) {
@@ -415,7 +415,7 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   if (s.phase === 1 && p.cdHit <= 0 && p.stam > 0.2 && b.owner >= 0 && s.P[b.owner].charge > 0.25) {
     // somebody's winding up: a man in his lane might sell out and lay down in front of it
     const pas = s.cfg.human[t] ? 0.5 : 1;
-    if (blockLane(s, p) && rnd(s) < LV.layRate[lvl] * DT * pas) {
+    if (blockLane(s, p) && rnd(s) < rung(LV.layRate, lvl) * DT * pas) {
       it.hit = true;
       it.block = true;
       return;
@@ -425,10 +425,10 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
     const dc = dist(p, m);
     // a human's teammates leave the big plays to the human
     const pas = (s.cfg.human[t] ? 0.4 : 1) * (press > 0 ? 1.15 : press < 0 ? 0.85 : 1);
-    if (dc < 4.5 && p.cdCheck <= 0 && m.st !== PS.DODGE && rnd(s) < LV.checkRate[lvl] * DT * pas) it.check = true;
+    if (dc < 4.5 && p.cdCheck <= 0 && m.st !== PS.DODGE && rnd(s) < rung(LV.checkRate, lvl) * DT * pas) it.check = true;
     else if (dc < 7.5 && dc > 2.2 && p.cdHit <= 0 && p.stam > 0.2) {
       const nb = boardDist(m) < 7 ? 2 : 1;
-      if (rnd(s) < LV.hitRate[lvl] * DT * nb * pas) it.hit = true;
+      if (rnd(s) < rung(LV.hitRate, lvl) * DT * nb * pas) it.hit = true;
     }
   }
 }
@@ -492,7 +492,7 @@ export function aiIntent(s: S, p: P, it: Intent) {
   if (b.mode === BM.PASS && b.tgt === p.id && b.fromTeam === p.team) {
     const rem = Math.max(0, b.eta - b.life);
     go(it, p, b.x + b.vx * rem, b.y + b.vy * rem, 1.5);
-    if (p.qs && rem < 0.27 && rem > 0.1 && leapOk(s, p, 11) && rnd(s) < LV.leap[lvl] * 0.35) {
+    if (p.qs && rem < 0.27 && rem > 0.1 && leapOk(s, p, 11) && rnd(s) < rung(LV.leap, lvl) * 0.35) {
       it.leap = true;
       p.aiAim = rnd(s) < 0.5 ? -0.9 : 0.9;
     }
@@ -505,7 +505,7 @@ export function aiIntent(s: S, p: P, it: Intent) {
       go(it, p, b.x + b.vx * lead, b.y + b.vy * lead, 0.8);
       it.spr = p.stam > 0.1;
       const no = nearestOpp(s, p, p.team);
-      if (no.p && no.d < 4 && d0 < 7 && p.cdHit <= 0 && rnd(s) < LV.hitRate[lvl] * DT * 3) it.hit = true;
+      if (no.p && no.d < 4 && d0 < 7 && p.cdHit <= 0 && rnd(s) < rung(LV.hitRate, lvl) * DT * 3) it.hit = true;
       return;
     }
     if (s.poss === p.team) offBallAI(s, p, it);

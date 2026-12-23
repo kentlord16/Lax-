@@ -25,17 +25,20 @@ export interface Cup {
 export interface CupLevel {
   name: string;
   diff: number;
+  /** What they really play at: three in a row's hard enough without the last word in computers. */
+  hard: number;
   /** The seven crews you share the bracket with, weakest first. */
   pool: string[];
   /** What winning the quarter, the semi and the final pays. */
   prize: [number, number, number];
 }
 
+export const CUP_QLEN = 75;
 export const CUP_LEVELS: CupLevel[] = [
-  { name: 'ROOKIE CUP', diff: 0, pool: ['rats', 'dogs', 'wreck', 'ghosts', 'bulls', 'vipers', 'shift'], prize: [60, 120, 300] },
-  { name: 'PRO CUP', diff: 1, pool: ['dogs', 'wreck', 'ghosts', 'bulls', 'vipers', 'shift', 'kings'], prize: [100, 180, 450] },
-  { name: 'ALL-STAR CUP', diff: 2, pool: ['wreck', 'ghosts', 'bulls', 'vipers', 'shift', 'kings', 'barn'], prize: [150, 260, 650] },
-  { name: 'LEGEND CUP', diff: 3, pool: ['ghosts', 'bulls', 'vipers', 'shift', 'kings', 'barn', 'synd'], prize: [220, 380, 1000] },
+  { name: 'ROOKIE CUP', diff: 0, hard: 0.15, pool: ['rats', 'dogs', 'wreck', 'ghosts', 'bulls', 'vipers', 'shift'], prize: [60, 120, 300] },
+  { name: 'PRO CUP', diff: 1, hard: 0.85, pool: ['dogs', 'wreck', 'ghosts', 'bulls', 'vipers', 'shift', 'kings'], prize: [100, 180, 450] },
+  { name: 'ALL-STAR CUP', diff: 2, hard: 1.4, pool: ['wreck', 'ghosts', 'bulls', 'vipers', 'shift', 'kings', 'barn'], prize: [150, 260, 650] },
+  { name: 'LEGEND CUP', diff: 3, hard: 2.1, pool: ['ghosts', 'bulls', 'vipers', 'shift', 'kings', 'barn', 'synd'], prize: [220, 380, 1000] },
 ];
 
 export const ROUND_NAMES = ['QUARTER-FINAL', 'SEMI-FINAL', 'FINAL'];

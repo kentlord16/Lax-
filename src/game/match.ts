@@ -1070,7 +1070,7 @@ export class Match {
             mine: o.teams[0].roster[q.mine % 6],
             theirs: o.teams[1].roster[q.theirs % 6],
             kits: [this.r.kits[0], this.r.kits[1]],
-            lvl: Math.max(0, Math.min(3, o.cfg.lvl[1] | 0)),
+            lvl: Math.max(0, Math.min(3, Math.round(o.cfg.lvl[1]))),
             floor: o.arena.floor,
             sfx: (n, vol = 1) => au.play(n, { vol }),
             buzz: (ms) => o.vibrate !== false && au.buzz(ms),

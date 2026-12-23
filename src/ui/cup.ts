@@ -1,5 +1,5 @@
 // The Street Cup screen: four cups stood out on the floor, the draw for the one you're in, and whoever ends up lifting it.
-import { CUP_LEVELS, Cup, ME, ROUND_NAMES, Tie, myRun, myTie } from '../cup';
+import { CUP_LEVELS, CUP_QLEN, Cup, ME, ROUND_NAMES, Tie, myRun, myTie } from '../cup';
 import { TEAMS, overall, shortName } from '../data/teams';
 import { ARENAS } from '../game/arenas';
 import { audio } from '../game/audio';
@@ -190,7 +190,7 @@ function draw(c: Cup) {
   const pic = h('canvas', { class: 'npic' });
   const hold = cupHolder(c.lvl);
   const go = () => {
-    const spec: Spec = { kind: 'cup', teams: [save.crew, opp], arena, diff: L.diff, qLen: 90, street: false };
+    const spec: Spec = { kind: 'cup', teams: [save.crew, opp], arena, diff: L.diff, hard: L.hard, qLen: CUP_QLEN, street: false };
     play(spec);
   };
   mount(

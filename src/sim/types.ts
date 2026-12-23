@@ -266,7 +266,7 @@ export interface Cfg {
   qLen: number; // seconds per quarter
   street: boolean; // street rules: no penalties
   human: [boolean, boolean];
-  lvl: [number, number]; // AI skill 0..3 used by each side's CPU players
+  lvl: [number, number]; // AI skill 0..3 used by each side's CPU players (part of the way between two is fine)
   shotBias: [number, number];
   checkBias: [number, number];
   spdMul: [number, number];

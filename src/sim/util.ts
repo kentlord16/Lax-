@@ -302,3 +302,9 @@ export function blockLane(s: S, p: P, minT = 3): { x: number; y: number; c: P } 
   if (Math.hypot(p.x - x, p.y - y) > 8) return null;
   return { x, y, c };
 }
+
+/** A number that depends on how good the computer is: one for each level, and anything in between for in between. */
+export function rung(l: number[], lvl: number): number {
+  const i = Math.floor(lvl);
+  return i >= l.length - 1 ? l[l.length - 1] : l[i] + (l[i + 1] - l[i]) * (lvl - i);
+}

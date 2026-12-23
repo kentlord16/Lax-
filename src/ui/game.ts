@@ -47,6 +47,8 @@ export interface Spec {
   teams: [TeamDef, TeamDef];
   arena: Arena;
   diff: number;
+  /** What the computer plays at when that isn't quite one of the four levels. */
+  hard?: number;
   qLen: number;
   street: boolean;
   /** 3 ON 3: three runners a side and gold balls (street rules). */
@@ -388,9 +390,9 @@ export function begin(spec: Spec) {
     cfg.street = !!spec.street;
   } else if (spec.foe) cfg = cfgForRun(save.run!.cur!, spec.foe);
   else if (spec.night) cfg = cfgForParty(spec.night, spec.diff);
-  else cfg = cfgForDifficulty(spec.diff, spec.qLen, spec.street || !!spec.three);
-  // no soft touch when there's money down, on Legend, or in a run everybody plays the same
-  if (!spec.online && !spec.foe && !spec.moment && !spec.bet && !spec.challenge && spec.diff < 3) ease(cfg, save.skid || 0);
+  else cfg = cfgForDifficulty(spec.hard ?? spec.diff, spec.qLen, spec.street || !!spec.three);
+  // no soft touch when there's money down, on Legend (the last blocks aside), or in a run everybody plays the same
+  if (!spec.online && !spec.foe && !spec.moment && !spec.bet && !spec.challenge && (spec.diff < 3 || spec.hard !== undefined)) ease(cfg, save.skid || 0);
   if (spec.three && !spec.night) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
   if (spec.kind === 'cup') cfg.soTie = true;

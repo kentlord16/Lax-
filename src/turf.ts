@@ -7,7 +7,12 @@ import type { Feats } from './trophies';
 /** The floor each crew plays on, and how hard they are at home. */
 export const STAGE_ARENA = ['lot', 'lot', 'docks', 'frost', 'docks', 'frost', 'subway', 'roof', 'barn', 'roof'];
 export const STAGE_DIFF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3];
+/** What they actually play like. The crews get better on their own as you go, so this climbs gently: a scripted player
+ *  growing at a normal rate wins 100, 100, 100, 75, 75, 73, 65, 45, 38 and 35 in a hundred. */
+export const STAGE_HARD = [0, 0.3, 0.65, 0.95, 1.1, 1.25, 1.35, 1.4, 1.45, 1.6];
 export const BLOCKS = STAGE_ARENA.length;
+/** Quarters, in seconds: a block takes about as long as a bus ride. */
+export const BLOCK_QLEN = 90;
 /** Winning by this many is beating them properly. */
 export const BY = [3, 3, 3, 3, 3, 2, 2, 2, 2, 2];
 
@@ -34,13 +39,13 @@ export interface Job {
 
 /** The third star: done win or lose, whatever that crew would hate most. */
 export const JOBS: Job[] = [
-  { text: 'SCORE 8 GOALS', tag: 'GOALS', need: 8, n: (t) => t.score[0] },
+  { text: 'SCORE 7 GOALS', tag: 'GOALS', need: 7, n: (t) => t.score[0] },
   { text: 'SCORE ONE IN MID-AIR', tag: 'IN MID-AIR', need: 1, n: (t) => t.x.airg || 0 },
-  { text: 'LAND 20 HITS', tag: 'HITS', need: 20, n: (t) => t.hits },
-  { text: 'HOLD THEM TO 4 GOALS', tag: 'LET IN', need: 4, n: (t) => t.score[1], hold: true },
+  { text: 'LAND 15 HITS', tag: 'HITS', need: 15, n: (t) => t.hits },
+  { text: 'HOLD THEM TO 3 GOALS', tag: 'LET IN', need: 3, n: (t) => t.score[1], hold: true },
   { text: 'FILL YOUR GRIT TWICE', tag: 'GRIT', need: 2, n: (t) => t.x.grit },
   { text: 'READ THREE OF THEIR SHOTS', tag: 'SHOTS READ', need: 3, n: (t) => t.x.read || 0 },
-  { text: 'TAKE IT OFF THEM 15 TIMES', tag: 'TAKEAWAYS', need: 15, n: (t) => t.ta },
+  { text: 'TAKE IT OFF THEM 12 TIMES', tag: 'TAKEAWAYS', need: 12, n: (t) => t.ta },
   { text: 'SCORE ONE BEHIND THE BACK', tag: 'BEHIND THE BACK', need: 1, n: (t) => t.x.btbg },
   { text: 'HAT TRICK FOR ONE MAN', tag: 'BY ONE MAN', need: 3, n: (t) => t.top },
   { text: 'NEVER FALL BEHIND', tag: 'BEHIND', need: 0, n: (t) => t.x.down, hold: true },
@@ -147,6 +152,7 @@ export function raidFor(day: string, id: string, circuit: number): number {
 }
 /** They bring everybody: a step harder than they are at home. */
 export const raidDiff = (i: number) => Math.min(3, STAGE_DIFF[i] + 1);
+export const hardOf = (i: number, war: boolean) => Math.min(3, STAGE_HARD[i] + (war ? 0.35 : 0));
 export const raidPay = (i: number) => 80 + 15 * i;
 /** Every third one you win leaves a bag behind, every ninth a gold one. */
 export const heldBag = (held: number): number | undefined => (held > 0 && held % 9 === 0 ? 1 : held > 0 && held % 3 === 0 ? 0 : undefined);

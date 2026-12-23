@@ -76,7 +76,7 @@ export function xpFor(x: XpIn): [string, number][] {
   const L: [string, number][] = [];
   if (x.flat !== undefined) L.push(['PLAYED', x.flat]);
   else {
-    L.push(['PLAYED', Math.round(20 + 25 * Math.min(1.5, x.qLen / 120))]);
+    L.push(['PLAYED', Math.round(20 + 25 * Math.min(1.5, x.qLen / 90))]);
     if (x.won) L.push(['WIN', 25]);
     if (x.goals > 0) L.push(['GOALS', Math.min(24, x.goals * 4)]);
     if (x.online) L.push(['ONLINE', 10]);
