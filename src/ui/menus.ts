@@ -15,9 +15,9 @@ import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
-import { btn, cut, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
+import { btn, cut, h, modal, mount, picker, roll, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroShow, heroStage, play, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
@@ -110,6 +110,9 @@ export function allTeams(): TeamDef[] {
   return [save.crew, ...TEAMS];
 }
 
+/** What the bank said the last time you were here: it counts up from there. */
+let seenCash = -1;
+
 export function mainMenu(floor?: Arena) {
   if (!save.seenIntro) {
     // day one of the streak is banked quietly; the daily card shows from tomorrow
@@ -125,6 +128,9 @@ export function mainMenu(floor?: Arena) {
   const c = save.crew;
   const star = c.roster[best];
   const next = nextThing();
+  const cashEl = h('div', { class: 'hstat cash' }, `$${save.cash}`);
+  if (seenCash >= 0 && save.cash > seenCash) roll(cashEl, seenCash, save.cash, 450, 900);
+  seenCash = save.cash;
   const el = scr(
     'home',
     h(
@@ -135,7 +141,7 @@ export function mainMenu(floor?: Arena) {
       repBar(save.rep, true),
       titles(save.league) ? h('div', { class: 'hstat ttl', title: 'League titles' }, `★${titles(save.league)}`) : null,
       st.streak > 1 ? h('div', { class: 'hstat hot' }, h('small', null, 'STREAK'), `${st.streak}W`) : null,
-      h('div', { class: 'hstat cash' }, `$${save.cash}`),
+      cashEl,
       iconBtn('trophy', 'Trophies', trophyScreen, `${trophyCount()}`),
       iconBtn('help', 'How to play', howTo),
       iconBtn('gear', 'Settings', settingsScreen),
@@ -188,9 +194,9 @@ export function mainMenu(floor?: Arena) {
     h(
       'div',
       { class: 'tiles' },
-      tile('stays', 'WINNER STAYS', runLine(), runScreen, dailyOpen() && save.run ? 'DAILY' : ''),
+      tile('stays', 'WINNER STAYS', runLine(), () => sting(runScreen), dailyOpen() && save.run ? 'DAILY' : ''),
       leagueBtn(),
-      tile('circuit', 'CIRCUIT', circuitLine()[0], () => circuitScreen(), circuitLine()[1]),
+      tile('circuit', 'CIRCUIT', circuitLine()[0], () => sting(() => circuitScreen(), '#2f7dff'), circuitLine()[1]),
       clutchBtn(),
       tile('cup', 'CUP', cupLine(), cupScreen, save.cup && myTie(save.cup) ? 'YOUR TIE' : ''),
       onlineBtn(),
@@ -257,15 +263,15 @@ function nextThing(): Next {
   if (cur?.draft) return { tag: `WINNER STAYS · ${cur.n} STRAIGHT`, title: 'TAKE YOUR PERK', sub: 'You won. Pick one of three', go: runScreen };
   if (cur) {
     const king = (cur.n + 1) % 5 === 0;
-    return { tag: `${cur.day ? 'DAILY RUN' : 'WINNER STAYS'} · ${cur.n} STRAIGHT`, title: king ? 'THE KING IS NEXT' : `GAME ${cur.n + 1}`, sub: 'First to five. Keep the floor', go: nextUp, cls: king ? 'gold' : '' };
+    return { tag: `${cur.day ? 'DAILY RUN' : 'WINNER STAYS'} · ${cur.n} STRAIGHT`, title: king ? 'THE KING IS NEXT' : `GAME ${cur.n + 1}`, sub: 'First to five. Keep the floor', go: () => sting(nextUp), cls: king ? 'gold' : '' };
   }
   const L = save.league;
-  if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), nextUp()), cls: 'warn' };
+  if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), sting(nextUp)), cls: 'warn' };
   if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOUR TIE IS UP', sub: cupLine(), go: cupScreen, cls: 'gold' };
   if (L && L.played > 0 && L.played < L.rounds.length && L.day !== dayKey()) return { tag: `MATCHDAY · +$${MATCHDAY}`, title: 'LEAGUE GAME', sub: leagueLine(), go: leagueScreen };
   const w = R && R.runs > 0 && raidOn();
-  if (w) return { tag: 'TONIGHT ONLY', title: 'TURF WAR', sub: `The ${TEAMS[w.i].name.replace(/^The /, '')} want ${TEAMS[w.i].hood === 'Everywhere' ? 'the city' : TEAMS[w.i].hood} back`, go: () => circuitScreen({ at: w.i }), cls: 'warn' };
-  return { tag: 'WIN AND STAY ON', title: 'START A RUN', sub: R?.best ? `Best run: ${R.best} straight` : 'First to five. Draft a perk. Repeat', go: () => (runStart(), nextUp()) };
+  if (w) return { tag: 'TONIGHT ONLY', title: 'TURF WAR', sub: `The ${TEAMS[w.i].name.replace(/^The /, '')} want ${TEAMS[w.i].hood === 'Everywhere' ? 'the city' : TEAMS[w.i].hood} back`, go: () => sting(() => circuitScreen({ at: w.i }), '#d9281c'), cls: 'warn' };
+  return { tag: 'WIN AND STAY ON', title: 'START A RUN', sub: R?.best ? `Best run: ${R.best} straight` : 'First to five. Win and stay on', go: () => (runStart(), sting(nextUp)) };
 }
 
 /** The league tile, lit up when today's matchday bonus is still on the table. */
@@ -283,7 +289,8 @@ function clutchBtn() {
 function crewBtn() {
   const n = save.crew.roster.filter((p) => p.trait).length;
   const ready = save.stats.games >= 1 && n < TRAIT_MAX && save.cash >= 300 + n * 200;
-  return tile('crew', 'MY CREW', `${teamOverall(save.crew)} OVR · ${ready ? 'teach a trait' : 'build your squad'}`, crewScreen, ready ? 'TRAIT' : '');
+  const up = levelUps().length;
+  return tile('crew', 'MY CREW', `${teamOverall(save.crew)} OVR${save.bench.length ? ` · ${save.bench.length} benched` : ''}`, crewScreen, up ? 'LEVEL UP' : ready ? 'TRAIT' : '');
 }
 
 /** Online, flagged when a friend's link is waiting to be picked up. */

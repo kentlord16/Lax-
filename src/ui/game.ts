@@ -29,7 +29,7 @@ import { DIVS, ordinal, rankOf, standings } from '../league';
 import { Challenge, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, mendStreak, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
-import { brag, btn, h, modal, mount, root, scr, seg, toast } from './dom';
+import { brag, btn, h, modal, mount, root, scr, seg, sting, toast } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, turfPanel } from './citymap';
 import { poachScreen } from './poach';
@@ -352,7 +352,8 @@ export function play(spec: Spec, again = false) {
   const go = () => {
     if (gone) return;
     gone = true;
-    begin(spec);
+    if (spec.kind === 'online') begin(spec);
+    else sting(() => el.isConnected && begin(spec), a.c1, b.c1);
   };
   const t0 = performance.now();
   if (spec.kind !== 'online') el.addEventListener('pointerdown', () => performance.now() - t0 > (again ? 250 : 700) && go());
@@ -612,11 +613,7 @@ function postGame(r: MatchResult, spec: Spec) {
     spec.bet = 0;
   }
   bank(r.clips, !!spec.foe && spec.foe.game > 1);
-  if (spec.foe) {
-    startDemo();
-    audio.music('menu');
-    return runResult(r, spec.foe);
-  }
+  if (spec.foe) return runResult(r, spec.foe);
   if (r.quit && spec.restart) {
     spec.restart = false;
     begin(spec);
@@ -688,8 +685,8 @@ function postGame(r: MatchResult, spec: Spec) {
   const head = cupWon ? 'CHAMPIONS!' : first ? 'THE BLOCK IS YOURS' : spec.raid && !r.forfeit ? (won ? 'HELD IT!' : 'THEY GOT IN') : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
     if (spec.kind === 'circuit') {
-      if (first) poachScreen(b, () => circuitScreen({ took: stage }));
-      else circuitScreen(pay.turf?.held ? { held: stage } : won && !spec.raid && stage === save.circuit - 1 ? {} : { at: stage });
+      if (first) poachScreen(b, () => sting(() => circuitScreen({ took: stage }), a.c1, b.c1));
+      else sting(() => circuitScreen(pay.turf?.held ? { held: stage } : won && !spec.raid && stage === save.circuit - 1 ? {} : { at: stage }), a.c1, b.c1);
     } else if (spec.kind === 'online' || spec.warm) onlineScreen();
     else if (spec.kind === 'league') leagueScreen();
     else if (spec.kind === 'cup') cupScreen();
@@ -796,7 +793,7 @@ function postGame(r: MatchResult, spec: Spec) {
       { class: 'foot' },
       btn('MAIN MENU', () => {
         if (spec.online?.p2p) hangUp();
-        between('results', mainMenu);
+        between('results', () => sting(mainMenu));
       }, 'ghost'),
       r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
       spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : again ? btn(spec.kind === 'circuit' ? 'CIRCUIT' : 'NEW GAME', brk(next)) : btn('RUN IT BACK', brk(() => play(spec, true))),

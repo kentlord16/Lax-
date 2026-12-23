@@ -9,7 +9,7 @@ import { TRAITS } from '../sim/traits';
 import { type TurfGain, blockStars, cutADay, cutWaiting, nextMile, payStars, persist, raidOn, save, starTotal, takeCut } from '../store';
 import { BLOCKS, STAGE_ARENA, STAGE_DIFF, count, cutOf, mileText, raidDiff, raidPay, starText, toHeldBag } from '../turf';
 import { adOffer } from './adoffer';
-import { btn, cut, h, mount, scr, toast, topBar } from './dom';
+import { btn, cut, h, mount, roll, scr, toast, topBar } from './dom';
 import { DIFFS, cityStage, play, startDemo } from './game';
 import { mainMenu } from './menus';
 
@@ -38,7 +38,7 @@ export function circuitLine(): [string, string] {
   const c = cutWaiting().cash;
   const s = starTotal();
   const left = `${save.circuit}/${BLOCKS} blocks · ★${s}`;
-  return [w ? `${TEAMS[w.i].hood} needs you` : save.circuit ? left : 'take the city', w ? 'TURF WAR' : c >= 10 ? `+$${c}` : ''];
+  return [w ? `hold ${TEAMS[w.i].hood.replace(/^The /, '')}` : save.circuit ? left : 'take the city', w ? 'TURF WAR' : c >= 10 ? `+$${c}` : ''];
 }
 
 export interface MapGo {
@@ -436,18 +436,6 @@ export function coin(x0: number, y0: number, x1: number, y1: number, wait: numbe
     e.remove();
     audio.play('click', { vol: 0.25, rate: 1.5 + Math.random() * 0.5 });
   };
-}
-
-/** Run a cash readout up to what it is now. */
-export function roll(el: HTMLElement, from: number, to: number, wait = 0, dur = 700) {
-  const t0 = performance.now() + wait;
-  const step = (now: number) => {
-    const k = Math.max(0, Math.min(1, (now - t0) / dur));
-    el.textContent = `$${Math.round(from + (to - from) * (1 - (1 - k) ** 3))}`;
-    if (k < 1 && el.isConnected) requestAnimationFrame(step);
-    else el.classList.add('flash');
-  };
-  requestAnimationFrame(step);
 }
 
 // ---------------------------------------------------------------- after a game for one

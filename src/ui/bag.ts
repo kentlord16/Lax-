@@ -152,7 +152,7 @@ export function bagScreen(back: () => void) {
         foot.append(on(false), wear);
       } else if (it.k === 'xp' && save.crew.roster[it.slot].up) foot.append(on(false), btn('LEVEL UP ▲', () => leave(() => levelScreen(back)), 'pri'));
       else foot.append(on(true));
-      const side = h('p', { class: 'bside' }, `+$${b.cash} in the side pocket`);
+      const side = h('p', { class: 'bpocket' }, `+$${b.cash} in the side pocket`);
       const extra = !more && bagAdReady() ? adOffer('bag', 'ONE MORE BAG', 'watch a short ad · once a day', () => (bagFromAd(), setTimeout(next, 900)), 'HERE IT COMES', 'mid') : null;
       card.replaceChildren(...itemCard(b), side, foot, ...(extra ? [extra] : []));
       card.classList.add('in');

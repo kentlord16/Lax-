@@ -34,10 +34,13 @@ export function passStrip(onOpen: () => void) {
   return h(
     'button',
     { class: 'passstrip', onclick: () => { audio.play('click'); onOpen(); } },
-    h('span', { class: 'pl' }, 'STREET PASS'),
-    h('b', null, done ? 'MAXED' : `TIER ${t}`),
-    h('span', { class: 'bar' }, h('i', { style: `width:${tierProgress(P.xp) * 100}%` })),
-    (P.boost || 0) > 0 ? h('em', null, '2X') : boostReady() ? h('em', { class: 'dot' }, '●') : h('span', { class: 'arr' }, '›'),
+    h(
+      'div',
+      { class: 'psm' },
+      h('div', null, h('span', { class: 'psl' }, 'STREET PASS'), h('b', null, done ? 'MAXED' : `TIER ${t}`), (P.boost || 0) > 0 ? h('em', null, '2X') : boostReady() ? h('em', { class: 'dot' }, '●') : null),
+      h('span', { class: 'bar' }, h('i', { style: `width:${Math.max(0.03, tierProgress(P.xp)) * 100}%` })),
+    ),
+    done ? h('span', { class: 'arr' }, '›') : rewardPic(REWARDS[t]),
   );
 }
 

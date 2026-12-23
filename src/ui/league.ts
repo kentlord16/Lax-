@@ -28,7 +28,7 @@ export function leagueLine(): string {
   const rows = standings(L);
   const pos = rows.findIndex((r) => r.i === 0);
   const left = L.rounds.length - L.played;
-  return `${DIVS[L.div]} · ${L.played ? ordinal(pos + 1) : 'week ' + (L.n + 1)}${left ? ` · ${left} to play` : ' · done'}`;
+  return `${DIVS[L.div].replace('DIVISION', 'Div')} · ${L.played ? ordinal(pos + 1) : 'week ' + (L.n + 1)}${left ? (L.played ? ` · ${left} left` : '') : ' · done'}`;
 }
 
 export function leagueScreen() {

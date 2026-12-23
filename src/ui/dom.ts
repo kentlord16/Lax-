@@ -70,6 +70,44 @@ export function cut(fn: () => void, css = '#fff', up = 90) {
   }, up + 20);
 }
 
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let wiping = false;
+/** A sports-show wipe: slabs of colour sweep across, `fn` changes the picture while it's covered, and they sweep off.
+ *  (They move on their own while a stage is being built behind them.) */
+export function sting(fn: () => void, a = '#ffe14a', b = '#16181f') {
+  // (one already going: straight after it)
+  if (wiping) return void setTimeout(fn, 320);
+  if (still()) return fn();
+  wiping = true;
+  const el = h('div', { class: 'sting', style: `--a:${a};--b:${b}` }, h('i'), h('i'), h('i'));
+  document.body.appendChild(el);
+  void el.offsetWidth;
+  el.classList.add('on');
+  setTimeout(() => {
+    try {
+      fn();
+    } finally {
+      setTimeout(() => {
+        wiping = false;
+        el.classList.add('off');
+        setTimeout(() => el.remove(), 420);
+      }, 80);
+    }
+  }, 270);
+}
+
+/** Run a cash readout up to what it is now. */
+export function roll(el: HTMLElement, from: number, to: number, wait = 0, dur = 700, pre = '$') {
+  const t0 = performance.now() + wait;
+  const step = (now: number) => {
+    const k = Math.max(0, Math.min(1, (now - t0) / dur));
+    el.textContent = `${pre}${Math.round(from + (to - from) * (1 - (1 - k) ** 3))}`;
+    if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    else el.classList.add('flash');
+  };
+  requestAnimationFrame(step);
+}
+
 export function scr(cls: string, ...kids: Kid[]): HTMLDivElement {
   return h('div', { class: 'scr ' + cls }, ...kids);
 }

@@ -19,7 +19,7 @@ export function cupLine() {
   const t = c && myTie(c);
   if (t) return `${ROUND_NAMES[c!.round].toLowerCase()} v ${crew(t.b).abbr}`;
   const won = (save.cups || []).reduce((a, b) => a + b, 0);
-  return won ? `${won} cup${won > 1 ? 's' : ''} lifted` : '8 crews · knockout';
+  return won ? `${won} cup${won > 1 ? 's' : ''} lifted` : '8-crew knockout';
 }
 
 function side(id: string, score: number | undefined, win: boolean, so?: number) {

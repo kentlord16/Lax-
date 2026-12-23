@@ -1,18 +1,19 @@
 // WINNER STAYS screens: the lobby and perk shelf, who's got next, the draft after a win, and the end of the line.
 import { PERK_ART, RAR_COL } from '../data/perkart';
-import { TEAMS, overall, teamOverall } from '../data/teams';
+import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { MatchResult } from '../game/match';
-import { lum, portrait } from '../game/render';
-import { Foe, PERKS, Perk, RAR_NAME, TWISTS, draftFor, foeFor, nextOpen, perkById, redraw, runSquares, takePerk, winPay } from '../run';
+import { lum } from '../game/render';
+import { Foe, PERKS, Perk, RAR_NAME, Run, TWISTS, draftFor, foeFor, nextOpen, perkById, redraw, runSquares, takePerk, winPay } from '../run';
+import { TRAITS } from '../sim/traits';
 import { backCost, dailyOpen, persist, runBack, runClose, runGame, runStart, runState, save } from '../store';
 import { between, gamePlayed } from '../ads';
 import { gains } from './bag';
 import { reelCard } from './clips';
 import { adOffer } from './adoffer';
-import { brag, btn, h, modal, mount, scr, topBar } from './dom';
-import { DIFFS, begin, startDemo } from './game';
+import { brag, btn, h, modal, mount, scr, sting, topBar } from './dom';
+import { DIFFS, begin, bestMan, standOn } from './game';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
 
@@ -27,8 +28,8 @@ const rowOf = (perks: Record<string, number>, ids = Object.keys(perks)) => [...n
 
 export function runLine() {
   const R = save.run;
-  if (R?.cur && !R.cur.down) return `${R.cur.n} straight · keep it going`;
-  return R?.best ? `best run ${R.best}` : 'win, draft a perk, repeat';
+  if (R?.cur && !R.cur.down) return `${R.cur.n} straight so far`;
+  return R?.best ? `best run: ${R.best} straight` : 'win, draft, repeat';
 }
 
 const crewOf = (id: string) => TEAMS.find((t) => t.id === id)!;
@@ -43,48 +44,46 @@ export function runScreen() {
   if (cur?.draft) return draftScreen(null);
   const nx = nextOpen(R.best);
   const daily = dailyOpen();
-  const goDaily = () => {
-    runStart(true);
-    nextUp();
+  standOn(save.crew, bestMan(), 'home', cur ? arenaFor(foeFor(cur)) : ARENAS[(R.runs + R.wins) % ARENAS.length], -0.02);
+  const start = (day = false) => {
+    runStart(day);
+    sting(nextUp);
   };
   const el = scr(
-    'solid runs',
-    topBar('WINNER STAYS', mainMenu, h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
+    'live runs',
+    topBar('WINNER STAYS', mainMenu, h('div', { class: 'grow' }), h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
     h(
       'div',
-      { class: 'body rlob' },
+      { class: 'rlob' },
       h(
         'div',
         { class: 'rleft' },
-        h('div', { class: 'rbest' }, h('small', null, 'BEST RUN'), h('b', null, String(R.best)), h('span', null, R.best === 1 ? 'GAME' : 'GAMES')),
-        h('p', { class: 'note' }, 'Pick-up rules: first to five. Win and you keep the floor, and draft a perk. Lose and somebody else has next. A king shows up every fifth game.'),
+        h('div', { class: 'rbest' }, h('b', null, String(R.best)), h('div', null, h('small', null, 'BEST RUN'), h('span', null, R.best ? (R.best === 1 ? 'STRAIGHT WIN' : 'STRAIGHT WINS') : 'NOT PLAYED YET'))),
+        R.runs < 4 ? h('p', { class: 'note' }, 'First to five. Win and you keep the floor and draft a perk. Lose and somebody else has next. Every fifth game is a king.') : null,
         cur
-          ? h('div', { class: 'rcur' }, h('b', null, `${cur.day ? 'DAILY RUN · ' : ''}${cur.n} STRAIGHT`), h('div', { class: 'pks' }, rowOf(cur.perks, cur.order)))
+          ? h('div', { class: 'rcur' }, h('b', null, `${cur.day ? 'DAILY RUN · ' : ''}${cur.n} STRAIGHT`), ladder(cur), h('div', { class: 'pks' }, rowOf(cur.perks, cur.order)))
           : h(
               'button',
-              { class: 'rday' + (daily ? '' : ' done'), onclick: () => (daily ? (audio.unlock(), audio.play('confirm'), goDaily()) : audio.play('back')) },
+              { class: 'rday' + (daily ? '' : ' done'), onclick: () => (daily ? (audio.unlock(), audio.play('confirm'), start(true)) : audio.play('back')) },
               h('b', null, 'DAILY RUN'),
-              h('span', null, daily ? 'Same crews and same perks for everyone today. One go.' : `Today: ${R.daily!.n} straight. New one tomorrow.`),
+              h('span', null, daily ? 'The same run for everyone. One go.' : `Today: ${R.daily!.n} straight. New one tomorrow.`),
               R.dailyBest ? h('em', null, `BEST ${R.dailyBest}`) : null,
             ),
       ),
+      h('div'),
       h(
         'div',
-        { class: 'rshelf' },
-        h('h3', null, 'PERKS', h('em', null, nx ? `${PERKS.filter((p) => p.need <= R.best).length} / ${PERKS.length} · NEXT AT A RUN OF ${nx.need}` : 'ALL OPEN')),
+        { class: 'panel rshelf' },
+        h('h3', null, 'PERKS', h('em', null, `${PERKS.filter((p) => p.need <= R.best).length}/${PERKS.length}`)),
         h(
           'div',
           { class: 'shelf' },
           PERKS.map((p) => {
             const open = p.need <= R.best;
-            return h(
-              'button',
-              { class: 'spk' + (open ? '' : ' lock'), style: `--rc:${RAR_COL[p.rar]}`, onclick: () => perkCard(p, open) },
-              open ? perkIcon(p) : h('i', { class: 'pk lk' }, String(p.need)),
-              h('span', null, open ? p.name : 'LOCKED'),
-            );
+            return h('button', { class: 'spk' + (open ? '' : ' lock'), 'aria-label': open ? p.name : 'Locked', onclick: () => perkCard(p, open) }, open ? perkIcon(p) : h('i', { class: 'pk lk' }, String(p.need)));
           }),
         ),
+        nx ? h('p', null, h('b', null, `RUN OF ${nx.need}`), ` puts a new ${RAR_NAME[nx.rar].toLowerCase()} perk in the draft`) : h('p', null, 'Every one of them is in the draft.'),
       ),
     ),
     h(
@@ -97,15 +96,32 @@ export function runScreen() {
               ['DROP IT', () => closeOut(), 'red'],
             ]), 'ghost')
         : null,
-      cur
-        ? btn(`GAME ${cur.n + 1}`, nextUp, 'pri')
-        : btn('START A RUN', () => {
-            runStart();
-            nextUp();
-          }, 'pri'),
+      cur ? btn(`GAME ${cur.n + 1} ▶`, () => sting(nextUp), 'pri big') : btn('START A RUN ▶', () => start(), 'pri big'),
     ),
   );
   mount(el);
+}
+
+/** The five games up to the next king: who they are, which ones are behind you and where you're stood. */
+function ladder(run: Run) {
+  const g0 = Math.floor(run.n / 5) * 5 + 1;
+  return h(
+    'div',
+    { class: 'ladder' },
+    [0, 1, 2, 3, 4].map((k) => {
+      const g = g0 + k;
+      const f = foeFor({ ...run, n: g - 1 });
+      const t = crewOf(f.team);
+      const at = g <= run.n ? ' done' : g === run.n + 1 ? ' now' : '';
+      return h(
+        'div',
+        { class: 'rung' + at + (f.king ? ' king' : ''), style: `--c:${t.c1};--t:${lum(t.c1) > 0.62 ? '#111' : '#fff'}`, title: t.name },
+        h('i', null, g <= run.n ? '✓' : f.king ? '♛' : String(g)),
+        h('b', null, t.abbr),
+        f.twist ? h('em', { title: TWISTS[f.twist].name }) : null,
+      );
+    }),
+  );
 }
 
 function perkCard(p: Perk, open: boolean) {
@@ -130,24 +146,31 @@ export function nextUp() {
   const f = foeFor(run);
   const t = crewOf(f.team);
   const a = arenaFor(f);
-  const tc = lum(t.c1) > 0.62 ? '#111' : '#fff';
   let best = 0;
   for (let k = 1; k < 5; k++) if (overall(t.roster[k]) > overall(t.roster[best])) best = k;
-  const cv = h('canvas', { class: 'nhero' });
-  requestAnimationFrame(() => portrait(cv, t, best, false, false, 0.55));
-  const go = () => {
-    begin({ kind: 'run', teams: [save.crew, t], arena: a, diff: f.diff, qLen: f.clock, street: true, three: f.twist === 'three', foe: f });
-  };
+  const star = t.roster[best];
+  standOn(t, best, 'home', a, 0.25);
+  const go = () => sting(() => begin({ kind: 'run', teams: [save.crew, t], arena: a, diff: f.diff, qLen: f.clock, street: true, three: f.twist === 'three', foe: f }), t.c1, t.c2);
   const theirs = rowOf(f.perks);
+  const ours = teamOverall(save.crew);
   const el = scr(
-    'solid nextup' + (f.king ? ' king' : ''),
-    h('div', { class: 'nside', style: `background:${t.c1};--c2:${t.c2};color:${tc}` }, cv, h('div', { class: 'nmark' }, t.abbr)),
+    'live nextup' + (f.king ? ' king' : ''),
+    h('div', { class: 'nmark', style: `color:${t.c1}` }, t.abbr),
+    h('div', { class: 'nband', style: `--c1:${t.c1};--c2:${t.c2}` }),
+    h(
+      'span',
+      { class: 'plate' },
+      h('em', null, `#${star.num}`),
+      h('b', null, shortName(star.name).toUpperCase()),
+      star.trait ? h('small', { style: `color:${TRAITS[star.trait].color}` }, `★ ${TRAITS[star.trait].name}`) : h('small', null, `${overall(star)} OVR`),
+    ),
     h(
       'div',
       { class: 'ninfo' },
+      ladder(run),
       h('small', { class: 'ngame' }, f.king ? '♛ THE KING OF THE FLOOR' : `GAME ${f.game} · WHO'S GOT NEXT`),
       h('h1', null, t.name.toUpperCase()),
-      h('div', { class: 'nline' }, `${teamOverall(t)} OVR · ${DIFFS[f.diff]} · ${a.name}`),
+      h('div', { class: 'nline' }, `${teamOverall(t)} OVR TO YOUR ${ours} · ${DIFFS[f.diff]} · ${a.name}`),
       f.twist ? h('div', { class: 'ntwist' }, h('b', null, TWISTS[f.twist].name), TWISTS[f.twist].d) : null,
       theirs.length ? h('div', { class: 'nperks' }, h('small', null, 'THEY CARRY'), h('div', { class: 'pks named' }, Object.keys(f.perks).map((id) => h('span', null, perkIcon(perkById(id)!, '', f.perks[id]), perkById(id)!.name)))) : null,
       h('div', { class: 'nperks you' }, h('small', null, 'YOU CARRY'), h('div', { class: 'pks' }, run.order.length ? rowOf(run.perks, run.order) : h('span', { class: 'dim' }, 'Nothing yet. Win this one and take your pick.'))),
@@ -182,6 +205,9 @@ export function runResult(r: MatchResult, f: Foe) {
 function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; bag?: boolean } | null) {
   const R = runState();
   const run = R.cur!;
+  // whoever did the damage, doing his thing on the floor they've just been run off
+  const top = won ? [0, 1, 2, 3, 4].reduce((x, y) => (won.r.stats[y].g * 3 + won.r.stats[y].a > won.r.stats[x].g * 3 + won.r.stats[x].a ? y : x), 0) : bestMan();
+  standOn(save.crew, top, won ? 'win' : 'home', arenaFor(won?.f ?? foeFor(run)), 0);
   const box = h('div', { class: 'cards' });
   const foot = h('div', { class: 'foot' });
   let locked = false;
@@ -209,7 +235,8 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
               audio.buzz(p.rar === 2 ? [40, 30, 90] : 25);
               el.classList.add('took');
               box.classList.add('done');
-              setTimeout(nextUp, 520);
+              fly(el.querySelector('.pk')!, foot.querySelector('.mine')!);
+              setTimeout(() => sting(nextUp, RAR_COL[p.rar]), 560);
             },
           },
           h('small', null, RAR_NAME[p.rar]),
@@ -229,13 +256,13 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
       draw();
     };
     foot.replaceChildren(
-      h('div', { class: 'pks mine' }, h('small', null, 'YOU CARRY'), rowOf(run.perks, run.order)),
+      h('div', { class: 'pks mine' }, h('small', null, run.order.length ? 'YOU CARRY' : 'YOURS FOR THE WHOLE RUN'), rowOf(run.perks, run.order)),
       run.redraws > 0 ? btn(`REDRAW · ${run.redraws} LEFT`, () => re(false), 'ghost') : run.spun < 3 ? adOffer('redraw', 'NEW THREE', 'watch a short ad', () => re(true), '', 'slim') : '',
     );
   };
   const n = run.n;
   const el = scr(
-    'solid draft',
+    'live draft',
     h(
       'div',
       { class: 'dhead' },
@@ -251,6 +278,23 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
   draw();
 }
 
+/** The badge you picked, off the card and down in with the rest. */
+function fly(pk: Element, to: Element) {
+  const a = pk.getBoundingClientRect();
+  const last = to.lastElementChild!.getBoundingClientRect();
+  const c = pk.cloneNode(true) as HTMLElement;
+  c.classList.add('flyer');
+  c.style.left = `${a.left}px`;
+  c.style.top = `${a.top}px`;
+  document.body.appendChild(c);
+  const k = 26 / a.width;
+  const dx = last.right + 8 - a.left - (a.width * (1 - k)) / 2;
+  const dy = last.top + last.height / 2 - a.top - a.height / 2;
+  c.animate([{ transform: 'none' }, { transform: `translate(${dx * 0.3}px, ${-a.height * 0.5}px) scale(1.1)`, offset: 0.35 }, { transform: `translate(${dx}px, ${dy}px) scale(${k})` }], { duration: 480, easing: 'cubic-bezier(0.4, 0, 0.3, 1)', fill: 'forwards' });
+  setTimeout(() => audio.play('catch', { vol: 0.8 }), 440);
+  setTimeout(() => c.remove(), 900);
+}
+
 const pickWord = (n: number) => ['STILL HERE', 'WHO ELSE?', 'NEXT!', 'RUN THE FLOOR', 'NOBODY STOPS THIS'][n % 5];
 
 function overScreen(r: MatchResult | null, f: Foe, got: number) {
@@ -259,10 +303,11 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
   const cost = backCost(run);
   const again = () => {
     audio.play('cash');
-    nextUp();
+    sting(nextUp);
   };
+  standOn(save.crew, bestMan(), 'loss', arenaFor(f), 0.26);
   const el = scr(
-    'solid rover',
+    'live rover',
     h('div', { class: 'ohead' }, h('small', null, r ? `${t.name.toUpperCase()} TAKE THE FLOOR ${r.score[1]}–${r.score[0]}${got ? ` · +$${got}` : ''}` : 'YOU LOST THE FLOOR'), h('h1', null, run.n ? `${run.n} STRAIGHT` : 'NEXT!')),
     h(
       'div',
@@ -304,37 +349,40 @@ function closeOut() {
   const sq = runSquares(run);
   const share = () => brag(`Concrete Lax · ${run.day ? `Daily Run ${run.day}` : 'Winner Stays'}: ${run.n} straight\n${sq}\nThink you can hold the floor longer?`);
   const count = h('b', null, '0');
+  const him = () => standOn(save.crew, bestMan(), nb ? 'win' : 'loss', arenaFor(foeFor(run)), 0.02);
+  him();
+  const short = was - run.n;
   const el: HTMLElement = scr(
-    'solid rend' + (nb ? ' best' : ''),
+    'live rend' + (nb ? ' best' : ''),
     h(
       'div',
       { class: 'eleft' },
       h('small', null, run.day ? 'DAILY RUN' : 'WINNER STAYS'),
       h('div', { class: 'enum' }, count, h('span', null, 'STRAIGHT')),
-      nb ? h('div', { class: 'enb' }, 'NEW BEST') : h('div', { class: 'enb dim' }, `BEST ${was}`),
+      nb ? h('div', { class: 'enb' }, 'NEW BEST') : h('div', { class: 'enb' + (short < 3 ? ' near' : ' dim') }, short === 0 ? 'LEVEL WITH YOUR BEST' : short < 3 ? `${short === 1 ? 'ONE' : 'TWO'} SHORT OF YOUR BEST` : `BEST ${was}`),
       h('div', { class: 'esq' }, sq),
       h('div', { class: 'emeta' }, `${run.gf} for · ${run.ga} against · $${run.cash} made`),
-      gains(() => mount(el)),
-      reelCard(() => (startDemo(), mount(el))),
+      gains(() => (him(), mount(el))),
+      reelCard(() => (him(), mount(el))),
     ),
     h(
       'div',
       { class: 'eright' },
-      h('h3', null, 'THE BUILD'),
+      h('div', { class: 'elist' }, h('h3', null, 'THE BUILD'),
       h('div', { class: 'pks named' }, run.order.length ? [...new Set(run.order)].filter((id) => run.perks[id]).map((id) => h('span', null, perkIcon(perkById(id)!, '', run.perks[id]), perkById(id)!.name)) : h('span', { class: 'dim' }, 'No perks this time.')),
       opened.length
         ? h('div', { class: 'enew' }, h('h3', null, opened.length > 1 ? 'NEW PERKS IN THE DRAFT' : 'NEW PERK IN THE DRAFT'), opened.map((p) => h('div', { class: 'enp', style: `--rc:${RAR_COL[p.rar]}` }, perkIcon(p), h('div', null, h('b', null, p.name), h('span', null, p.d)))))
         : nx
           ? h('p', { class: 'note' }, `A run of ${nx.need} puts a new ${RAR_NAME[nx.rar].toLowerCase()} perk in the draft.`)
-          : null,
+          : null),
       h(
         'div',
         { class: 'foot' },
         btn('MAIN MENU', () => between('run', mainMenu), 'ghost'),
         run.n ? btn('SHARE', share, 'ghost') : null,
-        btn('NEW RUN', () => between('run', () => {
+        btn('NEW RUN ▶', () => between('run', () => {
           runStart();
-          nextUp();
+          sting(nextUp);
         }), 'pri'),
       ),
     ),

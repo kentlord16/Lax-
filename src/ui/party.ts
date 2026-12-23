@@ -27,7 +27,7 @@ const dayAfter = () => {
 };
 
 export function ruleIcon(r: Rule, cls = '') {
-  const el = h('i', { class: 'rk ' + cls, style: `--rc:${r.color}`, title: `${r.name}: ${r.d}` });
+  const el = h('i', { class: 'rul ' + cls, style: `--rc:${r.color}`, title: `${r.name}: ${r.d}` });
   el.innerHTML = `<svg viewBox="-1 -1 26 26"><path d="${RULE_ART[r.id]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   return el;
 }
