@@ -35,7 +35,7 @@ export interface TrophyCtx {
   /** Won it in a shootout after a level game. */
   soWin?: boolean;
   f: Feats;
-  career: { games: number; goals: number; best: number; onW: number };
+  career: { games: number; goals: number; best: number; onW: number; stars?: number; held?: number };
 }
 
 export interface Trophy {
@@ -79,6 +79,8 @@ export const TROPHIES: Trophy[] = [
   { id: 'games50', name: 'LIFER', text: 'Play 50 games', cash: 200, test: (c) => c.career.games >= 50, prog: (k) => [Math.min(k.games, 50), 50] },
   { id: 'online10', name: 'ROAD WARRIOR', text: 'Win ten games online', cash: 300, test: (c) => c.career.onW >= 10, prog: (k) => [Math.min(k.onW, 10), 10] },
   { id: 'circuit', name: 'KING OF THE STREETS', text: 'Beat every crew on the circuit', cash: 500, test: (c) => c.circuitDone },
+  { id: 'held5', name: 'NOT TONIGHT', text: 'Win five turf wars', cash: 200, test: (c) => (c.career.held || 0) >= 5, prog: (k) => [Math.min(k.held || 0, 5), 5] },
+  { id: 'stars', name: 'LANDLORD', text: 'Every star on the map', cash: 1000, test: (c) => (c.career.stars || 0) >= 30, prog: (k) => [Math.min(k.stars || 0, 30), 30] },
 ];
 
 /** Trophies this game earns that aren't in the case yet. */

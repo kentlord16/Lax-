@@ -8,7 +8,8 @@ import { cupDrop, cupEnter, save } from '../store';
 import type { TeamDef } from '../sim/types';
 import { btn, h, mount, scr, seg, topBar } from './dom';
 import { Spec, play } from './game';
-import { STAGE_ARENA, arenaUnlocked, mainMenu } from './menus';
+import { STAGE_ARENA } from '../turf';
+import { arenaUnlocked, mainMenu } from './menus';
 
 const crew = (id: string): TeamDef => (id === ME ? save.crew : TEAMS.find((t) => t.id === id) || save.crew);
 const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');

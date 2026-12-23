@@ -7,7 +7,8 @@ import type { TeamDef } from '../sim/types';
 import { currentLeague, save, takeSeasonEnd } from '../store';
 import { btn, h, mount, scr, topBar } from './dom';
 import { DIFFS, play, startDemo } from './game';
-import { STAGE_ARENA, arenaUnlocked, mainMenu } from './menus';
+import { STAGE_ARENA } from '../turf';
+import { arenaUnlocked, mainMenu } from './menus';
 import { betPicker, rankBadge, seasonCard } from './rank';
 
 export const leagueTeam = (id: string): TeamDef => (id === 'mine' ? save.crew : teamById(id) || TEAMS[0]);

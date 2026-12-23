@@ -4,6 +4,7 @@ import './styles.css';
 import { applyAudioSettings, titleScreen } from './ui/menus';
 import { getModels } from './game/models';
 import { getCrew } from './game/crew3';
+import { getCity } from './game/city3';
 import { save, takeLinkParam } from './store';
 import { setGfx } from './game/render';
 import './ui/install';
@@ -17,6 +18,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureConte
 }
 
 // start the player and prop downloads while the menus are up
+void getCity();
 void getModels();
 void getCrew();
 initAds();

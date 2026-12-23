@@ -255,13 +255,18 @@ const head1 = (frag: boolean) => (frag ? '#ifdef GL_FRAGMENT_PRECISION_HIGH\npre
 
 const VS = `
 attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute vec4 aC; attribute float aF; attribute float aO;
-uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow; uniform float uT; uniform float uHype;
+uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow; uniform float uT; uniform float uHype; uniform float uWv;
 varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO;
 void main(){
   vec3 p = aP;
   if (aF >= 10.0) p.y += abs(sin(uT * 9.0 + aF * 7.3)) * uHype * 0.9;
   vec4 w = vec4(p, 1.0);
-  if (uShadow > 0.5) w = uSh * w;
+  if (uShadow > 0.5) {
+    w = uSh * w;
+    // water never holds a picture still: the deeper down it, the more it wanders
+    float d = -w.y;
+    w.x += (sin(d * 1.7 - uT * 1.9 + w.z * 0.6) + 0.6 * sin(d * 3.9 + uT * 2.7 + w.x * 0.5)) * uWv * smoothstep(0.0, 5.0, d);
+  }
   gl_Position = uVP * w;
   vN = aN; vU = aU; vF = aF; vD = gl_Position.w; vW = w.xyz; vO = aO;
   // colours are authored in sRGB; light them in linear
@@ -299,7 +304,7 @@ uniform vec3 uLamp[6]; uniform vec3 uLampC;
 uniform vec3 uFog; uniform vec3 uTop; uniform vec3 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim;
 uniform float uRef; uniform float uK; uniform float uFloor; uniform vec4 uFl; uniform float uGlow; uniform float uT; uniform float uQ;
 uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS;
-uniform vec4 uSpot[4]; uniform float uDark; uniform float uDisco;
+uniform vec4 uSpot[4]; uniform float uDark; uniform float uDisco; uniform vec4 uLow;
 #ifdef GL2
 uniform sampler2DShadow uSM; uniform mat4 uSMm; uniform float uSMt;
 #endif
@@ -410,6 +415,8 @@ void main(){
     if (!crowd && nl > -0.3) sh = shade(vW, n);
 #endif
     vec3 lm = texture2D(uLM, vW.xz * uLMr + 0.5).rgb * 2.0;
+    // the city: lamps light the street and the feet of the buildings, not the tops of the towers
+    if (uLow.w > 0.0) lm = mix(uLow.rgb, lm * lm, exp(-abs(vW.y) * uLow.w));
     vec3 key = uSun * lm;
     float d = max((nl + wrap) / (1.0 + wrap), 0.0);
     vec3 hemi = mix(uGnd, uSky, n.y * 0.5 + 0.5) * (0.35 + 0.65 * dot(lm, vec3(0.333)));
@@ -444,7 +451,7 @@ void main(){
           float a = max(dot(rs, normalize(vec3(ld.x, ld.y * 0.6, ld.z))), 0.0);
           sp += pow(a, uFl.y) * 0.5 + wet * pow(a, 90.0) * 3.0;
         }
-        ev += (uFog * 3.0 + uSky * 0.5) * wet;
+        ev += (uFog * 3.0 + uSky * 0.5) * wet * (uLow.w > 0.0 ? 0.12 : 1.0);
       } else for (int i = 0; i < 6; i++) sp += pow(max(dot(r, normalize(uLamp[i] - vW)), 0.0), 240.0) * 14.0;
       col += F * env * ao * (ev + uLampC * sp);
     }
@@ -458,7 +465,7 @@ void main(){
 #ifdef CREW
     col += heat.rgb * heat.a * (0.05 + 1.3 * edge);
 #endif
-    if (uFloor > 0.5 && uK > 0.0) al = 1.0 - uK * (0.3 + 0.7 * wet) * clamp(0.35 + f5 * 2.0, 0.0, 1.0);
+    if (uFloor > 0.5 && uK > 0.0) al = max(0.0, 1.0 - uK * (0.3 + 0.7 * wet) * clamp(0.35 + f5 * 2.0, 0.0, 1.0));
     if (uFloor > 0.5 && uK < 0.0) al = 1.0;
   }
   if (!skyF) {
@@ -469,7 +476,7 @@ void main(){
   if (uRef > 0.5) {
     // mirrored under the floor: strongest at the feet, fading as it goes down
     float f = clamp(1.0 + vW.y / uRef, 0.0, 1.0);
-    if (f < 0.02) discard;
+    if (f < 0.02 || vW.y > 0.05) discard;
     al *= f;
   }
   if (uDirect > 0.5) col = grade(tone(col * uExp), uLift, uGain, uCS.x, uCS.y);
@@ -594,6 +601,9 @@ export interface Light {
   spots?: [number, number, number, number][];
   /** Mirror-ball spots all over the place. */
   disco?: number;
+  /** Lamp light dies out this quickly with height, down to this much of the key light (and the light map is squared:
+   *  half grey is still 1x, but there's room at the dark end for a night). */
+  low?: [number, number, number, number];
 }
 
 export interface Frame {
@@ -613,7 +623,7 @@ interface Tgt {
 
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a: number[] };
 
-const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco'];
+const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv'];
 
 const LMX = 150; // the light map covers this far each way from centre floor
 const LMY = 92;
@@ -1129,6 +1139,7 @@ export class GL3 {
     gl.uniform1f(u.uGlow, li.glow);
     gl.uniform1f(u.uDark, li.dark || 0);
     gl.uniform1f(u.uDisco, li.disco || 0);
+    gl.uniform4fv(u.uLow, li.low || [0, 0, 0, 0]);
     if (li.dark) {
       const sp = new Float32Array(16);
       li.spots?.slice(0, 4).forEach((q, i) => sp.set(q, i * 4));
@@ -1293,7 +1304,7 @@ export class GL3 {
    * over that, thinner where it is wet or seen edge-on. Each object carries how deep its mirror image
    * runs before it fades (a lit sign goes all the way down, a player only to the knees).
    */
-  glossFloor(floor: Batch, objs: [Batch, number][], k: number, men = 7.5) {
+  glossFloor(floor: Batch, objs: [Batch, number][], k: number, men = 7.5, wave = 0) {
     const gl = this.gl;
     const u = this.main.u;
     // 1: the floor as usual, marking where it shows
@@ -1318,6 +1329,7 @@ export class GL3 {
     const flip = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     gl.uniformMatrix4fv(u.uSh, false, flip);
     gl.uniform1f(u.uShadow, 1);
+    gl.uniform1f(u.uWv, wave);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     for (const [b, deep] of objs) {
@@ -1327,6 +1339,7 @@ export class GL3 {
       gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_SHORT, 0);
     }
     gl.uniform1f(u.uRef, 0);
+    gl.uniform1f(u.uWv, 0);
     gl.uniform1f(u.uShadow, 0);
     gl.uniformMatrix4fv(u.uSh, false, this.shM);
     if (this.crew && this.cmain) {

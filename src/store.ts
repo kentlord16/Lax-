@@ -12,6 +12,7 @@ import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { TEAMS, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
+import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
 import type { Trait } from './sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
@@ -100,6 +101,8 @@ export interface Save {
   drop?: DropSave;
   /** BLOCK PARTY: tonight's sheet and the lifetime count. */
   party?: PartySave;
+  /** The map: stars on every block, when they last paid up, and tonight's turf war. */
+  turf?: TurfSave;
   /** Gear bags waiting to be opened (0 plain, 1 gold), how many since a good one, today's wins toward the next, and how
    *  many you've opened. */
   bags?: number[];
@@ -326,6 +329,8 @@ export interface Payout {
   pbs?: Pb[];
   /** BLOCK PARTY: what it did for tonight. */
   night?: PartyGain;
+  /** THE CIRCUIT: what it did for the block. */
+  turf?: TurfGain;
   /** A win: was there a gear bag for it, and how many more until the next (0: that's all for today). */
   bag?: { got: boolean; left: number; n: number };
   /** What each of your six earned, and who went up a level. */
@@ -363,6 +368,8 @@ export interface SettleX {
   cup?: boolean;
   /** BLOCK PARTY: tonight's sheet, tonight's track. */
   party?: boolean;
+  /** A turf war: they came to you. */
+  raid?: boolean;
 }
 
 /** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
@@ -383,7 +390,7 @@ function trophyLines(lines: [string, number][], r: MatchResult, kind: Kind, diff
       circuitDone: !!x.circuitDone,
       soWin: !!r.so,
       f: r.x || noFeats(),
-      career: { games: st.games, goals: st.goals, best: st.best, onW: st.onW },
+      career: { games: st.games, goals: st.goals, best: st.best, onW: st.onW, stars: starTotal(), held: save.turf?.held || 0 },
     },
     save.trophies || {},
   );
@@ -622,7 +629,8 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
   if (won && r.score[1] <= (x.run || x.party ? 0 : 3) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
-  if (kind === 'circuit' && won && firstClear) lines.push(['CIRCUIT STAGE CLEARED', 150 + stage * 50]);
+  if (kind === 'circuit' && won && firstClear) lines.push(['TOOK THE BLOCK', 150 + stage * 50]);
+  const block = kind === 'circuit' ? turfLines(lines, r, stage, !!x.raid) : undefined;
   const st = save.stats;
   st.games++;
   st.goals += r.score[0];
@@ -672,7 +680,102 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const bag = won ? bagWin() : undefined;
   const xp = x.so ? undefined : crewXp(r, won);
   persist();
-  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block };
+}
+
+// ---------------------------------------------------------------- the map
+
+const turf = (): TurfSave => (save.turf ??= noTurf());
+/** The stars on a block, as bits. */
+export const blockStars = (i: number) => starsOf(save.turf, i, save.circuit);
+export const starTotal = () => allStars(save.turf, save.circuit);
+/** The next thing the star track pays, if there's anything left on it. */
+export const nextMile = (): Mile | undefined => MILES[save.turf?.got || 0];
+/** What your blocks owe you today, and what they're good for every day. */
+export const cutWaiting = () => takings(save.turf, save.circuit, today());
+export const cutADay = () => dailyCut(save.turf, save.circuit);
+export function takeCut(): number {
+  const { cash } = cutWaiting();
+  if (!cash) return 0;
+  turf().paid = today();
+  save.cash += cash;
+  persist();
+  return cash;
+}
+/** Tonight's turf war (settled on the first time anybody asks). Null until you run enough to be worth it. */
+export function raid(): Raid | null {
+  const d = today();
+  const t = save.turf;
+  if (t?.raid?.d === d) return t.raid;
+  const i = raidFor(d, save.online.id, save.circuit);
+  if (i < 0) return null;
+  turf().raid = { d, i };
+  persist();
+  return save.turf!.raid!;
+}
+/** One that's still to be won. */
+export const raidOn = (): Raid | null => {
+  const w = raid();
+  return w && !w.won ? w : null;
+};
+
+/** What a game did for its block: the stars before and after, the track it reached, and whether it held somebody off. */
+export interface TurfGain {
+  i: number;
+  was: number;
+  now: number;
+  total: number;
+  miles: Mile[];
+  /** Turf wars won, counting this one. */
+  held?: number;
+  bag?: number;
+}
+const STAR_CASH = 40;
+
+/** Whatever the star track owes: the bags go in the pile, the cash is up to whoever asked. */
+function milesDue(): Mile[] {
+  const T = turf();
+  const out: Mile[] = [];
+  const n = starTotal();
+  while (T.got < MILES.length && MILES[T.got].n <= n) {
+    const m = MILES[T.got++];
+    out.push(m);
+    if (m.bag !== undefined) (save.bags ||= []).push(m.bag);
+  }
+  return out;
+}
+/** Settle up without a game. */
+export function payStars(): Mile[] {
+  if (!save.circuit) return [];
+  const m = milesDue();
+  if (m.length) {
+    for (const q of m) save.cash += q.cash || 0;
+    persist();
+  }
+  return m;
+}
+
+export const tally = (r: MatchResult): Tally => ({ score: r.score, won: r.winner === 0, hits: r.ts[0].hits, ta: r.ts[0].ta, top: Math.max(0, ...r.stats.slice(0, 6).map((p) => p.g)), x: r.x || noFeats() });
+
+function turfLines(lines: [string, number][], r: MatchResult, i: number, war: boolean): TurfGain {
+  const T = turf();
+  const was = blockStars(i);
+  const now = was | starsWon(i, tally(r));
+  for (let k = 0; k <= i; k++) T.s[k] ??= 0;
+  T.s[i] = now;
+  // (the first is the block itself, which pays for itself)
+  const n = count(now) - count(was) - (now & 1 & ~was);
+  if (n) lines.push([n > 1 ? `${n} NEW STARS` : 'NEW STAR', n * STAR_CASH]);
+  const g: TurfGain = { i, was, now, total: starTotal(), miles: milesDue() };
+  for (const m of g.miles) if (m.cash) lines.push([`${m.n} STARS ON THE MAP`, m.cash]);
+  if (war && r.winner === 0 && T.raid && !T.raid.won) {
+    T.raid.won = true;
+    g.held = ++T.held;
+    lines.push(['HELD YOUR BLOCK', raidPay(i)]);
+    g.bag = heldBag(T.held);
+    if (g.bag !== undefined) (save.bags ||= []).push(g.bag);
+  }
+  return g;
 }
 
 // ---------------------------------------------------------------- block party

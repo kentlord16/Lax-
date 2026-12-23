@@ -53,6 +53,23 @@ export function mount(el: HTMLElement | null, keep = false) {
   root.replaceChildren(...(el ? [el] : []), ...stay);
 }
 
+/** Hide the join between two pictures: the glass goes `css`, `fn` changes what's behind it, and it clears. */
+export function cut(fn: () => void, css = '#fff', up = 90) {
+  const el = h('div', { class: 'wipe', style: `background:${css};transition-duration:${up}ms` });
+  document.body.appendChild(el);
+  void el.offsetWidth;
+  el.classList.add('on');
+  setTimeout(() => {
+    fn();
+    // (a frame or two for the new one to get going)
+    setTimeout(() => {
+      el.style.transitionDuration = '420ms';
+      el.classList.remove('on');
+      setTimeout(() => el.remove(), 480);
+    }, 70);
+  }, up + 20);
+}
+
 export function scr(cls: string, ...kids: Kid[]): HTMLDivElement {
   return h('div', { class: 'scr ' + cls }, ...kids);
 }

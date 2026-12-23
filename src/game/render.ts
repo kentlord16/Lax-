@@ -11,6 +11,7 @@ import { PERK_ART, RAR_COL } from '../data/perkart';
 import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
 import type { Dare, Dares } from '../dares';
+import type { Job } from '../turf';
 import { GL3, sharedGL } from './gl3';
 import { getCrew, peekCrew } from './crew3';
 import { getModels, peekModels } from './models';
@@ -147,6 +148,8 @@ const STY_COL = ['#3cf0ff', '#ff3fa4', '#ffd23f'];
  *  about the device and keeps whatever the frame-time watchdog settled on. */
 export type GfxMode = 'auto' | 'high' | 'smooth';
 const gfx: { mode: GfxMode; q: number; k: number } = { mode: 'auto', q: 2, k: 1 };
+/** How sharp the 3D is drawn on this device, as a share of its pixels. */
+export const gfxScale = () => gfx.k;
 const GFXK = 'concrete-lax-gfx';
 function learnGfx(q: number, k: number) {
   gfx.q = q;
@@ -234,6 +237,8 @@ export class Renderer {
   /** The dare on now, and what last happened with one. */
   dares: Dares | null = null;
   dareAt: { t: number; k: 'new' | 'up' | 'won' | 'lost'; d: Dare } | null = null;
+  /** The block's third star, when it last moved. */
+  jobAt: { t: number; k: 'up' | 'won' | 'lost'; n: number; j: Job } | null = null;
   /** School: no scoreboard, map or clocks; the lesson card instead. */
   lesson: Card | null = null;
   private cardAt = { key: '', t: 0 };
@@ -1964,6 +1969,61 @@ export class Renderer {
     g.restore();
   }
 
+  /** How the block's third star is coming along: a tag that drops in beside the scoreboard and goes back up. */
+  private jobChip(v: RView) {
+    const at = this.jobAt;
+    if (!at || v.replay) return;
+    const age = v.t - at.t;
+    const life = at.k === 'won' ? 3.2 : 2;
+    if (age > life) return;
+    const g = this.ctx;
+    const ui = this.ui;
+    const j = at.j;
+    const won = at.k === 'won';
+    const e = 1 - (1 - Math.min(1, age * 5, (life - age) * 5)) ** 2;
+    const txt = won ? j.text : at.k === 'lost' ? `${j.need ? `${at.n} ${j.tag}` : j.tag}: STAR GONE` : j.need ? `${j.tag}  ${at.n}/${j.need}` : j.tag;
+    g.save();
+    g.font = `${Math.round((won ? 15 : 13) * ui)}px ${FONT}`;
+    const w = g.measureText(txt).width + 44 * ui;
+    const h = (won ? 26 : 21) * ui;
+    const pop = won ? 1 + Math.max(0, 1 - age * 3.4) * 0.35 : 1;
+    g.globalAlpha = e;
+    g.translate(this.lefty ? 58 * ui + w / 2 : this.W - 58 * ui - w / 2, (30 * e - 14) * ui + h / 2);
+    g.scale(pop, pop);
+    g.transform(1, 0, -0.14, 1, 0, 0);
+    g.fillStyle = won ? '#ffe14a' : at.k === 'lost' ? 'rgba(120,28,22,0.92)' : 'rgba(12,13,16,0.86)';
+    g.fillRect(-w / 2, -h / 2, w, h);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = won ? '#14151a' : at.k === 'lost' ? '#ffb3a5' : '#fff';
+    g.fillText(txt, 10 * ui, 1 * ui);
+    // the star itself, filling up as it goes
+    const f = won ? 1 : j.hold ? 0 : j.need ? Math.min(1, at.n / j.need) : 0;
+    const sx = -w / 2 + 14 * ui;
+    const r = (won ? 9 : 7) * ui;
+    const star = () => {
+      g.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 5 + (won ? age * 2.4 * Math.max(0, 1 - age) : 0);
+        const q = k % 2 ? r * 0.45 : r;
+        g.lineTo(sx + Math.cos(a) * q, Math.sin(a) * q);
+      }
+      g.closePath();
+    };
+    star();
+    g.fillStyle = won ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.22)';
+    g.fill();
+    if (f > 0) {
+      g.save();
+      star();
+      g.clip();
+      g.fillStyle = won ? '#d9281c' : '#ffe14a';
+      g.fillRect(sx - r, r - 2 * r * f, 2 * r, 2 * r * f);
+      g.restore();
+    }
+    g.restore();
+  }
+
   /** The dare on the go: what, how much, how long. It lands with a thump, ticks down, and pays out or slides away. */
   private dareChip(v: RView) {
     const at = this.dareAt;
@@ -2981,6 +3041,7 @@ export class Renderer {
       this.hud(v);
       this.perkRow(v);
       this.dareChip(v);
+      this.jobChip(v);
       this.radar(v);
     }
     if (look) this.shotUI(v, me!, look);
@@ -3260,6 +3321,7 @@ export class Renderer {
       this.hud(v);
       this.perkRow(v);
       this.dareChip(v);
+      this.jobChip(v);
       if (!v.replay) this.radar(v);
     }
     this.banners(v);

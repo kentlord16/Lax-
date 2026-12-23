@@ -9,7 +9,8 @@ import type { TeamDef } from '../sim/types';
 import { persist, save } from '../store';
 import { brag, btn, h, modal, mount, picker, root, scr, seg, toast, topBar } from './dom';
 import { endWarmUp, play, startDemo } from './game';
-import { allTeams, circuitScreen, mainMenu } from './menus';
+import { circuitScreen } from './citymap';
+import { allTeams, mainMenu } from './menus';
 import { rankBadge } from './rank';
 
 let tab: 'quick' | 'friends' | 'find' | 'top' = 'quick';

@@ -15,10 +15,12 @@ import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, refreshBounties, resetSave, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
-import { btn, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
-import { DIFFS, beginSchool, challengeModal, heroShow, heroStage, play, startDemo } from './game';
+import { btn, cut, h, modal, mount, picker, scr, seg, toast, topBar } from './dom';
+import { DIFFS, beginSchool, challengeModal, cityStage, heroShow, heroStage, play, startDemo } from './game';
+import { type City, getCity } from '../game/city3';
+import { circuitLine, circuitScreen, looks } from './citymap';
 import { ICON } from '../data/icons';
 import { leagueLine, leagueScreen } from './league';
 import { canInstall, install, installNudge } from './install';
@@ -46,16 +48,34 @@ function goFull() {
   }
 }
 
+/** However long it takes to get here, up to a point. */
+const cityIn = (ms: number) => Promise.race([getCity(), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+
 export function titleScreen() {
-  startDemo();
+  const j0 = joinCode;
   const el = scr(
     'title',
+    h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, joinCode ? `TAP TO JOIN ROOM ${joinCode}` : challenge ? `TAP TO TAKE ${challenge.n}'S CHALLENGE` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge ? `TAP TO TAKE ${challenge.n}'S CHALLENGE` : 'TAP TO START'),
   );
+  let city: City | null = null;
+  let gone = false;
+  // the whole city across the water, if it's here in time; a game on some floor of it if it isn't
+  void cityIn(4500).then(() => {
+    if (gone) return;
+    city = cityStage(looks());
+    if (city) {
+      const p = city.title();
+      city.fly({ ...p, d: p.d * 1.3, el: p.el + 0.13 }, 0);
+      city.fly(p, 4);
+    } else startDemo();
+    requestAnimationFrame(() => el.classList.add('up'));
+  });
   el.addEventListener(
     'pointerdown',
     () => {
+      gone = true;
       audio.unlock();
       applyAudioSettings();
       audio.music('menu');
@@ -64,8 +84,13 @@ export function titleScreen() {
       const j = takeJoinCode();
       // a friend's "beat my score" link: the menu puts it in front of them once it's up
       pendingCh = takeChallenge();
-      if (j) joinFromLink(j);
-      else mainMenu();
+      if (j) return joinFromLink(j);
+      if (!city) return mainMenu();
+      // down over the rooftops, onto the rink where it all starts
+      el.classList.add('go');
+      city.fly(city.dive(0), 1.15);
+      audio.play('whiff', { vol: 0.7, rate: 0.7 });
+      setTimeout(() => el.isConnected && cut(() => mainMenu(ARENAS[0])), 880);
     },
     { once: true },
   );
@@ -85,13 +110,13 @@ export function allTeams(): TeamDef[] {
   return [save.crew, ...TEAMS];
 }
 
-export function mainMenu() {
+export function mainMenu(floor?: Arena) {
   if (!save.seenIntro) {
     // day one of the streak is banked quietly; the daily card shows from tomorrow
     claimDaily();
     return beginSchool(firstGame);
   }
-  const best = heroStage();
+  const best = heroStage(floor);
   refreshBounties();
   currentLeague();
   // a game that never finished takes its bet with it
@@ -165,7 +190,7 @@ export function mainMenu() {
       { class: 'tiles' },
       tile('stays', 'WINNER STAYS', runLine(), runScreen, dailyOpen() && save.run ? 'DAILY' : ''),
       leagueBtn(),
-      tile('circuit', 'CIRCUIT', `${save.circuit}/${TEAMS.length} crews beaten`, circuitScreen),
+      tile('circuit', 'CIRCUIT', circuitLine()[0], () => circuitScreen(), circuitLine()[1]),
       clutchBtn(),
       tile('cup', 'CUP', cupLine(), cupScreen, save.cup && myTie(save.cup) ? 'YOUR TIE' : ''),
       onlineBtn(),
@@ -238,6 +263,8 @@ function nextThing(): Next {
   if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), nextUp()), cls: 'warn' };
   if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOUR TIE IS UP', sub: cupLine(), go: cupScreen, cls: 'gold' };
   if (L && L.played > 0 && L.played < L.rounds.length && L.day !== dayKey()) return { tag: `MATCHDAY · +$${MATCHDAY}`, title: 'LEAGUE GAME', sub: leagueLine(), go: leagueScreen };
+  const w = R && R.runs > 0 && raidOn();
+  if (w) return { tag: 'TONIGHT ONLY', title: 'TURF WAR', sub: `The ${TEAMS[w.i].name.replace(/^The /, '')} want ${TEAMS[w.i].hood === 'Everywhere' ? 'the city' : TEAMS[w.i].hood} back`, go: () => circuitScreen({ at: w.i }), cls: 'warn' };
   return { tag: 'WIN AND STAY ON', title: 'START A RUN', sub: R?.best ? `Best run: ${R.best} straight` : 'First to five. Draft a perk. Repeat', go: () => (runStart(), nextUp()) };
 }
 
@@ -416,54 +443,8 @@ function firstGame() {
   nextUp();
 }
 
-// ---------------------------------------------------------------- circuit
-
-export const STAGE_ARENA = ['lot', 'lot', 'docks', 'frost', 'docks', 'frost', 'subway', 'roof', 'barn', 'roof'];
-const STAGE_DIFF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3];
-
 /** A crew's lead player, in kit, inside a picker. */
 const teamPic = (t: TeamDef, cv: HTMLCanvasElement) => portrait(cv, t, 1, false);
-
-export function circuitScreen() {
-  startDemo();
-  const el = scr(
-    '',
-    topBar(['STREET CIRCUIT', h('small', null, 'take every block')], mainMenu, h('div', { class: 'cash' }, `$${save.cash}`)),
-    h(
-      'div',
-      { class: 'body' },
-      h('p', { class: 'note', style: 'margin:0 0 8px' }, `Beat each crew on their own floor with your crew (${teamOverall(save.crew)} OVR). Every first win pays big, unlocks their spot and lets you poach one of their players.`),
-      TEAMS.map((t, i) => {
-        const done = i < save.circuit;
-        const next = i === save.circuit;
-        const ar = arenaById(STAGE_ARENA[i]);
-        return h(
-          'div',
-          {
-            class: 'stage' + (done ? ' done' : next ? ' next' : ' locked'),
-            onclick: () => {
-              audio.play('confirm');
-              play({ kind: 'circuit', teams: [save.crew, t], arena: ar, diff: STAGE_DIFF[i], qLen: 120, street: false, stage: i });
-            },
-          },
-          h('div', { class: 'n' }, i + 1),
-          h('div', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` }),
-          (() => {
-            const cv = h('canvas', { class: 'pt' });
-            requestAnimationFrame(() => portrait(cv, t, 1, false));
-            return cv;
-          })(),
-          h('div', { class: 'grow' }, h('h4', null, t.name), h('p', null, `${t.hood} · ${ar.name} · ${DIFFS[STAGE_DIFF[i]]} · ${t.blurb}`)),
-          h('div', { class: 'st' }, `${teamOverall(t)} OVR`, h('br'), done ? '✔ BEATEN' : next ? `$${150 + i * 50} + RECRUIT` : 'LOCKED'),
-          next ? h('div', { class: 'go' }, 'PLAY ▶') : null,
-        );
-      }),
-      save.circuit >= TEAMS.length ? h('div', { class: 'panel tape' }, h('h3', null, 'YOU RUN THE CITY'), h('p', { class: 'note' }, 'Every crew beaten. Replay any stage for cash, or take it online.')) : null,
-    ),
-  );
-  mount(el);
-  el.querySelector('.stage.next')?.scrollIntoView({ block: 'center' });
-}
 
 // ---------------------------------------------------------------- help
 
@@ -543,7 +524,7 @@ function howTo() {
 /** The trophy case: what you've won, what's left and what each pays. */
 function trophyScreen() {
   const st = save.stats;
-  const career = { games: st.games, goals: st.goals, best: st.best, onW: st.onW };
+  const career = { games: st.games, goals: st.goals, best: st.best, onW: st.onW, stars: starTotal(), held: save.turf?.held || 0 };
   const have = save.trophies || {};
   const list = TROPHIES.slice().sort((a, b) => (have[b.id] ? 1 : 0) - (have[a.id] ? 1 : 0));
   mount(

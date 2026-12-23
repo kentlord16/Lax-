@@ -13,7 +13,8 @@ import { reelCard } from './clips';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, scr, topBar } from './dom';
 import { DIFFS, begin, startDemo } from './game';
-import { STAGE_ARENA, mainMenu } from './menus';
+import { STAGE_ARENA } from '../turf';
+import { mainMenu } from './menus';
 
 /** A perk's badge. */
 export function perkIcon(p: Perk, cls = '', n = 1) {

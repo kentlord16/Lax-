@@ -8,6 +8,7 @@ import { Stage, addGrit, clearChance, createState, fightResult, passTarget, ratt
 import type { Verdict } from '../clutch';
 import type { School } from '../school';
 import type { DareNews, Dares } from '../dares';
+import { JOBS } from '../turf';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
@@ -97,6 +98,8 @@ export interface MatchOpts {
   blast?: string;
   /** Bets from the stands, one at a time. */
   dares?: Dares;
+  /** THE CIRCUIT: whose block, and whether its third star's already yours. */
+  job?: { i: number; had: boolean };
   /** The first-minute drills instead of a game. */
   school?: School;
   /** A cup final: win it and your top scorer lifts the trophy at the horn. */
@@ -666,6 +669,40 @@ export class Match {
     v.tail = Array.from({ length: 16 }, (_, i) => at(T - (16 - i) * 0.036));
   }
 
+  /** For the pause menu: the third star, and how far along it is. */
+  get job(): { text: string; at: string; done: boolean } | null {
+    if (!this.o.job) return null;
+    const j = JOBS[this.o.job.i];
+    const n = Math.max(0, this.jobN);
+    const done = this.o.job.had || (!j.hold && n >= j.need);
+    return { text: j.text, at: done ? 'DONE' : j.hold ? (n > j.need ? 'GONE' : j.need ? `${n} SO FAR` : 'STILL ON') : `${n}/${j.need}`, done };
+  }
+  /** The block's third star: where it's got to, whenever that moves. */
+  private jobN = -1;
+  private jobbed() {
+    const { i, had } = this.o.job!;
+    const j = JOBS[i];
+    const s = this.s;
+    const n = j.n({ score: [s.score[0], s.score[1]], won: false, hits: s.ts[0].hits, ta: s.ts[0].ta, top: Math.max(0, ...s.stats.slice(0, 6).map((p) => p.g)), x: this.feats });
+    const was = this.jobN;
+    if (n === was) return;
+    this.jobN = n;
+    if (had || (was < 0 && n === 0)) return;
+    const r = this.r;
+    const at = (k: 'up' | 'won' | 'lost') => (r.jobAt = { t: this.t, k, n, j });
+    if (j.hold) {
+      if (was > j.need) return;
+      at(n > j.need ? 'lost' : 'up');
+    } else if (was >= j.need) return;
+    else if (n >= j.need) {
+      at('won');
+      this.o.audio.play('grit', { vol: 0.8, rate: 1.25 });
+      this.o.audio.play('cheer', { vol: 0.7 });
+      this.fx.hype = Math.min(1, this.fx.hype + 0.4);
+      if (this.o.vibrate !== false) this.o.audio.buzz([20, 30, 20, 30, 60]);
+    } else if (j.need <= 5 || n % 5 === 0 || j.need - n <= 3) at('up');
+  }
+
   /** A dare called, moved along, pulled off or let go. */
   private dared(n: DareNews | null) {
     if (!n) return;
@@ -916,6 +953,7 @@ export class Match {
           step(s, this.inp);
           if (s.ev.length) {
             this.events(s.ev);
+            if (o.job) this.jobbed();
             if (o.mode === 'host') for (const e of s.ev) this.pend.push({ ...e });
           }
           if (o.judge && !this.verdict) this.callIt(o.judge(s, s.ev));
