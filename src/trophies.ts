@@ -75,6 +75,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'chal', name: 'ANSWERED', text: "Beat a friend's challenge", cash: 80, test: (c) => c.chWon },
   { id: 'online', name: 'GLOBAL', text: 'Win a game online', cash: 100, test: (c) => c.won && c.online },
   { id: 'streak5', name: 'ON A HEATER', text: 'Win five in a row', cash: 150, test: (c) => c.career.best >= 5, prog: (k) => [Math.min(k.best, 5), 5] },
+  { id: 'book', name: 'BY THE BOOK', text: 'Pull off every move in the Playbook', cash: 300, test: () => false },
   { id: 'goals100', name: 'CENTURY', text: 'Score 100 goals', cash: 200, test: (c) => c.career.goals >= 100, prog: (k) => [Math.min(k.goals, 100), 100] },
   { id: 'games50', name: 'LIFER', text: 'Play 50 games', cash: 200, test: (c) => c.career.games >= 50, prog: (k) => [Math.min(k.games, 50), 50] },
   { id: 'online10', name: 'ROAD WARRIOR', text: 'Win ten games online', cash: 300, test: (c) => c.career.onW >= 10, prog: (k) => [Math.min(k.onW, 10), 10] },

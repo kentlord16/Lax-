@@ -1939,6 +1939,7 @@ export class Renderer {
       }
       g.restore();
     }
+    if (c.bare) return;
     const key = c.n + c.title + c.line;
     if (this.cardAt.key !== key) this.cardAt = { key, t: v.t };
     // a goal gets the top of the screen to itself
@@ -2565,7 +2566,8 @@ export class Renderer {
       }
     }
     // ---- goal face (the first shooting drill is about the release alone)
-    if (this.lesson?.n !== 1) this.goalFace(v, L, az);
+    const bare = !!this.lesson?.bare;
+    if (!this.lesson?.blind && !bare) this.goalFace(v, L, az);
     // ---- release bar
     const full = 1.3;
     const c = Math.min(p.charge, full);
@@ -2576,46 +2578,48 @@ export class Renderer {
     const [lo, hi] = perfectWin(v.s.P[p.id] ?? {});
     const good = c >= lo && c <= hi;
     const late = c > hi;
-    g.fillStyle = 'rgba(12,13,16,0.9)';
-    g.beginPath();
-    g.roundRect(bx - 9 * ui, by - 22 * ui, bw + 18 * ui, bh + 30 * ui, 7 * ui);
-    g.fill();
-    if (good) {
-      g.strokeStyle = '#2bd65b';
-      g.lineWidth = 2.5 * ui;
+    if (!bare) {
+      g.fillStyle = 'rgba(12,13,16,0.9)';
+      g.beginPath();
+      g.roundRect(bx - 9 * ui, by - 22 * ui, bw + 18 * ui, bh + 30 * ui, 7 * ui);
+      g.fill();
+      if (good) {
+        g.strokeStyle = '#2bd65b';
+        g.lineWidth = 2.5 * ui;
+        g.stroke();
+      }
+      g.textAlign = 'left';
+      g.font = `${Math.round(12.5 * ui)}px ${FONT}`;
+      g.fillStyle = good ? '#2bd65b' : late ? '#ff4a3a' : '#fff';
+      g.fillText(good ? 'LET GO NOW!' : late ? 'HELD TOO LONG' : 'HOLD…', bx, by - 10 * ui);
+      g.textAlign = 'right';
+      g.font = `${Math.round(9 * ui)}px ${FONT}`;
+      g.fillStyle = 'rgba(255,255,255,0.6)';
+      g.fillText(`POWER ${Math.round(Math.min(1, c) * 100)}%`, bx + bw, by - 10 * ui);
+      g.fillStyle = '#2a2c31';
+      g.fillRect(bx, by, bw, bh);
+      const gx0 = bx + (bw * lo) / full;
+      const gw = (bw * (hi - lo)) / full;
+      g.fillStyle = good && Math.sin(v.t * 30) > 0 ? '#8dffb0' : '#2bd65b';
+      g.fillRect(gx0, by, gw, bh);
+      g.fillStyle = 'rgba(255,60,40,0.65)';
+      g.fillRect(gx0 + gw, by, bx + bw - gx0 - gw, bh);
+      g.fillStyle = late ? '#ff5a3a' : '#ffffff';
+      g.globalAlpha = 0.9;
+      g.fillRect(bx, by + 3 * ui, (bw * c) / full, bh - 6 * ui);
+      g.globalAlpha = 1;
+      g.fillStyle = '#fff';
+      g.strokeStyle = '#0c0d10';
+      g.lineWidth = 1.5 * ui;
+      g.beginPath();
+      g.rect(bx + (bw * c) / full - 2.5 * ui, by - 4 * ui, 5 * ui, bh + 8 * ui);
+      g.fill();
       g.stroke();
+      g.fillStyle = '#0c0d10';
+      g.font = `${Math.round(7.5 * ui)}px ${FONT}`;
+      g.textAlign = 'center';
+      g.fillText('GREEN', gx0 + gw / 2, by + bh / 2 + 1, gw);
     }
-    g.textAlign = 'left';
-    g.font = `${Math.round(12.5 * ui)}px ${FONT}`;
-    g.fillStyle = good ? '#2bd65b' : late ? '#ff4a3a' : '#fff';
-    g.fillText(good ? 'LET GO NOW!' : late ? 'HELD TOO LONG' : 'HOLD…', bx, by - 10 * ui);
-    g.textAlign = 'right';
-    g.font = `${Math.round(9 * ui)}px ${FONT}`;
-    g.fillStyle = 'rgba(255,255,255,0.6)';
-    g.fillText(`POWER ${Math.round(Math.min(1, c) * 100)}%`, bx + bw, by - 10 * ui);
-    g.fillStyle = '#2a2c31';
-    g.fillRect(bx, by, bw, bh);
-    const gx0 = bx + (bw * lo) / full;
-    const gw = (bw * (hi - lo)) / full;
-    g.fillStyle = good && Math.sin(v.t * 30) > 0 ? '#8dffb0' : '#2bd65b';
-    g.fillRect(gx0, by, gw, bh);
-    g.fillStyle = 'rgba(255,60,40,0.65)';
-    g.fillRect(gx0 + gw, by, bx + bw - gx0 - gw, bh);
-    g.fillStyle = late ? '#ff5a3a' : '#ffffff';
-    g.globalAlpha = 0.9;
-    g.fillRect(bx, by + 3 * ui, (bw * c) / full, bh - 6 * ui);
-    g.globalAlpha = 1;
-    g.fillStyle = '#fff';
-    g.strokeStyle = '#0c0d10';
-    g.lineWidth = 1.5 * ui;
-    g.beginPath();
-    g.rect(bx + (bw * c) / full - 2.5 * ui, by - 4 * ui, 5 * ui, bh + 8 * ui);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#0c0d10';
-    g.font = `${Math.round(7.5 * ui)}px ${FONT}`;
-    g.textAlign = 'center';
-    g.fillText('GREEN', gx0 + gw / 2, by + bh / 2 + 1, gw);
     // ---- the same meter standing beside the shooter, where the eye already is
     {
       const q = this.pt(p.x, p.y, 3.2);
@@ -3056,7 +3060,9 @@ export class Renderer {
       this.radar(v);
     }
     if (look) this.shotUI(v, me!, look);
-    if (me && me.st === PS.LEAP && v.ball.owner === me.id && v.s.phase === PH.PLAY) this.diveUI(v, me);
+    if (this.lesson?.bare) {
+      // (the page round it says all this)
+    } else if (me && me.st === PS.LEAP && v.ball.owner === me.id && v.s.phase === PH.PLAY) this.diveUI(v, me);
     else if (v.mode === 6 && v.s.du) this.duelUI(v);
     this.breakCard(v);
     this.banners(v);

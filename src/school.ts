@@ -3,9 +3,9 @@
 // Pure: no drawing, no sound (Match draws the card and the ring).
 import { leapOk } from './sim/air';
 import { setOwner } from './sim/sim';
-import { BM, DT, type Ev, HW, type Intent, type P, PH, PS, type S } from './sim/types';
+import { BM, DT, type Ev, HW, type Input, type Intent, type P, PH, PS, type S } from './sim/types';
 
-export type Key = 'stick' | 'a' | 'b' | 'c';
+export type Key = 'stick' | 'a' | 'b' | 'c' | 'g';
 
 export interface Card {
   /** Which drill, of how many. */
@@ -17,6 +17,68 @@ export interface Card {
   key: Key | null;
   /** Somewhere to run to. */
   ring?: [number, number];
+  /** Leave the goal picture out: this one's about the release and nothing else. */
+  blind?: boolean;
+  /** Nothing on the glass but the ring: the screen round it says the rest. */
+  bare?: boolean;
+}
+
+/** Whoever is running the floor when it's a lesson and not a game (Match asks it all of this). */
+export interface Teacher {
+  readonly card: Card;
+  /** Buttons that do anything right now, and whether men can leave their feet. */
+  readonly on: string;
+  readonly air: boolean;
+  readonly over: boolean;
+  /** How many times the floor has been laid out: when it changes, everybody has moved. */
+  readonly cuts: number;
+  set(s: S): void;
+  /** After each tick. What to shout, if anything ('!' in front when it's another go). */
+  see(s: S): string | null;
+  slow(s: S): boolean;
+  think(s: S, p: P, it: Intent): void;
+  /** You're defending in this one: CHECK and HIT, not SHOOT and DODGE. */
+  readonly hits?: boolean;
+  /** The script's own hands, while it shows you how it's done. */
+  thumb?(s: S): Input | null;
+  /** It's only showing you: no noise, no shouting, no controls on the glass. */
+  readonly hush?: boolean;
+}
+
+/** Put these men on the floor and everybody else on the bench. */
+export function layOut(s: S, men: Record<number, [number, number, number]>, ball: number, ctrl = 0) {
+  for (const p of s.P) {
+    const at = men[p.id];
+    p.vx = p.vy = 0;
+    p.charge = p.aiCharge = 0;
+    p.stT = 0;
+    p.stam = 1;
+    p.cdCheck = p.cdHit = p.cdDodge = 0;
+    if (at) {
+      p.st = PS.FREE;
+      p.box = 0;
+      [p.x, p.y, p.face] = at;
+    } else {
+      // the rest of them watch from the bench
+      p.st = PS.BOX;
+      p.box = 1e9;
+      p.x = (p.team ? 12 : -12) + (p.team ? 1 : -1) * (p.id % 6) * 4;
+      p.y = -HW - 3.5;
+      p.face = PI / 2;
+    }
+  }
+  const b = s.ball;
+  b.owner = -1;
+  b.mode = BM.LOOSE;
+  b.vx = b.vy = b.vz = 0;
+  b.assist = -1;
+  setOwner(s, ball);
+  // (whoever has it, you're this one)
+  s.ctrl[0] = ctrl;
+  s.poss = ball < 6 ? 0 : 1;
+  s.crossed = true;
+  s.phase = PH.PLAY;
+  s.ev.length = 0;
 }
 
 interface Drill {
@@ -190,8 +252,9 @@ const DRILLS: Drill[] = [
 
 export const DRILL_N = DRILLS.length;
 
-export class School {
+export class School implements Teacher {
   i = 0;
+  cuts = 0;
   /** Seconds into this drill. */
   t = 0;
   title = '';
@@ -222,9 +285,13 @@ export class School {
     return this.wait > 0 ? '' : DRILLS[this.i].on;
   }
 
+  get hits() {
+    return DRILLS[this.i].title === 'HIT';
+  }
+
   get card(): Card {
     const d = DRILLS[this.i];
-    return { n: this.i, of: DRILLS.length, title: this.title, line: this.line, key: this.wait > 0 ? null : this.key, ring: this.wait > 0 || this.flew ? undefined : d.ring };
+    return { n: this.i, of: DRILLS.length, title: this.title, line: this.line, key: this.wait > 0 ? null : this.key, ring: this.wait > 0 || this.flew ? undefined : d.ring, blind: this.i === 1 };
   }
 
   /** The dodge drill slows right down as he winds up, till you go; the dive does once you're close enough to jump. */
@@ -248,37 +315,8 @@ export class School {
     this.title = d.title;
     this.line = keep || d.say[this.touch ? 0 : 1];
     this.key = d.key;
-    for (const p of s.P) {
-      const at = d.men[p.id];
-      p.vx = p.vy = 0;
-      p.charge = p.aiCharge = 0;
-      p.stT = 0;
-      p.stam = 1;
-      p.cdCheck = p.cdHit = p.cdDodge = 0;
-      if (at) {
-        p.st = PS.FREE;
-        p.box = 0;
-        [p.x, p.y, p.face] = at;
-      } else {
-        // the rest of them watch from the bench
-        p.st = PS.BOX;
-        p.box = 1e9;
-        p.x = (p.team ? 12 : -12) + (p.team ? 1 : -1) * (p.id % 6) * 4;
-        p.y = -HW - 3.5;
-        p.face = PI / 2;
-      }
-    }
-    const b = s.ball;
-    b.owner = -1;
-    b.mode = BM.LOOSE;
-    b.vx = b.vy = b.vz = 0;
-    b.assist = -1;
-    s.ctrl[0] = ME;
-    setOwner(s, d.ball);
-    s.poss = d.ball < 6 ? 0 : 1;
-    s.crossed = true;
-    s.phase = PH.PLAY;
-    s.ev.length = 0;
+    this.cuts++;
+    layOut(s, d.men, d.ball, ME);
   }
 
   /** After each tick. Returns what to shout, if anything ('!' in front when it's another go). */

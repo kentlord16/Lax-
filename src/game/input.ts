@@ -29,7 +29,7 @@ export class Controls {
   /** While true the shoot button is an aim pad: sliding the thumb on it aims instead of rolling to another button. */
   aimMode = false;
   /** School: the control being taught, lit up with a pointer on it. */
-  teach: 'stick' | 'a' | 'b' | 'c' | null = null;
+  teach: 'stick' | 'a' | 'b' | 'c' | 'g' | null = null;
   /** Buttons whose move would land right now: they glow. */
   hot = { b: false, c: false };
   private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };

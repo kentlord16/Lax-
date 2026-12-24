@@ -11,6 +11,7 @@ import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { TEAMS, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
+import { MOVES } from './moves';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
@@ -94,6 +95,8 @@ export interface Save {
   head?: string;
   /** Clutch Moments: best stars per moment. */
   clutch?: Record<string, number>;
+  /** The Playbook: every move you've pulled off in there, and when. */
+  moves?: Record<string, number>;
   /** The Street Cup in progress (or just finished), and cups won at each level. */
   cup?: Cup;
   cups?: number[];
@@ -411,6 +414,27 @@ function trophyLines(lines: [string, number][], r: MatchResult, kind: Kind, diff
   }
   return got;
 }
+
+/** What a move pays the first time you pull it off in the Playbook. */
+export const MOVE_PAY = 40;
+
+/** A move pulled off in there: the first time pays, and the last one of them all is a sticker. */
+export function nailMove(id: string): { cash: number; all: Trophy | null } {
+  if (save.moves?.[id]) return { cash: 0, all: null };
+  save.moves = { ...save.moves, [id]: Date.now() };
+  let cash = MOVE_PAY;
+  let all: Trophy | null = null;
+  if (!save.trophies?.book && MOVES.every((m) => save.moves![m.id])) {
+    all = TROPHIES.find((t) => t.id === 'book')!;
+    save.trophies = { ...save.trophies, book: Date.now() };
+    cash += all.cash;
+  }
+  save.cash += cash;
+  persist();
+  return { cash, all };
+}
+
+export const movesDone = () => MOVES.filter((m) => save.moves?.[m.id]).length;
 
 /** How many of the trophies are in the case. */
 export function trophyCount() {

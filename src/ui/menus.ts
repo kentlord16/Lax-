@@ -15,7 +15,7 @@ import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, cut, h, ico, modal, mount, picker, roll, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroShow, heroStage, play, startDemo } from './game';
@@ -26,6 +26,7 @@ import { playSetup } from './quick';
 import { canInstall, install, installNudge } from './install';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
 import { trophyScreen } from './stickers';
+import { playbook } from './playbook';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 
 export function applyAudioSettings() {
@@ -143,7 +144,7 @@ export function mainMenu(floor?: Arena) {
       st.streak > 1 ? h('div', { class: 'hstat hot' }, h('small', null, 'STREAK'), `${st.streak}W`) : null,
       cashEl,
       iconBtn('trophy', 'Stickers', trophyScreen, `${trophyCount()}`),
-      iconBtn('help', 'How to play', howTo),
+      iconBtn('book', 'Playbook', () => playbook(), save.stats.games >= 1 && !movesDone() ? '!' : ''),
       iconBtn('gear', 'Settings', settingsScreen),
     ),
     h(
@@ -329,81 +330,6 @@ function firstGame() {
 }
 
 /** A crew's lead player, in kit, inside a picker. */
-
-// ---------------------------------------------------------------- help
-
-export function howToBody(): HTMLDivElement {
-  const k = (s: string) => h('span', { class: 'key' }, s);
-  return h(
-    'div',
-    { class: 'help' },
-    h(
-      'div',
-      { class: 'panel' },
-      h('h3', null, 'WITH THE BALL'),
-      h(
-        'ul',
-        null,
-        h('li', null, h('b', null, 'PASS'), ' — point the stick at a teammate and tap. The name tag shows who it goes to. ', k('J')),
-        h('li', null, h('b', null, 'TAP TO PASS'), ' — or just tap a teammate on the floor and it goes straight to him.'),
-        h('li', null, h('b', null, 'SHOOT'), ' — hold to wind up, let go in the green. While you hold, slide your thumb on the button (or steer) to move the aim spot: the goal picture shades what the goalie covers, and the corners he can\'t reach light up green. Beat him to a corner. ', k('K')),
-        h('li', null, h('b', null, 'PUMP FAKE'), ' — just tap SHOOT. The goalie bites toward your aim side: then wind up and go the other way.'),
-        h('li', null, h('b', null, 'QUICK-STICK'), ' — hold SHOOT while a pass is in the air.'),
-        h('li', null, h('b', { style: 'color:#3cf0ff' }, 'DIVE'), ' — run at the net and hold SHOOT at the edge of the crease: you leave your feet. Watch which way the goalie goes, aim where he isn\'t, and let go before you land. A defender set in front of you stuffs it.'),
-        h('li', null, h('b', { style: 'color:#3cf0ff' }, 'ALLEY-OOP'), ' — hold SHOOT while a pass is on its way to a man running at the crease. He goes up and gets it.'),
-        h('li', null, h('b', null, 'CALL FOR IT'), ' — off the ball, tap PASS and whoever has it sends it to you. Hold SHOOT instead and you\'ll one-time it when it lands.'),
-        h('li', null, h('b', null, 'DODGE'), ' — a burst that slips checks. Time it as they swing. ', k('L')),
-        h('li', null, h('b', null, 'SPRINT'), ' — push the stick to the edge. Watch the yellow ring. ', k('SHIFT')),
-        h('li', null, h('b', null, 'WALL SPIN'), ' — dodge with your back to the boards and you roll off them along the wall, spinning off whoever pinned you.'),
-        h('li', null, h('b', null, 'SHIELD'), ' — turn your back on a checker. He has to reach through you, so strips are harder. Wind up facing him and you\'re easy pickings.'),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'panel' },
-      h('h3', null, 'WITHOUT IT'),
-      h(
-        'ul',
-        null,
-        h('li', null, h('b', null, 'SWITCH'), ' — jump to the man nearest the ball. Hold the stick toward a teammate as you tap to pick him instead. ', k('J')),
-        h('li', null, h('b', null, 'HANDS OFF'), ' — let go of the stick on defence and your man drifts back to his mark. Grab it again and he\'s all yours.'),
-        h('li', null, h('b', null, 'CHECK'), ' — poke the ball loose. Works best on a guy winding up. Swing it as a pass goes by to knock it down. ', k('K')),
-        h('li', null, h('b', null, 'HIT'), ' — lunge and flatten him. Into the boards hurts more. ', k('L')),
-        h('li', null, h('b', { style: 'color:#3cf0ff' }, 'READ HIM'), ' — when one of theirs is in alone, you\'re the goalie. Wait for the side he shows, then push the stick that way. Call it right and you rob him. Guess early and a good one goes the other way.'),
-        h('li', null, h('b', null, 'SCRAPS'), ' — once in a while a big hit gets somebody\'s blood up. Jab, haymaker, block, and lean away from his wind-up to slip it. Win and your GRIT fills.'),
-        h('li', null, 'Stand in a passing lane with your man to pick it off.'),
-        h('li', null, h('b', null, 'FACE-OFF'), ' — tap any button the instant the whistle goes. Early costs you.'),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'panel' },
-      h('h3', null, 'GRIT'),
-      h('p', null, 'Hits, strips, dodges, saves and goals fill the orange bar under your score. When it is full, tap GRIT ', k('E'), ' and your whole crew goes off for ten seconds: faster, heavier, and nearly unstoppable shooting.'),
-      h('p', null, h('b', { style: 'color:#ff3fa4' }, 'STYLE CHAIN'), ' — every different move in one trip up the floor adds a link: break an ankle, spin off the wall, sell a fake, go behind the back, one-time it, take it off them. Score off x2 or more for extra GRIT. x3 is SHOWTIME.'),
-      h('p', null, h('b', { style: 'color:#ff2a45' }, 'RAMPAGE'), ' — sit on it. The bar keeps filling, red this time. Two full bars go off as a RAMPAGE: longer, harder, nearly check-proof, and a goal on it empties their meter.'),
-      h('p', null, h('b', { style: 'color:#ff8cc8' }, 'DARES'), ' — now and then somebody in the stands bets you can\'t. Do it before the bar runs out for cash and a shot of GRIT. Miss it and you have lost nothing.'),
-    ),
-    h(
-      'div',
-      { class: 'panel' },
-      h('h3', null, 'THE RULES (BOX)'),
-      h(
-        'ul',
-        null,
-        h('li', null, '5 runners and a goalie a side. Four quarters. Tied after four means sudden death.'),
-        h('li', null, h('b', null, '30-second shot clock'), '. A shot off the goalie or the pipe resets it.'),
-        h('li', null, h('b', null, '8 seconds'), ' to carry it over centre, and no taking it back once you are in.'),
-        h('li', null, h('b', null, 'The crease'), ' belongs to the goalie. Runners can\'t go in.'),
-        h('li', null, h('b', null, 'Penalties'), ' (league rules): slashing from behind, boarding, hitting a man who never had the ball. 30 seconds in the box, or until they score.'),
-      ),
-    ),
-  );
-}
-
-function howTo() {
-  mount(scr('', topBar('HOW TO PLAY', mainMenu, btn('RUN THE DRILLS', () => beginSchool(mainMenu), 'pri sm')), h('div', { class: 'body' }, howToBody())));
-}
 
 // ---------------------------------------------------------------- settings
 

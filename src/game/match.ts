@@ -6,7 +6,7 @@ import { leapOk, leapProb, leapU } from '../sim/air';
 import type { Rule } from '../party';
 import { Stage, addGrit, clearChance, createState, fightResult, passTarget, rattleBonus, setOwner, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
-import type { School } from '../school';
+import type { Teacher } from '../school';
 import type { DareNews, Dares } from '../dares';
 import { JOBS } from '../turf';
 import { Feats, noFeats } from '../trophies';
@@ -101,8 +101,10 @@ export interface MatchOpts {
   dares?: Dares;
   /** THE CIRCUIT: whose block, and whether its third star's already yours. */
   job?: { i: number; had: boolean };
-  /** The first-minute drills instead of a game. */
-  school?: School;
+  /** A lesson instead of a game: the first-minute drills, or a page of the Playbook. */
+  school?: Teacher;
+  /** After every frame's been drawn. */
+  onFrame?: (dt: number) => void;
   /** A cup final, and which cup: win it and your top scorer lifts it at the horn. */
   trophy?: { name: string; lvl: number };
   onPause?: () => void;
@@ -203,7 +205,10 @@ export class Match {
   private lastIn: Input = noInput(); // the same input turned to floor directions
   private aimKeep = { y: NaN, z: NaN, t: -1 };
   private aimCur = { on: false, y: 0, z: 0.3, by: 0, bz: 0.3 };
-  private quiet: boolean;
+  /** Nobody's playing: a game behind a menu, or the Playbook showing how it's done. */
+  private get quiet() {
+    return this.o.mode === 'demo' || !!this.o.school?.hush;
+  }
   // scraps: a big hit sometimes ends with the gloves on the floor
   private fight: Fight | null = null;
   private fightIds: [number, number] = [-1, -1];
@@ -240,7 +245,6 @@ export class Match {
   constructor(o: MatchOpts) {
     this.o = o;
     this.me = o.mode === 'demo' ? -1 : 0;
-    this.quiet = o.mode === 'demo';
     if (o.hero) o.cfg.drill = { think() {} };
     this.s = createState(o.cfg, o.teams, o.seed ?? (Math.random() * 1e9) | 0);
     if (o.stage) stageMoment(this.s, o.stage);
@@ -1034,18 +1038,34 @@ export class Match {
     }
   }
 
+  /** The floor's been laid out for something else: nothing carries over, and the camera's already there. */
+  cutTo() {
+    this.fx.flash = 0.35;
+    this.fx.flashColor = '#0c0d10';
+    this.fx.banners.length = this.fx.parts.length = this.fx.pops.length = this.fx.flares.length = 0;
+    this.fx.glee = 0;
+    this.flarePend = null;
+    this.prev.ok = false;
+    this.slow = this.freeze = this.hang = this.acc = 0;
+    this.frames.length = 0;
+    this.ctlA = 1;
+    this.lead = { x: 0, y: 0 };
+    const s = this.s;
+    const bt = ballTeam(s);
+    this.r.follow(s.ball.x + (bt >= 0 ? dirOf(bt) * 8 : 0), s.ball.y * 0.92, 0, true, s.phase === PH.FACEOFF ? 4 : bt === 1 ? 1 : 0);
+  }
+
+  /** What the buttons say, and the wind-up, for a screen that draws its own thumbs. */
+  get pad() {
+    const c = this.me >= 0 ? this.s.P[this.s.ctrl[0]] : null;
+    return { lab: this.labels(), charge: c ? c.charge : 0, grit: this.s.grit[0], on: this.s.gritT[0] > 0 };
+  }
+
   /** School: what the last tick earned, out loud, and the bell when it's over. */
-  private lesson(c: School) {
-    const n = c.i;
+  private lesson(c: Teacher) {
+    const n = c.cuts;
     const r = c.see(this.s);
-    if (c.i !== n) {
-      this.fx.flash = 0.35;
-      this.fx.flashColor = '#0c0d10';
-      this.fx.banners.length = this.fx.parts.length = this.fx.pops.length = this.fx.flares.length = 0;
-      this.flarePend = null;
-      this.prev.ok = false;
-      this.r.follow(this.s.ball.x, this.s.ball.y, 0, true);
-    }
+    if (c.cuts !== n) this.cutTo();
     if (c.over) return this.finish({});
     if (!r) return;
     const again = r[0] === '!';
@@ -1126,6 +1146,7 @@ export class Match {
         raw.a &&= on.includes('a');
         raw.b &&= on.includes('b');
         raw.c &&= on.includes('c');
+        raw.g &&= on.includes('g');
         if (sch.slow(this.s)) {
           this.slow = 0.06;
           this.slowK = 0.3;
@@ -1255,6 +1276,8 @@ export class Match {
           if (o.mode === 'demo') {
             this.inp[0] = noInput();
           } else this.inp[0] = sim;
+          const th = sch?.thumb?.(s);
+          if (th) this.inp[0] = this.lastIn = th;
           this.inp[1] = o.mode === 'host' ? this.guestIn : noInput();
           this.snap();
           // (they've been told where to stand)
@@ -1322,6 +1345,7 @@ export class Match {
       this.ambient(dt);
     }
     this.render(dt);
+    this.o.onFrame?.(dt);
     if (this.film) {
       const { w, h, ok } = this.film;
       this.film = null;
@@ -1564,7 +1588,7 @@ export class Match {
     } else {
       if (this.o.school) {
         r.lesson = this.o.school.card;
-        this.ctl.teach = r.lesson.key;
+        this.ctl.teach = r.lesson.key === 'g' && s.gritT[0] > 0 ? null : r.lesson.key;
       }
       r.draw(v);
     }
@@ -1609,7 +1633,7 @@ export class Match {
       g.fillText(`${kb ? 'J' : 'DROP \'EM'} = #${this.num(q.mine)} ${this.nm(q.mine)} DROPS THE GLOVES   ·   ${kb ? 'L' : 'WALK'} = SKATE AWAY`, r.W / 2, r.H * 0.55);
       this.ctl.hot.b = this.ctl.hot.c = false;
       this.ctl.draw(g, { a: "DROP 'EM", b: '', c: 'WALK' }, 0, false, 0, this.t, r.kits[0].c1);
-    } else if (this.me >= 0 && !this.replay && !this.fight) {
+    } else if (this.me >= 0 && !this.replay && !this.fight && !this.o.school?.hush) {
       const c = s.P[s.ctrl[0]];
       {
         // last five on our shot clock: a tick per second says shoot it
@@ -1663,14 +1687,16 @@ export class Match {
   }
 
   private labels(): Labels {
+    const L = this.names();
+    const on = this.o.school?.on;
+    if (on === undefined) return L;
+    // a lesson: what the buttons really say, but only the ones it's about
+    const f = this.s.phase === PH.FACEOFF;
+    return { a: on.includes('a') && !f ? L.a : '', b: on.includes('b') ? L.b : '', c: on.includes('c') && !f ? L.c : '' };
+  }
+
+  private names(): Labels {
     const s = this.s;
-    if (this.o.school) {
-      const on = this.o.school.on;
-      const d = this.o.school.i === 4;
-      const me = s.P[s.ctrl[0]];
-      if (this.o.school.air) return (this.lab = { a: '', b: me.st === PS.LEAP ? 'LET GO' : leapOk(s, me, 9) ? 'DIVE' : 'SHOOT', c: '' });
-      return (this.lab = { a: on.includes('a') ? 'PASS' : '', b: on.includes('b') ? (d ? 'CHECK' : 'SHOOT') : '', c: on.includes('c') ? (d ? 'HIT' : 'DODGE') : '' });
-    }
     if (s.phase === PH.FACEOFF) return (this.lab = { a: '', b: 'DRAW', c: '' });
     // dead ball: hold the last labels rather than flicker to the other side's
     if (s.phase !== PH.PLAY && this.lab) return this.lab;

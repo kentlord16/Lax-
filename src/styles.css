@@ -9646,3 +9646,310 @@ video.reel {
   width: 100%;
   height: 100%;
 }
+
+/* ---------------------------------------------------------------- the playbook: a move done live, his thumbs beside him, the rest chalked along the wall */
+.scr.live.plbook {
+  background: linear-gradient(90deg, rgba(9, 10, 13, 0.92) 0%, rgba(9, 10, 13, 0.7) 24%, rgba(9, 10, 13, 0) 42%),
+    linear-gradient(180deg, rgba(9, 10, 13, 0.82) 0%, rgba(9, 10, 13, 0) 22%, rgba(9, 10, 13, 0) 60%, rgba(9, 10, 13, 0.92) 100%);
+}
+.plbook .top {
+  position: relative;
+  z-index: 3;
+}
+.plbook .tcount {
+  margin-left: 10px;
+}
+.plsay {
+  position: absolute;
+  z-index: 2;
+  left: calc(16px + var(--sal));
+  top: calc(58px + var(--sat));
+  width: clamp(230px, 32vw, 400px);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+.plsay h2 {
+  margin: 0 0 3px;
+  font: italic 400 clamp(29px, 10vh, 66px) / 0.98 var(--head);
+  color: var(--y);
+}
+.plsay em {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: #d6d9e0;
+}
+.plsay p {
+  margin: 10px 0 0;
+  padding: 7px 11px 8px;
+  border-left: 4px solid var(--y);
+  background: rgba(16, 17, 21, 0.82);
+  font: 400 15px/1.35 var(--head);
+  letter-spacing: 0.3px;
+  text-shadow: none;
+}
+.plsay.in h2 {
+  animation: qin 0.3s cubic-bezier(0.15, 1.1, 0.4, 1);
+}
+.plsay.in p {
+  animation: qin 0.36s cubic-bezier(0.15, 1.1, 0.4, 1);
+}
+.plpad {
+  position: absolute;
+  z-index: 2;
+  right: calc(12px + var(--sar));
+  bottom: calc(122px + var(--sab));
+  width: 214px;
+  height: 110px;
+}
+.plbar {
+  position: absolute;
+  z-index: 3;
+  left: calc(12px + var(--sal));
+  right: calc(12px + var(--sar));
+  bottom: calc(10px + var(--sab));
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.plcards {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+}
+.plc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  color: #dfe2e9;
+  background: #1b1d24;
+  font-family: var(--head);
+  transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.plc canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  background: radial-gradient(120% 90% at 40% 20%, #2f343f 0%, #22252d 60%, #1a1c22 100%);
+}
+.plc b {
+  flex: none;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  padding: 0 3px;
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 1.05;
+  letter-spacing: 0.3px;
+  text-align: center;
+}
+.plc i {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--g);
+  color: #0c1a10;
+  font: 400 11px/1 var(--body, sans-serif);
+}
+.plc.on {
+  transform: translateY(-7px);
+  color: #17181d;
+  background: var(--y);
+  box-shadow: 0 0 0 3px var(--y);
+}
+.plgo {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+}
+.plgo .btn {
+  min-width: 122px;
+}
+.plrules {
+  display: none;
+}
+.plbook.rules .plsay,
+.plbook.rules .plpad,
+.plbook.rules .plbar {
+  display: none;
+}
+.scr.live.plbook.rules {
+  background: rgba(9, 10, 13, 0.72);
+}
+.plbook.rules .plrules {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plrow {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.plrow .panel {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.plrow ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+}
+.plrow li {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #c9ccd5;
+}
+.plrow li b {
+  color: #fff;
+  font: 400 12.5px var(--head);
+  letter-spacing: 0.4px;
+}
+.plfoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  font-size: 13px;
+  color: #c9ccd5;
+}
+/* your go: the glass is yours but for a way back and a way on */
+.scr.schoolui.pltry {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding-right: calc(12px + var(--sar));
+}
+.scr.schoolui.pltry.lefty {
+  padding-left: calc(56px + var(--sal));
+}
+.plnext {
+  position: absolute;
+  left: 50%;
+  top: calc(86px + var(--sat));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scr.schoolui .plnext .btn {
+  background: var(--y);
+  color: #17181d;
+}
+.pldone {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 13px 4px;
+  background: rgba(12, 13, 16, 0.88);
+  font-family: var(--head);
+  color: #fff;
+  transform: skewX(-8deg);
+}
+.pldone b {
+  font-weight: 400;
+  font-size: 17px;
+  color: #37e06a;
+}
+.pldone em {
+  font-style: normal;
+  font-size: 17px;
+  color: var(--y);
+}
+.pldone small {
+  font-size: 11px;
+  color: #a4a9b4;
+}
+.pldone.new {
+  animation: plslap 0.32s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes plslap {
+  from {
+    opacity: 0;
+    transform: skewX(-8deg) scale(1.9) rotate(-5deg);
+  }
+}
+.plall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 8px;
+  background: rgba(12, 13, 16, 0.9);
+}
+.plall .stk {
+  width: 52px;
+}
+.plall b {
+  display: block;
+  font: 400 17px var(--head);
+  color: var(--y);
+}
+.plall span {
+  font-size: 12px;
+  color: #d6d9e0;
+}
+@media (max-width: 760px) {
+  .plc b {
+    font-size: 9.5px;
+  }
+  .plgo .btn {
+    min-width: 96px;
+  }
+  .plpad {
+    width: 184px;
+    height: 95px;
+  }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .plc {
+    height: 142px;
+  }
+  .plc b {
+    height: 34px;
+    font-size: 14px;
+  }
+  .plpad {
+    width: 330px;
+    height: 169px;
+    bottom: calc(176px + var(--sab));
+  }
+  .plsay em {
+    font-size: 18px;
+  }
+  .plsay p {
+    font-size: 20px;
+  }
+  .plrow li,
+  .plrow li b {
+    font-size: 16px;
+  }
+}
+.plgo .btn small,
+.plnext .btn small {
+  display: block;
+  margin: 1px 0 0;
+  text-align: center;
+  font: 400 12px var(--head);
+  letter-spacing: 0.6px;
+  color: rgba(23, 24, 29, 0.72);
+}
+.plgo .btn span {
+  text-align: center;
+}

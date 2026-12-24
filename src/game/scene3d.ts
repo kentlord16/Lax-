@@ -1270,6 +1270,8 @@ export class Scene3 {
   star = -1;
   /** The goal camera framed for a clip: how high it looks, how high it stands and how far off it starts. */
   shot: { at: number; eye: number; far: number } | null = null;
+  /** How far off centre to put the picture, in half screens: right and up. */
+  off: [number, number] = [0, 0];
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
   diveSd = -1;
 
@@ -1377,6 +1379,9 @@ export class Scene3 {
     const ey: V3 = [this.eye[0] + (Math.random() - 0.5) * sh, this.eye[1] + (Math.random() - 0.5) * sh, this.eye[2] + (Math.random() - 0.5) * sh];
     this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (replay ? FOV * 0.92 : FOV);
     const proj = perspective(this.fov, this.W / this.H, 2, 3000);
+    // a screen with something down one side of it: the middle of the picture goes in the middle of what's left
+    const [ox, oy] = this.off;
+    if (ox || oy) for (let i = 0; i < 4; i++) (proj[i * 4] += ox * proj[i * 4 + 3]), (proj[i * 4 + 1] += oy * proj[i * 4 + 3]);
     this.vp = mmul(proj, lookAt(ey, this.look, [0, 1, 0]));
   }
 

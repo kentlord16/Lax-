@@ -681,6 +681,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   const rz = rnd(s);
   let tz = Number.isFinite(aimZ) ? clamp(aimHeight(aimZ) + (rz - 0.5) * 0.7, 0.4, GOAL_H - 0.4) : 0.6 + rz * (GOAL_H - 1.1);
   if (s.cfg.drill && t === 0) out = OUT.GOAL;
+  else if (read > 0 && s.cfg.drill?.sure) out = OUT.CATCH;
   else if (rnd(s) < wide) {
     out = OUT.WIDE;
     if (rnd(s) < 0.3) tz = GOAL_H + 1 + rnd(s) * 3;
@@ -1146,6 +1147,9 @@ function resolveHit(s: S, h: P, v: P) {
   }
 }
 
+/** Practice: this one's yours, and it lands if you time it. */
+const sure = (s: S, p: P) => !!s.cfg.drill?.sure && p.team === 0;
+
 function resolveCheck(s: S, c: P) {
   const b = s.ball;
   const M = mod(s, c.team);
@@ -1175,7 +1179,7 @@ function resolveCheck(s: S, c: P) {
       if (s.cfg.human[c.team] && s.ctrl[c.team] === c.id) pr += 0.05;
       pr = clamp(pr, 0.04, 0.8);
       ev(s, { k: 'check', p: c.id, p2: v.id, x: v.x, y: v.y });
-      if (rnd(s) < pr) {
+      if (rnd(s) < pr || sure(s, c)) {
         b.x = v.x;
         b.y = v.y;
         b.z = 4;
@@ -1579,7 +1583,7 @@ function ballTick(s: S) {
       if ((lay ? (o.x - b.x) * b.vx + (o.y - b.y) * b.vy > 0 : b.life > 0.04) && b.z < 6.5 && dist(o, b) < (lay ? 3.4 : 2.0)) {
         b.miss |= 1 << o.id;
         const pb = (lay ? 0.62 + (o.a.def - 70) * 0.005 - (b.tz > 3.4 ? 0.32 : 0) : 0.15 + (o.a.def - 70) * 0.003) - (b.hot ? 0.1 : 0) - (b.from >= 0 && s.P[b.from].tr === 'cannon' ? 0.08 : 0);
-        if (rnd(s) < pb) {
+        if (rnd(s) < pb || (lay && sure(s, o))) {
           ev(s, { k: 'block', p: o.id, x: b.x, y: b.y, v: lay ? 1 : 0 });
           if (lay) addGrit(s, o.team, 0.08);
           b.lastTouch = o.id;
@@ -1646,7 +1650,7 @@ function ballTick(s: S) {
           if (swing) pi += 0.18;
           else if (s.cfg.human[o.team]) pi -= 0.02;
           if (o.gk) pi += 0.2;
-          if (rnd(s) < pi) {
+          if (rnd(s) < pi || (swing && sure(s, o))) {
             b.lastTouch = o.id;
             if (rnd(s) < 0.7) {
               s.stats[o.id].ta++;

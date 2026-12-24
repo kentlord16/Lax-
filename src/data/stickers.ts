@@ -54,6 +54,7 @@ export const STICKERS: Record<string, Sticker> = {
   legend: { s: 'shield', a: '#c79bff', b: '#5b1fb0', p: 'M14.500 3H21v6.500L10 20l-2-2-3.500 2.500-1-1L6 16l-2-2zM6 12l6 6' },
   chal: { s: 'cloud', a: '#5ae08a', b: '#139a52', p: 'M3 5h18v11.500H10L5.500 20v-3.500H3zM7 9h10M7 12.500h6' },
   online: { s: 'round', a: '#3fd0ff', b: '#0f6fd0', p: GLOBE },
+  book: { s: 'tag', a: '#ff6fae', b: '#c0216d', p: 'M4 4.500h7c1 0 1.500.6 1.500 1.500v14c0-1-.8-1.500-1.500-1.500H4zM21 4.500h-7c-1 0-1.500.6-1.500 1.500v14c0-1 .8-1.500 1.500-1.500h7zM6.500 9l3 3M9.500 9l-3 3M17 8.600a1.900 1.900 0 1 0 .1 0z' },
   streak5: { s: 'star', a: '#ff7a3a', b: '#d01c2e', t: '5' },
   goals100: { s: 'tag', a: '#ffd23f', b: '#f08a14', t: '100', dark: true },
   games50: { s: 'tag', a: '#6adf6a', b: '#1c8f3a', t: '50' },

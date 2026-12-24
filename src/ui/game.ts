@@ -8,6 +8,7 @@ import { Foe, TWISTS, cfgForRun, perkById } from '../run';
 import { runResult } from './run';
 import { partyResult, partyScreen } from './party';
 import { Night, cfgForParty } from '../party';
+import type { Coach } from '../moves';
 import { School } from '../school';
 import { Dares } from '../dares';
 import { gains, xpPanel } from './bag';
@@ -34,7 +35,8 @@ import { brag, btn, h, modal, mount, root, scr, seg, sting, toast } from './dom'
 import { leagueScreen } from './league';
 import { circuitScreen, turfPanel } from './citymap';
 import { poachScreen } from './poach';
-import { howToBody, mainMenu } from './menus';
+import { mainMenu } from './menus';
+import { playbookText } from './playbook';
 import { playSetup } from './quick';
 import { sticker } from './stickers';
 import { p2p } from '../game/p2p';
@@ -184,6 +186,21 @@ export function beginSchool(then: () => void) {
   mount(h('div', { class: 'scr schoolui' + (st.lefty ? ' lefty' : '') }, btn('SKIP', leave, 'ghost sm')));
   if (import.meta.env.DEV) (window as any).__m = m;
   m.start();
+}
+
+/** A page of the Playbook: an empty floor with whatever `c` puts on it. */
+export function lessonStage(c: Coach, teams: [TeamDef, TeamDef], arena: Arena, onPause: () => void, onFrame: (dt: number) => void): Match {
+  stopMatch();
+  const st = save.settings;
+  const cfg = cfgForDifficulty(0, 60, true);
+  cfg.autoSwitch = false;
+  const m = new Match({ canvas, teams, arena, cfg, mode: 'local', audio, replays: false, fights: false, zoom: st.zoom, lefty: st.lefty, autoSprint: st.autoSprint, vibrate: st.vibrate, gameMusic: st.gameMusic, broadcast: st.broadcast, celly: save.celly, trail: save.trail, head: save.head, ball: save.ball, blast: save.blast, school: c, onPause, onFrame });
+  cur = m;
+  isDemo = false;
+  audio.music('menu');
+  if (import.meta.env.DEV) (window as any).__m = m;
+  m.start();
+  return m;
 }
 
 /** CPU v CPU behind the menus. */
@@ -569,9 +586,9 @@ function pauseMenu(m: Match, spec: Spec) {
             ],
           ] as [string, () => void][])),
       [
-        'HOW TO PLAY',
+        'MOVES',
         () =>
-          modal('HOW TO PLAY', [howToBody()], [['GOT IT', resume, 'pri']]),
+          modal('MOVES', [playbookText()], [['GOT IT', resume, 'pri']]),
       ],
       [
         online ? 'FORFEIT' : 'QUIT GAME',
