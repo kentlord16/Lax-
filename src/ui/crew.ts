@@ -8,6 +8,7 @@ import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, TRAIT_MAX, learnTrait, newCustomPla
 import { type Kid, btn, h, modal, mount, roll, scr, seg, toast, topBar } from './dom';
 import { LV_MAX, needFor, progress } from '../level';
 import { soloStage } from './game';
+import { mirror } from './mirror';
 import { levelScreen } from './levels';
 import { lockerBtn } from './locker';
 import { mainMenu } from './menus';
@@ -100,7 +101,8 @@ export function crewScreen() {
         }, { 'aria-label': 'Name' }),
         h('div', { class: 'cwovr' }, h('b', null, overall(p)), h('small', null, 'OVR')),
       ),
-      h(
+      // (room for the pictures: how far he's come can wait)
+      tab === 2 && !p.up ? '' : h(
         'div',
         { class: 'lvrow' + (p.up ? ' up' : '') },
         h('b', null, `LEVEL ${p.lv || 1}`),
@@ -117,6 +119,7 @@ export function crewScreen() {
             onclick: () => {
               audio.play('click');
               tab = i;
+              if (i !== 2) (m.mirror(false), dress());
               drawMan();
               bodyEl.scrollTop = 0;
             },
@@ -228,8 +231,16 @@ export function crewScreen() {
       ),
     );
   const row = (name: string, ...k: Kid[]) => h('div', { class: 'cwset' }, h('span', null, name), ...k);
+  /** Drag it and he grows (or shrinks) as you watch. */
+  const slide = (p: PlayerDef, k: 'build' | 'mass', min: number, max: number, was: number) =>
+    h('input', { type: 'range', min, max, step: 0.02, value: p.look[k] ?? was, 'aria-label': k === 'build' ? 'Height' : 'Weight', oninput: (e: Event) => {
+      p.look[k] = +(e.target as HTMLInputElement).value;
+      m.looks(p.look, false);
+      if (pic) portrait(pic, crew, sel);
+    }, onchange: persist });
   const two = (a: Kid, b: Kid) => h('div', { class: 'cwtwo' }, a, b);
-  const look = (p: PlayerDef): Kid[] => [
+  const look = (): Kid[] => [mirror({ crew, slot: sel, stage: m, saved, body: build })];
+  const build = (p: PlayerDef): Kid[] => [
     sel < 5
       ? row('PLAYS', seg([['FORWARD', 'F'], ['TRANSITION', 'T'], ['DEFENCE', 'D']] as [string, string][], p.pos, (v) => {
           p.pos = v as PlayerDef['pos'];
@@ -241,14 +252,10 @@ export function crewScreen() {
         p.hand = v as 1 | -1;
         saved();
       })),
-      row('BUILD', h('input', { type: 'range', min: 0.9, max: 1.18, step: 0.02, value: p.look.build, oninput: (e: Event) => ((p.look.build = +(e.target as HTMLInputElement).value), pic && portrait(pic, crew, sel)), onchange: persist })),
+      row('GLOVES', sw(GLOVES, p.look.gloves, (i) => (p.look.gloves = i))),
     ),
-    row('HAIR', seg([['SHORT', 0], ['FLOW', 1], ['LONG', 2], ['BEARD', 3]] as [string, number][], p.look.hair | 0, (i) => {
-      p.look.hair = i;
-      saved();
-    })),
+    two(row('HEIGHT', slide(p, 'build', 0.9, 1.18, 1)), sel < 5 ? row('WEIGHT', slide(p, 'mass', -1, 1, 0)) : row('HELMET', sw(HELMETS, p.look.helmet, (i) => (p.look.helmet = i)))),
     row('SKIN', sw(SKIN, p.look.skin, (i) => (p.look.skin = i))),
-    two(row('HELMET', sw(HELMETS, p.look.helmet, (i) => (p.look.helmet = i))), row('GLOVES', sw(GLOVES, p.look.gloves, (i) => (p.look.gloves = i)))),
   ];
 
   // ---- who's waiting for his spot

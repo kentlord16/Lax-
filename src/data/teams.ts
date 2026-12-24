@@ -1,6 +1,7 @@
 // Fictional crews and the player generator. Everything here is made up.
 import { bestTrait, type Trait } from '../sim/traits';
-import type { Attrs, PlayerDef, TeamDef } from '../sim/types';
+import type { Attrs, Look, PlayerDef, TeamDef } from '../sim/types';
+import { HAIR, rollLook, TOP, type Style as Dress } from './looks';
 
 const FIRST = [
   'Dez', 'Marcus', 'Tyler', 'Jax', 'Cody', 'Owen', 'Remy', 'Kai', 'Luca', 'Nash', 'Theo', 'Bo', 'Rhys', 'Cole', 'Mateo',
@@ -105,9 +106,26 @@ export function genPlayer(r: () => number, pos: PlayerDef['pos'], base: number, 
     pos,
     hand: r() < 0.5 ? 1 : -1,
     a: genAttrs(r, pos, base, style),
-    look: { skin: Math.floor(r() * 6), build: 0.94 + r() * 0.16 + (pos === 'D' ? 0.05 : 0), helmet: 0, gloves: Math.floor(r() * 3), hair: Math.floor(r() * 4) },
+    look: face({ skin: Math.floor(r() * 6), build: 0.94 + r() * 0.16 + (pos === 'D' ? 0.05 : 0), helmet: 0, gloves: Math.floor(r() * 3) }, Math.floor(r() * 4) + num * 4),
   };
 }
+
+/** Everything above his neck comes off its own dice, so the rolls that make him as a player never move. */
+const face = (l: Pick<Look, 'skin' | 'build' | 'helmet' | 'gloves'>, seed: number, st?: Dress) => rollLook(mulberry(seed * 7919 + 17), l, st);
+
+/** How each crew turns up, and what its best man looks like. */
+const DRESS: Record<string, Dress & { star: Partial<Look> }> = {
+  rats: { top: { CAP: 4, BARE: 2, BEANIE: 1, LID: 2 }, star: { top: TOP.CAP, hair: HAIR.BUZZ, beard: 1, face: 1, paint: 1 } },
+  dogs: { top: { BAND: 4, BARE: 3, LID: 2 }, star: { top: TOP.BAND, hair: HAIR.LOCKS, beard: 2, face: 0 } },
+  wreck: { top: { LID: 4, BEANIE: 3, BARE: 2 }, beard: 1.8, star: { top: TOP.BARE, hair: HAIR.BALD, beard: 3, face: 2, build: 1.15 } },
+  ghosts: { top: { BEANIE: 2, BARE: 3, LID: 2 }, mask: 0.55, star: { top: TOP.BARE, hair: HAIR.FLOW, dye: 3, eyes: 2, beard: 0, face: 1 } },
+  bulls: { top: { BARE: 4, BAND: 2, LID: 3 }, paint: [1, 0.6], beard: 1.4, star: { top: TOP.BARE, hair: HAIR.HAWK, dye: 2, beard: 4, face: 2, paint: 1 } },
+  vipers: { top: { BARE: 4, CAP: 2, LID: 3 }, shades: 0.45, paint: [2, 0.3], star: { top: TOP.BARE, hair: HAIR.BUN, eyes: 1, beard: 2, face: 1 } },
+  shift: { top: { BEANIE: 5, RAG: 2, LID: 3 }, paint: [3, 0.25], star: { top: TOP.BEANIE, hair: HAIR.ROWS, beard: 1, face: 0, paint: 3 } },
+  kings: { top: { BAND: 2, BARE: 3, RAG: 2 }, shades: 0.3, star: { top: TOP.CROWN, hair: HAIR.ROWS, eyes: 1, beard: 2, face: 0 } },
+  barn: { top: { BUCKET: 3, CAP: 3, LID: 3, BARE: 1 }, beard: 2.2, star: { top: TOP.CAP, hair: HAIR.FLOW, dye: 3, beard: 3, face: 2 } },
+  synd: { top: { RAG: 3, BARE: 2, LID: 3 }, shades: 0.4, paint: [4, 0.2], star: { top: TOP.BARE, hair: HAIR.BALD, eyes: 1, beard: 3, face: 0 } },
+};
 
 interface Seed {
   id: string;
@@ -150,6 +168,13 @@ function buildTeam(sd: Seed, i: number): TeamDef {
     });
   }
   giveTraits(roster, sd);
+  const dress = DRESS[sd.id];
+  roster.forEach((p, k) => {
+    p.look = face(p.look, p.num + 100 * (i + 1) + k, dress);
+    // the ones who hit are tall and thick, the ones who fly are neither
+    if (p.pos !== 'G') p.look.build = Math.max(0.9, Math.min(1.18, 1 + (p.a.tgh - p.a.spd) * 0.0045 + (p.look.build - 1.03) * 0.7));
+    if (sd.star?.[1] === k) p.look = { ...p.look, eyes: 0, paint: 0, dye: 0, ...dress.star };
+  });
   return { id: sd.id, name: sd.name, abbr: sd.abbr, hood: sd.hood, c1: sd.c1, c2: sd.c2, c3: sd.c3, roster, blurb: sd.blurb, cut: sd.cut, lid: sd.lid };
 }
 
@@ -177,6 +202,8 @@ export function starterCrew(seed: number): TeamDef {
   const r = mulberry(seed);
   const used = new Set<number>();
   const roster = POS.map((pos, k) => genPlayer(r, pos, 64, 'balanced', `my-${k}`, used));
+  // five different heads to pick each other out by
+  roster.forEach((p, k) => Object.assign(p.look, { top: [TOP.BAND, TOP.CAP, TOP.BARE, TOP.BARE, TOP.LID, TOP.LID][k], eyes: 0, dye: 0, face: (seed + k) % 3 }));
   return { id: 'mine', name: 'Concrete Crew', abbr: 'YOU', hood: 'Your block', c1: '#1f6feb', c2: '#f5f5f5', c3: '#0b0d12', roster, blurb: 'Your crew. Build it up.' };
 }
 

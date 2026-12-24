@@ -9,7 +9,8 @@ import { CUP_LEVELS, Cup, ME, ROUND_NAMES, holderOf, myTie, newCup, recordMine }
 import { Foe, Perk, Run, RunSave, bankGame, daySeed, newRun, newRunSave, newlyOpen, winPay } from './run';
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
-import { TEAMS, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
+import { faceId, fixLook, putOn, rollLook } from './data/looks';
+import { TEAMS, genAttrs, mulberry, overall, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { MOVES } from './moves';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
@@ -126,6 +127,11 @@ export interface Save {
   ball?: string;
   blasts?: string[];
   blast?: string;
+  /** Hats and face paint found, for anybody in the crew to wear. */
+  tops?: number[];
+  faces?: string[];
+  /** Which of the crew is you (his id): the face on the home screen, the one the game keeps an eye on. */
+  me?: string;
   fresh?: string[];
 }
 
@@ -175,6 +181,8 @@ function load(): Save {
         s.q60 = true;
         if (s.last?.qlen === 120) s.last.qlen = 60;
       }
+      // (bare heads came later: men from before that get a haircut to go with what they had)
+      for (const p of [...(s.crew?.roster || []), ...(s.bench || [])]) p.look = fixLook(p.look, p.num);
       return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals } };
     }
   } catch {
@@ -264,7 +272,7 @@ export function newCustomPlayer(pos: PlayerDef['pos']): PlayerDef {
     pos,
     hand: 1,
     a,
-    look: { skin: Math.floor(Math.random() * 6), build: 1, helmet: 0, gloves: 0, hair: 0 },
+    look: rollLook(Math.random, { skin: Math.floor(Math.random() * 6), build: 1, helmet: 0, gloves: 0 }, { top: { BARE: 4, CAP: 2, BAND: 1, LID: 2 }, shades: 0, mask: 0 }),
     custom: true,
   };
 }
@@ -869,23 +877,40 @@ function bagWin() {
 export const bagsWaiting = () => save.bags?.length || 0;
 export const winsToBag = () => toNextBag(save.wd, today());
 
-const shelf = (k: GearKind): (string | number)[] => (k === 'cut' ? (save.cuts ||= []) : k === 'lid' ? (save.lids ||= []) : k === 'head' ? (save.heads ||= []) : k === 'ball' ? (save.balls ||= []) : k === 'trail' ? (save.trails ||= []) : (save.blasts ||= []));
-const key = (g: Gear) => (g.k === 'cut' || g.k === 'lid' ? +g.id : g.id);
+const shelf = (k: GearKind): (string | number)[] => (k === 'cut' ? (save.cuts ||= []) : k === 'top' ? (save.tops ||= []) : k === 'face' ? (save.faces ||= []) : k === 'lid' ? (save.lids ||= []) : k === 'head' ? (save.heads ||= []) : k === 'ball' ? (save.balls ||= []) : k === 'trail' ? (save.trails ||= []) : (save.blasts ||= []));
+const key = (g: Gear) => (g.k === 'cut' || g.k === 'lid' || g.k === 'top' ? +g.id : g.id);
+
+/** Your man: the one you made, or your best runner until you have. */
+export function myMan(): number {
+  const r = save.crew.roster;
+  const i = save.me ? r.findIndex((p) => p.id === save.me) : -1;
+  if (i >= 0 && i < 5) return i;
+  let best = 0;
+  for (let k = 1; k < 5; k++) if (overall(r[k]) > overall(r[best])) best = k;
+  return best;
+}
+const KING = TEAMS.findIndex((t) => t.id === 'kings');
 
 export function owns(g: Gear): boolean {
-  return g.from === 'free' || wearing(g.k) === g.id || shelf(g.k).includes(key(g));
+  return g.from === 'free' || (g.from === 'king' && save.circuit > KING) || (g.k !== 'top' && g.k !== 'face' && wearing(g.k) === g.id) || shelf(g.k).includes(key(g));
 }
 /** What's on: jersey and helmet designs belong to the crew, the rest to you. */
 export function wearing(k: GearKind): string {
   if (k === 'cut') return String(save.crew.cut ?? 0);
   if (k === 'lid') return String(save.crew.lid ?? 0);
+  if (k === 'top') return String(save.crew.roster[myMan()].look.top);
+  if (k === 'face') return faceId(save.crew.roster[myMan()].look);
   return (k === 'head' ? save.head : k === 'ball' ? save.ball : k === 'trail' ? save.trail : save.blast) || 'std';
 }
 /** All of it, for dressing somebody. */
-export const kit = () => ({ cut: save.crew.cut ?? 0, lid: save.crew.lid ?? 0, head: save.head, ball: save.ball, trail: save.trail });
+export const kit = () => ({ roster: save.crew.roster, cut: save.crew.cut ?? 0, lid: save.crew.lid ?? 0, head: save.head, ball: save.ball, trail: save.trail });
 export function wearGear(g: Gear) {
   if (g.k === 'cut') save.crew.cut = +g.id;
   else if (g.k === 'lid') save.crew.lid = +g.id;
+  else if (g.k === 'top' || g.k === 'face') {
+    const p = save.crew.roster[myMan()];
+    p.look = putOn(p.look, g.k, g.id);
+  }
   else if (g.k === 'head') save.head = g.id;
   else if (g.k === 'ball') save.ball = g.id;
   else if (g.k === 'trail') save.trail = g.id;

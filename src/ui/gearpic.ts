@@ -1,11 +1,11 @@
 // A picture of anything in the locker, for a tile or a card: jerseys and lids on one of your own crew, the ball as a
 // ball, and a sign for what goes off when you score.
 import { Gear, Rar, ballById, headById, trailById } from '../data/gear';
+import { TOP, putOn } from '../data/looks';
 import { ballPic, headPic, trailPic } from '../game/gearfx';
 import { portrait } from '../game/render';
-import { save } from '../store';
+import { myMan, save } from '../store';
 import { h } from './dom';
-import { bestMan } from './game';
 
 export const RARITY = ['', 'PRO', 'ELITE', 'LEGEND'];
 export const RAR_CSS: Record<Rar, string> = { 0: '#aeb6c2', 1: '#3da5ff', 2: '#c06bff', 3: '#ffc832' };
@@ -87,15 +87,22 @@ export function gearPic(g: Gear, who?: number): HTMLElement {
     return cv;
   }
   const cv = h('canvas', { class: 'gkit ' + g.k });
-  const team = { ...save.crew, [g.k]: +g.id };
+  const at = who ?? myMan();
+  if (g.k === 'top' || g.k === 'face') {
+    const roster = save.crew.roster.map((p, i) => (i === at ? { ...p, look: putOn(g.k === 'face' && p.look.top === TOP.LID ? { ...p.look, top: TOP.BARE } : p.look, g.k as 'top' | 'face', g.id) } : p));
+    soon(() => cv.isConnected && portrait(cv, { ...save.crew, roster }, at, false, false, 0.5, 'mug'));
+    return cv;
+  }
+  // (nobody shows off a lid with a cap on)
+  const team = { ...save.crew, roster: g.k === 'lid' ? save.crew.roster.map((p) => ({ ...p, look: { ...p.look, top: TOP.LID } })) : save.crew.roster, [g.k]: +g.id };
   // the shirt from behind, name and number up; the lid from the front corner
-  soon(() => cv.isConnected && portrait(cv, team, who ?? bestMan(), false, false, g.k === 'lid' ? 0.62 : Math.PI + 0.42, g.k === 'lid' ? 'lid' : 'shirt'));
+  soon(() => cv.isConnected && portrait(cv, team, at, false, false, g.k === 'lid' ? 0.62 : Math.PI + 0.42, g.k === 'lid' ? 'lid' : 'shirt'));
   return cv;
 }
 
 /** One a frame, so a whole rail of them doesn't hold anything up. */
 const queue: (() => void)[] = [];
-function soon(f: () => void) {
+export function soon(f: () => void) {
   if (queue.push(f) > 1) return;
   const step = () => {
     queue[0]?.();

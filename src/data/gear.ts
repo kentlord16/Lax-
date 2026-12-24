@@ -2,6 +2,7 @@
 // you score. Cosmetic only, and only on your own side (the other end sees their own). Earned from gear bags, the Street
 // Pass and BLOCK PARTY; nothing here is ever for sale.
 import { CUT_NAMES } from '../game/crew3';
+import { EYEWEAR, PAINTS, TOP, TOPS } from './looks';
 
 export interface Trail {
   id: string;
@@ -106,21 +107,21 @@ export const blastById = (id?: string) => BLASTS.find((t) => t.id === id) || BLA
 
 // ---------------------------------------------------------------- the locker
 
-export type GearKind = 'cut' | 'lid' | 'head' | 'ball' | 'trail' | 'blast';
+export type GearKind = 'cut' | 'top' | 'face' | 'lid' | 'head' | 'ball' | 'trail' | 'blast';
 /** 0 everybody's, 1 pro, 2 elite, 3 legend. */
 export type Rar = 0 | 1 | 2 | 3;
 export interface Gear {
   k: GearKind;
-  /** Jerseys and lids go by number ('3'), the rest by name. */
+  /** Jerseys, lids and hats go by number ('3'), what's on his face by e1 (shades) or p2 (paint), the rest by name. */
   id: string;
   name: string;
   r: Rar;
   /** Where it comes from. */
-  from: 'free' | 'bag' | 'pass' | 'party';
+  from: 'free' | 'bag' | 'pass' | 'party' | 'king';
 }
 
-export const KIND_NAME: Record<GearKind, string> = { cut: 'JERSEY', lid: 'HELMET', head: 'STICK', ball: 'BALL', trail: 'SHOT TRAIL', blast: 'GOAL BLAST' };
-export const KINDS: GearKind[] = ['cut', 'lid', 'head', 'ball', 'trail', 'blast'];
+export const KIND_NAME: Record<GearKind, string> = { cut: 'JERSEY', top: 'HEADWEAR', face: 'FACE', lid: 'HELMET PAINT', head: 'STICK', ball: 'BALL', trail: 'SHOT TRAIL', blast: 'GOAL BLAST' };
+export const KINDS: GearKind[] = ['cut', 'top', 'face', 'lid', 'head', 'ball', 'trail', 'blast'];
 
 const g = (k: GearKind, from: Gear['from'], r: Rar, ids: string[], name: (id: string) => string): Gear[] => ids.map((id) => ({ k, id, name: name(id), r, from }));
 const cn = (id: string) => CUT_NAMES[+id];
@@ -129,12 +130,23 @@ const tn = (id: string) => trailById(id).name;
 const hn = (id: string) => headById(id).name;
 const bn = (id: string) => ballById(id).name;
 const xn = (id: string) => blastById(id).name;
+const on = (id: string) => TOPS[+id].name;
+const fn = (id: string) => (id === 'e0' ? 'NOTHING' : id[0] === 'e' ? EYEWEAR[+id[1]].name : PAINTS[+id[1]]);
 
 export const GEAR: Gear[] = [
   ...g('cut', 'free', 0, ['0'], cn),
   ...g('cut', 'bag', 1, ['1', '2', '4', '5'], cn),
   ...g('cut', 'bag', 2, ['3', '6', '7'], cn),
   ...g('cut', 'party', 2, ['10', '8', '11', '9'], cn),
+  // on your own man in here; anybody in MY CREW can wear whatever you've got
+  ...g('top', 'free', 0, [TOP.LID, TOP.BARE, TOP.CAP, TOP.BAND].map(String), on),
+  ...g('top', 'bag', 1, [TOP.BEANIE, TOP.RAG].map(String), on),
+  ...g('top', 'bag', 2, [String(TOP.BUCKET)], on),
+  ...g('top', 'king', 3, [String(TOP.CROWN)], on),
+  ...g('face', 'free', 0, ['e0', 'p1'], fn),
+  ...g('face', 'bag', 1, ['e1', 'p2', 'p6'], fn),
+  ...g('face', 'bag', 2, ['e2', 'p3', 'p5'], fn),
+  ...g('face', 'bag', 3, ['p4'], fn),
   ...g('lid', 'free', 0, ['0'], ln),
   ...g('lid', 'bag', 1, ['1', '2', '3'], ln),
   ...g('lid', 'bag', 2, ['4', '6'], ln),

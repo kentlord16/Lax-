@@ -9953,3 +9953,205 @@ video.reel {
 .plgo .btn span {
   text-align: center;
 }
+
+/* the mirror: pick a man's looks off pictures of him */
+.mir {
+  flex: 1 !important;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mirtabs {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+.mirtabs button {
+  flex: 1;
+  height: 27px;
+  border: 0;
+  cursor: pointer;
+  background: rgba(24, 25, 30, 0.8);
+  color: #b9bdc7;
+  font: 400 12px var(--head);
+  letter-spacing: 1px;
+}
+.mirtabs button.on {
+  background: var(--y);
+  color: #101114;
+}
+.mirline {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+.mirline b {
+  font: 400 17px/1 var(--head);
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+.mirline span {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #b9bdc7;
+}
+.mirdice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border: 0;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: 400 11.5px var(--head);
+  letter-spacing: 0.8px;
+}
+.mirdice span {
+  color: inherit !important;
+  font-size: inherit !important;
+}
+.mirdice svg {
+  width: 17px;
+  height: 17px;
+}
+.mirdice:active svg {
+  transform: rotate(200deg) scale(1.2);
+  transition: transform 0.12s;
+}
+.mirgrid {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  grid-auto-rows: max-content;
+  gap: 4px;
+  touch-action: pan-y;
+}
+.mirgrid::-webkit-scrollbar {
+  display: none;
+}
+.mt::before {
+  content: '';
+  display: block;
+  padding-top: 100%;
+}
+.mt {
+  position: relative;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--c1) 46%, #2a2d36), #14151a 78%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+.mt canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mt.on {
+  box-shadow: inset 0 0 0 2.5px var(--y);
+}
+.mt.on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2.5px var(--y);
+}
+.mt.no canvas {
+  filter: grayscale(0.85) brightness(0.62);
+}
+.mt.at canvas {
+  filter: none;
+}
+.mt.no.at::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--rc);
+}
+.mt .mlock {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 19px;
+  height: 19px;
+  padding: 3px;
+  background: var(--rc);
+  color: #101114;
+}
+.mt .mlock svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mt:active canvas {
+  transform: scale(1.06);
+}
+.mircols {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mircols:empty {
+  display: none;
+}
+.mircols > span {
+  font: 400 11px var(--head);
+  letter-spacing: 1px;
+  color: #a4a9b4;
+}
+.mircols .swatches {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+.mircols .swatches button {
+  flex: 1;
+  min-width: 0;
+  max-width: 40px;
+  height: 25px;
+}
+.mirbody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  touch-action: pan-y;
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .mirtabs button {
+    height: 36px;
+    font-size: 15px;
+  }
+  .mirgrid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 6px;
+  }
+  .mirline b {
+    font-size: 23px;
+  }
+  .mirline span {
+    font-size: 13.5px;
+  }
+  .mirdice {
+    height: 34px;
+    font-size: 14px;
+  }
+  .mircols .swatches button {
+    height: 34px;
+  }
+}

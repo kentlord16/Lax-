@@ -1,4 +1,5 @@
 // Client side of the online lobby (see server/server.mjs).
+import { fixLook } from '../data/looks';
 import { TRAITS, isTrait } from '../sim/traits';
 import type { TeamDef } from '../sim/types';
 import type { NetLink } from './match';
@@ -200,13 +201,7 @@ export function sanitizeTeam(t: any): TeamDef | null {
           tgh: num(p?.a?.tgh, 40, 99, 70),
           gk: num(p?.a?.gk, 40, 99, 70),
         },
-        look: {
-          skin: Math.round(num(p?.look?.skin, 0, 5, 2)),
-          build: num(p?.look?.build, 0.9, 1.2, 1),
-          helmet: Math.round(num(p?.look?.helmet, 0, 3, 0)),
-          gloves: Math.round(num(p?.look?.gloves, 0, 2, 0)),
-          hair: Math.round(num(p?.look?.hair, 0, 3, 0)),
-        },
+        look: fixLook(p?.look, i * 3 + 2),
       })),
     };
   } catch {

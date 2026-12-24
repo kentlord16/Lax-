@@ -67,7 +67,7 @@ describe('gear bags', () => {
     const ids = GEAR.map((g) => g.k + ':' + g.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const g of GEAR) expect(g.name, g.k + g.id).toBeTruthy();
-    for (const k of KINDS) expect(GEAR.filter((g) => g.k === k && g.from === 'free')).toHaveLength(1);
+    for (const k of KINDS) expect(GEAR.filter((g) => g.k === k && g.from === 'free').length, k).toBeGreaterThan(0);
     expect(REWARDS).toHaveLength(PASS_TIERS);
     for (const x of REWARDS) if (x.k === 'trail' || x.k === 'head') expect(gearOf(x.k, x.id)?.from).toBe('pass');
     for (const g of GEAR.filter((q) => q.from === 'pass')) expect(REWARDS.some((x) => x.k === g.k && 'id' in x && x.id === g.id)).toBe(true);

@@ -12,9 +12,11 @@ import { soloStage } from './game';
 import { RARITY, RAR_CSS, bagIcon, gearPic } from './gearpic';
 
 type Tab = GearKind | 'celly';
-const TABS: [Tab, string][] = [...KINDS.map((k) => [k, { cut: 'JERSEY', lid: 'HELMET', head: 'STICK', ball: 'BALL', trail: 'TRAIL', blast: 'BLAST' }[k]] as [Tab, string]), ['celly', 'CELLY']];
+const TABS: [Tab, string][] = [...KINDS.map((k) => [k, { cut: 'JERSEY', top: 'HAT', face: 'FACE', lid: 'HELMET', head: 'STICK', ball: 'BALL', trail: 'TRAIL', blast: 'BLAST' }[k]] as [Tab, string]), ['celly', 'CELLY']];
 const ICONS: Record<Tab, string> = {
   cut: 'M8 3L3 6.500l2 4L7 9.500V21h10V9.500l2 1 2-4L16 3c-1 1.800-2.400 2.600-4 2.600S9 4.800 8 3z',
+  top: 'M4 14c0-6 3.500-9 8-9s8 3 8 9M4 14h16M4 14c-2 .5-3 2-3 4 3-1.500 6-2 9-2M12 5v4',
+  face: 'M5 5h14v7c0 5-3 8-7 8s-7-3-7-8zM8 10h2.500M13.500 10H16M9.500 15.500c1.500 1 3.500 1 5 0',
   lid: 'M4 14a8 8 0 0 1 16-1v2h-5l-1-3H4zM4 14v3l4 3M8 20v-6M14 15v5M20 15l-2 5H8M8 17h11',
   head: 'M9 3c4-1.500 8 1 8 6 0 4-3 6-6 7l-1.500 5M9 3c-3 1-4 4-3 7 1 2.500 3 4 5 6M8.500 6.500l6 6M12 4.500l-5 5.500M15.500 7l-6 6.500',
   ball: 'M12 3a9 9 0 1 0 .1 0zM4 9c4 2.500 12 2.500 16 0M4 15.500c4-2.500 12-2.500 16 0',
@@ -28,6 +30,7 @@ let tab: Tab = 'cut';
 export function whence(g: Gear): [string, string] {
   if (g.from === 'pass') return [`TIER ${REWARDS.findIndex((r) => r.k === g.k && 'id' in r && r.id === g.id) + 1}`, 'Comes with the Street Pass this month.'];
   if (g.from === 'party') return [`${PARTY_CUTS.find((c) => String(c.cut) === g.id)?.n ?? ''} PARTY WINS`, `BLOCK PARTY wins, all told. You have ${save.party?.wins ?? 0}.`];
+  if (g.from === 'king') return ['BEAT THE KINGS', 'Take the Rooftop Kings’ block on the map and the crown is yours.'];
   return ['GEAR BAG', 'Turns up in gear bags: your 1st, 4th and 8th win of the day.'];
 }
 
@@ -66,8 +69,11 @@ export function lockerScreen(back: () => void, first?: Tab) {
   /** Back to what's really being worn, before looking at something else. */
   const redress = () => m.wears(kit());
 
+  /** What goes on his head is looked at up close. */
+  const close = (k: Tab) => k === 'top' || k === 'face' || k === 'lid';
   const draw = () => {
     redress();
+    m.mirror(close(tab));
     if (tab === 'celly') return drawCelly();
     const k = tab;
     const items = GEAR.filter((g) => g.k === k);
@@ -88,7 +94,7 @@ export function lockerScreen(back: () => void, first?: Tab) {
       if (have) wearGear(g);
       redress();
       m.tryOn(g.k, g.id);
-      if (g.k !== 'trail' && g.k !== 'ball') m.show();
+      if (g.k !== 'trail' && g.k !== 'ball' && !close(k)) m.show();
       audio.play(have ? 'confirm' : 'click');
       if (have) audio.buzz(15);
       const what = [RARITY[g.r], KIND_NAME[g.k]].filter(Boolean).join(' ');

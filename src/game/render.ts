@@ -1,5 +1,6 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
 import { TRAILS, Trail } from '../data/gear';
+import { crownOf } from '../data/looks';
 import { shortName } from '../data/teams';
 import { LEAP_MAX, leapU, leapZ } from '../sim/air';
 import { RATTLED, ppState } from '../sim/sim';
@@ -880,7 +881,7 @@ export class Renderer {
     const fy = Math.sin(p.face);
     const skin = SKIN[def.look.skin % 6];
     const grit = s.gritT[p.team] > 0;
-    const helmet = def.look.helmet === 1 ? '#f1f1f1' : def.look.helmet === 2 ? '#17181c' : def.look.helmet === 3 ? '#c9ced6' : kit.c1;
+    const helmet = crownOf(def.look, p.gk, kit, skin, '#2a211b');
     const glove = def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2;
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -3387,8 +3388,8 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
   }
   const st = studio;
   if (st.gl.lost) return false;
-  // (the jersey and lid designs are looked up as he's drawn, so a rail of them can share one scene)
-  const key = JSON.stringify({ ...team, cut: 0, lid: 0 }) + JSON.stringify(kit || '');
+  // (jersey, lid and looks are read as he's drawn, so a rail of them can share one scene: only what's printed on the shirts matters)
+  const key = JSON.stringify([team.id, team.name, team.abbr, team.c1, team.c2, team.c3, team.roster.map((p) => [p.name, p.num]), kit]);
   if (!st.sc || st.key !== key) {
     st.sc?.dispose();
     st.sc = new Scene3(st.gl, ARENAS[0], [team, team], kit ? [kit, kit] : makeKits([team, team]), new Fx(), true);

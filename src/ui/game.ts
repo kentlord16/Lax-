@@ -28,7 +28,7 @@ import { starText } from '../turf';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { DIVS, ordinal, rankOf, standings } from '../league';
-import { Challenge, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, mendStreak, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
+import { Challenge, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, root, scr, seg, sting, toast } from './dom';
@@ -255,13 +255,8 @@ function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: A
   if (import.meta.env.DEV) (window as any).__m = cur;
 }
 
-/** Your best runner. */
-export function bestMan() {
-  const c = save.crew;
-  let best = 0;
-  for (let k = 1; k < 5; k++) if (overall(c.roster[k]) > overall(c.roster[best])) best = k;
-  return best;
-}
+/** Your man. */
+export const bestMan = myMan;
 const anyFloor = () => ARENAS[Math.floor(Math.random() * ARENAS.length)];
 /** Somebody from your crew on his own out there, to dress up or cheer on (a copy: nothing sticks until it's saved), with
  *  a gear bag in front of him if there's one to open. The match is handed back so the screen can run it. */

@@ -3,7 +3,8 @@
 #   python crew.py -- sculpt <work dir> [sk|gk]      simulate the cloth and save the sculpts (a minute each)
 #   python crew.py -- game <work dir> [sk|gk]        light meshes, unwrap, bake (about a minute each)
 #   python crew.py -- again <work dir> [sk|gk]       weights only, from the last bake (seconds)
-#   python crew.py -- extras <work dir>              face, hair, sticks
+#   python crew.py -- extras <work dir>              hair under a lid, sticks
+#   (python heads.py -- build <work dir>/mesh_h0.npz 0 4, and 1 2 3: bare heads and what goes on them)
 #   python crew.py -- pack <work dir> <out.bin>      write the game's file
 import json, math, os, struct, sys, time
 import bpy, bmesh
@@ -12,7 +13,6 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from shape import *
 import skater, lids
-import face as facemod
 
 BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick',
          'capL', 'capR', 'slvL', 'slvR']   # the shoulder of the jersey (halfway round to the arm) and its sleeve
@@ -595,7 +595,7 @@ def gather(ob, key, J, pre_at, side=1):
         sg = np.empty(nl, 'f'); me.loops.foreach_get('bitangent_sign', sg)
         U = np.empty(nl * 2, 'f'); me.uv_layers[0].data.foreach_get('uv', U); U = U.reshape(-1, 2)
     else:
-        T = np.zeros((nl, 3), 'f'); T[:, 0] = 1; sg = np.zeros(nl, 'f'); U = np.zeros((nl, 2), 'f') - 1
+        T = np.zeros((nl, 3), 'f'); sg = np.zeros(nl, 'f'); U = np.zeros((nl, 2), 'f') - 1
     if side < 0:
         N = N * np.array([1, 1, -1]); T = T * np.array([1, 1, -1]); sg = -sg
     cd = codes(ob)
@@ -687,14 +687,16 @@ def rest_bones(J):
 def rec(V):
     """32 bytes a vertex: pos i16x3, loose u8, shade u8, normal i8x3, code u8, tangent i8x4, bones u8x4, weights u8x4, map uv u16x2, paint i16x2."""
     n = len(V)
-    W = V[:, 16:]
+    W = V[:, 16:16 + len(BONES)]
     top = np.argsort(-W, 1)[:, :4]
     w = np.take_along_axis(W, top, 1); w = w / np.maximum(1e-6, w.sum(1, keepdims=True))
     wq = np.round(w * 255).astype('i'); wq[:, 0] += 255 - wq.sum(1)
     top = np.where(wq > 0, top, 0)
     a = np.zeros(n, dtype=[('p', '<i2', 3), ('l', 'u1'), ('o', 'u1'), ('n', 'i1', 3), ('c', 'u1'), ('t', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4), ('u', '<u2', 2), ('ab', '<i2', 2)])
     a['p'] = np.clip(np.round(V[:, :3] * 2048), -32767, 32767)
-    a['l'] = np.round(np.clip(V[:, 13], 0, 1) * 255); a['o'] = 255
+    a['l'] = np.round(np.clip(V[:, 13], 0, 1) * 255)
+    # (bare heads bring their own shade in one more column; the rest have theirs in a map)
+    a['o'] = np.round(np.clip(V[:, 16 + len(BONES)], 0, 1) * 255) if V.shape[1] > 16 + len(BONES) else 255
     a['n'] = np.round(V[:, 3:6] * 127); a['c'] = V[:, 12]
     a['t'][:, :3] = np.round(V[:, 6:9] * 127); a['t'][:, 3] = np.where(V[:, 9] < 0, -127, np.where(V[:, 9] > 0, 127, 0))
     a['b'], a['w'] = top, wq
@@ -714,7 +716,7 @@ def rigid(obs, bone, table, swing=None):
         N = np.empty(nl * 3, 'f'); me.corner_normals.foreach_get('vector', N); N = N.reshape(-1, 3)
         N = np.stack([N[:, 0], N[:, 2], -N[:, 1]], 1)
         V = np.zeros((nl, 16 + len(BONES)))
-        V[:, :3] = P[vi]; V[:, 3:6] = N; V[:, 6] = 1; V[:, 10:12] = (0, 1); V[:, 12] = np.repeat(codes(o), 3)
+        V[:, :3] = P[vi]; V[:, 3:6] = N; V[:, 10:12] = (0, 1); V[:, 12] = np.repeat(codes(o), 3)
         if bone == 'stick': V[:, 14:16] = P[vi][:, :2]
         V[:, 16 + BI[bone]] = 1
         if swing: V[:, 13] = smooth01(-P[vi][:, 1], -swing[0], -swing[1]) ** 1.5
@@ -723,10 +725,9 @@ def rigid(obs, bone, table, swing=None):
 
 
 def extras(work):
-    """The close-up face, hair that shows under the lid, and both kinds of stick."""
+    """Hair that shows under the lid, and both kinds of stick."""
     import hair as hairmod, stick as stickmod
     out = {}
-    fresh(); out['face'] = rigid(facemod.face(skater.HY), 'head', [SKIN, EYE, IRIS, BROW, LIPS, BLACK])
     for nm, f in (('hair_short', lambda: hairmod.flow(lids.HC, .42)), ('hair_long', lambda: hairmod.flow(lids.HC, .85)), ('hair_beard', lambda: hairmod.beard(skater.HY))):
         fresh(); out[nm] = rigid(f(), 'head', [HAIR], None if nm == 'hair_beard' else (lids.HC[1] - .35, lids.HC[1] - 1.05))
     for nm, gk in (('stick_sk', False), ('stick_gk', True)):
@@ -748,7 +749,7 @@ def pack(work, out):
     import gzip, io
     meta = {'order': BONES, 'bones': rest_bones(skater.joints()), 'bonesGk': rest_bones(skater.joints(True)), 'meshes': [], 'maps': []}
     blob, pics = b'', b''
-    for kind in ('sk', 'gk', 'x'):
+    for kind in ('sk', 'gk', 'x', 'h0', 'h1', 'h2', 'h3'):
         if not os.path.exists(f'{work}/mesh_{kind}.npz'): continue
         d = np.load(f'{work}/mesh_{kind}.npz')
         for k in [q[:-2] for q in d.files if q.endswith('_v')]:
@@ -757,7 +758,7 @@ def pack(work, out):
             blob += planes(rec(V), 32)
             i = F.reshape(-1).astype('i4')
             blob += planes(((i - np.concatenate([[0], i[:-1]])) & 65535).astype('<u2').tobytes(), 2)
-        if kind == 'x': continue
+        if kind not in ('sk', 'gk'): continue
         m = np.load(f'{work}/map_{kind}.npz')
         n, ao = m['n'], m['ao']
         q = lambda a: np.clip(np.round(a * 255), 0, 255).astype('u1')

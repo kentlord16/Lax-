@@ -54,7 +54,16 @@ export interface Look {
   build: number; // 0.9 .. 1.15
   helmet: number; // 0 team colour, 1 white, 2 black, 3 chrome
   gloves: number; // 0 team, 1 white, 2 black
+  // from the neck up, all by their places in data/looks.ts
   hair: number;
+  top: number; // helmet, bare head, cap...
+  beard: number;
+  face: number;
+  eyes: number; // shades, or a bandana over his mouth
+  paint: number;
+  dye: number;
+  /** Carrying more (or less) than his toughness says, -1 to 1. */
+  mass?: number;
 }
 
 import type { Mods } from './mods';

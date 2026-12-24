@@ -1,0 +1,185 @@
+// What a man looks like from the neck up: his haircut and beard, what he's got on his head and over his eyes, the
+// paint on his face. The meshes are sculpted by tools/blender/heads.py; stubble, fades, brows and paint are drawn by
+// the shader in game/crew3.ts. Saves and online opponents keep these by number, so only ever add to the ends.
+import type { Look } from '../sim/types';
+
+export interface Hair {
+  name: string;
+  /** His hair with nothing on top of it, and what still hangs out from under a hat or a helmet. */
+  mesh?: string;
+  under?: string;
+  /** How dark the scalp itself is drawn: the top, and the sides. */
+  dark: [number, number];
+}
+
+export const HAIRS: Hair[] = [
+  { name: 'BALD', dark: [0.06, 0.06] },
+  { name: 'BUZZ', dark: [0.74, 0.66] },
+  { name: 'FADE', dark: [0.95, 0.24] },
+  { name: 'CROP', mesh: 'crop', dark: [0.95, 0.42] },
+  { name: 'FLAT TOP', mesh: 'top', dark: [0.95, 0.3] },
+  { name: 'AFRO', mesh: 'fro', dark: [0.95, 0.95] },
+  { name: 'LOCKS', mesh: 'locks', under: 'locks_u', dark: [0.95, 0.95] },
+  { name: 'MOHAWK', mesh: 'hawk', dark: [0.3, 0.2] },
+  { name: 'FLOW', mesh: 'flow', under: 'flow_u', dark: [0.95, 0.95] },
+  { name: 'CURLS', mesh: 'curls', dark: [0.95, 0.34] },
+  { name: 'TOP KNOT', mesh: 'bun', dark: [0.95, 0.95] },
+  { name: 'CORNROWS', mesh: 'rows', under: 'rows_u', dark: [0.5, 0.5] },
+];
+
+export interface Beard {
+  name: string;
+  mesh?: string;
+  /** How much shows on the skin. */
+  dark: number;
+}
+export const BEARDS: Beard[] = [
+  { name: 'CLEAN', dark: 0 },
+  { name: 'STUBBLE', dark: 0.4 },
+  { name: 'GOATEE', mesh: 'goat', dark: 0.16 },
+  { name: 'FULL BEARD', mesh: 'full', dark: 0.95 },
+  { name: 'MOUSTACHE', mesh: 'tache', dark: 0.12 },
+];
+
+/** What's on his head. `over`: it goes over his hair, so only what hangs out below it shows. */
+export interface Top {
+  id: string;
+  name: string;
+  mesh?: string;
+  over?: boolean;
+  /** Pattern on the cloth: 1 bandana print, 2 knitted stripes, 3 camo. */
+  pat?: number;
+}
+export const TOPS: Top[] = [
+  { id: 'lid', name: 'HELMET', over: true },
+  { id: 'bare', name: 'NOTHING' },
+  { id: 'cap', name: 'BACKWARDS CAP', mesh: 'cap', over: true },
+  { id: 'beanie', name: 'BEANIE', mesh: 'beanie', over: true, pat: 2 },
+  { id: 'rag', name: 'BANDANA', mesh: 'rag', over: true, pat: 1 },
+  { id: 'band', name: 'SWEATBAND', mesh: 'band' },
+  { id: 'bucket', name: 'BUCKET HAT', mesh: 'bucket', over: true, pat: 3 },
+  { id: 'crown', name: 'THE CROWN', mesh: 'crown', over: true },
+];
+
+export const EYEWEAR = [
+  { id: 'none', name: 'NOTHING' },
+  { id: 'shades', name: 'SHADES', mesh: 'shades' },
+  { id: 'mask', name: 'BANDIT MASK', mesh: 'mask' },
+] as { id: string; name: string; mesh?: string }[];
+
+/** Face paint, as the shader knows it. */
+export const PAINTS = ['NONE', 'EYE BLACK', 'WAR PAINT', 'THE BANDIT', 'HALF & HALF', 'ONE STRIPE', 'SPLIT CHIN'];
+
+/** Out of a bottle. The first is what he was born with; the last is whatever his crew's second colour is. */
+export const DYES = ['', '#e9d9a0', '#b8321e', '#c9ced2', '#59c8ff', '#ff62b0', '#7ad13a', '#TEAM'];
+
+export const N_FACE = 3;
+/** Places in the lists above that the rest of the game asks for by name. */
+export const TOP = { LID: 0, BARE: 1, CAP: 2, BEANIE: 3, RAG: 4, BAND: 5, BUCKET: 6, CROWN: 7 } as const;
+export const HAIR = { BALD: 0, BUZZ: 1, FADE: 2, CROP: 3, TOP: 4, FRO: 5, LOCKS: 6, HAWK: 7, FLOW: 8, CURLS: 9, BUN: 10, ROWS: 11 } as const;
+
+/** The look he'd have with this out of the locker on. */
+export function putOn(L: Look, k: 'top' | 'face', id: string): Look {
+  if (k === 'top') return { ...L, top: +id };
+  const n = +id[1];
+  return id[0] === 'e' ? { ...L, eyes: n, paint: n ? L.paint : 0 } : { ...L, paint: n, eyes: 0 };
+}
+/** What the locker calls whatever's on his face. */
+export const faceId = (L: Look) => (L.eyes ? 'e' + L.eyes : L.paint ? 'p' + L.paint : 'e0');
+
+/** The meshes on his head, without their level of detail. `lid` when he's in a helmet (goalies always are). */
+export function headgear(L: Look, gk: boolean): { lid: boolean; face: string; on: string[] } {
+  const top = gk ? TOPS[0] : TOPS[L.top] || TOPS[0];
+  const lid = top === TOPS[0];
+  const hair = HAIRS[L.hair] || HAIRS[0];
+  const eye = lid ? undefined : EYEWEAR[L.eyes]?.mesh;
+  const beard = eye === 'mask' ? undefined : BEARDS[L.beard]?.mesh;
+  const on = [top.over ? hair.under : hair.mesh, beard, top.mesh, eye].filter(Boolean) as string[];
+  return { lid, face: 'face_' + 'abc'[L.face % N_FACE], on };
+}
+
+/** For the simple figures: the colour on top of his head, `hair` being his own. */
+export function crownOf(L: Look, gk: boolean, kit: { c1: string; c2: string }, skin: string, hair: string): string {
+  const plain = ['', '#f1f1f1', '#17181c', '#c9ced6'][L.helmet];
+  const t = gk ? TOP.LID : L.top;
+  if (t === TOP.CROWN) return '#f4bd32';
+  if (t !== TOP.BARE && t !== TOP.BAND) return plain || kit.c1;
+  return L.hair === HAIR.BALD ? skin : DYES[L.dye] === '#TEAM' ? kit.c2 : DYES[L.dye] || hair;
+}
+
+const whole = (v: unknown, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(hi, Math.round(v))) : d);
+
+/** A look with nothing missing and nothing out of range. Players from before heads were bare get a haircut to match. */
+export function fixLook(l: Partial<Look> | null | undefined, seed: number): Look {
+  const q = l || {};
+  const s = Math.abs(Math.round(seed)) || 0;
+  const skin = whole(q.skin, 5, s % 6);
+  const base = {
+    skin,
+    build: typeof q.build === 'number' && Number.isFinite(q.build) ? Math.max(0.9, Math.min(1.2, q.build)) : 1,
+    helmet: whole(q.helmet, 3, 0),
+    gloves: whole(q.gloves, 2, 0),
+    ...(typeof q.mass === 'number' && Number.isFinite(q.mass) && q.mass ? { mass: Math.max(-1, Math.min(1, q.mass)) } : {}),
+  };
+  if (q.top === undefined) {
+    // the old four: short, flow, long, beard
+    const was = whole(q.hair, 3, 0);
+    return {
+      ...base,
+      hair: [[HAIR.CROP, HAIR.FADE, HAIR.BUZZ][s % 3], s % 2 ? HAIR.CURLS : HAIR.BUN, skin > 2 ? HAIR.LOCKS : HAIR.FLOW, s % 2 ? HAIR.FADE : HAIR.BALD][was],
+      top: [TOP.BARE, TOP.LID, TOP.CAP, TOP.BARE, TOP.BAND][s % 5],
+      beard: was === 3 ? 3 : [0, 1, 0, 2, 1][(s >> 1) % 5],
+      face: s % N_FACE,
+      eyes: 0,
+      paint: s % 4 === 1 ? 1 : 0,
+      dye: 0,
+    };
+  }
+  return {
+    ...base,
+    hair: whole(q.hair, HAIRS.length - 1, 0),
+    top: whole(q.top, TOPS.length - 1, 0),
+    beard: whole(q.beard, BEARDS.length - 1, 0),
+    face: whole(q.face, N_FACE - 1, 0),
+    eyes: whole(q.eyes, EYEWEAR.length - 1, 0),
+    paint: whole(q.paint, PAINTS.length - 1, 0),
+    dye: whole(q.dye, DYES.length - 1, 0),
+  };
+}
+
+type Odds = Partial<Record<keyof typeof TOP, number>>;
+/** How a crew dresses. */
+export interface Style {
+  top: Odds;
+  /** Chance of shades, and of a bandana over the mouth. */
+  shades?: number;
+  mask?: number;
+  paint?: [number, number];
+  beard?: number;
+}
+
+const pick = <T,>(r: () => number, l: readonly T[]) => l[Math.floor(r() * l.length)];
+
+/** Somebody off the street. `r` is dice; the crew's style leans on them. */
+export function rollLook(r: () => number, had: Pick<Look, 'skin' | 'build' | 'helmet' | 'gloves'>, st: Style = { top: { LID: 2, BARE: 3, CAP: 2, BAND: 1, BEANIE: 1, RAG: 1 } }): Look {
+  const curly = [HAIR.FADE, HAIR.FRO, HAIR.LOCKS, HAIR.ROWS, HAIR.TOP, HAIR.CURLS, HAIR.BUZZ, HAIR.BALD, HAIR.FADE, HAIR.HAWK];
+  const wavy = [HAIR.CROP, HAIR.FLOW, HAIR.BUN, HAIR.CURLS, HAIR.FADE, HAIR.BUZZ, HAIR.CROP, HAIR.HAWK, HAIR.BALD, HAIR.FLOW];
+  const hair = r() < 0.12 ? Math.floor(r() * HAIRS.length) : pick(r, had.skin > 2 ? curly : wavy);
+  let sum = 0;
+  for (const k in st.top) sum += st.top[k as keyof typeof TOP]!;
+  let at = r() * sum;
+  let top: number = TOP.BARE;
+  for (const k in st.top) {
+    at -= st.top[k as keyof typeof TOP]!;
+    if (at < 0) {
+      top = TOP[k as keyof typeof TOP];
+      break;
+    }
+  }
+  const bd = r() / (st.beard ?? 1);
+  const beard = bd < 0.16 ? 3 : bd < 0.34 ? 2 : bd < 0.44 ? 4 : bd < 0.7 ? 1 : 0;
+  const e = r();
+  const eyes = e < (st.shades ?? 0.06) ? 1 : e < (st.shades ?? 0.06) + (st.mask ?? 0.03) ? 2 : 0;
+  const pt = r();
+  return { ...had, hair, top, beard, face: Math.floor(r() * N_FACE), eyes, paint: pt < (st.paint?.[1] ?? 0.2) ? st.paint?.[0] ?? 1 : 0, dye: r() < 0.09 ? 1 + Math.floor(r() * 3) : 0 };
+}

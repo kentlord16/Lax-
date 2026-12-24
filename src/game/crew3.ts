@@ -11,6 +11,7 @@ export const BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shin
 export const C = {
   SKIN: 0, JER: 1, TRIM: 2, SHORTS: 3, SOCK: 4, SHOE: 5, SOLE: 6, GLOVE: 7, HELM: 8, CAGE: 9, PAD: 10, DARK: 11, LACE: 12, PALM: 13,
   ARM: 14, THIRD: 15, HAIR: 16, EYE: 17, IRIS: 18, BROW: 19, LIPS: 20, BLACK: 21, HEAD: 22, STRING: 23, SHAFT: 24, TAPE: 25,
+  FACE: 26, MOUTH: 27, TEETH: 28, WEAR1: 29, WEAR2: 30, LENS: 31,
 } as const;
 export const NB = BONES.length;
 const PAL = NB * 3; // first colour texel
@@ -101,7 +102,10 @@ export const peekCrew = () => ready;
 
 // ---------------------------------------------------------------- shaders
 
-const MAT = [5, 6, 6, 6, 6, 0, 0, 0, 4, 3, 0, 0, 6, 0, 6, 6, 0, 4, 4, 0, 5, 0, 4, 0, 4, 0];
+const MAT = [5, 6, 6, 6, 6, 0, 0, 0, 4, 3, 0, 0, 6, 0, 6, 6, 0, 4, 4, 0, 5, 0, 4, 0, 4, 0, 5, 0, 4, 6, 6, 4];
+/** Meshes of a head are sculpted with the mouth this far open, and a full tangent slot moves a point this many feet. */
+const AJAR = 0.35;
+const JAW = 0.15;
 
 const SKINNING = `
 uniform highp sampler2D uPl; uniform float uRw[${MAXI}]; uniform float uT;
@@ -112,6 +116,10 @@ void bones(int r, vec4 b, vec4 w){
   if (w.y > 0.0) { m0 += texelFetch(uPl, ivec2(i.y, r), 0) * w.y; m1 += texelFetch(uPl, ivec2(i.y + 1, r), 0) * w.y; m2 += texelFetch(uPl, ivec2(i.y + 2, r), 0) * w.y; }
   if (w.z > 0.0) { m0 += texelFetch(uPl, ivec2(i.z, r), 0) * w.z; m1 += texelFetch(uPl, ivec2(i.z + 1, r), 0) * w.z; m2 += texelFetch(uPl, ivec2(i.z + 2, r), 0) * w.z; }
   if (w.w > 0.0) { m0 += texelFetch(uPl, ivec2(i.w, r), 0) * w.w; m1 += texelFetch(uPl, ivec2(i.w + 1, r), 0) * w.w; m2 += texelFetch(uPl, ivec2(i.w + 2, r), 0) * w.w; }
+}
+/** Where a point sits before the bones move it. Bare heads keep in the tangent slot which way each point goes as he opens his mouth. */
+vec3 still(int r, vec3 q, vec4 t){
+  return abs(t.w) > 0.4 ? q : q + t.xyz * ${JAW} * (texelFetch(uPl, ivec2(${KIT + 5}, r), 0).x - ${AJAR});
 }
 vec3 posed(int r, vec3 q, float loose){
   vec4 p = vec4(q, 1.0);
@@ -128,13 +136,13 @@ export const CREW_VS = `
 in vec3 aP; in vec2 aLO; in vec3 aN; in float aCd; in vec4 aT; in vec4 aB; in vec4 aW; in vec2 aM; in vec2 aAB;
 uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow;
 const float ALB = 0.84;
-const float MAT[26] = float[26](${MAT.map((m) => m.toFixed(1)).join(', ')});
+const float MAT[32] = float[32](${MAT.map((m) => m.toFixed(1)).join(', ')});
 out vec3 vN; out vec4 vC; out float vF; out float vD; out vec3 vW; out float vO; out vec2 vMU; out vec2 vAB; out vec4 vTg; out vec3 vRs; flat out int vRow; flat out int vCd;
 ${SKINNING}
 void main(){
   int r = int(uRw[gl_InstanceID] + 0.5);
   bones(r, aB, aW);
-  vec3 w = posed(r, aP / 2048.0, aLO.x);
+  vec3 w = posed(r, still(r, aP / 2048.0, aT), aLO.x);
   int cd = int(aCd + 0.5);
   int z = cd & 31;
   vN = vec3(dot(m0.xyz, aN), dot(m1.xyz, aN), dot(m2.xyz, aN));
@@ -158,7 +166,7 @@ ${SKINNING}
 void main(){
   int r = int(uRw[gl_InstanceID] + 0.5);
   bones(r, aB, aW);
-  gl_Position = uVP * vec4(posed(r, aP / 2048.0, aLO.x), 1.0);
+  gl_Position = uVP * vec4(posed(r, still(r, aP / 2048.0, aT), aLO.x), 1.0);
 }`;
 
 /** Goes in front of the main fragment shader's body: kit designs drawn from where on the cloth a point is. */
@@ -251,6 +259,98 @@ void jersey(int part, vec2 q, inout vec3 c){
   }
   c = mix(c, ink.rgb, ink.a);
 }
+/** A bare head: eyes that look and blink, brows, stubble, a fade, paint. */
+void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
+  vec3 p = vRs - vec3(0.10, 6.40, 0.0);                       // from the middle of his head: forward, up, right
+  float az = abs(p.z);
+  vec4 E = kit(5), A = kit(6), D = kit(7);                    // mouth, blink, gaze | stubble, scalp top and sides, temper | paint, gumshield, print, hat
+  if (z == ${C.EYE}) {
+    float l = q.x > 2.0 ? 1.0 : 0.0; q.x -= 4.0 * l;
+    float flip = l > 0.5 ? -1.0 : 1.0;
+    vec2 g = q - vec2(E.z * flip - 0.05, E.w - 0.03);
+    float r = length(g), w = max(fwidth(r), 1e-3);
+    vec3 ir = pal(${C.IRIS});
+    c = mix(c, ir * 0.22, clamp(0.5 - (r - 0.50) / w, 0.0, 1.0));
+    c = mix(c, ir * (0.75 + 1.5 * smoothstep(0.05, -0.42, g.y)), clamp(0.5 - (r - 0.43) / w, 0.0, 1.0));
+    c = mix(c, vec3(0.004), clamp(0.5 - (r - 0.22) / w, 0.0, 1.0));
+    c = mix(c, vec3(1.6), clamp(0.5 - (length(g - vec2(0.15 * flip, 0.17)) - 0.085) / w, 0.0, 1.0));
+    ao *= 0.62 + 0.38 * smoothstep(0.75, 0.15, q.y);
+    // the upper lid: down over the top of the iris, and all the way when he blinks
+    float top = mix(0.31 - 0.10 * A.w, -0.55, E.y) - 0.35 * q.x * q.x + 0.10 * A.w * q.x;
+    vec3 sk = pal(${C.SKIN});
+    float shut = aa(top - q.y);
+    c = mix(c, sk * 0.72, shut); fl = shut > 0.5 ? 5.0 : 4.0;
+    c = mix(c, vec3(0.012), 0.85 * aa(abs(top - q.y) - 0.055));
+    return;
+  }
+  if (z == ${C.TEETH}) {
+    if (D.y > 0.5) c = pal(D.y > 1.5 ? ${C.JER} : ${C.TRIM}) * (1.0 - 0.5 * aa(abs(q.x) - 0.08));
+    else { c = vec3(0.80, 0.78, 0.70) * (1.0 - 0.55 * aa(0.44 - abs(fract(q.x) - 0.5))); if (D.y < -0.5 && floor(q.x) == 1.0) c = vec3(0.02, 0.008, 0.008); }
+    return;
+  }
+  if (z == ${C.MOUTH}) { c = vec3(0.075, 0.014, 0.014); return; }
+  if (z == ${C.HAIR}) { c *= 0.55 + 0.85 * texture(uNz, vec2(q.x * 7.0, q.y * 0.9)).b; return; }
+  if (z == ${C.WEAR1}) {
+    int d = int(D.z + 0.5);
+    if (d == 1) {
+      // bandana print: rows of diamonds with dots between
+      vec2 g = q * vec2(9.0, 9.0); g.x += 0.5 * mod(floor(g.y), 2.0);
+      vec2 f = abs(fract(g) - 0.5); float e = f.x + f.y, w = fwidth(g.x) + fwidth(g.y);
+      float ink = max(aa(abs(e - 0.30) - 0.05), aa(length(f) - 0.09));
+      c = mix(c, pal(${C.WEAR2}), 0.9 * mix(ink, 0.17, smoothstep(0.35, 0.9, w)));
+    } else if (d == 2) c = mix(c, pal(${C.WEAR2}), max(band(p.y, 0.415, 0.030), band(p.y, 0.345, 0.010)));
+    else if (d == 3) c = camo(vec2(q.x, p.y) * 5.5 + 4.0, c, mix(c, pal(${C.WEAR2}), 0.6));
+  }
+  if (z == ${C.WEAR1} || z == ${C.WEAR2}) {
+    // knitted, if it's a beanie
+    float k = q.x * 82.0, wk = fwidth(k);
+    if (D.z > 1.5 && D.z < 2.5 && wk < 2.5) c *= 1.0 - 0.34 * (1.0 - wk / 2.5) * (0.5 - 0.5 * cos(k + 0.9 * sin(p.y * 120.0)));
+    return;
+  }
+  if (z != ${C.FACE}) return;
+  ao *= mix(1.0, ao, 0.75);
+  float gr = texture(uNz, vec2(p.z + p.x, p.y) * 5.0).b * 0.6 + texture(uNz, vec2(p.x - p.z, p.y) * 13.0).b * 0.4;
+  // blood close to the skin: his nose, his cheeks, his ears
+  vec3 a = p - vec3(0.42, -0.10, 0.0), b = vec3(p.x, p.y, az) - vec3(0.27, -0.13, 0.20);
+  float red = 0.8 * exp(-dot(a, a) * 90.0) + 0.6 * exp(-dot(b, b) * 60.0) + 0.7 * smoothstep(0.325, 0.36, az) * smoothstep(0.20, 0.10, abs(p.y));
+  c *= mix(vec3(1.0), vec3(1.09, 0.86, 0.82), min(red, 1.0));
+  c *= 0.93 + 0.14 * gr;
+  vec3 hr = pal(${C.HAIR});
+  // the beard's shadow, and the scalp, fading out toward his neck and ears
+  float line = p.x < 0.02 ? -0.02 - (p.x - 0.02) * 0.4 : p.x < 0.17 ? mix(-0.02, -0.160, (p.x - 0.02) / 0.15) : -0.168;
+  float jaw = smoothstep(0.0, 0.03, line - p.y) * smoothstep(-0.10, 0.0, p.x) * smoothstep(-0.56, -0.46, p.y) * (1.0 - smoothstep(-0.006, 0.004, q.x));
+  c = mix(c, hr * 0.8, jaw * A.x * (0.72 + 0.4 * gr));
+  float hl = aa(-q.y - 0.006 * (gr - 0.5));
+  float amt = mix(A.z, A.y, smoothstep(0.02, 0.30, p.y));
+  c = mix(c, hr * (0.7 + 0.5 * gr), hl * amt * (0.80 + 0.35 * (gr - 0.5)));
+  // lips
+  c = mix(c, pal(${C.LIPS}), 0.85 * smoothstep(-0.003, 0.006, q.x));
+  // brows, dragged down at the nose when he's angry
+  float t = (az - 0.040) / 0.200;
+  if (p.x > 0.12 && t > -0.2 && t < 1.2) {
+    float by = 0.098 + 0.034 * sin(clamp(t, 0.0, 1.0) * 2.4) - 0.040 * A.w * (0.62 - t);
+    float th = 0.0235 * (1.0 - 0.60 * clamp(t, 0.0, 1.0)) * (0.8 + 0.4 * gr);
+    c = mix(c, hr * 0.62, 0.92 * aa(max(abs(p.y - by) - th, max(-t, t - 1.0) * 0.2)));
+  }
+  int fp = int(D.x + 0.5);
+  if (fp > 0 && p.x > -0.06) {
+    vec3 ink = pal(${C.BLACK}), dark = vec3(0.012);
+    float rub = 0.80 + 0.30 * gr;
+    if (fp == 1) c = mix(c, dark, 0.92 * rub * aa(max(abs(p.y + 0.090 - 0.02 * (az - 0.13)) - 0.020, abs(az - 0.140) - 0.070)));
+    else if (fp == 2) {
+      float e = p.y + 0.12 + (az - 0.20) * 0.55;
+      float in1 = max(abs(e) - 0.018, abs(az - 0.21) - 0.085);
+      float in2 = max(abs(e + 0.060) - 0.018, abs(az - 0.215) - 0.075);
+      c = mix(c, ink, rub * aa(min(in1, in2)));
+      c = mix(c, dark, rub * aa(max(abs(p.y + 0.085) - 0.012, abs(az - 0.130) - 0.055)));
+    } else if (fp == 3) c = mix(c, dark, 0.95 * rub * aa(abs(p.y - 0.010 - 0.05 * az) - 0.085 + 0.42 * max(0.0, az - 0.20)));
+    else if (fp == 4) c = mix(c, ink, rub * aa(max(-p.z + 0.006 * sin(p.y * 60.0), 0.03 - p.x + 0.014 * sin(p.y * 47.0))) * (1.0 - hl));
+    else if (fp == 5) c = mix(c, ink, rub * aa(max(abs(p.z - 0.128) - 0.042, max(-0.40 - p.y, p.y - 0.30))));
+    else c = mix(c, ink, rub * aa(max(p.y + 0.165 - 0.5 * az, -0.6 - p.y)) * step(0.0, p.x));
+  }
+  // what's on his head keeps the light off his forehead
+  ao *= 1.0 - D.w * smoothstep(-0.04, 0.16, p.y);
+}
 void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 heat){
   int part = vCd >> 5, z = vCd & 31;
   vec2 q = vAB;
@@ -318,6 +418,8 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
   } else if (part == 7) {
     int fg = int(kit(0).w + 0.5);
     float left = q.x > 2.0 ? 1.0 : 0.0; q.x -= 4.0 * left;
+    // up inside the sleeve there's nothing to see, and it can only poke out through the seams
+    if (q.y < mix(0.46, 1.1, uGk)) discard;
     if ((fg & ${F.GUARD}) != 0 && q.y > 0.66 && q.y < 1.84) {
       c.rgb = pal(${C.ARM}); fl = 6.0;
       c.rgb = mix(c.rgb, pal(${C.TRIM}), max(band(q.y, 0.71, 0.02), band(q.y, 1.79, 0.02)));
@@ -328,7 +430,8 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
       c.rgb = mix(c.rgb, c.rgb * vec3(0.22, 0.27, 0.32), 0.85 * t);
     }
     if ((fg & ${F.BAND}) != 0 && q.y > 1.66 && q.y < 1.86) { c.rgb = pal(${C.TRIM}); fl = 6.0; }
-  } else if (z == ${C.STRING}) {
+  } else if (part == 0 && (z > 25 || z == ${C.EYE} || z == ${C.HAIR})) head(z, q, c.rgb, fl, ao);
+  else if (z == ${C.STRING}) {
     // the pocket: diamonds of string with nothing between
     vec2 g = vec2(q.x + q.y, q.x - q.y) * 7.5;
     vec2 e = abs(fract(g) - 0.5);

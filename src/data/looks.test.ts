@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import type { Look } from '../sim/types';
+import { GEAR, gearOf } from './gear';
+import { BEARDS, DYES, EYEWEAR, HAIR, HAIRS, N_FACE, PAINTS, TOP, TOPS, crownOf, faceId, fixLook, headgear, putOn, rollLook } from './looks';
+import { TEAMS } from './teams';
+
+const ok = (l: Look) => {
+  expect(HAIRS[l.hair]).toBeTruthy();
+  expect(TOPS[l.top]).toBeTruthy();
+  expect(BEARDS[l.beard]).toBeTruthy();
+  expect(EYEWEAR[l.eyes]).toBeTruthy();
+  expect(PAINTS[l.paint]).toBeTruthy();
+  expect(DYES[l.dye]).toBeDefined();
+  expect(l.face).toBeLessThan(N_FACE);
+  expect(l.build).toBeGreaterThanOrEqual(0.9);
+  expect(l.build).toBeLessThanOrEqual(1.2);
+};
+
+describe('looks', () => {
+  it('keeps its numbers: saves and online opponents know them by place', () => {
+    expect(HAIRS.map((x) => x.name).slice(0, 12)).toEqual(['BALD', 'BUZZ', 'FADE', 'CROP', 'FLAT TOP', 'AFRO', 'LOCKS', 'MOHAWK', 'FLOW', 'CURLS', 'TOP KNOT', 'CORNROWS']);
+    expect(TOPS.map((x) => x.id).slice(0, 8)).toEqual(['lid', 'bare', 'cap', 'beanie', 'rag', 'band', 'bucket', 'crown']);
+    for (const [k, i] of Object.entries(TOP)) expect(TOPS[i].id, k).toBe(k.toLowerCase());
+    expect(HAIRS[HAIR.ROWS].name).toBe('CORNROWS');
+  });
+
+  it('fixes up whatever an old save or a stranger sends', () => {
+    // from before heads were bare: every old haircut turns into a real one, and he keeps his skin
+    for (let hair = 0; hair < 4; hair++) for (let s = 0; s < 12; s++) {
+      const l = fixLook({ skin: 4, build: 1.05, helmet: 2, gloves: 1, hair }, s);
+      ok(l);
+      expect([l.skin, l.build, l.helmet, l.gloves]).toEqual([4, 1.05, 2, 1]);
+      if (hair === 3) expect(l.beard).toBe(3);
+    }
+    for (const bad of [null, undefined, {}, { hair: 99, top: 99, beard: -4, face: 7, eyes: 9, paint: 1e9, dye: NaN, build: 40, mass: 12, skin: -1 }, { top: 'x', hair: {} } as unknown as Look]) ok(fixLook(bad as Look, 3));
+    const l = fixLook({ skin: 1, build: 1, helmet: 0, gloves: 0, hair: 7, top: 7, beard: 1, face: 2, eyes: 1, paint: 4, dye: 5, mass: -0.5 }, 0);
+    expect(fixLook(l, 9)).toEqual(l);
+  });
+
+  it('puts the right things on his head', () => {
+    const l = fixLook({ skin: 0, build: 1, helmet: 0, gloves: 0, hair: HAIR.LOCKS, top: TOP.CAP, beard: 3, face: 1, eyes: 0, paint: 0, dye: 0 }, 0);
+    expect(headgear(l, false)).toEqual({ lid: false, face: 'face_b', on: ['locks_u', 'full', 'cap'] });
+    expect(headgear({ ...l, top: TOP.BAND }, false).on).toEqual(['locks', 'full', 'band']);
+    // a bandana over the mouth goes over the beard; a helmet has its own way of doing eyes
+    expect(headgear({ ...l, eyes: 2 }, false).on).toEqual(['locks_u', 'cap', 'mask']);
+    expect(headgear({ ...l, eyes: 1, top: TOP.LID }, false)).toEqual({ lid: true, face: 'face_b', on: ['locks_u', 'full'] });
+    // and nobody goes in goal without one
+    expect(headgear(l, true).lid).toBe(true);
+    expect(crownOf({ ...l, top: TOP.CROWN }, false, { c1: '#111111', c2: '#222222' }, '#333333', '#444444')).toBe('#f4bd32');
+  });
+
+  it('dresses him off the shelf', () => {
+    const l = fixLook({ top: 1, eyes: 0, paint: 0 }, 2);
+    for (const g of GEAR.filter((q) => q.k === 'face')) expect(faceId(putOn(l, 'face', g.id)), g.name).toBe(g.id);
+    for (const g of GEAR.filter((q) => q.k === 'top')) expect(putOn(l, 'top', g.id).top, g.name).toBe(+g.id);
+    // everything there is to wear can be got somewhere
+    for (let i = 0; i < TOPS.length; i++) expect(gearOf('top', String(i)), TOPS[i].name).toBeTruthy();
+    for (let i = 1; i < PAINTS.length; i++) expect(gearOf('face', 'p' + i), PAINTS[i]).toBeTruthy();
+    for (let i = 1; i < EYEWEAR.length; i++) expect(gearOf('face', 'e' + i), EYEWEAR[i].name).toBeTruthy();
+  });
+
+  it('gives every crew faces of its own', () => {
+    const seen = new Set<string>();
+    for (const t of TEAMS) for (const p of t.roster) {
+      ok(p.look);
+      const { hair, top, beard, face, eyes, paint, dye, skin } = p.look;
+      seen.add([hair, top, beard, face, eyes, paint, dye, skin].join());
+    }
+    expect(seen.size).toBeGreaterThan(TEAMS.length * 5);
+    let at = 0;
+    const r = () => (at = (at * 16807 + 11) % 2147483647) / 2147483647;
+    for (let i = 0; i < 300; i++) ok(rollLook(r, { skin: i % 6, build: 1, helmet: 0, gloves: 0 }));
+  });
+});

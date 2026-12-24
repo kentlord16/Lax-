@@ -1,6 +1,7 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
 import { GearKind, HEADS, TRAILS, ballById, blastById, headById, trailById } from '../data/gear';
+import { TOP, putOn } from '../data/looks';
 import { shortName } from '../data/teams';
 import { leapOk, leapProb, leapU } from '../sim/air';
 import type { Rule } from '../party';
@@ -10,7 +11,7 @@ import type { Teacher } from '../school';
 import type { DareNews, Dares } from '../dares';
 import { JOBS } from '../turf';
 import { Feats, noFeats } from '../trophies';
-import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, PH, PS, PStat, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, blockLane, partySpot, shotProb } from '../sim/util';
 import { Arena } from './arenas';
@@ -747,11 +748,12 @@ export class Match {
     this.lookAt(false);
   }
   /** Dress him in all of it, quietly. */
-  wears(w: { cut: number; lid: number; head?: string; ball?: string; trail?: string }) {
+  wears(w: { roster?: PlayerDef[]; cut: number; lid: number; head?: string; ball?: string; trail?: string }) {
     const gl = this.r.gl;
     this.orbit = false;
     this.o.teams[0].cut = w.cut;
     this.o.teams[0].lid = w.lid;
+    if (w.roster) this.o.teams[0].roster = w.roster;
     if (!gl) return;
     gl.float = null;
     gl.head = headById(w.head);
@@ -769,7 +771,10 @@ export class Match {
     if (!gl || !h) return;
     gl.float = null;
     if (k === 'cut') T.cut = +id;
-    else if (k === 'lid') T.lid = +id;
+    else if (k === 'lid') {
+      T.lid = +id;
+      this.looks(putOn(T.roster[h.id].look, 'top', String(TOP.LID)));
+    } else if (k === 'top' || k === 'face') this.looks(putOn(T.roster[h.id].look, k, id));
     else if (k === 'head') gl.head = headById(id);
     else if (k === 'ball') {
       gl.ball = ballById(id);
@@ -787,6 +792,22 @@ export class Match {
         this.fx.later(0.35, () => blastShow(this.fx, id, f.x, f.y, v[0], v[1], [T.c1, T.c2]));
       }
     }
+  }
+
+  /** Him with a different look, for as long as he's stood there: a little pop as it goes on. */
+  looks(l: Look, pop = true) {
+    const T = this.o.teams[0];
+    const id = this.o.hero!.id;
+    T.roster = T.roster.map((p, i) => (i === id ? { ...p, look: l } : p));
+    if (pop && this.r.gl) this.r.gl.popT = 0.3;
+  }
+  /** The camera right up at his face (the mirror), or back where it was. */
+  private nearTo = 0;
+  private nearK = 0;
+  mirror(on: boolean, quick = false) {
+    this.nearTo = on ? 1 : 0;
+    if (quick) this.nearK = this.nearTo;
+    if (on) this.showT = Math.max(this.showT, 3);
   }
 
   /** Fireworks where the camera's looking (paper, under a roof). */
@@ -841,7 +862,7 @@ export class Match {
     if (this.o.hero!.still) return this.stillCam();
     if (this.o.hero!.duo !== undefined) return this.duoCam(dt);
     // a turn now and then
-    this.showT += dt;
+    if (!this.nearTo) this.showT += dt;
     const on = mood !== 'loss' && this.showT > 0 && this.showT < 2.4;
     if (on && p.st === PS.FREE) p.st = PS.CELEB;
     else if (!on && p.st === PS.CELEB) p.st = PS.FREE;
@@ -864,6 +885,22 @@ export class Match {
       gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
       gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;
     }
+    const near = (this.nearK += (this.nearTo - this.nearK) * Math.min(1, dt * 5));
+    if (near > 0.001) {
+      // head and shoulders, turning a little each way so you see the sides of it
+      const S = 1.2 * (this.o.teams[0].roster[id]?.look.build ?? 1);
+      const nd = 7.6 * S;
+      const n2 = L !== undefined ? L * (this.r.W / this.r.H) * 0.65 * nd : 0;
+      const w = 0.12;
+      const ne: V3 = [p.x + Math.cos(w) * nd + Math.sin(w) * n2, 6.8 * S, p.y + Math.sin(w) * nd - Math.cos(w) * n2];
+      const nc: V3 = [p.x + Math.sin(w) * n2, 6.32 * S, p.y - Math.cos(w) * n2];
+      for (let i = 0; i < 3; i++) {
+        e[i] += (ne[i] - e[i]) * near;
+        c[i] += (nc[i] - c[i]) * near;
+      }
+      if (this.nearTo) p.face = 0.12 + Math.sin(this.t * 0.7) * 0.62;
+    }
+    gl.mirror = near > 0.5;
     const b = this.bag;
     if (b) {
       b.tick(dt);
@@ -880,7 +917,7 @@ export class Match {
       }
     }
     gl.camOverride = { e, c };
-    gl.focus = b && this.camK < 0.5 ? [b.x, 1.2, b.y] : null;
+    gl.focus = b && this.camK < 0.5 ? [b.x, 1.2, b.y] : near > 0.4 ? [p.x + 0.6, 6.4, p.y] : null;
   }
   /** A situation, held just as it starts, with the camera drifting round it. */
   private stillCam() {
