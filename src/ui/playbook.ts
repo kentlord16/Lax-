@@ -25,7 +25,7 @@ const wob = (n: number) => {
 };
 
 /** The move as somebody would chalk it up: O is yours, X is theirs, dashes are the ball. */
-function drawChalk(cv: HTMLCanvasElement, i: number) {
+export function drawChalk(cv: HTMLCanvasElement, i: number) {
   const g = cv.getContext('2d')!;
   const dpr = Math.min(3, devicePixelRatio || 1);
   const W = cv.clientWidth || 88;

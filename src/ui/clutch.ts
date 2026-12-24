@@ -11,6 +11,7 @@ import { btn, cut, h, ico, mount, roll, scr, topBar } from './dom';
 import { DIFFS, Spec, begin, momentStage, ranked, standOn } from './game';
 import { mainMenu } from './menus';
 import { rewardName } from './pass';
+import { slapOn } from './stickers';
 
 const best = (id: string) => save.clutch?.[id] || 0;
 const stars = (n: number, cls = '') => h('span', { class: 'cstars ' + cls }, [0, 1, 2].map((i) => h('i', { class: i < n ? 'on' : '' }, '★')));
@@ -179,6 +180,7 @@ export function clutchResult(r: MatchResult, spec: Spec) {
   const xp = res.pass.to - res.pass.from;
   // a step for each star, then the money
   const done = 0.55 + n * 0.32;
+  slapOn(done * 1000 + 900);
   const star = (k: number) => {
     const el = h('i', { class: v.stars[k] ? 'on' : '', style: `--d:${0.45 + k * 0.32}s` }, '★');
     if (v.stars[k]) setTimeout(() => el.isConnected && (audio.play('net', { rate: 1 + k * 0.18 }), audio.play('cash', { vol: 0.5, rate: 0.9 + k * 0.16 })), (0.45 + k * 0.32) * 1000 + 120);

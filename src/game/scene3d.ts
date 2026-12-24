@@ -39,6 +39,29 @@ const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
 /** What a menu picture is of: all of him, head and shoulders, the shirt, the helmet, or his face. */
 export type Shot = 'body' | 'bust' | 'fight' | 'shirt' | 'lid' | 'mug' | 'glare';
+/** A man caught in the middle of something, for a picture: what he's doing, and where it's taken from. */
+export interface Act {
+  p?: Partial<RP>;
+  /** He's got the ball, he's bent over a face-off, his crew's going off. */
+  ball?: boolean;
+  draw?: boolean;
+  grit?: boolean;
+  /** How fast he's going (the way he faces), where he is in his stride (0..1), and how far he's leaning over. */
+  run?: number;
+  ph?: number;
+  roll?: number;
+  /** How high up him it's pointed, how far back it is, and how far above that. */
+  cam: [number, number, number];
+  /** Off to one side, in half pictures. */
+  to?: [number, number];
+  /** Mouth open, temper. */
+  open?: number;
+  mad?: number;
+  /** Something to look at. */
+  look?: [number, number, number];
+  /** Which way he's celebrating: 0 arms up, 1 stick over his head, 2 down on a knee. */
+  glee?: number;
+}
 /** How far off the scorer the goal camera starts; it creeps in from there. */
 const GOAL_DIST = 30;
 
@@ -3019,7 +3042,7 @@ export class Scene3 {
   // ------------------------------------------------------------ frame
 
   /** One player alone on a clear background, framed head to toe (or from the chest up): the crew screen's portraits. */
-  studio(p: RP, v: RView, w: number, h: number, shot: Shot) {
+  studio(p: RP, v: RView, w: number, h: number, shot: Shot, act?: Act) {
     const gl = this.gl;
     const g = this.gDyn;
     g.reset();
@@ -3030,6 +3053,7 @@ export class Scene3 {
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
     // how high up him it looks, how far back it stands, how far above that the camera is
     const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mug: [6.36, 5.3, 0.3], glare: [6.12, 5.0, -0.7] }[shot];
+    if (act) return this.action(g, p, v, w, h, S, act);
     const ty = at * S;
     const dist = far * S * (p.gk ? 1.08 : 1);
     this.look = [0, ty, 0];
@@ -3044,6 +3068,53 @@ export class Scene3 {
     this.figure(g, p, v, 0);
     this.plain3 = false;
     this.sat = null;
+    gl.upload(this.dyn, g);
+    if (gl.crew) {
+      gl.crew.ink = this.atlas;
+      gl.crew.upload(p.id + 1);
+    }
+    const k1 = rgba(this.kits[p.team].c1);
+    gl.begin(this.vp, studioLight([k1[0] ** 2.2, k1[1] ** 2.2, k1[2] ** 2.2]), { t: v.t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
+    gl.rim(1);
+    gl.draw(this.dyn);
+    gl.rim(0);
+    gl.men();
+  }
+
+  private action(g: Geo, p: RP, v: RView, w: number, h: number, S: number, act: Act) {
+    const gl = this.gl;
+    const [at, far, up] = act.cam;
+    const dist = far * S;
+    const ty = at * S;
+    this.look = [0, ty, 0];
+    this.eye = [Math.cos(0.15) * dist, ty + up, Math.sin(0.15) * dist];
+    const pr = perspective(0.42, w / h, 1, 200);
+    if (act.to) {
+      pr[8] -= act.to[0];
+      pr[9] -= act.to[1];
+    }
+    this.vp = mmul(pr, lookAt(this.eye, this.look, [0, 1, 0]));
+    this.sat = { open: act.open ?? 0.35, blink: 0, gx: Math.max(-0.34, Math.min(0.34, Math.sin(0.15 - p.face) * 0.8)), gy: 0, mad: act.mad ?? 0.7 };
+    if (act.look) [v.ball.x, v.ball.y, v.ball.z] = act.look;
+    // let him settle into it (he eases from one thing to the next), then the picture
+    this.pose[p.id].init = false;
+    this.celAt[p.id] = v.t - 0.6;
+    this.styles = { [p.id]: act.glee ?? 0 } as unknown as number[];
+    if (act.run) {
+      p.vx = Math.cos(p.face) * act.run;
+      p.vy = Math.sin(p.face) * act.run;
+    }
+    for (let i = 0; i < 9; i++) {
+      this.figure(g, p, v, i < 8 ? 0.1 : 0);
+      if (i === 8) break;
+      g.reset();
+      gl.crew?.clear();
+      if (act.ph !== undefined) this.gph[p.id] = act.ph;
+      if (act.roll !== undefined) this.pose[p.id].roll = act.roll;
+    }
+    this.sat = null;
+    this.pose[p.id].init = false;
+    this.pose[p.id].tilt = this.pose[p.id].piv = this.pose[p.id].fly = this.pose[p.id].roll = 0;
     gl.upload(this.dyn, g);
     if (gl.crew) {
       gl.crew.ink = this.atlas;

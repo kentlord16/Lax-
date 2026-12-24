@@ -12,6 +12,7 @@ import type { Coach } from '../moves';
 import { School } from '../school';
 import { Dares } from '../dares';
 import { gains, xpPanel } from './bag';
+import { coachPanel, noteOn } from './coachnote';
 import { bank, reelCard } from './clips';
 import { rateMoment } from './nudges';
 import { passPanel } from './pass';
@@ -41,7 +42,7 @@ import { poachScreen } from './poach';
 import { mainMenu } from './menus';
 import { playbookText } from './playbook';
 import { playSetup } from './quick';
-import { sticker } from './stickers';
+import { slapOn, sticker } from './stickers';
 import { p2p } from '../game/p2p';
 import { hangUp, onlineScreen, rematch, rematchDirect } from './online';
 import { repPanel } from './rank';
@@ -784,6 +785,7 @@ function postGame(r: MatchResult, spec: Spec) {
     else playSetup();
   };
   const close = r.forfeit ? null : closest();
+  const note = noteOn(r, (spec.qLen || 90) * 4);
   // one more game is the first thing to hand when there's nothing waiting to be collected
   const again = (spec.kind === 'quick' && !spec.warm) || (spec.kind === 'circuit' && !won);
   const mode = spec.kind === 'league' ? 'LEAGUE' : spec.raid ? 'TURF WAR' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
@@ -813,6 +815,7 @@ function postGame(r: MatchResult, spec: Spec) {
         { class: 'rr' },
           pay.turf ? turfPanel(pay.turf) : null,
           nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),
+          won ? null : coachPanel(note, () => (him(), mount(el))),
           reelCard(() => (him(), mount(el))),
           pay.pbs?.length
             ? h(
@@ -825,6 +828,7 @@ function postGame(r: MatchResult, spec: Spec) {
           close
             ? h('div', { class: 'panel near' }, h('h3', null, 'SO CLOSE', h('em', null, `$${close.reward}`)), h('div', { class: 'bounty' }, h('em', null, `${close.goal - close.prog} TO GO`), close.text, h('div', { class: 'bar' }, h('i', { style: `width:${(close.prog / close.goal) * 100}%` }))))
             : null,
+          won ? coachPanel(note, () => (him(), mount(el))) : null,
           xpPanel(pay),
           pay.pass ? passPanel(pay.pass) : null,
           ch
@@ -895,6 +899,7 @@ function postGame(r: MatchResult, spec: Spec) {
   mount(el);
   audio.play(won ? 'win' : 'lose');
   if (pay.total > 0) setTimeout(() => audio.play('cash'), 900);
+  slapOn();
 }
 
 /** One line to send the group chat. */

@@ -12,6 +12,7 @@ import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } f
 import { rapidStage, standOn } from './game';
 import { mainMenu } from './menus';
 import { rateMoment } from './nudges';
+import { slapOn } from './stickers';
 import { rewardName } from './pass';
 
 type Kind = 'free' | 'day' | 'dare';
@@ -172,6 +173,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
   // the number runs up, the medal lands on the end of it, then everything else
   const DUR = Math.min(1500, 500 + R.score / 9);
   const T = 0.35 + DUR / 1000;
+  slapOn(T * 1000 + 900);
   const big = h('b', { class: 'rfnum' }, '0');
   roll(big, 0, R.score, 350, DUR, '');
   if (goal) {

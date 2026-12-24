@@ -1,22 +1,35 @@
 // WINNER STAYS screens: the lobby and perk shelf, who's got next, the draft after a win, and the end of the line.
 import { PERK_ART, RAR_COL } from '../data/perkart';
-import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
+import { hasPic, perkPic } from './perkpic';
+import { TEAMS, capOf, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { MatchResult } from '../game/match';
 import { lum } from '../game/render';
 import { Foe, PERKS, Perk, RAR_NAME, Run, TWISTS, draftFor, foeFor, nextOpen, perkById, redraw, runSquares, takePerk, winPay } from '../run';
 import { TRAITS } from '../sim/traits';
+import type { TeamDef } from '../sim/types';
 import { backCost, dailyOpen, persist, runBack, runClose, runGame, runStart, runState, save } from '../store';
 import { between, gamePlayed } from '../ads';
 import { gains } from './bag';
+import { coachPanel, noteOn } from './coachnote';
 import { reelCard } from './clips';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, scr, sting, topBar, toast } from './dom';
 import { DIFFS, begin, bestMan, standOn } from './game';
 import { rateMoment } from './nudges';
+import { slapOn } from './stickers';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
+
+/** The picture on a perk's card: the paint, and your man in front of it with his head out of the top. */
+function perkArt(p: Perk, foe: TeamDef) {
+  const back = h('canvas', { class: 'pab' });
+  const him = h('canvas', { class: 'pah' });
+  const el = h('i', { class: 'part' }, h('i', { class: 'pabox' }, back), him);
+  requestAnimationFrame(() => el.isConnected && hasPic(p.id) && perkPic(p.id, back, him, save.crew, capOf(save.crew), foe));
+  return el;
+}
 
 /** A perk's badge. */
 export function perkIcon(p: Perk, cls = '', n = 1) {
@@ -128,7 +141,7 @@ function ladder(run: Run) {
 function perkCard(p: Perk, open: boolean) {
   audio.play('click');
   modal(open ? p.name : 'LOCKED', [
-    h('div', { class: 'pkbig', style: `--rc:${RAR_COL[p.rar]}` }, open ? perkIcon(p, 'xl') : h('i', { class: 'pk xl lk' }, '?'), h('small', null, RAR_NAME[p.rar] + (p.max > 1 ? ` · STACKS ×${p.max}` : ''))),
+    h('div', { class: 'pkbig', style: `--rc:${RAR_COL[p.rar]}` }, open ? h('div', { class: 'pkshow' }, perkArt(p, TEAMS[4]), perkIcon(p)) : h('i', { class: 'pk xl lk' }, '?'), h('small', null, RAR_NAME[p.rar] + (p.max > 1 ? ` · STACKS ×${p.max}` : ''))),
     h('p', { style: 'text-align:center' }, open ? p.d : `Win ${p.need} in a row to put this one in the draft.`),
   ], [['OK', () => {}, 'pri']]);
 }
@@ -202,6 +215,7 @@ export function runResult(r: MatchResult, f: Foe) {
     modal('LUCKY PENNY', [h('p', null, `${r.score[0]}–${r.score[1]}. That should have been the end of it. The penny is gone, and you keep the floor.`)], [['RUN IT BACK', () => {}, 'pri']]);
   } else if (r.quit) closeOut();
   else overScreen(r, f, pay.total);
+  slapOn(1500);
   const mark = pay.me?.marks.slice(-1)[0];
   if (mark && !r.quit) setTimeout(() => toast(`${mark.g} CAREER GOAL${mark.g > 1 ? 'S' : ''} · ${mark.name} · +$${mark.cash}`), 900);
 }
@@ -243,11 +257,11 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
               setTimeout(() => sting(nextUp, RAR_COL[p.rar]), 560);
             },
           },
+          perkArt(p, crewOf(won?.f.team ?? foeFor(run).team)),
           h('small', null, RAR_NAME[p.rar]),
           perkIcon(p, 'xl'),
-          h('b', null, p.name),
-          h('span', null, p.d),
-          have ? h('em', null, `YOU HAVE ${have} · GO ×${have + 1}`) : p.max > 1 ? h('em', { class: 'dim' }, `STACKS ×${p.max}`) : h('em', { class: 'dim' }, 'ONE OF A KIND'),
+          p.rar === 2 ? h('i', { class: 'foil' }) : null,
+          h('div', { class: 'pword' }, h('b', null, p.name), h('span', null, p.d), have ? h('em', null, `YOU HAVE ${have} · GO ×${have + 1}`) : p.max > 1 ? h('em', { class: 'dim' }, `STACKS ×${p.max}`) : h('em', { class: 'dim' }, 'ONE OF A KIND')),
         );
         return el;
       }),
@@ -309,8 +323,10 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
     audio.play('cash');
     sting(nextUp);
   };
-  standOn(save.crew, bestMan(), 'loss', arenaFor(f), 0.26);
-  const el = scr(
+  const him = () => standOn(save.crew, bestMan(), 'loss', arenaFor(f), 0.26);
+  him();
+  const note = r && noteOn(r, 240);
+  const el: HTMLElement = scr(
     'live rover',
     h('div', { class: 'ohead' }, h('small', null, r ? `${t.name.toUpperCase()} TAKE THE FLOOR ${r.score[1]}–${r.score[0]}${got ? ` · +$${got}` : ''}` : 'YOU LOST THE FLOOR'), h('h1', null, run.n ? `${run.n} STRAIGHT` : 'NEXT!')),
     h(
@@ -336,6 +352,7 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
                 : h('p', { class: 'note' }, `$${cost} buys you back in. You have $${save.cash}.`),
             ),
           ),
+      coachPanel(note, () => (him(), mount(el))),
       h('div', { class: 'pks big' }, rowOf(run.perks, run.order)),
     ),
     h('div', { class: 'foot' }, btn('CALL IT', () => closeOut(), run.back ? 'pri' : 'ghost')),

@@ -3,7 +3,7 @@
 import { CUTS, STICKERS, type Sticker } from '../data/stickers';
 import { audio } from '../game/audio';
 import { TROPHIES, type Trophy } from '../trophies';
-import { save, starTotal, trophyCount } from '../store';
+import { save, starTotal, trophyCount, unstuck } from '../store';
 import { h, mount, scr, topBar } from './dom';
 import { bestMan, standOn } from './game';
 import { ARENAS } from '../game/arenas';
@@ -25,6 +25,22 @@ export function sticker(id: string, got = true): HTMLElement {
     ? `<svg viewBox="-3 -3 106 106"><defs><linearGradient id="${g}" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${q.a}"/><stop offset="1" stop-color="${q.b}"/></linearGradient><linearGradient id="${g}g" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".42" stop-color="#fff" stop-opacity=".1"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="${d}" fill="#fff" stroke="#fff" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="url(#${g})"/>${art}<path d="${d}" fill="url(#${g}g)"/></svg>`
     : `<svg viewBox="-3 -3 106 106"><path d="${d}" fill="rgba(10,11,14,.55)" stroke="#5a5f6b" stroke-width="2.4" stroke-dasharray="6 5" stroke-linejoin="round"/>${art}</svg>`;
   return el;
+}
+
+/** Anything just earned gets slapped on the glass, one after another. */
+export function slapOn(wait = 1300) {
+  if (!unstuck.length) return;
+  setTimeout(() => {
+    const t = unstuck.shift();
+    if (!t) return;
+    const el: HTMLElement = h('button', { class: 'slapped', onclick: () => el.remove() }, sticker(t.id), h('span', null, h('small', null, 'NEW STICKER'), h('b', null, t.name), h('em', null, `+$${t.cash}`)));
+    document.body.appendChild(el);
+    audio.play('thud', { rate: 1.25 });
+    audio.play('cash', { vol: 0.7 });
+    if (save.settings.vibrate) audio.buzz([20, 30, 50]);
+    setTimeout(() => el.remove(), 3600);
+    slapOn(2700);
+  }, wait);
 }
 
 /** Stuck on a little crooked, always the same way. */

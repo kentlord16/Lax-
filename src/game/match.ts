@@ -59,6 +59,8 @@ export interface MatchResult {
   dares?: { n: number; cash: number };
   /** Your side's goals, to watch back and send to people. */
   clips?: Clip[];
+  /** What the man you were steering did, by event: how many of each. */
+  did?: Record<string, number>;
 }
 
 export interface MatchOpts {
@@ -234,6 +236,7 @@ export class Match {
   private fightCd = 75;
   private fw = 0;
   private feats = noFeats();
+  private did: Record<string, number> = {};
   /** Goal flares waiting for the goal camera to settle: when, colours, and which end (flat view). */
   private flarePend: { at: number; cols: string[]; end: number; blast?: string } | null = null;
   /** A tap-to-pass in flight: who it's for, and frames left. */
@@ -414,7 +417,7 @@ export class Match {
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, clutch: this.verdict ?? undefined, clips: this.clips.length ? this.clips : undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, did: this.did, clutch: this.verdict ?? undefined, clips: this.clips.length ? this.clips : undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -2083,6 +2086,11 @@ export class Match {
     for (const e of evs) {
       const p = e.p !== undefined && e.p >= 0 ? s.P[e.p] : null;
       const mine = e.t === 0 || (p && p.team === 0 && e.t === undefined);
+      if (this.me >= 0 && (e.p === this.s.ctrl[this.me] || (e.k === 'grit' && e.t === this.me) || (e.k === 'read' && mine))) {
+        this.did[e.k] = (this.did[e.k] || 0) + 1;
+        if (e.k === 'shot') for (const w of ['qs', 'btb']) if (e.s?.includes(w)) this.did[w] = (this.did[w] || 0) + 1;
+        if (e.k === 'leap' && e.v) this.did.oop = (this.did.oop || 0) + 1;
+      }
       switch (e.k) {
         case 'pass':
           if (e.v) {

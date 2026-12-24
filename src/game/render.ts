@@ -18,7 +18,7 @@ import { GL3, sharedGL } from './gl3';
 import { getCrew, peekCrew } from './crew3';
 import { getModels, peekModels } from './models';
 import { ARENAS } from './arenas';
-import { Scene3, type Shot } from './scene3d';
+import { type Act, Scene3, type Shot } from './scene3d';
 
 export const YS = 0.74;
 export const ZS = 0.95;
@@ -3385,7 +3385,7 @@ interface Studio {
 let studio: Studio | null = null;
 let noStudio = false;
 /** Draws the Blender-built player, in kit, into a 2D canvas. False when 3D or the models aren't there. */
-function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean, face = 0.42, kit?: Kit, shadow = true, shot: Shot = w < 60 ? 'bust' : 'body'): boolean {
+function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number, h: number, dpr: number, bg: boolean, face = 0.42, kit?: Kit, shadow = true, shot: Shot = w < 60 ? 'bust' : 'body', act?: Act): boolean {
   if (noStudio || !peekModels() || !peekCrew()) return false;
   try {
     if (!studio) {
@@ -3413,7 +3413,16 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
   const gk = idx === 5;
   const p: RP = { id: idx, team: 0, gk, x: 0, y: 0, vx: 0, vy: 0, face, st: 0, stT: 0, run: 0, charge: 0, stam: 1 };
   const v: any = { s: { gritT: [0, 0], poss: -1, phase: PH.PLAY, score: [0, 0] }, ball: { owner: -1, mode: BM.HELD, x: 0, y: 0, z: 0 }, t: 0.2, P: [p] };
-  st.sc.studio(p, v, W, H, shot);
+  if (act) {
+    Object.assign(p, act.p);
+    v.t = 5;
+    if (act.ball) v.ball.owner = idx;
+    if (act.draw) v.s.phase = PH.FACEOFF;
+    if (act.grit) v.s.gritT[0] = 5;
+    // (going down is only ever told in a replay)
+    v.replay = !!p.fl;
+  }
+  st.sc.studio(p, v, W, H, shot, act);
   const ctx = cv.getContext('2d')!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -3425,7 +3434,7 @@ function portrait3(cv: HTMLCanvasElement, team: TeamDef, idx: number, w: number,
     ctx.fillStyle = gr;
     ctx.fillRect(0, 0, W, H);
   }
-  if (shadow && shot === 'body') {
+  if (shadow && shot === 'body' && !act) {
     const sg = ctx.createRadialGradient(W * 0.5, H * 0.93, 0, W * 0.5, H * 0.93, W * 0.3);
     sg.addColorStop(0, 'rgba(0,0,0,0.55)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -3470,17 +3479,17 @@ export function playerSprite(team: TeamDef, idx: number, kit: Kit, face: number)
   return out;
 }
 
-export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42, shot?: Shot, size?: [number, number]) {
+export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42, shot?: Shot, size?: [number, number], act?: Act) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   // (`size`: for a picture that's going on the glass, not on the page)
   const w = size?.[0] || cv.clientWidth || 44;
   const h = size?.[1] || cv.clientHeight || 52;
   cv.width = Math.round(w * dpr);
   cv.height = Math.round(h * dpr);
-  if (portrait3(cv, team, idx, w, h, dpr, bg, face, undefined, true, shot)) return;
+  if (portrait3(cv, team, idx, w, h, dpr, bg, face, undefined, true, shot, act)) return;
   // models still on the way: show the sprite now and swap the real thing in when they land
   if (!noStudio && (!peekModels() || !peekCrew()))
-    Promise.all([getModels(), getCrew()]).then(([m, c]) => m && c && (cv.isConnected || size) && portrait(cv, team, idx, withBall, bg, face, shot, size)).catch(() => {});
+    Promise.all([getModels(), getCrew()]).then(([m, c]) => m && c && (cv.isConnected || size) && portrait(cv, team, idx, withBall, bg, face, shot, size, act)).catch(() => {});
   const r: any = Object.create(Renderer.prototype);
   r.ctx = cv.getContext('2d');
   r.W = w;

@@ -18,7 +18,7 @@ import { type Opened, whole } from './backup';
 import type { RateSave } from './rate';
 import type { MatchResult } from './game/match';
 import { MOVES } from './moves';
-import { DARE_PAY, Rapid, RapidDare, RapidSave, bankRapid, noRapid } from './rapid';
+import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from './rapid';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
@@ -114,8 +114,9 @@ export interface Save {
   clutch?: Record<string, number>;
   /** RAPID FIRE: the best of it. */
   rapid?: RapidSave;
-  /** The Playbook: every move you've pulled off in there, and when. */
+  /** The Playbook: every move you've pulled off in there, and when. And the last one the coach sent you off to look at. */
   moves?: Record<string, number>;
+  note?: string;
   /** The Street Cup in progress (or just finished), and cups won at each level. */
   cup?: Cup;
   cups?: number[];
@@ -524,6 +525,19 @@ function trophyLines(lines: [string, number][], r: MatchResult, kind: Kind, diff
     lines.push(['TROPHY: ' + t.name, t.cash]);
   }
   return got;
+}
+
+/** Stickers just earned that nobody's been shown yet: ui/stickers slaps them on. */
+export const unstuck: Trophy[] = [];
+/** One that's earned somewhere other than on a results sheet: it pays, once, and waits to be shown. */
+export function award(id: string): Trophy | null {
+  if (save.trophies?.[id]) return null;
+  const t = TROPHIES.find((q) => q.id === id)!;
+  save.trophies = { ...save.trophies, [id]: Date.now() };
+  save.cash += t.cash;
+  unstuck.push(t);
+  persist();
+  return t;
 }
 
 /** What a move pays the first time you pull it off in the Playbook. */
@@ -1129,6 +1143,8 @@ export function runGame(r: MatchResult, foe: Foe) {
   const res = bankGame(cur, r.winner === 0 && !r.quit ? Math.max(r.score[0], r.score[1] + 1) : Math.min(r.score[0], r.score[1]), r.winner === 0 && !r.quit ? r.score[1] : Math.max(r.score[1], r.score[0] + 1));
   if (res === 'on') {
     R.wins++;
+    if (cur.n >= 5) award('run5');
+    if (cur.n >= 10) award('run10');
     if (cur.day && R.daily?.day === cur.day) {
       R.daily.n = cur.n;
       R.dailyBest = Math.max(R.dailyBest || 0, cur.n);
@@ -1294,6 +1310,7 @@ function cupLines(lines: [string, number][], r: MatchResult) {
   if (c.champ) (save.held ||= [null, null, null, null])[c.lvl] = c.champ;
   if (won) lines.push([round === 2 ? `${L.name}: CHAMPIONS` : `CUP ${ROUND_NAMES[round]} WON`, L.prize[round]]);
   if (c.champ === ME) {
+    award('cup');
     const t = (save.cups ||= [0, 0, 0, 0]);
     t[c.lvl] = (t[c.lvl] || 0) + 1;
   }
@@ -1317,6 +1334,8 @@ export function settleRapid(R: Rapid, kind: 'free' | 'day' | 'dare', dare?: Rapi
   for (const x of bounties) lines.push(['BOUNTY: ' + x.text.toUpperCase(), x.reward]);
   const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: bounties.length, trophies: 0, flat: (R.paid ? 0 : 10) + (b.medal - (R.paid?.m || 0)) * 5 });
   R.paid = { m: b.medal, goals: R.goals };
+  if (b.medal >= 3) award('rfgold');
+  if (R.best >= STEPS[4]) award('rfrow');
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
@@ -1343,6 +1362,7 @@ export function settleClutch(m: Moment, v: Verdict) {
   if (now > prev) best[m.id] = now;
   const lines: [string, number][] = [];
   if (pay.gain) lines.push([`NEW STAR${pay.gain > 1 ? 'S' : ''} ×${pay.gain}`, pay.cash]);
+  if (Object.values(best).filter((n) => n > 2).length >= 10) award('ice');
   if (before < ch.moments.length * 3 && chStars() === ch.moments.length * 3) lines.push([`${ch.name}: EVERY STAR`, 500]);
   const pass = passXp({ won: v.won, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: pay.xp });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
