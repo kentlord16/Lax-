@@ -276,8 +276,9 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
     c = mix(c, vec3(1.6), clamp(0.5 - (length(g - vec2(0.15 * flip, 0.17)) - 0.085) / w, 0.0, 1.0));
     ao *= 0.62 + 0.38 * smoothstep(0.75, 0.15, q.y);
     // the upper lid: down over the top of the iris, and all the way when he blinks
-    float top = mix(0.31 - 0.10 * A.w, -0.55, E.y) - 0.35 * q.x * q.x + 0.10 * A.w * q.x;
-    vec3 sk = pal(${C.SKIN});
+    float bad = max(0.0, kit(4).z * sign(p.z));                 // (a black one's half shut)
+    float top = mix(0.31 - 0.10 * A.w - 0.34 * bad, -0.55, E.y) - 0.35 * q.x * q.x + 0.10 * A.w * q.x;
+    vec3 sk = pal(${C.SKIN}) * mix(vec3(1.0), vec3(0.42, 0.20, 0.42), bad);
     float shut = aa(top - q.y);
     c = mix(c, sk * 0.72, shut); fl = shut > 0.5 ? 5.0 : 4.0;
     c = mix(c, vec3(0.012), 0.85 * aa(abs(top - q.y) - 0.055));
@@ -331,6 +332,14 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
     float by = 0.098 + 0.034 * sin(clamp(t, 0.0, 1.0) * 2.4) - 0.040 * A.w * (0.62 - t);
     float th = 0.0235 * (1.0 - 0.60 * clamp(t, 0.0, 1.0)) * (0.8 + 0.4 * gr);
     c = mix(c, hr * 0.62, 0.92 * aa(max(abs(p.y - by) - th, max(-t, t - 1.0) * 0.2)));
+  }
+  float mk = kit(4).z;
+  if (mk != 0.0) {
+    // a shiner: purple round the eye, going yellow at the edges, and a scrape on the other cheek
+    float d = length(vec2(p.z * sign(mk) - 0.140, (p.y - 0.004) * 1.2)) + 0.014 * (gr - 0.5), on = abs(mk) * smoothstep(0.0, 0.08, p.x);
+    c = mix(c, c * vec3(0.94, 0.78, 0.40), 0.85 * on * smoothstep(0.185, 0.115, d));
+    c = mix(c, c * vec3(0.30, 0.13, 0.32), 0.92 * on * smoothstep(0.135, 0.085, d));
+    c = mix(c, vec3(0.32, 0.03, 0.02), 0.6 * on * smoothstep(0.62, 0.70, gr) * aa(length(vec2((p.z * -sign(mk) - 0.19) * 0.7, p.y + 0.13)) - 0.05));
   }
   int fp = int(D.x + 0.5);
   if (fp > 0 && p.x > -0.06) {

@@ -3459,16 +3459,17 @@ export function playerSprite(team: TeamDef, idx: number, kit: Kit, face: number)
   return out;
 }
 
-export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42, shot?: Shot) {
+export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42, shot?: Shot, size?: [number, number]) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = cv.clientWidth || 44;
-  const h = cv.clientHeight || 52;
+  // (`size`: for a picture that's going on the glass, not on the page)
+  const w = size?.[0] || cv.clientWidth || 44;
+  const h = size?.[1] || cv.clientHeight || 52;
   cv.width = Math.round(w * dpr);
   cv.height = Math.round(h * dpr);
   if (portrait3(cv, team, idx, w, h, dpr, bg, face, undefined, true, shot)) return;
   // models still on the way: show the sprite now and swap the real thing in when they land
   if (!noStudio && (!peekModels() || !peekCrew()))
-    Promise.all([getModels(), getCrew()]).then(([m, c]) => m && c && cv.isConnected && portrait(cv, team, idx, withBall, bg, face, shot)).catch(() => {});
+    Promise.all([getModels(), getCrew()]).then(([m, c]) => m && c && (cv.isConnected || size) && portrait(cv, team, idx, withBall, bg, face, shot, size)).catch(() => {});
   const r: any = Object.create(Renderer.prototype);
   r.ctx = cv.getContext('2d');
   r.W = w;

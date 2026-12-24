@@ -19,6 +19,7 @@ import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
 import { BagShow } from './bagshow';
 import { CUP_LOOK, CupSet, CupShow } from './cupshow';
+import { Brawl } from './brawl';
 import { Fight } from './fight';
 import { Fx } from './fx';
 import { blastAt, blastShow, skyShow } from './gearfx';
@@ -26,7 +27,7 @@ import type { V3 } from './gl3';
 import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
 import { Controls, Labels } from './input';
-import { Badge, FONT, RB, RP, RView, Renderer } from './render';
+import { Badge, FONT, RB, RP, RView, Renderer, portrait } from './render';
 import { RAR_COL } from '../data/perkart';
 
 export interface NetLink {
@@ -212,6 +213,9 @@ export class Match {
   }
   // scraps: a big hit sometimes ends with the gloves on the floor
   private fight: Fight | null = null;
+  /** The same fight, stood on the floor in 3D. */
+  private brawl: Brawl | null = null;
+  private pics: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
   private fightIds: [number, number] = [-1, -1];
   private ask: { mine: number; theirs: number; t: number; armed: boolean } | null = null;
   private askAt = -1;
@@ -1213,6 +1217,7 @@ export class Match {
         const ok = (i: number) => s.P[i].st !== PS.BOX;
         if (s.phase === PH.PLAY && ok(a) && ok(b) && !this.replay) {
           this.ask = { mine: a, theirs: b, t: 3.6, armed: false };
+          this.pics = this.r.gl ? [this.shotOf(a), this.shotOf(b)] : null;
           if (!this.quiet) {
             o.audio.play('ready');
             o.audio.play('ooh', { vol: 0.8 });
@@ -1223,9 +1228,26 @@ export class Match {
       if (this.fight) {
         const f = this.fight;
         f.update(dt, raw);
+        this.ctl.hot.b = f.open;
+        const B = this.brawl;
+        const gl = this.r.gl;
+        if (B && gl) {
+          B.tick(f.dt, dt);
+          gl.camOverride = { e: B.e, c: B.c };
+        }
         if (f.done) {
           this.fight = null;
           const w = f.winner === 0 ? 0 : 1;
+          if (B && gl) {
+            // back to the game, and whoever came off worse wears it till the final horn
+            const eye = (i: number, hp: number) => (gl.marks[this.fightIds[i]] = w !== i ? (i ? -1 : 1) : hp < 45 ? (i ? 0.6 : -0.6) : gl.marks[this.fightIds[i]]);
+            eye(0, f.hp);
+            eye(1, f.fhp);
+            this.brawl = gl.brawl = gl.camOverride = null;
+            this.fx.clear();
+            this.fx.flash = 0.8;
+            this.r.follow(s.ball.x, s.ball.y, 0, true, 0);
+          }
           if (w === 0) this.fw++;
           fightResult(s, this.fightIds[0], this.fightIds[1], w);
           this.events(s.ev.slice());
@@ -1235,8 +1257,8 @@ export class Match {
       } else if (this.ask) {
         const q = this.ask;
         q.t -= dt;
-        if (!raw.a && !raw.c) q.armed = true;
-        if (q.armed && raw.a) {
+        if (!raw.a && !raw.b && !raw.c) q.armed = true;
+        if (q.armed && (raw.a || raw.b)) {
           this.ask = null;
           this.fightsLeft--;
           this.fightCd = this.t + 150;
@@ -1251,10 +1273,18 @@ export class Match {
             sfx: (n, vol = 1) => au.play(n, { vol }),
             buzz: (ms) => o.vibrate !== false && au.buzz(ms),
             say: (t) => au.say(t, true),
+            faces: this.r.gl ? this.pics || [this.shotOf(q.mine), this.shotOf(q.theirs)] : undefined,
           });
-          au.say('The gloves are off!', true);
+          this.pics = null;
+          if (this.r.gl) {
+            const [a, b] = [s.P[q.mine], s.P[q.theirs]];
+            this.brawl = this.r.gl.brawl = new Brawl(this.fight, this.fx, this.fightIds, [o.teams[0].roster[q.mine % 6].look, o.teams[1].roster[q.theirs % 6].look], { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+            this.fx.flash = 1;
+          }
+          au.say('Here we go!', true);
         } else if ((q.armed && raw.c) || q.t <= 0) {
           this.ask = null;
+          this.pics = null;
           this.fightCd = this.t + 70;
         }
       } else if (this.replay) {
@@ -1619,9 +1649,20 @@ export class Match {
     }
     if (this.fight) {
       const g = r.ctx;
-      g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
-      this.fight.draw(g, r.W, r.H);
-      this.ctl.draw(g, { a: 'JAB', b: 'HAYMAKER', c: 'BLOCK' }, 0, false, 0, this.t, r.kits[0].c1);
+      const B = this.brawl;
+      if (B && r.gl) {
+        // nobody's playing: put them all where they'd be stood, and leave the ball out of it
+        r.draw({ ...v, P: B.crowd(P), ball: { ...ball, owner: -1, mode: BM.DEAD, x: 400, y: 0, z: 0, hot: false }, me: -1, demo: true, hint: '', mode: 3, calm: 1, passTo: -1, brk: false });
+        g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
+        const h = B.head(1);
+        const w = B.glove(1, -this.fight.fside);
+        this.fight.hud(g, r.W, r.H, { foe: r.gl.project(...h, []), glove: r.gl.project(...w, []) });
+      } else {
+        g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
+        this.fight.draw(g, r.W, r.H);
+      }
+      const over = this.fight.outro > 0 || this.fight.intro > 0;
+      if (!over) this.ctl.draw(g, { a: 'JAB', b: 'HAYMAKER', c: 'BLOCK' }, 0, false, 0, this.t, r.kits[0].c1);
     } else {
       if (this.o.school) {
         r.lesson = this.o.school.card;
@@ -1649,27 +1690,9 @@ export class Match {
       g.restore();
     }
     if (this.ask && !this.fight) {
-      const g = r.ctx;
-      const q = this.ask;
-      const u = Math.min(r.W / 844, r.H / 390);
-      g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
-      g.fillStyle = 'rgba(0,0,0,0.55)';
-      g.fillRect(0, 0, r.W, r.H);
-      g.fillStyle = '#16171b';
-      g.fillRect(0, r.H * 0.3, r.W, r.H * 0.34);
-      g.fillStyle = '#ff4a3a';
-      g.fillRect(0, r.H * 0.3, r.W * Math.max(0, q.t / 3.6), 5 * u);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.font = `italic ${Math.round(40 * u)}px ${FONT}`;
-      g.fillStyle = '#ffe14a';
-      g.fillText(`#${this.num(q.theirs)} ${this.nm(q.theirs)} WANTS TO GO!`, r.W / 2, r.H * 0.42);
-      g.font = `${Math.round(17 * u)}px ${FONT}`;
-      g.fillStyle = '#fff';
-      const kb = !this.ctl.touchUsed;
-      g.fillText(`${kb ? 'J' : 'DROP \'EM'} = #${this.num(q.mine)} ${this.nm(q.mine)} DROPS THE GLOVES   ·   ${kb ? 'L' : 'WALK'} = SKATE AWAY`, r.W / 2, r.H * 0.55);
+      this.askCard(r.ctx, this.ask);
       this.ctl.hot.b = this.ctl.hot.c = false;
-      this.ctl.draw(g, { a: "DROP 'EM", b: '', c: 'WALK' }, 0, false, 0, this.t, r.kits[0].c1);
+      this.ctl.draw(r.ctx, { a: '', b: 'SQUARE UP', c: 'WALK AWAY' }, 0, false, 0, this.t, r.kits[0].c1);
     } else if (this.me >= 0 && !this.replay && !this.fight && !this.o.school?.hush) {
       const c = s.P[s.ctrl[0]];
       {
@@ -1705,6 +1728,84 @@ export class Match {
       g.fillStyle = 'rgba(0,0,0,0.45)';
       g.fillRect(0, 0, r.W, r.H);
     }
+  }
+
+  /** One of them with his lid off, glaring at the other. */
+  private shotOf(id: number) {
+    const cv = document.createElement('canvas');
+    const k = this.s.P[id].team;
+    const T = this.o.teams[k];
+    const roster = T.roster.map((p) => (p.look.top === TOP.LID ? { ...p, look: { ...p.look, top: TOP.BARE } } : p));
+    portrait(cv, { ...T, roster }, id % 6, false, false, k ? -0.4 : 0.7, 'glare', [150, 150]);
+    return cv;
+  }
+
+  /** He's in your face: square up, or walk away. */
+  private askCard(g: CanvasRenderingContext2D, q: { mine: number; theirs: number; t: number }) {
+    const r = this.r;
+    const { W, H } = r;
+    const u = Math.min(W / 844, H / 390);
+    const k = 3.6 - q.t;
+    const inn = 1 - (1 - Math.min(1, k / 0.28)) ** 3;
+    g.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
+    g.fillStyle = `rgba(4,5,8,${0.62 * inn})`;
+    g.fillRect(0, 0, W, H);
+    const y0 = H * 0.2;
+    const h = H * 0.37;
+    g.save();
+    g.beginPath();
+    g.moveTo(0, y0 + 16 * u);
+    g.lineTo(W, y0 - 16 * u);
+    g.lineTo(W, y0 + h - 16 * u);
+    g.lineTo(0, y0 + h + 16 * u);
+    g.closePath();
+    g.fillStyle = '#101116';
+    g.fill();
+    g.clip();
+    for (const i of [0, 1]) {
+      const kit = r.kits[i];
+      const sd = i ? 1 : -1;
+      const w = W * 0.27;
+      const x = (i ? W - w : 0) + sd * (1 - inn) * w;
+      g.beginPath();
+      g.moveTo(i ? x + 46 * u : x, y0 - 30 * u);
+      g.lineTo(i ? x + w : x + w + 0, y0 - 30 * u);
+      g.lineTo(i ? x + w : x + w - 46 * u, y0 + h + 30 * u);
+      g.lineTo(x, y0 + h + 30 * u);
+      g.closePath();
+      g.fillStyle = kit.c1;
+      g.fill();
+      if (this.pics) {
+        const s = h * 1.12;
+        // (his chest's going up and down)
+        const b = Math.sin(this.t * 6 + i) * 2 * u;
+        g.drawImage(this.pics[i], x + w / 2 - s / 2 + sd * 4 * u, y0 + h / 2 - s / 2 + 4 * u + b, s, s);
+      }
+    }
+    g.restore();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const pu = 1 + 0.03 * Math.sin(this.t * 14);
+    g.save();
+    g.translate(W / 2, y0 + h * 0.4);
+    g.rotate(-0.035);
+    g.scale(pu, pu);
+    g.font = `italic ${Math.round(37 * u)}px ${FONT}`;
+    g.lineJoin = 'round';
+    g.lineWidth = 9 * u;
+    g.strokeStyle = '#0c0d10';
+    g.strokeText(`${this.nm(q.theirs)} WANTS TO GO!`, 0, 0);
+    g.fillStyle = '#ffe14a';
+    g.fillText(`${this.nm(q.theirs)} WANTS TO GO!`, 0, 0);
+    g.restore();
+    g.font = `${Math.round(15.5 * u)}px ${FONT}`;
+    g.fillStyle = '#e6e8ee';
+    const kb = !this.ctl.touchUsed;
+    g.fillText(kb ? 'K  SQUARE UP     ·     L  WALK AWAY' : 'WIN IT AND YOUR GRIT METER’S FULL', W / 2, y0 + h * 0.72);
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    g.fillRect(W * 0.34, y0 + h * 0.9, W * 0.32, 5 * u);
+    g.fillStyle = '#ff4a3a';
+    g.fillRect(W * 0.34, y0 + h * 0.9, W * 0.32 * Math.max(0, q.t / 3.6), 5 * u);
   }
 
   /** After a big hit somebody may take exception. Solo games only: the bout runs outside the sim. */

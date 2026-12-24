@@ -6,6 +6,7 @@ import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Lo
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
 import { View, damp } from './cine';
+import type { Boxer, Brawl } from './brawl';
 import { Fx } from './fx';
 import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight } from './light';
@@ -37,7 +38,7 @@ const FONT = '"Anton", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
 /** What a menu picture is of: all of him, head and shoulders, the shirt, the helmet, or his face. */
-export type Shot = 'body' | 'bust' | 'fight' | 'shirt' | 'lid' | 'mug';
+export type Shot = 'body' | 'bust' | 'fight' | 'shirt' | 'lid' | 'mug' | 'glare';
 /** How far off the scorer the goal camera starts; it creeps in from there. */
 const GOAL_DIST = 30;
 
@@ -1652,6 +1653,10 @@ export class Scene3 {
   /** Just put something new on him: how long the little bounce has left. And whether he's looking in the mirror. */
   popT = 0;
   mirror = false;
+  /** Two of them squared up: how they stand comes from here instead. */
+  brawl: Brawl | null = null;
+  /** Black eyes, for the rest of the game: + his right, - his left. */
+  marks = new Float32Array(12);
   /** A head shot for a menu: he stands easy. */
   private plain3 = false;
   /** A portrait's face, instead of whatever the game would have him doing. */
@@ -1740,6 +1745,12 @@ export class Scene3 {
       this.bones(cr3, p.id, p.gk, this.sit(0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look), this.yaw(p.face), S, [p.x, 0, p.y], this.heft(def, p.gk), headSize(def.look, p.gk));
       this.dress(cr3, p.id, p.team, def, { tile: p.id, mug: this.mug(p, v, dt, look, false, false) });
       this.wear(cr3, p.id, p.gk, this.project(p.x, p.y, 3, this.prj)[2] > this.H / 60 ? 1 : 0, def.look, true);
+      return;
+    }
+
+    const sq = this.brawl?.man(p.id);
+    if (sq) {
+      this.square(g, p, sq, S, v);
       return;
     }
 
@@ -2579,7 +2590,7 @@ export class Scene3 {
     const sw = o.sway;
     set(2, sw ? sw[0] : 0, sw ? sw[1] : 0, sw ? sw[2] : 0, o.rip ?? 0.01);
     set(3, o.alpha ?? 1, o.flash ?? 0, T.lid ?? 0, [0.72, 1.02, 0.88, 1.12][n % 4]);
-    set(4, id, team, 0, 0);
+    set(4, id, team, row < 12 ? this.marks[row] : 0, 0);
     const m = o.mug;
     const beard = BEARDS[L.beard] || BEARDS[0];
     const cut = HAIRS[L.hair] || HAIRS[0];
@@ -2647,6 +2658,86 @@ export class Scene3 {
       X = sc(X, -1);
     }
     return { hipY, waist: [hipX + 0.01, hipY + 0.15, 0], C, side: [0, 0, 1], neck, head, hy: look, legs, arms, st: { o, Y: dn, X, Z, butt } };
+  }
+
+  /** Squared up: gloves wherever `b` has them, left foot forward, no stick. */
+  private boxer(b: Boxer, heft: number): Joints {
+    const hipY = 3.45 - b.crouch * 1.1;
+    const side: V3 = [Math.sin(b.tw), 0, Math.cos(b.tw)];
+    const C: V3 = [b.lean, hipY + 2.12 - Math.abs(b.lean) * 0.25 - Math.abs(b.side) * 0.14, b.side];
+    const hips = b.tw * 0.5;
+    // the back foot stays planted when he steps in, the front one when he's knocked back
+    const at = [0.55 - Math.min(0, b.step), -0.66 - Math.max(0, b.step)];
+    const legs = [-1, 1].map((sg, i): [V3, V3, V3] => {
+      const hip: V3 = [sg * 0.36 * Math.sin(hips), hipY, sg * 0.36 * Math.cos(hips) + b.side * 0.35];
+      const foot: V3 = [at[i], 0.41, sg * (0.5 + b.crouch * 0.3)];
+      return [hip, ik(hip, foot, 1.75, 1.75, [1, 0.2, sg * 0.3]), foot];
+    });
+    const rw = 0.9 * (1 + 0.085 * heft);
+    const arm = (hand: V3, sg: number, el: number): [V3, V3, V3] => {
+      const sh = add(C, add(sc(side, sg * rw * 0.92), [0, -0.16, 0]));
+      const up = Math.max(0, Math.min(1, (hand[1] - sh[1] - 0.5) / 1.4));
+      sh[1] += 0.13 * up;
+      return [sh, ik(sh, hand, 1.32, 1.28, mix([-0.25, -1, sg * 0.3], [-0.55, 0.1, sg], el)), hand];
+    };
+    return {
+      hipY, C, side, hips, legs,
+      waist: [b.lean * 0.12, hipY + 0.12, b.side * 0.45],
+      toes: [norm([0.5, -0.32, 0.04]), norm([0.4, -0.32, 0.3])],
+      neck: [C[0] + 0.05, C[1] + 0.1, C[2]],
+      head: [C[0] + 0.16 + b.lean * 0.2 + b.nod * 0.44, C[1] + 0.8 - Math.abs(b.nod) * 0.16, C[2] + b.tip * 0.32],
+      hy: b.hy,
+      arms: [arm(b.L, -1, b.eL), arm(b.R, 1, b.eR)],
+      st: null,
+    };
+  }
+  private square(g: Geo, p: RP, b: Boxer, S: number, v: RView) {
+    const cr3 = this.useMdl ? this.gl.crew : null;
+    const T = this.teams[p.team].roster[p.id % 6];
+    const def = { ...T, look: this.brawl!.look(p.id) || T.look };
+    const heft = this.heft(def, false);
+    const J = this.boxer(b, heft);
+    const cf = Math.cos(p.face);
+    const sf = Math.sin(p.face);
+    const ct = Math.cos(b.fall * 1.5);
+    const st = Math.sin(b.fall * 1.5);
+    const Wd = (l: V3): V3 => {
+      const x = l[0] * ct - l[1] * st;
+      return [x * cf - l[2] * sf, l[0] * st + l[1] * ct, x * sf + l[2] * cf];
+    };
+    // over he goes, on his heels; flat out he's lying on his back, not in the floor
+    const q = Wd([-0.66, 0.05, 0]);
+    const O: V3 = [p.x + (-0.66 * cf - q[0]) * S, (0.05 - q[1] + st * 0.66) * S, p.y + (-0.66 * sf - q[2]) * S];
+    if (!cr3) {
+      this.tubeMan(g, p, J, (l) => add(O, sc(Wd(l), S)), Wd, S, 1.6);
+      return;
+    }
+    this.bones(cr3, p.id, false, J, Wd, S, O, heft, headSize(def.look, false));
+    this.dress(cr3, p.id, p.team, def, { tile: p.id, flash: 0, rip: 0.03, mug: { open: b.open, blink: b.blink, gx: 0, gy: 0, mad: b.mad } });
+    this.wear(cr3, p.id, false, 2, def.look, false);
+    this.pocket[p.id] = [0, -50, 0];
+    // whatever's been knocked off him
+    this.brawl!.loose.forEach((h, i) => {
+      if (h.who !== p.id) return;
+      const row = 12 + this.subs.length + i;
+      const a = Math.min(h.a, 7.6);
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const kf = Math.cos(h.face);
+      const ks = Math.sin(h.face);
+      const Hd = (l: V3): V3 => {
+        const x = l[0] * ca - l[1] * sa;
+        return [x * kf - l[2] * ks, l[0] * sa + l[1] * ca, x * ks + l[2] * kf];
+      };
+      const J0 = this.boxer({ ...b, crouch: 0, lean: 0, side: 0, nod: 0, hy: 0, tip: 0, step: 0, tw: 0 }, heft);
+      const m = Hd(J0.head);
+      this.bones(cr3, row, false, J0, Hd, S, [h.p[0] - m[0] * S, h.p[2] - m[1] * S, h.p[1] - m[2] * S], heft, headSize(h.look, false));
+      this.dress(cr3, row, p.team, { num: T.num, look: h.look }, {});
+      const G3 = headgear(h.look, false);
+      if (G3.lid) (cr3.put('sk_lid2', row), cr3.cast('sk_lid1', row));
+      for (const n of G3.on) (cr3.put(n + '1', row), cr3.cast(n + '0', row));
+    });
+    void v;
   }
 
   /** The benches: sat watching, out of their seats when their side scores. */
@@ -2879,17 +2970,18 @@ export class Scene3 {
     const def = this.teams[p.team].roster[p.id % 6];
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
     // how high up him it looks, how far back it stands, how far above that the camera is
-    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mug: [6.36, 5.3, 0.3] }[shot];
+    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mug: [6.36, 5.3, 0.3], glare: [6.12, 5.0, -0.7] }[shot];
     const ty = at * S;
     const dist = far * S * (p.gk ? 1.08 : 1);
     this.look = [0, ty, 0];
     this.eye = [Math.cos(0.15) * dist, ty + up, Math.sin(0.15) * dist];
     this.vp = mmul(perspective(0.42, w / h, 1, 200), lookAt(this.eye, this.look, [0, 1, 0]));
     // looking you in the eye
-    this.sat = { open: shot === 'fight' ? 0.3 : 0, blink: 0, gx: Math.max(-0.34, Math.min(0.34, Math.sin(0.15 - p.face) * 0.8)), gy: 0, mad: shot === 'fight' ? 1 : 0.35 };
+    const cross = shot === 'fight' || shot === 'glare';
+    this.sat = { open: cross ? 0.3 : 0, blink: 0, gx: Math.max(-0.34, Math.min(0.34, Math.sin(0.15 - p.face) * 0.8)), gy: 0, mad: cross ? 1 : 0.35 };
     // (one scene does the whole rail: nothing carries over from the last picture)
     this.pose[p.id].init = false;
-    this.plain3 = !p.gk && (shot === 'mug' || shot === 'lid');
+    this.plain3 = !p.gk && (shot === 'mug' || shot === 'lid' || shot === 'glare');
     this.figure(g, p, v, 0);
     this.plain3 = false;
     this.sat = null;
@@ -2983,7 +3075,7 @@ export class Scene3 {
     if (gl.crew && this.useMdl) {
       this.bench(gl.crew, v, dt);
       gl.crew.ink = this.atlas;
-      gl.crew.upload(12 + this.subs.length);
+      gl.crew.upload(12 + this.subs.length + (this.brawl?.loose.length || 0));
     }
     gl.upload(this.ghostB, gh);
     const b = v.ball;
@@ -3273,7 +3365,7 @@ export class Scene3 {
     // sharp on the man himself, even while he's still running to where the camera's looking
     const cn = this.cine;
     const at = cn?.at || this.focus || (v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look);
-    gl.dof = close ? { at: Math.max(cn ? 6 : this.mirror ? 4 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : this.mirror ? 11 : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
+    gl.dof = close ? { at: Math.max(cn ? 6 : this.mirror || this.brawl ? 4 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : this.brawl ? 11 : this.mirror ? 11 : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     for (const s of this.plain) gl.draw(s);

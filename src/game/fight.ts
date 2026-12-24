@@ -1,5 +1,6 @@
-// The scrap: a short first-person boxing bout, seen from inside your own cage.
-// Pure presentation. The sim is frozen while this runs and only hears who won.
+// The scrap: a short boxing bout over your man's shoulder. Jab, haymaker, block, and lean away from his.
+// The sim is frozen while this runs and only hears who won. brawl.ts stands the two of them on the floor in 3D; where
+// there's no 3D, draw() at the bottom does the whole thing flat, from inside your own cage.
 import type { Input, PlayerDef } from '../sim/types';
 import { FONT, FONT2, Kit, SKIN, lum, shade } from './render';
 
@@ -12,6 +13,22 @@ export interface FightOpts {
   sfx: (name: string, vol?: number) => void;
   buzz: (ms: number | number[]) => void;
   say: (t: string) => void;
+  /** Pictures of the pair of them for the top corners. */
+  faces?: [CanvasImageSource, CanvasImageSource];
+}
+
+/** What just happened, for brawl.ts to show. */
+export interface FightEv {
+  k: 'land' | 'took' | 'slip' | 'ko' | 'bell';
+  heavy?: boolean;
+  blocked?: boolean;
+  /** Which way his head goes: the glove it came from. */
+  side: number;
+}
+/** Where things are on the glass, and how many pixels a foot is there. */
+export interface Marks {
+  foe: number[];
+  glove: number[];
 }
 
 type FoeMode = 'idle' | 'guard' | 'tell' | 'punch' | 'stun' | 'ko';
@@ -36,29 +53,47 @@ export class Fight {
   done = false;
   winner = -1; // 0 = you
   ko = false;
+  ev: FightEv[] = [];
+  readonly intro0 = 1.7;
+  intro = 1.7;
+  /** Showing how it ended, and how long that takes. */
+  outro = 0;
+  outro0 = 1;
+  hp = 100;
+  /** Gas in the tank. */
+  st = 100;
+  jab = 0;
+  jabHand = -1;
+  wind = 0; // haymaker wind-up left
+  hook = 0; // haymaker follow-through
+  hurt = 0;
+  block = false;
+  lean = 0;
+  fhp = 100;
+  fmode: FoeMode = 'idle';
+  /** What's left of what he's doing, and how long it was to begin with. */
+  ft = 1.2;
+  ft0 = 1.2;
+  /** Which side of the picture his swing comes from. */
+  fside = 1;
+  fheavy = false;
+  fhurt = 0;
+  /** Fight time that went by last update: it all but stops for a big one, and crawls for a slip and for the last. */
+  dt = 0;
+  private stopIn = 0;
+  private stop = 0;
+  private slow = 0;
+  private slowK = 1;
+  private combo = 0;
+  private comboT = 0;
+  /** The bars catch up with the damage a beat late. */
+  private lag: [number, number] = [100, 100];
   private o: FightOpts;
   private t = 0;
-  private intro = 1.5;
-  private outro = 0;
   private clock = 30;
-  private hp = 100;
-  private st = 100;
   private cd = 0;
-  private jab = 0;
-  private jabHand = -1;
-  private wind = 0; // haymaker wind-up left
-  private hook = 0; // haymaker follow-through anim
-  private hurt = 0;
-  private block = false;
-  private lean = 0;
   private prev = { a: false, b: false };
   private armed = false;
-  private fhp = 100;
-  private fmode: FoeMode = 'idle';
-  private ft = 1.2;
-  private fside = 1;
-  private fheavy = false;
-  private fhurt = 0;
   private fdmg: number;
   private mdmg: number;
   private shake = 0;
@@ -73,6 +108,20 @@ export class Fight {
     o.sfx('ooh', 1);
   }
 
+  get kits() {
+    return this.o.kits;
+  }
+  /** He's hit the floor. */
+  thud() {
+    this.o.sfx('thud', 1);
+    this.o.sfx('boards', 0.7);
+    this.o.buzz([70, 40, 90]);
+  }
+  /** Time to swing. */
+  get open() {
+    return this.fmode === 'stun' && this.outro <= 0;
+  }
+
   private pop(txt: string, x: number, y: number, col = '#ffe14a') {
     this.pops.push({ txt, x, y, life: 0.8, col });
   }
@@ -80,7 +129,16 @@ export class Fight {
   private land(d: number, heavy: boolean) {
     const o = this.o;
     if (this.fmode === 'ko') return;
-    if (this.fmode === 'guard') {
+    const blocked = this.fmode === 'guard';
+    this.ev.push({ k: 'land', heavy, blocked, side: heavy ? 1 : this.jabHand });
+    if (!blocked) {
+      this.combo++;
+      this.comboT = 1.15;
+      d *= 1 + Math.min(0.3, 0.05 * (this.combo - 1));
+      if (this.combo > 2) this.pop(`${this.combo} IN A ROW`, 0.17, 0.02, '#ff9a2a');
+      if (heavy) (this.stopIn = 0.055), (this.stopFor = 0.1);
+    }
+    if (blocked) {
       d *= heavy ? 0.5 : 0.15;
       o.sfx('check', 0.8);
       this.pop('BLOCKED', 0, -0.1, '#cfd3da');
@@ -112,17 +170,43 @@ export class Fight {
     if (this.outro > 0) return;
     this.winner = w;
     this.ko = ko;
-    this.outro = 1.9;
+    this.outro = this.outro0 = ko ? 2.7 : 2.4;
+    this.ev.push({ k: ko ? 'ko' : 'bell', side: w === 0 ? (this.wind > 0 || this.hook > 0 ? 1 : this.jabHand) : this.fside });
+    if (ko) {
+      this.stopIn = 0.055;
+      this.stopFor = 0.16;
+      this.slow = 1.25;
+      this.slowK = 0.36;
+      this.o.buzz([120, 40, 60]);
+    }
     this.fmode = w === 0 && ko ? 'ko' : this.fmode === 'tell' ? 'idle' : this.fmode;
     this.endTxt = ko ? (w === 0 ? 'DROPPED HIM!' : 'YOU GOT DROPPED') : w === 0 ? 'YOU TAKE THE DECISION' : 'HE TAKES THE DECISION';
     this.o.sfx(w === 0 ? 'cheer' : 'boo', 1);
-    if (ko) this.o.sfx('thud', 1);
+    if (ko) this.o.sfx('bighit', 1);
     this.o.sfx('whistle', 0.7);
-    this.o.say(ko ? (w === 0 ? 'Down he goes!' : 'Oh, he got dropped!') : 'The linesmen step in.');
+    this.o.say(ko ? (w === 0 ? 'Down he goes!' : 'Oh, he got dropped!') : 'The crews pull them apart.');
   }
 
-  update(dt: number, inp: Input) {
+  private stopFor = 0;
+  update(real: number, inp: Input) {
     const o = this.o;
+    let k = 1;
+    if (this.stopIn > 0) {
+      this.stopIn -= real;
+      if (this.stopIn <= 0) this.stop = this.stopFor;
+    } else if (this.stop > 0) {
+      this.stop -= real;
+      k = 0.05;
+    }
+    if (this.slow > 0) {
+      this.slow -= real;
+      k = Math.min(k, this.slowK);
+    }
+    const dt = (this.dt = real * k);
+    this.comboT -= dt;
+    if (this.comboT <= 0) this.combo = 0;
+    this.lag[0] += (Math.max(this.lag[0] - real * 45, this.hp) - this.lag[0]) * (this.hurt > 0 ? 0 : 1);
+    this.lag[1] += (Math.max(this.lag[1] - real * 45, this.fhp) - this.lag[1]) * (this.fhurt > 0 ? 0 : 1);
     this.t += dt;
     this.shake = Math.max(0, this.shake - dt * 3);
     this.hurt = Math.max(0, this.hurt - dt);
@@ -139,6 +223,10 @@ export class Fight {
     }
     if (this.outro > 0) {
       this.outro -= dt;
+      // (seen it: a tap gets you back to the game)
+      if (!inp.a && !inp.b) this.armed = true;
+      else if (this.outro < this.outro0 - 1.6 && this.armed) this.outro = 0;
+      if (inp.a || inp.b) this.armed = false;
       if (this.outro <= 0) this.done = true;
       return;
     }
@@ -156,7 +244,7 @@ export class Fight {
     if (this.wind > 0) {
       this.wind -= dt;
       if (this.wind <= 0) {
-        this.hook = 0.24;
+        this.hook = 0.36;
         this.land(17 * this.mdmg * tired, true);
       }
     } else if (!this.block && this.cd <= 0) {
@@ -168,7 +256,7 @@ export class Fight {
       } else if (aP && this.st >= 7) {
         this.st -= 7;
         this.cd = 0.26;
-        this.jab = 0.17;
+        this.jab = 0.2;
         this.jabHand = -this.jabHand;
         this.land(5.5 * this.mdmg * tired, false);
       }
@@ -176,6 +264,15 @@ export class Fight {
     if (this.outro > 0) return;
     // the other guy
     this.ft -= dt;
+    const was = this.fmode;
+    const left = this.ft;
+    this.think();
+    if (this.fmode !== was || this.ft > left + 0.01) this.ft0 = this.ft;
+    if (this.clock <= 0 && this.outro <= 0) this.end(this.hp >= this.fhp ? 0 : 1, false);
+  }
+
+  private think() {
+    const o = this.o;
     if (this.ft <= 0) {
       const lv = o.lvl;
       switch (this.fmode) {
@@ -197,13 +294,17 @@ export class Fight {
           break;
         case 'tell': {
           this.fmode = 'punch';
-          this.ft = 0.22;
+          this.ft = 0.3;
           const slipped = Math.abs(this.lean) > 0.5 && Math.sign(this.lean) === -this.fside;
           let d = (this.fheavy ? 19 : 11) * this.fdmg;
           if (slipped) {
             this.fmode = 'stun';
             this.ft = STUN[lv];
+            this.slow = 0.42;
+            this.slowK = 0.3;
+            this.ev.push({ k: 'slip', side: this.fside });
             o.sfx('whiff', 0.9);
+            o.buzz(30);
             this.pop('SLIPPED IT! HE\'S OPEN', 0, -0.34, '#2bd65b');
           } else if (this.block) {
             d *= 0.2;
@@ -211,7 +312,11 @@ export class Fight {
             this.hp -= d;
             o.sfx('check', 0.9);
             this.shake = 0.3;
+            this.ev.push({ k: 'took', blocked: true, side: this.fside });
           } else {
+            this.combo = 0;
+            this.ev.push({ k: 'took', heavy: this.fheavy, side: this.fside });
+            if (this.fheavy) (this.stopIn = 0.05), (this.stopFor = 0.09);
             this.hp -= d;
             this.hurt = this.fheavy ? 0.45 : 0.28;
             this.shake = this.fheavy ? 1 : 0.6;
@@ -228,7 +333,6 @@ export class Fight {
           break;
       }
     }
-    if (this.clock <= 0 && this.outro <= 0) this.end(this.hp >= this.fhp ? 0 : 1, false);
   }
 
   // ------------------------------------------------------------------ draw
@@ -277,6 +381,219 @@ export class Fight {
     g.restore();
   }
 
+  /** Over the 3D picture: who's winning, where the next one's coming from, and what just landed. */
+  hud(g: CanvasRenderingContext2D, W: number, H: number, at: Marks) {
+    const o = this.o;
+    const u = Math.min(W / 844, H / 390);
+    const t = this.t;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 26);
+    const vg = g.createRadialGradient(W * 0.53, H * 0.46, H * 0.36, W * 0.53, H * 0.46, W * 0.62);
+    vg.addColorStop(0, 'rgba(6,7,12,0)');
+    vg.addColorStop(1, 'rgba(6,7,12,0.72)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, W, H);
+    if (this.hurt > 0) {
+      const r = g.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.6);
+      r.addColorStop(0, 'rgba(255,40,30,0)');
+      r.addColorStop(1, `rgba(255,40,30,${Math.min(0.45, this.hurt * 1.4)})`);
+      g.fillStyle = r;
+      g.fillRect(0, 0, W, H);
+    }
+    g.lineJoin = 'round';
+
+    const [hx, hy, hs] = at.foe;
+    const live = this.outro <= 0 && this.intro <= 0;
+    if (live && this.fmode === 'stun' && hs > 0) {
+      // seeing stars
+      for (let i = 0; i < 5; i++) {
+        const a = t * 5.5 + (i * Math.PI * 2) / 5;
+        const z = 0.75 + 0.35 * Math.sin(a);
+        star(g, hx + Math.cos(a) * hs * 1.25, hy - hs * 1.15 + Math.sin(a) * hs * 0.28, hs * 0.2 * z, i % 2 ? '#fff' : '#ffe14a', t * 4 + i);
+      }
+    }
+    if (live && this.fmode === 'tell') {
+      // the fist that's coming, and the way out of the road of it
+      const k = 1 - this.ft / this.ft0;
+      const col = this.fheavy ? '#ff4a3a' : '#ffe14a';
+      const [gx, gy, gs] = at.glove;
+      if (gs > 0) {
+        g.lineWidth = (3 + 2 * pulse) * u;
+        g.strokeStyle = col;
+        g.globalAlpha = 0.95;
+        g.beginPath();
+        g.arc(gx, gy, gs * (1.5 - 0.6 * k), 0, Math.PI * 2);
+        g.stroke();
+        g.globalAlpha = 0.2 + 0.18 * pulse;
+        g.fillStyle = col;
+        g.fill();
+        g.globalAlpha = 1;
+      }
+      if (o.lvl < 3) {
+        const sd = -this.fside;
+        const x0 = W * 0.5 + sd * W * 0.27;
+        const ok = Math.abs(this.lean) > 0.5 && Math.sign(this.lean) === sd;
+        for (let i = 0; i < 3; i++) {
+          g.globalAlpha = ok ? 1 : 0.25 + 0.75 * Math.max(0, Math.sin(t * 13 - i * 0.9));
+          g.fillStyle = ok ? '#2bd65b' : '#fff';
+          const x = x0 + sd * i * 17 * u;
+          const y = H * 0.4;
+          g.beginPath();
+          g.moveTo(x, y - 15 * u);
+          g.lineTo(x + sd * 9 * u, y - 15 * u);
+          g.lineTo(x + sd * 22 * u, y);
+          g.lineTo(x + sd * 9 * u, y + 15 * u);
+          g.lineTo(x, y + 15 * u);
+          g.lineTo(x + sd * 13 * u, y);
+          g.closePath();
+          g.fill();
+        }
+        g.globalAlpha = 1;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = `${Math.round(15 * u)}px ${FONT}`;
+        g.lineWidth = 4 * u;
+        g.strokeStyle = '#0c0d10';
+        g.strokeText('LEAN', x0 + sd * 24 * u, H * 0.4 + 28 * u);
+        g.fillStyle = ok ? '#2bd65b' : '#fff';
+        g.fillText('LEAN', x0 + sd * 24 * u, H * 0.4 + 28 * u);
+      }
+    }
+
+    // ---- who's winning
+    const slant = (x: number, y: number, w: number, h: number, k: number) => {
+      g.beginPath();
+      g.moveTo(x + h * k, y);
+      g.lineTo(x + w + h * k, y);
+      g.lineTo(x + w, y + h);
+      g.lineTo(x, y + h);
+      g.closePath();
+    };
+    const hpCol = (f: number) => (f > 0.5 ? '#2bd65b' : f > 0.25 ? '#ffe14a' : pulse > 0.5 ? '#ff4a3a' : '#ff8a6a');
+    // (once it's settled the picture's all yours)
+    const bars = this.outro > 0 ? Math.max(0, Math.min(1, 1.6 - (this.outro0 - this.outro) * 2)) : 1;
+    g.save();
+    g.globalAlpha = bars;
+    const bw = Math.min(262 * u, W * 0.31);
+    const y0 = 9 * u;
+    const F = 47 * u;
+    const mid = W / 2;
+    for (const i of [0, 1]) {
+      const sd = i ? 1 : -1;
+      const p = i ? o.theirs : o.mine;
+      const kit = o.kits[i];
+      const v = Math.max(0, i ? this.fhp : this.hp) / 100;
+      const l = Math.max(0, this.lag[i]) / 100;
+      const x0 = i ? mid + 34 * u : mid - 34 * u - bw;
+      const k = -0.22 * sd;
+      // his face at the outside end
+      const fx = i ? x0 + bw + 4 * u : x0 - F - 4 * u;
+      slant(fx, y0, F, F, 0);
+      g.fillStyle = shade(kit.c1, -0.35);
+      g.fill();
+      if (o.faces) g.drawImage(o.faces[i], fx, y0, F, F);
+      g.lineWidth = 2 * u;
+      g.strokeStyle = (i ? this.fhurt : this.hurt) > 0 ? '#ff4a3a' : kit.c1;
+      g.stroke();
+      g.textAlign = i ? 'left' : 'right';
+      g.textBaseline = 'top';
+      g.font = `${Math.round(13.5 * u)}px ${FONT}`;
+      const tx = i ? x0 + 6 * u : x0 + bw - 6 * u;
+      const nm = `${i ? '' : 'YOU · '}#${p.num} ${p.name.toUpperCase()}`;
+      g.lineWidth = 3 * u;
+      g.strokeStyle = 'rgba(12,13,16,0.85)';
+      g.strokeText(nm, tx, y0);
+      g.fillStyle = '#fff';
+      g.fillText(nm, tx, y0);
+      const by = y0 + 18 * u;
+      const bh = 15 * u;
+      slant(x0 - 2 * u, by - 2 * u, bw + 4 * u, bh + 4 * u, k);
+      g.fillStyle = 'rgba(12,13,16,0.88)';
+      g.fill();
+      const part = (f: number, col: string) => {
+        if (f <= 0) return;
+        const w = bw * f;
+        slant(i ? x0 : x0 + bw - w, by, w, bh, k);
+        g.fillStyle = col;
+        g.fill();
+      };
+      part(l, '#fff');
+      part(v, hpCol(v));
+      if (!i) {
+        const gw = bw * 0.62;
+        const gy = by + bh + 5 * u;
+        slant(x0 + bw - gw - 1 * u, gy - 1 * u, gw + 2 * u, 8 * u, k);
+        g.fillStyle = 'rgba(12,13,16,0.88)';
+        g.fill();
+        const w = (gw * this.st) / 100;
+        slant(x0 + bw - w, gy, w, 6 * u, k);
+        g.fillStyle = this.st < 20 ? '#ff7a1a' : '#58b7ff';
+        g.fill();
+      }
+    }
+    g.fillStyle = '#0c0d10';
+    slant(mid - 25 * u, y0 + 4 * u, 50 * u, 32 * u, 0);
+    g.fill();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `${Math.round(25 * u)}px ${FONT}`;
+    g.fillStyle = this.clock < 8 ? '#ff4a3a' : '#fff';
+    g.fillText(String(Math.max(0, Math.ceil(this.clock))), mid, y0 + 21 * u);
+    g.restore();
+
+    // ---- what just landed
+    for (const p of this.pops) {
+      const k = p.life / 0.8;
+      const s = 1 + Math.max(0, k - 0.82) * 4;
+      g.save();
+      g.globalAlpha = Math.min(1, k * 2.5);
+      g.translate(W * 0.53 + p.x * W, Math.max(H * 0.27, H * (0.5 + p.y)) - (1 - k) * 22 * u);
+      g.rotate(-0.05);
+      g.scale(s, s);
+      g.font = `${Math.round(28 * u)}px ${FONT2}`;
+      g.lineWidth = 6 * u;
+      g.strokeStyle = '#0c0d10';
+      g.strokeText(p.txt, 0, 0);
+      g.fillStyle = p.col;
+      g.fillText(p.txt, 0, 0);
+      g.restore();
+    }
+
+    const slam = (txt: string, sub: string, col: string, k: number, y: number) => {
+      const s = 1 + Math.max(0, 1 - k * 7) * 1.1;
+      g.save();
+      g.translate(mid, H * y);
+      g.globalAlpha = Math.min(1, k * 9);
+      g.save();
+      g.scale(s, s);
+      g.rotate(-0.035);
+      g.font = `italic ${Math.round(66 * u)}px ${FONT}`;
+      g.lineWidth = 12 * u;
+      g.strokeStyle = '#0c0d10';
+      g.strokeText(txt, 0, 0);
+      g.fillStyle = col;
+      g.fillText(txt, 0, 0);
+      g.restore();
+      if (sub && k > 0.16) {
+        g.font = `${Math.round(16 * u)}px ${FONT}`;
+        const w = g.measureText(sub).width + 26 * u;
+        g.fillStyle = 'rgba(12,13,16,0.86)';
+        g.fillRect(-w / 2, 37 * u, w, 25 * u);
+        g.fillStyle = '#fff';
+        g.fillText(sub, 0, 50 * u);
+      }
+      g.restore();
+    };
+    if (this.intro > 0) {
+      const k = this.intro0 - this.intro;
+      if (k < 1.15) slam('SQUARE UP!', 'LEAN AWAY FROM THE GLOWING FIST, THEN HIT HIM', '#ffe14a', k, 0.33);
+      else slam('SCRAP!', '', '#ff4a3a', k - 1.15, 0.36);
+    } else if (this.outro > 0) {
+      const k = this.outro0 - this.outro - (this.ko ? 0.8 : 0);
+      if (k > 0) slam(this.endTxt, this.winner === 0 ? 'YOUR BENCH IS FIRED UP · GRIT METER FULL' : 'THEIR BENCH IS FIRED UP', this.winner === 0 ? '#2bd65b' : '#ff4a3a', k, 0.74);
+    }
+  }
+
+  /** The whole thing drawn flat, for a device with no 3D. */
   draw(g: CanvasRenderingContext2D, W: number, H: number) {
     const o = this.o;
     const u = Math.min(W / 844, H / 390);
@@ -322,7 +639,7 @@ export class Fight {
     // ---- him
     const m = this.fmode;
     const hurtK = this.fhurt > 0 ? this.fhurt / 0.3 : 0;
-    const koK = m === 'ko' ? Math.min(1, (1.9 - this.outro) / 0.7) : 0;
+    const koK = m === 'ko' ? Math.min(1, (this.outro0 - this.outro) / 0.7) : 0;
     const bob = Math.sin(t * 5.2) * 5 * u;
     const sway = Math.sin(t * 1.7) * 16 * u + (m === 'stun' ? Math.sin(t * 9) * 10 * u : 0);
     const cx = W / 2 + sway + par + (R() - 0.5) * hurtK * 14 * u;
@@ -477,7 +794,7 @@ export class Fight {
         rot = sd * 0.08;
       }
       if (this.jab > 0 && sd === this.jabHand) {
-        const k = Math.sin((1 - this.jab / 0.17) * Math.PI);
+        const k = Math.sin((1 - this.jab / 0.2) * Math.PI);
         x += (cx + sd * 14 * u - x) * k;
         y += (cy - 70 * u - y) * k;
         r = GR * (1 - 0.45 * k);
@@ -490,7 +807,7 @@ export class Fight {
           y += k * 30 * u;
           rot += k * 0.5;
         } else if (this.hook > 0) {
-          const k = Math.sin((1 - this.hook / 0.24) * Math.PI * 0.9 + 0.3);
+          const k = Math.sin((1 - this.hook / 0.36) * Math.PI * 0.9 + 0.3);
           x += (cx - x) * k;
           y += (cy - 80 * u - y) * k;
           r = GR * (1 - 0.3 * k);
@@ -594,7 +911,22 @@ export class Fight {
       g.fillStyle = '#fff';
       g.fillText(sub, W / 2, H * 0.57);
     };
-    if (this.intro > 0) card(this.intro > 0.5 ? 'GLOVES ARE OFF!' : 'SCRAP!', 'JAB FAST · HAYMAKER HURTS · LEAN AWAY FROM HIS WIND-UP TO SLIP IT · BLOCK THE REST', '#ffe14a');
+    if (this.intro > 0) card(this.intro > 0.5 ? 'SQUARE UP!' : 'SCRAP!', 'JAB FAST · HAYMAKER HURTS · LEAN AWAY FROM HIS WIND-UP TO SLIP IT · BLOCK THE REST', '#ffe14a');
     else if (this.outro > 0) card(this.endTxt, this.winner === 0 ? 'YOUR BENCH IS FIRED UP · GRIT METER FULL' : 'THEIR BENCH IS FIRED UP', this.winner === 0 ? '#2bd65b' : '#ff4a3a');
   }
+}
+
+function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, a: number) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const q = a + (i * Math.PI) / 5;
+    const d = i % 2 ? r * 0.45 : r;
+    g.lineTo(x + Math.cos(q) * d, y + Math.sin(q) * d);
+  }
+  g.closePath();
+  g.fillStyle = col;
+  g.fill();
+  g.lineWidth = Math.max(1, r * 0.16);
+  g.strokeStyle = '#0c0d10';
+  g.stroke();
 }
