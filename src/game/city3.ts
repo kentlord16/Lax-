@@ -1,6 +1,7 @@
 // The city: ten blocks round a harbour, one for each crew on the Street Circuit, after dark. The shapes come out of
 // Blender (tools/blender/city.py) knowing only what they're made of. Whatever can change is made here: whose colours a
 // block wears, which lights are on, what the signs say, and the flags, traffic, smoke and snow.
+import { CALM } from './fx';
 import { type Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, type Light, type M4, METAL, type RGBA, SKY, UNLIT, type V3, lookAt, mmul, mul, norm, perspective, rgba } from './gl3';
 import { glow } from './motes3';
 
@@ -1170,7 +1171,7 @@ export class City {
     // a long lens held close makes a model of anything
     g.dof = { at, k: at * (p.d < 160 ? 1.35 : 1.15) * cl((p.el - 0.3) / 0.25, 0.12, 1) };
     this.flash = Math.max(0, this.flash - dt * 1.9);
-    g.flash = [...this.flashC, this.flash * this.flash];
+    g.flash = [...this.flashC, this.flash * this.flash * CALM.flash];
     g.begin(this.vp, li, { t: this.t, hype: 0, eye: this.eye });
     if (p.el < 0.62) {
       g.draw(this.skyB);

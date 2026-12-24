@@ -32,26 +32,8 @@ import { playbook } from './playbook';
 import { careerOf } from '../career';
 import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
-
-export function applyAudioSettings() {
-  const s = save.settings;
-  audio.vol.sfx = s.sfx;
-  audio.vol.music = s.music;
-  audio.vol.voice = s.voice;
-  audio.applyVol();
-}
-
-function goFull() {
-  const el: any = document.documentElement;
-  try {
-    const p = el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.();
-    Promise.resolve(p)
-      .then(() => (screen.orientation as any)?.lock?.('landscape'))
-      .catch(() => {});
-  } catch {
-    /* desktop or unsupported */
-  }
-}
+import { applySettings, goFull, settingsScreen } from './settings';
+import { newsCard, newsDue } from './news';
 
 /** However long it takes to get here, up to a point. */
 const cityIn = (ms: number) => Promise.race([getCity(), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
@@ -82,7 +64,7 @@ export function titleScreen() {
     () => {
       gone = true;
       audio.unlock();
-      applyAudioSettings();
+      applySettings();
       audio.music('menu');
       audio.play('bighit', { vol: 0.6 });
       if (window.matchMedia('(pointer: coarse)').matches) goFull();
@@ -234,6 +216,7 @@ export function mainMenu(floor?: Arena) {
   const d = claimDaily();
   if (d) dailyCard(d, () => (save.league?.done ? season() : mainMenu()));
   else if (save.league?.done) season();
+  else if (newsDue()) newsCard();
   else if (st.games >= 3 && !save.askedInstall && canInstall()) {
     // once, after a few games: put it on the home screen
     save.askedInstall = true;
@@ -343,119 +326,4 @@ function firstGame() {
   if (pendingCh) return mainMenu();
   runStart();
   nextUp();
-}
-
-/** A crew's lead player, in kit, inside a picker. */
-
-// ---------------------------------------------------------------- settings
-
-export function settingsScreen() {
-  const s = save.settings;
-  const slider = (key: 'sfx' | 'music' | 'voice' | 'zoom', min: number, max: number) =>
-    h('input', {
-      type: 'range',
-      min,
-      max,
-      step: 0.05,
-      value: s[key],
-      oninput: (e: Event) => {
-        s[key] = +(e.target as HTMLInputElement).value;
-        applyAudioSettings();
-        persist();
-      },
-      onchange: () => {
-        if (key === 'voice') audio.say('Buried!', true);
-        else if (key !== 'zoom') audio.play('check');
-      },
-    });
-  const tog = (key: 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights' | 'broadcast') => {
-    const el = seg([['ON', true], ['OFF', false]] as [string, boolean][], s[key], (v) => {
-      s[key] = v;
-      persist();
-    });
-    el.classList.add('tog');
-    return el;
-  };
-  const server = h('input', { type: 'text', value: s.server, placeholder: defaultServer() || 'wss://your-server.example.com', onchange: (e: Event) => {
-    s.server = (e.target as HTMLInputElement).value.trim();
-    persist();
-  } });
-  const el = scr(
-    '',
-    topBar('SETTINGS', mainMenu),
-    h(
-      'div',
-      { class: 'body' },
-      h(
-        'div',
-        { class: 'row', style: 'flex-wrap:wrap' },
-        h(
-          'div',
-          { class: 'panel grow', style: 'min-width:260px' },
-          h('h3', null, 'SOUND'),
-          h('div', { class: 'set' }, h('label', null, 'Effects'), slider('sfx', 0, 1), h('label', null, 'Music'), slider('music', 0, 1), h('label', null, 'Announcer'), slider('voice', 0, 1), h('label', null, 'Game music'), tog('gameMusic'), h('label', null, 'Vibration'), tog('vibrate')),
-        ),
-        h(
-          'div',
-          { class: 'panel grow', style: 'min-width:260px' },
-          h('h3', null, 'GAMEPLAY'),
-          h(
-            'div',
-            { class: 'set' },
-            h('label', null, 'Camera zoom'),
-            slider('zoom', 0.8, 1.3),
-            h('label', null, '3D camera'),
-            tog('broadcast'),
-            h('label', null, 'Graphics'),
-            seg([['AUTO', 'auto'], ['BEST', 'high'], ['SMOOTH', 'smooth']] as [string, GfxMode][], s.gfx, (v) => {
-              s.gfx = v;
-              setGfx(v, true);
-              persist();
-            }),
-            h('label', null, 'Left-handed layout'),
-            tog('lefty'),
-            h('label', null, 'Sprint at stick edge'),
-            tog('autoSprint'),
-            h('label', null, 'Goal replays'),
-            tog('replays'),
-            h('label', null, 'Hints'),
-            tog('hints'),
-            h('label', null, 'Fights (solo games)'),
-            tog('fights'),
-          ),
-        ),
-        h(
-          'div',
-          { class: 'panel grow', style: 'min-width:260px' },
-          h('h3', null, 'ONLINE SERVER'),
-          h('p', { class: 'note' }, 'Address of the matchmaking server (see ONLINE.md in the repo). Leave blank to use the one the app was built with.'),
-          server,
-          h(
-            'div',
-            { class: 'foot', style: 'justify-content:flex-start;margin-top:10px' },
-            btn('FULL SCREEN', goFull, 'sm'),
-            canInstall() ? btn('GET THE APP', install, 'sm') : null,
-            btn(
-              'ERASE SAVE',
-              () =>
-                modal('ERASE EVERYTHING?', [h('p', null, 'Your crew, cash and circuit progress will be gone for good.')], [
-                  ['KEEP IT', () => {}, 'pri'],
-                  [
-                    'ERASE',
-                    () => {
-                      resetSave();
-                      applyAudioSettings();
-                      mainMenu();
-                    },
-                    'red',
-                  ],
-                ]),
-              'sm red',
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  mount(el);
 }

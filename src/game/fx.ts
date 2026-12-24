@@ -48,6 +48,9 @@ export interface Ghost {
   life: number;
 }
 
+/** How much of the camera kick, and of the bright flashes, somebody wants (settings). */
+export const CALM = { shake: 1, flash: 1 };
+
 export class Fx {
   parts: Particle[] = [];
   pops: Popup[] = [];

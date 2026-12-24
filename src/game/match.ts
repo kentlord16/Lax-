@@ -28,9 +28,9 @@ import { blastAt, blastShow, skyShow } from './gearfx';
 import type { V3 } from './gl3';
 import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
-import { Controls, Labels } from './input';
+import { Controls, Labels, type Pad } from './input';
 import { RapidHud } from './rapidhud';
-import { Badge, FONT, RB, RP, RView, Renderer, portrait } from './render';
+import { Badge, FONT, RB, RP, RView, Renderer, SAVER, portrait } from './render';
 import { RAR_COL } from '../data/perkart';
 
 export interface NetLink {
@@ -76,6 +76,8 @@ export interface MatchOpts {
   replays?: boolean;
   zoom?: number;
   lefty?: boolean;
+  /** How big the buttons are, how solid, and where they've been put. */
+  pad?: Pad;
   autoSprint?: boolean;
   vibrate?: boolean;
   gameMusic?: boolean;
@@ -318,6 +320,7 @@ export class Match {
     this.ctl.lefty = !!o.lefty;
     this.ctl.autoSprint = o.autoSprint ?? true;
     this.ctl.haptic = o.vibrate !== false;
+    if (o.pad) this.ctl.pad = o.pad;
     this.ctl.onPause = () => {
       if (!this.done && this.me >= 0) o.onPause?.();
     };
@@ -1313,10 +1316,11 @@ export class Match {
 
   private frame(now: number) {
     const ms = now - this.last;
+    if (SAVER.on && ms > 0 && ms < 26) return;
     // a frame queued before start() carries an older timestamp: never let the clock run backwards
     const dt = Math.max(0, Math.min(0.05, ms / 1000));
     this.last = now;
-    if (!this.paused && !document.hidden) this.r.pace(ms);
+    if (!this.paused && !document.hidden) this.r.pace(SAVER.on ? ms / 2 : ms);
     const s = this.s;
     const o = this.o;
     if (!this.paused) {

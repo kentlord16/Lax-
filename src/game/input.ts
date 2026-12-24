@@ -19,8 +19,21 @@ export interface Labels {
   c: string;
 }
 
+/** Where the thumbs go: how big, how solid, and anything that's been moved (further in from its edge, further up, in the
+ *  same units the layout's in, so it's right on any phone and swaps over with the hands). */
+export type Thumb = 's' | 'a' | 'b' | 'c' | 'g';
+export interface Pad {
+  k: number;
+  o: number;
+  at?: Partial<Record<Thumb, [number, number]>>;
+}
+export const stockPad = (): Pad => ({ k: 1, o: 1 });
+/** How far in, how far up, and how big, before anybody's touched it. */
+const HOME: Record<Thumb, [number, number, number]> = { s: [96, 92, 50], b: [62, 66, 42], a: [152, 48, 34], c: [84, 158, 34], g: [168, 132, 28] };
+
 export class Controls {
   touchUsed = false;
+  pad: Pad = stockPad();
   lefty = false;
   autoSprint = true;
   /** A short buzz under the thumb on each button press (phones that support it). */
@@ -79,20 +92,61 @@ export class Controls {
     this.W = W;
     this.H = H;
     this.ui = ui;
-    const m = this.lefty ? -1 : 1;
-    const edge = this.lefty ? 0 : W;
     const sr = Math.max(0, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sar')) || 0);
     const sl = Math.max(0, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sal')) || 0);
-    const pad = (this.lefty ? sl : sr) + 6 * ui;
-    const X = (d: number) => edge - m * (d * ui + pad);
+    this.inset = (this.lefty ? sl : sr) + 6 * ui;
     const keep = (id: Btn['id']) => this.btns.find((b) => b.id === id)?.down ?? false;
     this.btns = [
-      { id: 'b', x: X(62), y: H - 66 * ui, r: 42 * ui, down: keep('b') },
-      { id: 'a', x: X(152), y: H - 48 * ui, r: 34 * ui, down: keep('a') },
-      { id: 'c', x: X(84), y: H - 158 * ui, r: 34 * ui, down: keep('c') },
-      { id: 'g', x: X(168), y: H - 132 * ui, r: 28 * ui, down: keep('g') },
+      ...(['b', 'a', 'c', 'g'] as const).map((id) => ({ id, ...this.spot(id), down: keep(id) })),
       { id: 'pause', x: this.lefty ? 26 * ui + sl : W - 26 * ui - sr, y: 24 * ui, r: 18 * ui, down: false },
     ];
+  }
+
+  private inset = 0;
+  /** Is this one's edge the right hand one? */
+  private far(id: Thumb) {
+    return (id === 's') === this.lefty;
+  }
+  /** Where one of them is, and how big. */
+  spot(id: Thumb): { x: number; y: number; r: number } {
+    const { k, at } = this.pad;
+    const u = this.ui;
+    const [d, up, r0] = HOME[id];
+    const [dx, dy] = at?.[id] || [0, 0];
+    const r = r0 * k * u;
+    const x = (d * k + dx) * u + (id === 's' ? 0 : this.inset);
+    const y = this.H - (up * k + dy) * u;
+    return { x: Math.max(r, Math.min(this.W - r, this.far(id) ? this.W - x : x)), y: Math.max(r, Math.min(this.H - r, y)), r };
+  }
+  /** Put it there. */
+  put(id: Thumb, x: number, y: number) {
+    const { k } = this.pad;
+    const u = this.ui;
+    const [d, up, r0] = HOME[id];
+    const r = r0 * k * u;
+    x = Math.max(r, Math.min(this.W - r, x));
+    y = Math.max(r, Math.min(this.H - r, y));
+    const from = (this.far(id) ? this.W - x : x) - (id === 's' ? 0 : this.inset);
+    this.pad = { ...this.pad, at: { ...this.pad.at, [id]: [Math.round(from / u - d * k), Math.round((this.H - y) / u - up * k)] } };
+    this.layout(this.W, this.H, u);
+  }
+  /** Whichever's under this. */
+  under(x: number, y: number): Thumb | null {
+    let best: Thumb | null = null;
+    let bd = 0;
+    for (const id of ['b', 'a', 'c', 'g', 's'] as Thumb[]) {
+      const q = this.spot(id);
+      const d = Math.hypot(x - q.x, y - q.y) - q.r * 1.2;
+      if (d < bd) {
+        bd = d;
+        best = id;
+      }
+    }
+    return best;
+  }
+  /** How far the stick goes. */
+  private get R() {
+    return 50 * this.ui * this.pad.k;
   }
 
   private hit(x: number, y: number): Btn | null {
@@ -156,7 +210,7 @@ export class Controls {
       this.stick.y = y;
       this.stick.far = Math.max(this.stick.far, Math.hypot(x - this.stick.ox, y - this.stick.oy));
       // let the base trail the thumb so it never runs out of travel
-      const R = 50 * this.ui;
+      const R = this.R;
       const dx = x - this.stick.ox;
       const dy = y - this.stick.oy;
       const d = Math.hypot(dx, dy);
@@ -242,7 +296,7 @@ export class Controls {
     i.c = K.has('l') || K.has('c');
     i.g = K.has('e') || K.has('g') || K.has('enter');
     if (this.stick.on) {
-      const R = 50 * this.ui;
+      const R = this.R;
       let dx = (this.stick.x - this.stick.ox) / R;
       let dy = (this.stick.y - this.stick.oy) / R;
       const d = Math.hypot(dx, dy);
@@ -341,7 +395,7 @@ export class Controls {
     const gritReady = gritLv >= 1;
     const rage = gritLv >= 2 || rageOn;
     const ui = this.ui;
-    const base = g.globalAlpha;
+    const full = g.globalAlpha;
     // pause
     const pb = this.btns.find((b) => b.id === 'pause');
     if (pb) {
@@ -361,10 +415,14 @@ export class Controls {
       g.fillText(`WASD MOVE · SHIFT SPRINT · J ${lab.a} · K ${lab.b} · L ${lab.c} · E GRIT · ESC PAUSE`, 12 * ui, this.H - 8 * ui);
       return;
     }
+    // (as solid as they've asked for; whatever's being taught is there to be seen)
+    const base = this.teach ? full : full * this.pad.o;
+    g.globalAlpha = base;
     // stick
-    const R = 50 * ui;
-    const sx = this.stick.on ? this.stick.ox : (this.lefty ? this.W - 96 * ui : 96 * ui);
-    const sy = this.stick.on ? this.stick.oy : this.H - 92 * ui;
+    const R = this.R;
+    const home = this.spot('s');
+    const sx = this.stick.on ? this.stick.ox : home.x;
+    const sy = this.stick.on ? this.stick.oy : home.y;
     g.lineWidth = 3 * ui;
     g.strokeStyle = `rgba(255,255,255,${this.stick.on ? 0.5 : 0.22})`;
     g.fillStyle = 'rgba(12,13,16,0.28)';
@@ -406,7 +464,7 @@ export class Controls {
     }
     g.fillStyle = `rgba(255,255,255,${this.stick.on ? 0.75 : 0.35})`;
     g.beginPath();
-    g.arc(kx, ky, 22 * ui, 0, Math.PI * 2);
+    g.arc(kx, ky, R * 0.44, 0, Math.PI * 2);
     g.fill();
     if (this.teach) this.point(g, t, sx, sy, R);
     // buttons
@@ -512,12 +570,13 @@ export class Controls {
           }
         }
       }
-      g.font = `${Math.round((b.id === 'b' ? 17 : 14) * ui * (label.length > 7 ? 0.82 : 1))}px ${FONT}`;
+      g.font = `${Math.round((b.id === 'b' ? 17 : 14) * ui * Math.min(1.25, this.pad.k) * (label.length > 7 ? 0.82 : 1))}px ${FONT}`;
       g.lineWidth = 3 * ui;
       g.strokeStyle = 'rgba(0,0,0,0.55)';
       g.strokeText(label, b.x, b.y + 1);
       g.fillStyle = '#fff';
       g.fillText(label, b.x, b.y + 1);
     }
+    g.globalAlpha = full;
   }
 }

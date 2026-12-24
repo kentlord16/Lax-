@@ -4,6 +4,7 @@ import { audio } from '../game/audio';
 import { bonusCash, dropState, openDrop } from '../store';
 import { adOffer } from './adoffer';
 import { h, root } from './dom';
+import { nudgeAsk } from './nudges';
 import { passPanel } from './pass';
 
 /** A small crate, drawn in CSS. */
@@ -143,6 +144,7 @@ function reveal(early: boolean, after: () => void) {
               audio.play('confirm');
               ov.parentNode?.removeChild(ov);
               after();
+              nudgeAsk();
             },
           },
           'COLLECT',

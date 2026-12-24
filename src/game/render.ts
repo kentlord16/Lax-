@@ -7,7 +7,7 @@ import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
 import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef, styLinks } from '../sim/types';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
-import { Fx } from './fx';
+import { CALM, Fx } from './fx';
 import { PERK_ART, RAR_COL } from '../data/perkart';
 import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
@@ -168,6 +168,10 @@ function learnGfx(q: number, k: number) {
     // private browsing: it just measures again next time
   }
 }
+/** How big everything on the glass is on a screen this size. */
+export const hudScale = (w: number, h: number) => Math.max(0.75, Math.min(1.5, Math.min(h / 390, w / 760)));
+/** Every other frame, for a battery that's got to last. */
+export const SAVER = { on: false };
 /** How much this phone can take: 2 everything .. 0 the least. */
 export const gfxQ = () => gfx.q;
 export function setGfx(mode: GfxMode, fresh = false) {
@@ -378,7 +382,7 @@ export class Renderer {
     this.H = h;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
-    this.ui = Math.max(0.75, Math.min(1.5, Math.min(h / 390, w / 760)));
+    this.ui = hudScale(w, h);
     if (this.gl) {
       this.gl.gl.resize(w, h, dpr * this.glk);
       this.gl.W = w;
@@ -1595,7 +1599,7 @@ export class Renderer {
       g.globalAlpha = 1;
     }
     if (this.fx.flash > 0 && !this.gl?.gl.motes) {
-      g.globalAlpha = Math.min(0.75, this.fx.flash);
+      g.globalAlpha = Math.min(0.75, this.fx.flash) * CALM.flash;
       g.fillStyle = this.fx.flashColor;
       g.fillRect(0, 0, W, H);
       g.globalAlpha = 1;
@@ -3313,7 +3317,7 @@ export class Renderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     // outlined italic text with mitred corners throws long spikes off every sharp letter: keep them round
     g.lineJoin = 'round';
-    const sh = fx.shake * fx.shake * 9;
+    const sh = fx.shake * fx.shake * 9 * CALM.shake;
     this.ox = (Math.random() - 0.5) * sh;
     this.oy = (Math.random() - 0.5) * sh;
     if (this.gl) {

@@ -1,13 +1,15 @@
 import '@fontsource/anton';
 import '@fontsource/permanent-marker';
 import './styles.css';
-import { applyAudioSettings, titleScreen } from './ui/menus';
+import { titleScreen } from './ui/menus';
+import { applySettings } from './ui/settings';
+import './ui/nudges';
 import { getModels } from './game/models';
 import { getCrew } from './game/crew3';
 import { getCrowd } from './game/crowd3';
 import { getCity } from './game/city3';
 import { getSet } from './game/setdress';
-import { save, takeLinkParam } from './store';
+import { rescue, save, takeLinkParam } from './store';
 import { setGfx } from './game/render';
 import './ui/install';
 import { initAds } from './ads';
@@ -42,8 +44,10 @@ window.addEventListener('resize', insets);
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
-Promise.race([Promise.all([document.fonts.load('20px Anton'), document.fonts.load('20px "Permanent Marker"')]), new Promise((r) => setTimeout(r, 2500))]).then(() => {
-  applyAudioSettings();
+Promise.race([Promise.all([document.fonts.load('20px Anton'), document.fonts.load('20px "Permanent Marker"')]), new Promise((r) => setTimeout(r, 2500))]).then(async () => {
+  // (nothing where the save should be: the other copy might still be there)
+  await rescue();
+  applySettings();
   setGfx(save.settings.gfx);
   titleScreen();
 });

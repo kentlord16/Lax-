@@ -13,6 +13,7 @@ import { School } from '../school';
 import { Dares } from '../dares';
 import { gains, xpPanel } from './bag';
 import { bank, reelCard } from './clips';
+import { rateMoment } from './nudges';
 import { passPanel } from './pass';
 import { careerOf } from '../career';
 import { TEAMS, capOf, overall, shortName, teamOverall } from '../data/teams';
@@ -160,6 +161,25 @@ export function endWarmUp() {
   return true;
 }
 
+/** How the game feels in your hands, and what's yours in it: the same for every kind of game. */
+const mine = () => {
+  const st = save.settings;
+  return {
+    zoom: st.zoom,
+    lefty: st.lefty,
+    pad: st.pad,
+    autoSprint: st.autoSprint,
+    vibrate: st.vibrate,
+    gameMusic: st.gameMusic,
+    broadcast: st.broadcast,
+    celly: save.celly,
+    trail: save.trail,
+    head: save.head,
+    ball: save.ball,
+    blast: save.blast,
+  };
+};
+
 /** The first minute: six drills on a live floor, then `then`. */
 export function beginSchool(then: () => void) {
   stopMatch();
@@ -182,7 +202,7 @@ export function beginSchool(then: () => void) {
     m.setPaused(true);
     modal('PAUSED', [h('p', null, 'Six quick drills, then a real game.')], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
   };
-  const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, zoom: st.zoom, lefty: st.lefty, autoSprint: st.autoSprint, vibrate: st.vibrate, gameMusic: st.gameMusic, broadcast: st.broadcast, celly: save.celly, trail: save.trail, head: save.head, ball: save.ball, blast: save.blast, school: c, onPause: pause, onEnd: leave });
+  const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, ...mine(), school: c, onPause: pause, onEnd: leave });
   cur = m;
   isDemo = false;
   mount(h('div', { class: 'scr schoolui' + (st.lefty ? ' lefty' : '') }, btn('SKIP', leave, 'ghost sm')));
@@ -193,10 +213,9 @@ export function beginSchool(then: () => void) {
 /** A page of the Playbook: an empty floor with whatever `c` puts on it. */
 export function lessonStage(c: Coach, teams: [TeamDef, TeamDef], arena: Arena, onPause: () => void, onFrame: (dt: number) => void): Match {
   stopMatch();
-  const st = save.settings;
   const cfg = cfgForDifficulty(0, 60, true);
   cfg.autoSwitch = false;
-  const m = new Match({ canvas, teams, arena, cfg, mode: 'local', audio, replays: false, fights: false, zoom: st.zoom, lefty: st.lefty, autoSprint: st.autoSprint, vibrate: st.vibrate, gameMusic: st.gameMusic, broadcast: st.broadcast, celly: save.celly, trail: save.trail, head: save.head, ball: save.ball, blast: save.blast, school: c, onPause, onFrame });
+  const m = new Match({ canvas, teams, arena, cfg, mode: 'local', audio, replays: false, fights: false, ...mine(), school: c, onPause, onFrame });
   cur = m;
   isDemo = false;
   audio.music('menu');
@@ -209,7 +228,6 @@ export function lessonStage(c: Coach, teams: [TeamDef, TeamDef], arena: Arena, o
 export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef, arena: Arena, onPause: () => void, onEnd: (r: MatchResult) => void): Match {
   stopMatch();
   mount(null);
-  const st = save.settings;
   const m = new Match({
     canvas,
     teams: [save.crew, foe],
@@ -219,16 +237,7 @@ export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef,
     audio,
     replays: false,
     fights: false,
-    zoom: st.zoom,
-    lefty: st.lefty,
-    autoSprint: st.autoSprint,
-    vibrate: st.vibrate,
-    gameMusic: st.gameMusic,
-    broadcast: st.broadcast,
-    celly: save.celly,
-    trail: save.trail,
-    head: save.head,
-    ball: save.ball,
+    ...mine(),
     rapid,
     onPause,
     onEnd,
@@ -319,6 +328,13 @@ export function partyStage(n: Night, mood: 'home' | 'win' | 'loss' = 'home') {
 }
 /** Tapped him: he does his thing. */
 export const heroShow = () => cur?.show();
+/** Whoever's stood there now, thumped or lit up, to show what a setting does. */
+export const heroJolt = (shake: number, flash: number) => {
+  if (!cur || !isDemo) return;
+  cur.fx.kick(shake);
+  cur.fx.flashColor = '#fff';
+  cur.fx.flash = Math.max(cur.fx.flash, flash);
+};
 /** Anybody from any crew, on any floor: who you're about to meet, or how a run ended. */
 export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number) {
   const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, left]);
@@ -485,18 +501,8 @@ export function begin(spec: Spec) {
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
     trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? { name: CUP_LEVELS[save.cup.lvl].name, lvl: save.cup.lvl } : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
-    zoom: st.zoom,
-    lefty: st.lefty,
-    autoSprint: st.autoSprint,
-    vibrate: st.vibrate,
-    gameMusic: st.gameMusic,
+    ...mine(),
     fights: st.fights && !spec.night,
-    broadcast: st.broadcast,
-    celly: save.celly,
-    trail: save.trail,
-    head: save.head,
-    ball: save.ball,
-    blast: save.blast,
     onPause: () => pauseMenu(m, spec),
     onEnd: (r) => postGame(r, spec),
   });
@@ -766,6 +772,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const brk = (f: () => void) => () => between('results', f);
   const chLink = r.forfeit ? null : challengeFor(r, spec);
   const ts = r.ts;
+  rateMoment({ won, streak: save.stats.streak, big: lift >= 0 || first });
   const head = lift >= 0 ? 'CHAMPIONS!' : first ? 'THE BLOCK IS YOURS' : spec.raid && !r.forfeit ? (won ? 'HELD IT!' : 'THEY GOT IN') : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
     if (spec.kind === 'circuit') {

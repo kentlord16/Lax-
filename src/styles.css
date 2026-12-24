@@ -11035,3 +11035,478 @@ button.plate:active {
     font-size: 17px;
   }
 }
+
+/* ---------------------------------------------------------------- settings */
+.scr.live.setx {
+  background: linear-gradient(90deg, rgba(9, 10, 13, 0.95) 0%, rgba(9, 10, 13, 0.9) 48%, rgba(9, 10, 13, 0.08) 74%);
+}
+.setx .top {
+  max-width: 66%;
+}
+.sxnav {
+  position: absolute;
+  left: calc(14px + var(--sal));
+  top: calc(58px + var(--sat));
+  bottom: calc(12px + var(--sab));
+  width: clamp(126px, 17vw, 200px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 1.2vh, 10px);
+}
+.sxnav button {
+  flex: 0 1 clamp(40px, 13vh, 62px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 4px solid transparent;
+  background: rgba(24, 25, 31, 0.78);
+  color: #b9bdc8;
+  font: 400 clamp(13.5px, 4vh, 19px) / 1 var(--head);
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.12s;
+}
+.sxnav button svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+.sxnav button.on {
+  background: var(--y);
+  color: #131417;
+  border-left-color: #fff;
+  transform: translateX(6px);
+}
+.sxpan {
+  position: absolute;
+  padding-bottom: 2px;
+  left: calc(14px + var(--sal) + clamp(126px, 17vw, 200px) + 22px);
+  top: calc(58px + var(--sat));
+  bottom: calc(12px + var(--sab));
+  width: min(46%, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(3px, 1vh, 8px);
+  animation: sxin 0.2s ease-out both;
+}
+.sxpan::-webkit-scrollbar {
+  display: none;
+}
+@keyframes sxin {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.sxpan h2 {
+  display: none;
+}
+.sxpan p {
+  margin: 4px 2px;
+  font-size: clamp(12px, 3.4vh, 16px);
+  line-height: 1.4;
+  color: #c6c9d2;
+}
+.sxr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  min-height: clamp(40px, 12.4vh, 62px);
+  padding: 4px 12px;
+  background: rgba(24, 25, 31, 0.78);
+}
+.sxr > div:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sxr b {
+  display: block;
+  font: 400 clamp(13.5px, 4.1vh, 19px) / 1.15 var(--head);
+  letter-spacing: 0.5px;
+}
+.sxr small {
+  display: block;
+  font-size: clamp(10.5px, 2.9vh, 14px);
+  line-height: 1.25;
+  color: #969ba8;
+}
+.sxr .seg {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.sxr .seg button {
+  min-height: 34px;
+  padding: 5px 11px;
+}
+/* a bar you drag, with what it's on at the end of it */
+.sxd {
+  flex: 0 0 min(52%, 250px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sxd input {
+  --v: 50%;
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: pan-y;
+}
+.sxd input::-webkit-slider-runnable-track {
+  height: 10px;
+  background: linear-gradient(90deg, var(--y) var(--v), rgba(255, 255, 255, 0.16) var(--v));
+  transform: skewX(-16deg);
+}
+.sxd input::-moz-range-track {
+  height: 10px;
+  background: linear-gradient(90deg, var(--y) var(--v), rgba(255, 255, 255, 0.16) var(--v));
+  transform: skewX(-16deg);
+}
+.sxd input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 30px;
+  margin-top: -10px;
+  background: #fff;
+  border: 2px solid #131417;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.sxd input::-moz-range-thumb {
+  width: 12px;
+  height: 26px;
+  border-radius: 0;
+  background: #fff;
+  border: 2px solid #131417;
+}
+.sxd em {
+  flex: 0 0 44px;
+  text-align: right;
+  font: normal 400 14px var(--head);
+  color: #d5d8e0;
+}
+/* on or off */
+.sxf {
+  position: relative;
+  flex: none;
+  width: 76px;
+  height: 32px;
+  border: 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.13);
+  color: #a8adb9;
+  font: 400 13.5px var(--head);
+  letter-spacing: 0.6px;
+  transform: skewX(-12deg);
+  cursor: pointer;
+  transition: background 0.14s;
+}
+.sxf i {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 30px;
+  height: 26px;
+  background: #737885;
+  transition: transform 0.16s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.14s;
+}
+.sxf span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: 34px;
+  transform: skewX(12deg);
+}
+.sxf.on {
+  background: var(--y);
+  color: #131417;
+}
+.sxf.on i {
+  background: #131417;
+  transform: translateX(40px);
+}
+.sxf.on span {
+  padding: 0 34px 0 0;
+}
+.sxf::after,
+.sxnav button::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.sxnav button {
+  position: relative;
+}
+.sxnav button::after {
+  inset: -2px 0;
+}
+.sxbtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 4px 6px;
+}
+.sxbtns.end {
+  margin-top: auto;
+}
+.sxtwo {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  gap: 8px;
+  flex: none;
+}
+.sxtwo > div {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(3px, 1vh, 8px);
+}
+.sxtwo .sxr {
+  flex: 1;
+}
+.sxtwo .sxr:not(:last-child) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  padding: 6px 12px 2px;
+}
+.sxtwo .sxr:not(:last-child) > div:first-child {
+  flex: none;
+}
+.sxtwo .sxd {
+  flex: none;
+}
+.sxpad {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border: 0;
+  background: rgba(24, 25, 31, 0.78);
+  color: #fff;
+  cursor: pointer;
+}
+.sxpad canvas {
+  display: block;
+  width: 100%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 9px;
+}
+.sxpad b {
+  font: 400 clamp(13px, 3.8vh, 18px) var(--head);
+  letter-spacing: 0.5px;
+  color: var(--y);
+}
+.sxkeys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+}
+.sxkeys div {
+  padding: 8px 10px;
+  background: rgba(24, 25, 31, 0.78);
+}
+.sxkeys b {
+  display: block;
+  font: 400 17px var(--head);
+  color: var(--y);
+}
+.sxkeys small {
+  color: #b9bdc8;
+}
+.sxsave {
+  display: grid;
+  grid-template-columns: 8px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 0;
+  background: rgba(24, 25, 31, 0.86);
+}
+.sxsave > i {
+  align-self: stretch;
+  margin: -8px 0;
+  background: linear-gradient(var(--a) 60%, var(--b) 60%);
+}
+.sxsave > small {
+  max-width: 11em;
+  text-align: right;
+  font-size: 11.5px;
+  color: #969ba8;
+}
+.sxcard b {
+  display: block;
+  font: italic 400 clamp(19px, 6vh, 28px) / 1.1 var(--head);
+  text-transform: uppercase;
+}
+.sxcard span {
+  font: 400 14px var(--head);
+  color: #c6c9d2;
+}
+.sxcard u {
+  margin-left: 10px;
+  text-decoration: none;
+  color: var(--g);
+}
+.sxcard u + u {
+  color: #c6c9d2;
+}
+.sxswap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 14px;
+}
+.sxswap > small {
+  font: 400 12px var(--head);
+  letter-spacing: 0.6px;
+  color: #969ba8;
+}
+.modal textarea {
+  display: block;
+  width: 100%;
+  height: clamp(58px, 20vh, 130px);
+  resize: none;
+  padding: 8px 10px;
+  border: 2px solid var(--line);
+  background: #0a0a0c;
+  color: #cfd2da;
+  font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.modal textarea:focus {
+  outline: none;
+  border-color: var(--y);
+}
+.sxnote {
+  display: block;
+  min-height: 1.3em;
+  margin-top: 5px;
+  font-size: 12px;
+  color: #969ba8;
+}
+.sxnote.bad {
+  color: #ff8a7c;
+}
+.modal .sxbtns {
+  padding: 6px 0 0;
+}
+.sxlogo {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(24, 25, 31, 0.78);
+  font: italic 400 clamp(24px, 8vh, 38px) / 1.1 var(--head);
+}
+.sxlogo b {
+  font-weight: 400;
+  color: var(--y);
+}
+.sxlogo small {
+  margin-left: auto;
+  font: normal 400 12px var(--head);
+  letter-spacing: 0.8px;
+  color: #969ba8;
+}
+.sxfold {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sxfold details {
+  background: rgba(24, 25, 31, 0.78);
+}
+.sxfold summary {
+  padding: 9px 12px;
+  font: 400 clamp(13.5px, 4vh, 18px) / 1.2 var(--head);
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+.sxfold details > div {
+  padding: 0 12px 10px;
+}
+.sxedit {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(9, 10, 13, 0.4);
+}
+.sxedit canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.sxebar {
+  position: absolute;
+  left: 50%;
+  top: calc(14px + var(--sat));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px 12px;
+  background: rgba(18, 19, 24, 0.94);
+  border-bottom: 3px solid var(--y);
+}
+.sxebar b {
+  font: italic 400 clamp(17px, 5.4vh, 26px) / 1 var(--head);
+  white-space: nowrap;
+}
+.sxebar div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sxebar small {
+  font: 400 13px var(--head);
+  color: #b9bdc8;
+}
+.sxnews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+.sxnews button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 11px 12px 12px;
+  border: 0;
+  border-top: 3px solid var(--o);
+  background: #23252c;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.sxnews svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  color: var(--o);
+}
+.sxnews b {
+  font: italic 400 20px/1.1 var(--head);
+}
+.sxnews small {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #c6c9d2;
+}

@@ -14,6 +14,7 @@ import { reelCard } from './clips';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, scr, sting, topBar, toast } from './dom';
 import { DIFFS, begin, bestMan, standOn } from './game';
+import { rateMoment } from './nudges';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
 
@@ -194,6 +195,7 @@ export function runResult(r: MatchResult, f: Foe) {
   const { res, pay } = runGame(r, f);
   if (!r.quit) gamePlayed();
   audio.play(res === 'on' ? 'win' : 'lose');
+  if (res === 'on') rateMoment({ won: true, streak: f.game, big: f.game % 5 === 0 });
   if (res === 'on') draftScreen({ r, f, got: pay.total, win: pay.lines[0]?.[1] ?? 0, bag: pay.bag?.got });
   else if (res === 'saved') {
     nextUp();

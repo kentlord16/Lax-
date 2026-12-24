@@ -7,7 +7,7 @@ import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
 import { View, damp } from './cine';
 import type { Boxer, Brawl } from './brawl';
-import { Fx } from './fx';
+import { CALM, Fx } from './fx';
 import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight } from './light';
 import { Fall, Motes, glow } from './motes3';
@@ -1402,7 +1402,7 @@ export class Scene3 {
       this.eye = damp(this.eye, e, this.eV, st, dt);
       this.look = damp(this.look, c, this.lV, st * 0.9, dt);
     }
-    const sh = fx.shake * fx.shake * 0.7;
+    const sh = fx.shake * fx.shake * 0.7 * CALM.shake;
     const ey: V3 = [this.eye[0] + (Math.random() - 0.5) * sh, this.eye[1] + (Math.random() - 0.5) * sh, this.eye[2] + (Math.random() - 0.5) * sh];
     this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (replay ? FOV * 0.92 : FOV);
     const proj = perspective(this.fov, this.W / this.H, 2, 3000);
@@ -3739,7 +3739,7 @@ export class Scene3 {
       fall = { v: [1.4, -0.35, -0.9], w: 0.075, l: 0, snow: true, col: [li.lampC[0] * 0.75 * k, li.lampC[1] * 0.75 * k, li.lampC[2] * 0.75 * k, 0.5], n: hi ? 320 : 160 };
     }
     // quick off the mark, quick to go
-    gl.flash = fx.flash > 0 ? [...glow(fx.flashColor), Math.min(1, fx.flash * fx.flash * 1.7)] : [0, 0, 0, 0];
+    gl.flash = fx.flash > 0 ? [...glow(fx.flashColor), Math.min(1, fx.flash * fx.flash * 1.7) * CALM.flash] : [0, 0, 0, 0];
     gl.air(this.vp, amb, t, fall, [lx + (this.look[0] - this.eye[0]) * 0.1, 23, lz + (this.look[2] - this.eye[2]) * 0.1]);
   }
 

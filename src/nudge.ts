@@ -1,0 +1,61 @@
+// A shout from the game when nobody's playing it: what's worth saying, and when. Never at night, never twice in a day, and
+// it goes quiet by itself. Pure: ui/nudges.ts keeps it up to date and shell.ts hands it to the phone.
+
+export interface Nudge {
+  id: number;
+  at: number;
+  title: string;
+  body: string;
+}
+
+export interface NudgeFrom {
+  now: number;
+  /** Crates waiting, and how long till the next one (ms). */
+  crates: number;
+  crate: number;
+  /** Days in a row, and whether today's already one of them. */
+  streak: number;
+  today: boolean;
+  /** Your crew, and whoever has your number. */
+  crew: string;
+  foe?: string;
+}
+
+const H = 3600e3;
+const DAY = 24 * H;
+/** Nothing before this in the morning, or after that at night. */
+export const FROM = 9.5;
+export const TILL = 20.5;
+
+/** The same day, at this time (hours). */
+const at = (t: number, h: number) => {
+  const d = new Date(t);
+  d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
+  return d.getTime();
+};
+const hour = (t: number) => {
+  const d = new Date(t);
+  return d.getHours() + d.getMinutes() / 60;
+};
+/** Then, or the first civil moment after it. */
+export const civil = (t: number) => (hour(t) < FROM ? at(t, FROM) : hour(t) > TILL ? at(t + DAY, FROM) : t);
+
+export function planNudges(q: NudgeFrom): Nudge[] {
+  const out: Nudge[] = [];
+  const add = (t: number, title: string, body: string) => {
+    if (t < q.now + 5 * 60e3) return;
+    const day = new Date(t).toDateString();
+    // (whoever asked first gets the day)
+    if (out.some((n) => new Date(n.at).toDateString() === day)) return;
+    out.push({ id: 100 + out.length, at: t, title, body });
+  };
+  // a run of days on the line
+  if (q.streak >= 2) add(at(q.now + (q.today ? DAY : 0), 18.5), `DAY ${q.streak + 1}`, 'One game keeps the streak alive. Rapid Fire takes a minute.');
+  // the crate's in
+  if (q.crates < 2) add(civil(q.now + q.crate), 'THE DROP’S IN', 'There’s a crate on the floor with your name on it.');
+  // a new one for everybody
+  add(at(q.now + 2 * DAY, 17.5), 'NEW DAILY RUN', 'Same crews for everybody, one go each. How long can you stay on?');
+  add(at(q.now + 4 * DAY, 18), q.foe ? `${q.foe.toUpperCase()} ARE ON YOUR FLOOR` : 'SOMEBODY’S ON YOUR FLOOR', q.foe ? 'They’re saying you won’t come back for it.' : `${q.crew} want it back.`);
+  add(at(q.now + 9 * DAY, 18), 'THE LIGHTS ARE STILL ON', `${q.crew} are down one. You.`);
+  return out.sort((a, b) => a.at - b.at);
+}

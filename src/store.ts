@@ -12,6 +12,10 @@ import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { faceId, fixLook, putOn, rollLook } from './data/looks';
 import { TEAMS, capOf, genAttrs, mulberry, overall, starterCrew, teamOverall } from './data/teams';
+import type { Pad } from './game/input';
+import { holdOn, keep, kept } from './keep';
+import { type Opened, whole } from './backup';
+import type { RateSave } from './rate';
 import type { MatchResult } from './game/match';
 import { MOVES } from './moves';
 import { DARE_PAY, Rapid, RapidDare, RapidSave, bankRapid, noRapid } from './rapid';
@@ -36,6 +40,16 @@ export interface Settings {
   broadcast: boolean;
   gfx: 'auto' | 'high' | 'smooth';
   server: string;
+  crowd: number;
+  /** How much the camera kicks: 1 all of it, 0 none. */
+  shake: number;
+  flash: boolean;
+  /** Half the frames, for the battery. */
+  saver: boolean;
+  /** The buttons: how big, how solid, and where they've been put. */
+  pad?: Pad;
+  /** A shout when there's something waiting (not there until they've been asked). */
+  nudge?: boolean;
 }
 
 export interface Bounty {
@@ -137,9 +151,17 @@ export interface Save {
   /** You've said which of them is you (it's his armband: `crew.cap`). */
   made?: boolean;
   fresh?: string[];
+  /** When they were last asked to rate it. */
+  rate?: RateSave;
+  /** The last WHAT'S NEW they've had. */
+  news?: number;
 }
 
 const KEY = 'concrete-lax-save-v1';
+/** The one before, when it's been swapped or wiped. */
+const OLD = KEY + '-old';
+/** They've asked their phone to go easy on the movement. */
+const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function rid(n: number) {
   const c = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -159,7 +181,7 @@ function fresh(): Save {
     bench: [],
     circuit: 0,
     stats: { games: 0, wins: 0, losses: 0, goals: 0, hits: 0, streak: 0, best: 0, onW: 0, onL: 0 },
-    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, broadcast: true, gfx: 'auto', server: '' },
+    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, broadcast: true, gfx: 'auto', server: '', crowd: 0.7, shake: calm() ? 0.4 : 1, flash: true, saver: false },
     bounties: { day: '', list: [] },
     online: { id: rid(12), secret: rid(24) },
     last: { team: 'mine', opp: 'rats', arena: 'lot', diff: 0, qlen: 60, street: false },
@@ -172,22 +194,30 @@ function fresh(): Save {
   };
 }
 
+/** There was nothing here when we looked. */
+let empty = true;
 export let save: Save = load();
+
+/** One from any build before this, with everything that's come along since. */
+function dress(s: Save): Save {
+  const f = fresh();
+  // quick games got shorter: anybody still on the old default moves with it, once
+  if (!s.q60) {
+    s.q60 = true;
+    if (s.last?.qlen === 120) s.last.qlen = 60;
+  }
+  // (bare heads came later: men from before that get a haircut to go with what they had)
+  for (const p of [...(s.crew?.roster || []), ...(s.bench || [])]) p.look = fixLook(p.look, p.num);
+  return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals } };
+}
 
 function load(): Save {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const s = JSON.parse(raw) as Save;
-      const f = fresh();
-      // quick games got shorter: anybody still on the old default moves with it, once
-      if (!s.q60) {
-        s.q60 = true;
-        if (s.last?.qlen === 120) s.last.qlen = 60;
-      }
-      // (bare heads came later: men from before that get a haircut to go with what they had)
-      for (const p of [...(s.crew?.roster || []), ...(s.bench || [])]) p.look = fixLook(p.look, p.num);
-      return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals } };
+      const s = dress(JSON.parse(raw) as Save);
+      empty = false;
+      return s;
     }
   } catch {
     /* corrupt save: start over */
@@ -196,15 +226,62 @@ function load(): Save {
 }
 
 export function persist() {
+  const json = JSON.stringify(save);
+  empty = false;
   try {
-    localStorage.setItem(KEY, JSON.stringify(save));
+    localStorage.setItem(KEY, json);
   } catch {
     /* storage full or blocked */
   }
+  keep(json);
+}
+
+/** Nothing in the usual place: see whether the other copy's still there. True if it was, and it's on. */
+export async function rescue(ms = 900): Promise<boolean> {
+  if (!empty) return false;
+  const raw = await Promise.race([kept(), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+  if (!raw || !empty) return false;
+  try {
+    const s = JSON.parse(raw);
+    if (!whole(s)) return false;
+    save = dress(s);
+    persist();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const setOld = () => {
+  try {
+    localStorage.setItem(OLD, JSON.stringify(save));
+  } catch {
+    /* no room for it */
+  }
+};
+/** The one that was here before the last swap or wipe. */
+export function oldSave(): Save | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(OLD) || 'null');
+    return whole(s) ? s : null;
+  } catch {
+    return null;
+  }
+}
+/** This one instead. What was here is put to one side in case that was a mistake; the settings stay as they are on this phone. */
+export function swapSave(s: NonNullable<Opened['save']>) {
+  const here = save.settings;
+  setOld();
+  save = dress(s as Save);
+  save.settings = here;
+  persist();
 }
 
 export function resetSave() {
+  setOld();
+  const here = save.settings;
   save = fresh();
+  save.settings = here;
   persist();
 }
 
