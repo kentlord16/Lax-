@@ -10155,3 +10155,615 @@ video.reel {
     height: 34px;
   }
 }
+
+/* ---------------------------------------------------------------- you: making him, his card, his night */
+.scr.live.yoscr {
+  background: linear-gradient(90deg, rgba(9, 10, 13, 0) 0%, rgba(9, 10, 13, 0) 38%, rgba(9, 10, 13, 0.86) 54%, rgba(9, 10, 13, 0.95) 100%),
+    linear-gradient(180deg, rgba(9, 10, 13, 0.55) 0%, rgba(9, 10, 13, 0) 24%);
+}
+.yohead {
+  position: absolute;
+  left: calc(20px + var(--sal));
+  top: calc(12px + var(--sat));
+  z-index: 2;
+  pointer-events: none;
+}
+.yohead small {
+  display: block;
+  font: 400 12px var(--head);
+  letter-spacing: 1.4px;
+  color: var(--y);
+}
+.yohead h1 {
+  margin: 0;
+  font: italic 400 34px/1.05 var(--head);
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.6);
+}
+.yoplate {
+  position: absolute;
+  left: calc(20px + var(--sal));
+  bottom: calc(14px + var(--sab));
+  max-width: 46%;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  white-space: nowrap;
+  padding: 3px 16px 2px 12px;
+  background: rgba(12, 13, 16, 0.8);
+  border-bottom: 3px solid var(--y);
+  transform: skewX(-10deg);
+  font-family: var(--head);
+}
+.yoplate em {
+  color: var(--y);
+  font-size: 19px;
+}
+.yoplate b {
+  font-weight: 400;
+  font-size: 27px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yopan {
+  position: absolute;
+  right: calc(14px + var(--sar));
+  top: calc(10px + var(--sat));
+  bottom: calc(8px + var(--sab));
+  width: clamp(330px, 47vw, 600px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.yoname {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.yoname i {
+  font: 400 19px var(--head);
+  color: #9a9ea8;
+}
+.yoname input {
+  min-width: 0;
+  height: 38px;
+  padding: 3px 9px;
+  border: 0;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  font: 400 21px var(--head);
+  letter-spacing: 0.4px;
+}
+.yoname input:focus {
+  outline: 0;
+  border-bottom-color: var(--y);
+  background: rgba(255, 255, 255, 0.15);
+}
+.yoname input[type='text'] {
+  flex: 1;
+}
+.yoname .num {
+  width: 50px;
+  text-align: center;
+  padding: 3px 2px;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.yoname .num::-webkit-inner-spin-button {
+  display: none;
+}
+.yodice {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 7px;
+  border: 0;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.yodice svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.yodice:active svg {
+  transform: rotate(200deg) scale(1.15);
+  transition: transform 0.12s;
+}
+.yoskin {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.yoskin > span {
+  font: 400 11px var(--head);
+  letter-spacing: 1px;
+  color: #a4a9b4;
+}
+.yoskin .swatches {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+.yoskin .swatches button {
+  flex: 1;
+  max-width: none;
+  height: 25px;
+}
+.yomir {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.yopan .foot {
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+.yopan .foot .btn {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  justify-content: center;
+  align-items: center;
+}
+.yohow .yohead,
+.yodone .yohead {
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+.scr.live.yohow {
+  background: linear-gradient(180deg, rgba(9, 10, 13, 0.62) 0%, rgba(9, 10, 13, 0.12) 30%, rgba(9, 10, 13, 0.55) 100%);
+}
+.yostyles {
+  position: absolute;
+  inset: calc(76px + var(--sat)) calc(22px + var(--sar)) calc(16px + var(--sab)) calc(22px + var(--sal));
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 330px));
+  justify-content: center;
+  align-content: center;
+  gap: 14px;
+}
+.yostyle {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 100%;
+  padding: 13px 15px 14px;
+  border: 0;
+  border-top: 5px solid var(--tc);
+  cursor: pointer;
+  text-align: left;
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 24%, #14151a) 0%, #14151a 52%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  animation: deal 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+.yostyle:active {
+  transform: scale(0.97);
+}
+.yostyle h3 {
+  margin: 0;
+  font: italic 400 25px/1 var(--head);
+}
+.yostyle p {
+  margin: 0;
+  min-height: 34px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: #c6cad3;
+}
+.yobars {
+  display: grid;
+  gap: 4px;
+}
+.yobars > div {
+  display: grid;
+  grid-template-columns: 50px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.yobars small {
+  font: 400 10.5px var(--head);
+  letter-spacing: 0.7px;
+  color: #9da2ad;
+}
+.yobars .bar,
+.yonight .bar {
+  height: 7px;
+  margin: 0;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.13);
+}
+.yobars .bar i,
+.yonight .bar i {
+  display: block;
+  height: 100%;
+  background: var(--tc, var(--y));
+}
+.yotr {
+  margin-top: auto;
+}
+.yotr b {
+  display: block;
+  font: 400 14px var(--head);
+  letter-spacing: 0.5px;
+  color: var(--tc);
+}
+.yotr span {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: #aeb3be;
+}
+.yostyles.out .yostyle:not(.took) {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: 0.25s;
+}
+.yostyle.took {
+  outline: 3px solid #fff;
+  transform: scale(1.04);
+  transition: 0.15s;
+}
+.scr.live.yodone {
+  background: linear-gradient(90deg, rgba(9, 10, 13, 0) 0%, rgba(9, 10, 13, 0.1) 44%, rgba(9, 10, 13, 0.72) 100%);
+}
+.yocap {
+  position: absolute;
+  right: calc(40px + var(--sar));
+  top: 50%;
+  width: 44%;
+  transform: translateY(-50%);
+}
+.yocap small {
+  display: inline-block;
+  padding: 2px 12px;
+  background: #ffd23f;
+  color: #14151a;
+  font: 400 17px var(--head);
+  letter-spacing: 1px;
+  transform: skewX(-10deg);
+  animation: slidein 0.35s 0.05s backwards;
+}
+.yocap h1 {
+  margin: 5px 0 2px;
+  font: italic 400 clamp(46px, 9.4vw, 110px)/0.98 var(--head);
+  overflow-wrap: anywhere;
+  text-shadow: 0 5px 0 rgba(0, 0, 0, 0.55);
+  animation: slam 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+.yocap p {
+  margin: 0 0 16px;
+  font: 400 15px var(--head);
+  letter-spacing: 0.7px;
+  color: #cfd3db;
+}
+/* the card */
+.yobody {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+}
+.yocard {
+  position: relative;
+  justify-self: center;
+  height: min(100%, 640px);
+  aspect-ratio: 720 / 1008;
+  max-width: 100%;
+  touch-action: none;
+  cursor: grab;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.6));
+}
+.yocard canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.yocard.in {
+  animation: yodeal 0.5s cubic-bezier(0.2, 1.2, 0.35, 1);
+}
+@keyframes yodeal {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-75deg) scale(0.8);
+  }
+}
+.yowait {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(8.6% 0, 100% 0, 100% 93.8%, 91.4% 100%, 0 100%, 0 6.200%);
+  background: linear-gradient(115deg, #1b1d23 40%, #2a2d35 50%, #1b1d23 60%) 0 0 / 300% 100%;
+  animation: yowait 1.3s linear infinite;
+}
+@keyframes yowait {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.yoshine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  clip-path: polygon(8.6% 0, 100% 0, 100% 93.8%, 91.4% 100%, 0 100%, 0 6.200%);
+  mix-blend-mode: screen;
+  background: linear-gradient(112deg, transparent calc(var(--sx, 50%) - 22%), rgba(255, 255, 255, 0.26) var(--sx, 50%), transparent calc(var(--sx, 50%) + 16%));
+}
+.yoshine.sconcrete {
+  opacity: 0.35;
+}
+.yoshine.sholo {
+  background: linear-gradient(112deg, transparent calc(var(--sx, 50%) - 34%), rgba(255, 80, 200, 0.28) calc(var(--sx, 50%) - 18%), rgba(120, 255, 240, 0.36) var(--sx, 50%), rgba(255, 240, 120, 0.28) calc(var(--sx, 50%) + 14%), transparent calc(var(--sx, 50%) + 30%));
+}
+.yoside {
+  min-width: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.yogrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.yogrid > div {
+  padding: 5px 10px 4px;
+  background: #1a1c21;
+  border-left: 3px solid #363a43;
+}
+.yogrid > div:nth-child(2) {
+  border-left-color: var(--y);
+}
+.yogrid b {
+  display: block;
+  font: 400 26px/1.05 var(--head);
+}
+.yogrid small {
+  font: 400 10.5px var(--head);
+  letter-spacing: 0.8px;
+  color: #9297a2;
+}
+.yolv {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.yolv b {
+  font: 400 15px var(--head);
+  color: var(--g);
+}
+.yolv small {
+  font: 400 10.5px var(--head);
+  letter-spacing: 0.6px;
+  color: #9297a2;
+}
+.yolv .bar {
+  height: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.13);
+}
+.yolv .bar i {
+  display: block;
+  height: 100%;
+  background: var(--g);
+}
+.yolast {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.yolast small {
+  font: 400 10.5px var(--head);
+  letter-spacing: 0.8px;
+  color: #9297a2;
+  margin-right: 3px;
+}
+.yolast span {
+  flex: 1;
+  max-width: 74px;
+  padding: 3px 0 2px;
+  text-align: center;
+  font: 400 13px var(--head);
+  background: rgba(255, 74, 58, 0.2);
+  border-bottom: 2px solid #ff4a3a;
+}
+.yolast span.w {
+  background: rgba(43, 214, 91, 0.18);
+  border-bottom-color: #2bd65b;
+}
+.yostock {
+  margin: 0;
+  font-size: 13px;
+  color: #aeb3be;
+}
+.yostock b {
+  font: 400 14px var(--head);
+}
+.yoend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.yoend .foot {
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+.yonext h3 {
+  display: flex;
+  justify-content: space-between;
+}
+/* results: your own night */
+.yonight {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 11px;
+  align-items: center;
+  padding: 6px 12px 6px 6px;
+  border: 0;
+  border-left: 4px solid #ffd23f;
+  cursor: pointer;
+  text-align: left;
+  color: #fff;
+}
+.yonight canvas {
+  width: 58px;
+  height: 58px;
+  background: radial-gradient(circle at 50% 38%, #3d4454, #14151a 80%);
+}
+.yonight b {
+  font: 400 18px/1.1 var(--head);
+}
+.yonight b i,
+.cwc {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  background: #ffd23f;
+  color: #14151a !important;
+  font: 400 11px/15px var(--head);
+  vertical-align: 2px;
+}
+.yonight span {
+  display: block;
+  font: 400 14px/1.25 var(--head);
+  letter-spacing: 0.4px;
+  color: var(--y);
+}
+.yonight .bar {
+  margin: 4px 0 3px;
+}
+.yonight small {
+  font: 400 10.5px var(--head);
+  letter-spacing: 0.6px;
+  color: #a1a6b1;
+}
+.yomark {
+  display: block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  background: #ffd23f;
+  color: #14151a;
+  font: 400 13px var(--head);
+  animation: slam 0.4s 0.5s backwards;
+}
+.yomark u {
+  float: right;
+  text-decoration: none;
+}
+/* the armband in MY CREW, and his plate at home */
+.cwcap {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-left: 3px;
+  border: 2px solid rgba(255, 210, 63, 0.55);
+  background: none;
+  color: #ffd23f;
+  cursor: pointer;
+  font: 400 19px/1 var(--head);
+}
+.cwcap.on {
+  background: #ffd23f;
+  color: #14151a;
+}
+button.cwovr {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+  padding-right: 0;
+}
+.htap {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+button.plate {
+  border-width: 0 0 3px;
+  color: #fff;
+  cursor: pointer;
+}
+button.plate:active {
+  transform: translateX(-50%) skewX(-10deg) scale(0.96);
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .yohead h1 {
+    font-size: 54px;
+  }
+  .yohead small {
+    font-size: 17px;
+  }
+  .yoname input {
+    height: 52px;
+    font-size: 28px;
+  }
+  .yoname .num {
+    width: 74px;
+  }
+  .yodice {
+    width: 52px;
+    height: 52px;
+  }
+  .yoskin .swatches button {
+    height: 34px;
+  }
+  .yostyles {
+    top: 130px;
+  }
+  .yostyle {
+    padding: 20px 22px;
+    gap: 12px;
+  }
+  .yostyle h3 {
+    font-size: 34px;
+  }
+  .yostyle p,
+  .yotr span {
+    font-size: 16px;
+  }
+  .yobars > div {
+    grid-template-columns: 66px 1fr;
+  }
+  .yobars small {
+    font-size: 13px;
+  }
+  .yobars .bar {
+    height: 10px;
+  }
+  .yotr b {
+    font-size: 19px;
+  }
+  .yogrid b {
+    font-size: 42px;
+  }
+  .yogrid small,
+  .yolast small {
+    font-size: 14px;
+  }
+  .yolast span {
+    font-size: 18px;
+  }
+  .yostock {
+    font-size: 17px;
+  }
+}

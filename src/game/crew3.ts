@@ -26,7 +26,7 @@ export const CUTS = ['Classic', 'Hoops', 'Sash', 'Halves', 'Chevron', 'Pins', 'Y
 export const CUT_NAMES = ['CLASSIC', 'HOOPS', 'THE SASH', 'HALVES', 'CHEVRON', 'PINSTRIPE', 'THE YOKE', 'FADEAWAY', 'STREET CAMO', 'LIGHTNING', 'PAINT SPLAT', 'CHECKERBOARD'];
 
 /** What a man has on, past the colours. */
-export const F = { GUARD: 1, KNEE_R: 2, KNEE_L: 4, INK_R: 8, INK_L: 16, BAND: 32, TIGHTS: 64 } as const;
+export const F = { GUARD: 1, KNEE_R: 2, KNEE_L: 4, INK_R: 8, INK_L: 16, BAND: 32, TIGHTS: 64, CAP: 128 } as const;
 
 export interface Rig {
   order: string[];
@@ -245,11 +245,22 @@ void jersey(int part, vec2 q, inout vec3 c){
   // hem stitching
   float st = slv ? cuff + 0.085 - q.y : q.y - hem - 0.05;
   if (fwidth(st) < 0.02) c *= 1.0 - 0.35 * band(st, 0.0, 0.006);
+  // the captain's armband: gold with a C on it, where the number would be on his left
+  bool arm = slv && left > 0.5 && (int(K.w + 0.5) & ${F.CAP}) != 0;
+  if (arm) {
+    float e = abs(q.y - cuff * 0.5) - 0.185;
+    float lit = 0.80 + 0.30 * smoothstep(0.5, 0.0, az);
+    c = mix(c, vec3(0.010), aa(e - 0.030));
+    c = mix(c, vec3(0.94, 0.56, 0.035) * lit, aa(e));
+    vec2 g = (q - vec2(0.0, cuff * 0.5)) / 0.130;
+    c = mix(c, vec3(0.012), aa(max(abs(length(g * vec2(1.12, 0.92)) - 0.80) - 0.25, min(g.x - 0.18, 0.34 - abs(g.y)))));
+  }
   // names and numbers
   vec4 ink = vec4(0.0);
   vec4 num = vec4(K.y, K.z, 0.25, 0.1875);
   vec4 I = kit(4);
-  if (slv) ink = stamp(vec2(0.5 + q.x / 0.56, 0.5 + (q.y - mix(0.44, 0.50, uGk)) / 0.42), num);
+  if (arm) {}
+  else if (slv) ink = stamp(vec2(0.5 + q.x / 0.56, 0.5 + (q.y - mix(0.44, 0.50, uGk)) / 0.42), num);
   else if (part == 1) {
     ink = stamp(vec2(0.5 - q.x / (1.20 * wid), 0.5 - (q.y - mix(4.29, 4.22, uGk)) / (0.90 * wid)), num);
     if (ink.a < 0.01) ink = stamp(vec2(0.5 - q.x / (1.40 * wid), 0.5 - (q.y - 4.98) / (0.4375 * wid)), vec4(I.y * 0.5, 0.84375, 0.5, 0.15625));

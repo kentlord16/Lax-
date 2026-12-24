@@ -14,7 +14,9 @@ import { Dares } from '../dares';
 import { gains, xpPanel } from './bag';
 import { bank, reelCard } from './clips';
 import { passPanel } from './pass';
-import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
+import { careerOf } from '../career';
+import { TEAMS, capOf, overall, shortName, teamOverall } from '../data/teams';
+import { cardScreen, nightPanel } from './you';
 import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
 import { Match, MatchResult, NetLink } from '../game/match';
@@ -296,7 +298,7 @@ export function momentStage(m: Moment, left: number) {
 }
 
 /** The best runner of any crew. */
-export const topMan = (t: TeamDef) => [0, 1, 2, 3, 4].reduce((q, i) => (overall(t.roster[i]) > overall(t.roster[q]) ? i : q), 0);
+export const topMan = capOf;
 /** Two crews squared up on a floor, best man to best man. The match is handed back so the screen can change who's in it. */
 export function duoStage(a: TeamDef, b: TeamDef, arena: Arena, x: { left?: number; far?: number } = {}): Match {
   heroOn({ ...a }, topMan(a), 'home', arena, '', undefined, { duo: topMan(b), ...x }, { ...b });
@@ -359,9 +361,7 @@ export function play(spec: Spec, again = false) {
   // each crew's top player, rendered in kit, squares up behind their name
   const side = (t: TeamDef, k: string) => {
     const cv = h('canvas', { class: 'hero' });
-    let best = 0;
-    for (let i = 1; i < 5; i++) if (overall(t.roster[i]) > overall(t.roster[best])) best = i;
-    requestAnimationFrame(() => portrait(cv, t, best, false, false, k === 'a' ? -0.5 : 0.8, 'fight'));
+    requestAnimationFrame(() => portrait(cv, t, capOf(t), false, false, k === 'a' ? -0.5 : 0.8, 'fight'));
     return h(
       'div',
       { class: `side ${k}`, style: `background:${t.c1};color:${tc(t.c1)};--c1:${t.c1};--c2:${t.c2}` },
@@ -445,6 +445,7 @@ export function begin(spec: Spec) {
     party: spec.night ? [spec.night.big, spec.night.small] : undefined,
     // bets from the stands, once somebody knows their way round
     dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe || spec.night ? 2 : 4, spec.foe || spec.night ? 14 : 22),
+    you: spec.shootout ? undefined : { i: myMan(), g: careerOf(save.crew.roster[myMan()]).g },
     job: spec.kind === 'circuit' ? { i: spec.stage ?? 0, had: !!(blockStars(spec.stage ?? 0) & 4) } : undefined,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
     trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? { name: CUP_LEVELS[save.cup.lvl].name, lvl: save.cup.lvl } : undefined,
@@ -699,7 +700,10 @@ function postGame(r: MatchResult, spec: Spec) {
   const [a, b] = spec.teams;
   // your man of the match (a runner), on the floor it happened on
   const rank = ranked(r, spec);
-  const star = rank.find((x) => x.t === 0 && x.i < 5)!;
+  const top = rank.find((x) => x.t === 0 && x.i < 5)!;
+  // (you, if you were anywhere near it)
+  const you = rank.find((x) => x.t === 0 && x.i === myMan());
+  const star = you && you.sc > top.sc * 0.55 ? you : top;
   // (or the whole crew with the cup, if that's what it was for)
   const lift = spec.kind === 'cup' && won && save.cup?.champ === 'mine' ? save.cup.lvl : -1;
   const him = () => (lift >= 0 ? void cupStage('lift', { lvl: lift, holders: [], left: 0, team: a, idx: star.i, arena: spec.arena, up: true }) : heroOn(a, star.i, won ? 'win' : 'loss', spec.arena));
@@ -710,7 +714,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const cashEl = countUp(save.cash - got, save.cash);
   const earnedB = h('b', null, money(got));
   // the game's own pay doubles; trophies, bets and bounties don't
-  const dbl = Math.min(200, pay.lines.reduce((n, [l, v]) => n + (/BET|POT|TROPHY|BOUNTY|PASS/.test(l) || v < 0 ? 0 : v), 0));
+  const dbl = Math.min(200, pay.lines.reduce((n, [l, v]) => n + (/BET|POT|TROPHY|BOUNTY|PASS|CAREER/.test(l) || v < 0 ? 0 : v), 0));
   const broke = r.forfeit ? 0 : brokenStreak();
   const offer = r.forfeit
     ? null
@@ -766,6 +770,7 @@ function postGame(r: MatchResult, spec: Spec) {
         'div',
         { class: 'rr' },
           pay.turf ? turfPanel(pay.turf) : null,
+          nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),
           reelCard(() => (him(), mount(el))),
           pay.pbs?.length
             ? h(

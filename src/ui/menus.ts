@@ -27,6 +27,8 @@ import { canInstall, install, installNudge } from './install';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
 import { trophyScreen } from './stickers';
 import { playbook } from './playbook';
+import { careerOf } from '../career';
+import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 
 export function applyAudioSettings() {
@@ -118,7 +120,7 @@ export function mainMenu(floor?: Arena) {
   if (!save.seenIntro) {
     // day one of the streak is banked quietly; the daily card shows from tomorrow
     claimDaily();
-    return beginSchool(firstGame);
+    return beginSchool(() => whoScreen(firstGame));
   }
   const best = heroStage(floor);
   refreshBounties();
@@ -165,9 +167,16 @@ export function mainMenu(floor?: Arena) {
         btn('QUICK GAME', playSetup, 'qg', 'any crew, any floor'),
       ),
       h(
-        'button',
-        { class: 'hhero', title: 'Tap him', onclick: () => (audio.unlock(), audio.play('cheer', { vol: 0.5 }), heroShow()) },
-        h('span', { class: 'plate' }, h('em', null, `#${star.num}`), h('b', null, shortName(star.name).toUpperCase()), h('small', null, `${overall(star)} OVR · ${c.name}`)),
+        'div',
+        { class: 'hhero' },
+        h('button', { class: 'htap', 'aria-label': 'Show off', onclick: () => (audio.unlock(), audio.play('cheer', { vol: 0.5 }), heroShow()) }),
+        h(
+          'button',
+          { class: 'plate', onclick: () => (audio.unlock(), audio.play('confirm'), save.made ? cardScreen(mainMenu, best, () => whoScreen(mainMenu, false)) : whoScreen(mainMenu, false)) },
+          h('em', null, `#${star.num}`),
+          h('b', null, shortName(star.name).toUpperCase()),
+          h('small', null, save.made ? `${overall(star)} OVR · ${careerOf(star).g} GOAL${careerOf(star).g === 1 ? '' : 'S'}` : 'IS THIS YOU? ✎'),
+        ),
       ),
       h(
         'div',

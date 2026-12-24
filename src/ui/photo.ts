@@ -99,16 +99,10 @@ function print(pic: HTMLCanvasElement, crew: TeamDef, lvl: number, line: string)
   return cv;
 }
 
-/** Everybody hold still. */
-export async function takePhoto(m: Match, crew: TeamDef, lvl: number, line: string) {
-  const pic = await m.photo(PIC[0], PIC[1]);
-  if (!pic) return toast('NO CAMERA ON THIS DEVICE');
-  audio.play('click');
-  audio.play('pass', { rate: 0.6, vol: 0.5 });
-  const cv = print(pic, crew, lvl, line);
-  const name = `concrete-lax-${CUP_LEVELS[lvl].name.toLowerCase().replace(/[^a-z]+/g, '-')}.jpg`;
-  const blob = await new Promise<Blob | null>((ok) => cv.toBlob(ok, 'image/jpeg', 0.92));
-  const file = blob && new File([blob], name, { type: 'image/jpeg' });
+/** A picture ready to go: whether there's a share sheet to put it in, and the two things you can do with it. */
+export async function picture(cv: HTMLCanvasElement, name: string, text: string, type = 'image/jpeg') {
+  const blob = await new Promise<Blob | null>((ok) => cv.toBlob(ok, type, 0.92));
+  const file = blob && new File([blob], name, { type });
   let can = false;
   try {
     can = !!file && !!navigator.canShare?.({ files: [file] });
@@ -125,7 +119,19 @@ export async function takePhoto(m: Match, crew: TeamDef, lvl: number, line: stri
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     toast('SAVED · CHECK YOUR DOWNLOADS');
   };
-  const send = () => navigator.share({ files: [file!], text: `${crew.name}: ${CUP_LEVELS[lvl].name.toLowerCase()} champions. Come and take it off us.\nConcrete Lax ${shareUrl()}` }).catch((e: Error) => e.name !== 'AbortError' && keep());
+  const send = () => (can ? navigator.share({ files: [file!], text }).catch((e: Error) => e.name !== 'AbortError' && keep()) : keep());
+  return { can, keep, send };
+}
+
+/** Everybody hold still. */
+export async function takePhoto(m: Match, crew: TeamDef, lvl: number, line: string) {
+  const pic = await m.photo(PIC[0], PIC[1]);
+  if (!pic) return toast('NO CAMERA ON THIS DEVICE');
+  audio.play('click');
+  audio.play('pass', { rate: 0.6, vol: 0.5 });
+  const cv = print(pic, crew, lvl, line);
+  const name = `concrete-lax-${CUP_LEVELS[lvl].name.toLowerCase().replace(/[^a-z]+/g, '-')}.jpg`;
+  const { can, keep, send } = await picture(cv, name, `${crew.name}: ${CUP_LEVELS[lvl].name.toLowerCase()} champions. Come and take it off us.\nConcrete Lax ${shareUrl()}`);
   const ov = h(
     'div',
     { class: 'over photo' },

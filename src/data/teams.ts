@@ -26,6 +26,9 @@ function mulberry(seed: number) {
   };
 }
 
+/** Somebody nobody's met yet. */
+export const rollName = () => `${FIRST[Math.floor(Math.random() * FIRST.length)]} ${LAST[Math.floor(Math.random() * LAST.length)]}`;
+
 const cl = (v: number) => Math.max(40, Math.min(99, Math.round(v)));
 
 export type Style = 'balanced' | 'bruiser' | 'speed' | 'sniper';
@@ -86,6 +89,36 @@ export function overall(p: PlayerDef): number {
 
 export function teamOverall(t: TeamDef): number {
   return Math.round(t.roster.reduce((n, p) => n + overall(p), 0) / t.roster.length);
+}
+
+/** Who wears the armband: whoever's been given it, or the best runner they've got. */
+export function capOf(t: TeamDef): number {
+  const i = t.cap ? t.roster.findIndex((p) => p.id === t.cap) : -1;
+  if (i >= 0 && i < 5) return i;
+  let best = 0;
+  for (let k = 1; k < 5; k++) if (overall(t.roster[k]) > overall(t.roster[best])) best = k;
+  return best;
+}
+
+/** The three ways to come into this game: what he's good at, and the one thing he's known for from day one. */
+export interface PlayStyle {
+  id: string;
+  name: string;
+  d: string;
+  pos: PlayerDef['pos'];
+  trait: Trait;
+  a: Attrs;
+}
+export const STYLES: PlayStyle[] = [
+  { id: 'gun', name: 'SHARPSHOOTER', d: 'Give him an inch and it’s in the corner.', pos: 'F', trait: 'sniper', a: { spd: 67, sht: 77, pow: 74, stk: 71, def: 55, tgh: 58, gk: 40 } },
+  { id: 'jet', name: 'SHOWMAN', d: 'Ankles, dimes and gone. Try and keep up.', pos: 'T', trait: 'burner', a: { spd: 79, sht: 66, pow: 60, stk: 77, def: 63, tgh: 58, gk: 40 } },
+  { id: 'tank', name: 'BRUISER', d: 'Goes through people. Then scores.', pos: 'F', trait: 'enforcer', a: { spd: 66, sht: 67, pow: 78, stk: 67, def: 68, tgh: 80, gk: 40 } },
+];
+/** This is how he plays now. */
+export function playStyle(p: PlayerDef, s: PlayStyle) {
+  p.a = { ...s.a };
+  p.pos = s.pos;
+  p.trait = s.trait;
 }
 
 const POS: PlayerDef['pos'][] = ['T', 'F', 'F', 'F', 'D', 'G'];

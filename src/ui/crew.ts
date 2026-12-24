@@ -4,7 +4,7 @@ import { audio } from '../game/audio';
 import { SKIN, portrait } from '../game/render';
 import { TRAITS, type Trait, traitsFor } from '../sim/traits';
 import type { Attrs, PlayerDef } from '../sim/types';
-import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, TRAIT_MAX, learnTrait, newCustomPlayer, persist, save, traitCost, traitRoom, upgrade, upgradeCost } from '../store';
+import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, TRAIT_MAX, learnTrait, myMan, newCustomPlayer, persist, save, traitCost, traitRoom, upgrade, upgradeCost } from '../store';
 import { type Kid, btn, h, modal, mount, roll, scr, seg, toast, topBar } from './dom';
 import { LV_MAX, needFor, progress } from '../level';
 import { soloStage } from './game';
@@ -12,6 +12,7 @@ import { mirror } from './mirror';
 import { levelScreen } from './levels';
 import { lockerBtn } from './locker';
 import { mainMenu } from './menus';
+import { cardScreen } from './you';
 
 const SLOT_ROLE = ['POINT · FACE-OFFS', 'SHOOTER', 'SHOOTER', 'CREASE', 'CREASE', 'IN GOAL'];
 const HELMETS = ['#TEAM', '#f1f1f1', '#17181c', '#c9ced6'];
@@ -64,7 +65,7 @@ export function crewScreen() {
           'button',
           { class: 'cwrow' + (i === sel ? ' on' : '') + (p.up ? ' up' : ''), style: `--c1:${crew.c1}`, onclick: () => go(i) },
           h('b', { class: 'n' }, p.num),
-          h('div', null, h('b', null, p.name), h('span', null, SLOT_ROLE[i], p.trait ? h('i', { style: `color:${TRAITS[p.trait].color}` }, ' ★') : null)),
+          h('div', null, h('b', null, p.name, i === myMan() ? h('i', { class: 'cwc' }, 'C') : null), h('span', null, SLOT_ROLE[i], p.trait ? h('i', { style: `color:${TRAITS[p.trait].color}` }, ' ★') : null)),
           p.up ? h('i', { class: 'u' }, '▲') : null,
           h('b', { class: 'o' }, overall(p)),
         ),
@@ -99,7 +100,23 @@ export function crewScreen() {
           p.name = v.slice(0, 22) || p.name;
           saved();
         }, { 'aria-label': 'Name' }),
-        h('div', { class: 'cwovr' }, h('b', null, overall(p)), h('small', null, 'OVR')),
+        h('button', { class: 'cwovr', 'aria-label': 'His card', onclick: () => (audio.play('confirm'), cardScreen(crewScreen, sel)) }, h('b', null, overall(p)), h('small', null, 'CARD ▶')),
+        sel < 5
+          ? h('button', {
+              class: 'cwcap' + (myMan() === sel ? ' on' : ''),
+              'aria-label': 'Captain',
+              onclick: () => {
+                if (myMan() === sel) return toast(`${p.name.toUpperCase()} IS YOU`);
+                crew.cap = p.id;
+                save.made = true;
+                audio.play('grit', { vol: 0.8 });
+                m.show();
+                toast(`${p.name.toUpperCase()} IS YOU NOW · HE'S GOT THE ARMBAND`);
+                saved();
+                drawMan();
+              },
+            }, 'C')
+          : null,
       ),
       // (room for the pictures: how far he's come can wait)
       tab === 2 && !p.up ? '' : h(

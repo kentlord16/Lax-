@@ -14,6 +14,7 @@ import { bonusCash, partyState, save, settle } from '../store';
 import { adOffer } from './adoffer';
 import { gains } from './bag';
 import { reelCard } from './clips';
+import { cardScreen, nightPanel } from './you';
 import { brag, btn, h, mount, scr, topBar } from './dom';
 import { lockerScreen } from './locker';
 import { DIFFS, Spec, begin, countUp, partyStage } from './game';
@@ -199,6 +200,7 @@ export function partyResult(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'pside' },
+        nightPanel(pay.me, () => cardScreen(again)),
         reelCard(again),
         h('div', { class: 'panel' }, h('h3', null, 'TONIGHT', h('em', null, `${p.w} W · ${p.l} L${p.best ? ` · BEST +${p.best}` : ''}`)), track(p.w, won), got.newBest ? h('div', { class: 'pnb' }, `BIGGEST WIN TONIGHT · +${got.best}`) : null),
         got.cut !== undefined

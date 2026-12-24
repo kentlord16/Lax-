@@ -12,7 +12,7 @@ import { between, gamePlayed } from '../ads';
 import { gains } from './bag';
 import { reelCard } from './clips';
 import { adOffer } from './adoffer';
-import { brag, btn, h, modal, mount, scr, sting, topBar } from './dom';
+import { brag, btn, h, modal, mount, scr, sting, topBar, toast } from './dom';
 import { DIFFS, begin, bestMan, standOn } from './game';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
@@ -200,6 +200,8 @@ export function runResult(r: MatchResult, f: Foe) {
     modal('LUCKY PENNY', [h('p', null, `${r.score[0]}–${r.score[1]}. That should have been the end of it. The penny is gone, and you keep the floor.`)], [['RUN IT BACK', () => {}, 'pri']]);
   } else if (r.quit) closeOut();
   else overScreen(r, f, pay.total);
+  const mark = pay.me?.marks.slice(-1)[0];
+  if (mark && !r.quit) setTimeout(() => toast(`${mark.g} CAREER GOAL${mark.g > 1 ? 'S' : ''} · ${mark.name} · +$${mark.cash}`), 900);
 }
 
 function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; bag?: boolean } | null) {

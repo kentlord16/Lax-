@@ -1,6 +1,8 @@
 // Core types and constants for the box lacrosse simulation.
 // Units: feet and seconds. Team 0 attacks +x, team 1 attacks -x.
 
+import type { Career } from '../career';
+
 export const HL = 100; // half length of the floor (200 ft)
 export const HW = 42.5; // half width (85 ft)
 export const CORNER = 20; // corner radius of the boards
@@ -84,6 +86,8 @@ export interface PlayerDef {
   lv?: number;
   xp?: number;
   up?: number;
+  /** Everything he's done since he joined (career.ts). */
+  car?: Career;
 }
 
 export interface TeamDef {
@@ -99,6 +103,8 @@ export interface TeamDef {
   /** Jersey and helmet designs (CUTS and LIDS in game/crew3.ts). */
   cut?: number;
   lid?: number;
+  /** Who wears the armband (a player's id). In your own crew, that's you. */
+  cap?: string;
 }
 
 export interface Input {

@@ -20,7 +20,7 @@ import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './cr
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 import { Crowd, Fan, getCrowd, Mood, peekCrowd, seen, signSheet } from './crowd3';
 import { dress, getSet, peekSet, Perch, PERCHES, Stage, strike } from './setdress';
-import { shortName, TEAMS } from '../data/teams';
+import { capOf, shortName, TEAMS } from '../data/teams';
 import { STAGE_ARENA } from '../turf';
 
 /** A bare head is drawn a size up: it's the face you know him by. */
@@ -279,6 +279,8 @@ export class Scene3 {
   private ballWas = [0, 0];
   /** Tonight's rules by name, for what each one looks like. */
   private rules: string[] = [];
+  /** Who's got the armband on, in each crew. */
+  private caps: [number, number] = [-1, -1];
   private slicks: Slick[] = [];
   setRules(ids: string[]) {
     this.rules = ids;
@@ -385,6 +387,7 @@ export class Scene3 {
 
   /** Everything printed on the kits: twelve numbers (4 x 3), twelve names (2 x 6), both crews' chest words. */
   private numbers(): HTMLCanvasElement {
+    this.caps = [capOf(this.teams[0]), capOf(this.teams[1])];
     const c = document.createElement('canvas');
     c.width = c.height = 1024;
     const g = c.getContext('2d')!;
@@ -2583,6 +2586,7 @@ export class Scene3 {
     if (n % 4 === 3) f |= WEAR.INK_L;
     if (n % 4 === 2) f |= WEAR.BAND;
     if (n % 6 === 4) f |= WEAR.TIGHTS;
+    if (o.tile !== undefined && o.tile % 6 === this.caps[team]) f |= WEAR.CAP;
     const id = o.tile ?? 0;
     set(0, T.cut ?? 0, (id % 4) / 4, Math.floor(id / 4) * 0.1875, f);
     const ht = o.heat;

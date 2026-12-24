@@ -1,5 +1,6 @@
 // Runs one game: loop, input, sim stepping (or snapshots when we're the online
 // guest), and turning sim events into sound, effects and banners.
+import { goalCall } from '../career';
 import { GearKind, HEADS, TRAILS, ballById, blastById, headById, trailById } from '../data/gear';
 import { TOP, putOn } from '../data/looks';
 import { shortName } from '../data/teams';
@@ -101,6 +102,8 @@ export interface MatchOpts {
   blast?: string;
   /** Bets from the stands, one at a time. */
   dares?: Dares;
+  /** Which of them is you, and how many career goals he'd had before tonight. */
+  you?: { i: number; g: number };
   /** THE CIRCUIT: whose block, and whether its third star's already yours. */
   job?: { i: number; had: boolean };
   /** A lesson instead of a game: the first-minute drills, or a page of the Playbook. */
@@ -2078,11 +2081,14 @@ export class Match {
           const heat = s.P[e.p!]?.hot && s.P[e.p!].qg === 2;
           if (heat && head === 'GOAL!') head = 'HOT HAND!';
           if (links >= 3 && (head === 'GOAL!' || head === 'HOT HAND!')) head = 'SHOWTIME!';
+          // one of yours, and one to remember
+          const big = t === 0 && this.me >= 0 && !s.so && this.o.you?.i === e.p ? goalCall(this.o.you!.g + g) : '';
+          if (big && s.q <= 4 && g !== 3) head = big + '!';
           const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (e.s?.includes('deep') ? 'FROM DOWNTOWN, COUNTS TWO  ·  ' : e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           // the ones worth a few rockets
-          if (t === 0 && this.me >= 0 && (g === 3 || links >= 3 || s.q > 4 || head === 'RAMPAGE GOAL!')) fx.later(0.7, () => this.rockets(3));
+          if (t === 0 && this.me >= 0 && (g === 3 || links >= 3 || s.q > 4 || head === 'RAMPAGE GOAL!' || big)) fx.later(0.7, () => this.rockets(3));
           const pretty0 = links >= 2 || heat || /gold|deep|rage|btb|air/.test(e.s || '');
           this.goalN++;
           const pts = Math.max(1, s.score[t] - this.had[t]);

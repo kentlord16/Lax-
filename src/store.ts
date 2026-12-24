@@ -2,6 +2,7 @@
 import { CELLYS, cellyById } from './data/cellys';
 import { Bag, DayWins, countWin, rollBag, toNextBag } from './bag';
 import { GEAR, Gear, GearKind, gearOf } from './data/gear';
+import { Mark, Night, addNight, careerOf, marksPassed } from './career';
 import { Pick, addXp, train, xpFrom } from './level';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
@@ -10,7 +11,7 @@ import { Foe, Perk, Run, RunSave, bankGame, daySeed, newRun, newRunSave, newlyOp
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { faceId, fixLook, putOn, rollLook } from './data/looks';
-import { TEAMS, genAttrs, mulberry, overall, starterCrew, teamOverall } from './data/teams';
+import { TEAMS, capOf, genAttrs, mulberry, overall, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { MOVES } from './moves';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
@@ -130,8 +131,8 @@ export interface Save {
   /** Hats and face paint found, for anybody in the crew to wear. */
   tops?: number[];
   faces?: string[];
-  /** Which of the crew is you (his id): the face on the home screen, the one the game keeps an eye on. */
-  me?: string;
+  /** You've said which of them is you (it's his armband: `crew.cap`). */
+  made?: boolean;
   fresh?: string[];
 }
 
@@ -355,6 +356,8 @@ export interface Payout {
   bag?: { got: boolean; left: number; n: number };
   /** What each of your six earned, and who went up a level. */
   xp?: { slot: number; v: number; up: boolean }[];
+  /** Your own night, and what it did for your career. */
+  me?: MyNight;
 }
 
 export interface PassGain {
@@ -713,6 +716,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const trophies = x.so || x.party ? [] : trophyLines(lines, r, kind, diff, x);
   const pass = passXp({ won, qLen: x.qLen ?? 120, goals: r.score[0], online: kind === 'online', bounties: doneNow.length, trophies: trophies.length, flat: x.flatXp });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
+  const me = x.so ? undefined : careers(lines, r, won);
   betLines(lines, won, kind, x);
   rivalry(x, won);
   const rep = climb(lines, r, kind, diff, streakBefore, x);
@@ -721,7 +725,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const bag = won ? bagWin() : undefined;
   const xp = x.so ? undefined : crewXp(r, won);
   persist();
-  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me };
 }
 
 // ---------------------------------------------------------------- the map
@@ -880,15 +884,8 @@ export const winsToBag = () => toNextBag(save.wd, today());
 const shelf = (k: GearKind): (string | number)[] => (k === 'cut' ? (save.cuts ||= []) : k === 'top' ? (save.tops ||= []) : k === 'face' ? (save.faces ||= []) : k === 'lid' ? (save.lids ||= []) : k === 'head' ? (save.heads ||= []) : k === 'ball' ? (save.balls ||= []) : k === 'trail' ? (save.trails ||= []) : (save.blasts ||= []));
 const key = (g: Gear) => (g.k === 'cut' || g.k === 'lid' || g.k === 'top' ? +g.id : g.id);
 
-/** Your man: the one you made, or your best runner until you have. */
-export function myMan(): number {
-  const r = save.crew.roster;
-  const i = save.me ? r.findIndex((p) => p.id === save.me) : -1;
-  if (i >= 0 && i < 5) return i;
-  let best = 0;
-  for (let k = 1; k < 5; k++) if (overall(r[k]) > overall(r[best])) best = k;
-  return best;
-}
+/** Your man: the one with the armband on, or your best runner until you've made him. */
+export const myMan = () => capOf(save.crew);
 const KING = TEAMS.findIndex((t) => t.id === 'kings');
 
 export function owns(g: Gear): boolean {
@@ -953,6 +950,28 @@ export function bagFromAd() {
 }
 
 /** A game's worth of experience for each of your six. */
+/** What your man did tonight, his goals before and after it, and any marks he went past. */
+export interface MyNight {
+  slot: number;
+  night: Night;
+  was: number;
+  now: number;
+  marks: Mark[];
+}
+/** Everybody's numbers go up; the ones that matter to you pay. */
+function careers(lines: [string, number][], r: MatchResult, won: boolean): MyNight {
+  const slot = myMan();
+  const was = careerOf(save.crew.roster[slot]).g;
+  save.crew.roster.forEach((p, i) => i < 5 && addNight(p, r.stats[i] ?? { g: 0, a: 0, hit: 0, ta: 0 }, won));
+  const now = careerOf(save.crew.roster[slot]).g;
+  const marks = marksPassed(was, now);
+  for (const m of marks) {
+    lines.push([`CAREER: ${m.name}`, m.cash]);
+    if (m.bag !== undefined) (save.bags ||= []).push(m.bag);
+  }
+  const s = r.stats[slot];
+  return { slot, night: { g: s?.g ?? 0, a: s?.a ?? 0, hit: s?.hit ?? 0, ta: s?.ta ?? 0 }, was, now, marks };
+}
 function crewXp(r: MatchResult, won: boolean) {
   const v = save.crew.roster.map((_, i) => xpFrom(r.stats[i] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, i === 5, won, false));
   const top = v.slice(0, 5).indexOf(Math.max(...v.slice(0, 5)));

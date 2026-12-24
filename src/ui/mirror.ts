@@ -13,7 +13,7 @@ import { whence } from './locker';
 export type Part = 'HAIR' | 'BEARD' | 'HAT' | 'FACE' | 'BODY';
 const PARTS: Part[] = ['HAIR', 'BEARD', 'HAT', 'FACE', 'BODY'];
 const HATS = ['#TEAM', '#ecebe6', '#1d1e23', '#8d949e'];
-const DICE = '<svg viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="8.300" cy="8.300" r="1.700"/><circle cx="15.700" cy="8.300" r="1.700"/><circle cx="12" cy="12" r="1.700"/><circle cx="8.300" cy="15.700" r="1.700"/><circle cx="15.700" cy="15.700" r="1.700"/></g></svg>';
+export const DICE = '<svg viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="8.300" cy="8.300" r="1.700"/><circle cx="15.700" cy="8.300" r="1.700"/><circle cx="12" cy="12" r="1.700"/><circle cx="8.300" cy="15.700" r="1.700"/><circle cx="15.700" cy="15.700" r="1.700"/></g></svg>';
 const LOCK = '<svg viewBox="0 0 16 16"><path d="M5 7.500V5a3 3 0 0 1 6 0v2.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.500 7.500h11V15h-11z" fill="currentColor"/></svg>';
 
 interface Tile {

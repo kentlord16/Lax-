@@ -185,6 +185,7 @@ export function sanitizeTeam(t: any): TeamDef | null {
       c1: col(t.c1, '#c22a2a'),
       c2: col(t.c2, '#f2ead8'),
       c3: col(t.c3, '#1b1b1b'),
+      cap: 'opp-' + t.roster.findIndex((p: any) => p && p.id === t.cap),
       roster: t.roster.map((p: any, i: number) => ({
         id: 'opp-' + i,
         name: str(p?.name, 28, 'Player ' + (i + 1)),
