@@ -431,7 +431,7 @@ export class Match {
     const s = this.s;
     const b = s.ball;
     this.frames.push({
-      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]) })),
+      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, set: p.set, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]) })),
       ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot, fromTeam: b.fromTeam },
     });
     if (this.frames.length > 200) {
@@ -543,7 +543,7 @@ export class Match {
       const a = at[p.id];
       p.vx = p.vy = 0;
       p.charge = 0;
-      p.lay = false;
+      p.lay = p.set = false;
       if (a) {
         // they face the far end, so the end you shoot at is behind them in the picture
         p.x = -a[0];
@@ -1478,6 +1478,7 @@ export class Match {
           else if (this.hintSeen.has('grit') && s.grit[0] >= 1.15) tryHint('rage', 'OR SIT ON IT — FILL A SECOND BAR FOR A RAMPAGE');
           if (mine && dirOf(0) * b.x > 40) tryHint('shoot', 'HOLD SHOOT — LET GO IN THE GREEN');
           if (mine && dirOf(0) * b.x > 10) tryHint('aim', this.r.gl ? (touch ? 'WHILE HOLDING SHOOT, SLIDE YOUR THUMB TO PICK A CORNER' : 'WHILE WINDING UP, STEER LEFT OR RIGHT TO PICK A CORNER') : 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
+          if (mine && s.off[0].pick >= 0 && s.P[s.off[0].pick].set) tryHint('screen', `${this.o.teams[0].roster[s.off[0].pick]?.name?.toUpperCase() || 'YOUR MATE'} HAS SET A PICK: RUN OFF HIS SHOULDER`);
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
           if (mine && touch && this.hintSeen.has('pass')) tryHint('tap', 'OR TAP A TEAMMATE TO PASS STRAIGHT TO HIM');
           if (mine && (s.sty?.[0] ?? 0) && this.hintSeen.has('pass')) tryHint('style', 'NEW MOVES BUILD A STYLE CHAIN: SCORE OFF IT FOR EXTRA GRIT');
@@ -2188,6 +2189,22 @@ export class Match {
             fx.pop(s.P[e.p].x, s.P[e.p].y, 'HERE!', '#3cf0ff', 0.8);
           }
           break;
+        case 'pick': {
+          // somebody's just run into a man he never saw
+          const near = this.me >= 0 && s.ball.owner >= 0 && s.P[s.ball.owner].team === e.t;
+          sfx('hit', 0.75);
+          sfx('thud', 0.6);
+          fx.impact(e.x!, e.y!, false, [kits[0].c1, kits[1].c1, '#fff']);
+          fx.dust(e.x!, e.y!, 5, this.o.arena.dust);
+          fx.hitT[e.p2!] = 0.2;
+          fx.kick(0.22);
+          if (near) {
+            sfx('ooh', 0.35);
+            fx.pop(e.x!, e.y!, e.t === 0 ? pick(['SOLID PICK!', 'BRICK WALL!', 'SCREENED!']) : 'PICKED!', e.t === 0 ? '#2bd65b' : '#ff4a3a', 0.95);
+          }
+          if (e.t === 0 && s.ball.owner === s.ctrl[0]) buzz(12);
+          break;
+        }
         case 'intercept':
           sfx('catch');
           sfx('ooh', 0.5);

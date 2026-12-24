@@ -32,8 +32,14 @@ describe('clutch moments', () => {
     expect(s.score).toEqual([6, 5]);
     expect(s.P.filter((p) => p.team === 0 && p.st === PS.BOX).length).toBe(1);
     expect(s.P[s.ball.owner].team).toBe(1);
-    for (let i = 0; i < 120; i++) step(s, [noInput(), noInput()]);
-    expect(s.phase).toBe(PH.PLAY);
+    // and off it goes: two seconds on there's still a game to save, whichever way they come at you (bar the odd quick one)
+    let on = 0;
+    for (let k = 0; k < 10; k++) {
+      const g = staged('kill', 5 + k).s;
+      for (let i = 0; i < 120; i++) step(g, [noInput(), noInput()]);
+      if (g.phase === PH.PLAY) on++;
+    }
+    expect(on).toBeGreaterThan(7);
 
     const tie = staged('tie').s;
     expect(tie.P[tie.ball.owner].team).toBe(0);

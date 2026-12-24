@@ -9715,7 +9715,7 @@ video.reel {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(var(--n, 8), 1fr);
   gap: 5px;
 }
 .plc {

@@ -21,7 +21,8 @@ export function pack(s: S): number[] {
   s.P.forEach((p, i) => p.hot && (hot |= 1 << i));
   a.push(hot);
   let lay = 0;
-  s.P.forEach((p, i) => p.lay && (lay |= 1 << i));
+  // (who's laid out in a lane, and who's planted for a pick)
+  s.P.forEach((p, i) => (lay |= (p.lay ? 1 << i : 0) | (p.set ? 4096 << i : 0)));
   // rage flags and both style chains share one number
   a.push(lay, s.gold ? 1 : 0, (s.rage[0] ? 1 : 0) | (s.rage[1] ? 2 : 0) | ((s.sty[0] & 255) << 2) | ((s.sty[1] & 255) << 10));
   // shootout tally
@@ -109,7 +110,11 @@ export function unpack(s: S, a: number[], mirror: boolean, blend: number) {
   if (a.length >= o + 2) s.rat = mirror ? [a[o + 1], a[o]] : [a[o], a[o + 1]];
   if (a.length >= o + 3) for (let i = 0; i < 12; i++) s.P[mirror ? mid(i) : i].hot = !!((a[o + 2] >> i) & 1);
   if (a.length >= o + 5) {
-    for (let i = 0; i < 12; i++) s.P[mirror ? mid(i) : i].lay = !!((a[o + 3] >> i) & 1);
+    for (let i = 0; i < 12; i++) {
+      const p = s.P[mirror ? mid(i) : i];
+      p.lay = !!((a[o + 3] >> i) & 1);
+      p.set = !!((a[o + 3] >> (i + 12)) & 1);
+    }
     s.gold = !!a[o + 4];
   }
   if (a.length >= o + 6) {

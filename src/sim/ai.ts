@@ -1,6 +1,7 @@
 // CPU brains: team-level assignments plus per-player intents.
-import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, HW, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
+import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
 import { leapOk, leapProb } from './air';
+import { offBall, offOver, offThink } from './spacing';
 import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, rung, shotProb } from './util';
 
 const LV = {
@@ -13,18 +14,9 @@ const LV = {
   dodge: [0.15, 0.35, 0.55, 0.75],
   // each time he thinks about it, at the crease with a run on
   leap: [0.1, 0.19, 0.27, 0.35],
-  passIQ: [0.3, 0.5, 0.72, 0.9],
+  passIQ: [0.2, 0.4, 0.66, 0.88],
   gap: [5.2, 4.2, 3.5, 3.0],
 };
-
-// Offensive set: [feet in front of the goal line, y]. Slot order: point, shooters, creasemen.
-const SET: [number, number][] = [
-  [42, 0],
-  [27, -25],
-  [27, 25],
-  [9, -16],
-  [9, 16],
-];
 
 const DRIVE: [number, number][] = [
   [13, 7],
@@ -71,7 +63,11 @@ export function teamThink(s: S, t: number) {
     if (order[1] && Math.hypot(order[1].x - fx, order[1].y - fy) < 13) order[1].chase = true;
   }
   s.slide[t] = -1;
-  if (bt === t) return;
+  if (bt === t) {
+    offThink(s, t);
+    return;
+  }
+  if (bt >= 0) offOver(s, t);
   const gx = -dirOf(t) * GOAL_X;
   const carrier = b.owner >= 0 && s.P[b.owner].team !== t ? b.owner : -1;
   const atk = opp.slice().sort((a, c) => {
@@ -383,6 +379,16 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   let m: P | null = p.mark >= 0 ? s.P[p.mark] : null;
   if (s.slide[t] === p.id && b.owner >= 0) m = s.P[b.owner];
   const press = s.tac[t]?.d ?? 0;
+  if (b.mode === BM.SHOT && b.fromTeam !== t && s.cfg.human[t] && !s.cfg.house?.fuse) {
+    // it's in the goalie's hands now: whoever's highest up the floor is gone, looking back over his shoulder for the long one
+    let high = true;
+    for (const q of s.P) if (q.team === t && q !== p && !q.gk && able(q) && dir * q.x > dir * p.x) high = false;
+    if (high && dir * p.x > -66) {
+      go(it, p, dir * 34, (Math.sign(p.y) || 1) * 24);
+      it.spr = p.stam > 0.2;
+      return;
+    }
+  }
   if (!m || m.st === PS.BOX) {
     go(it, p, gx + dir * 16, clamp(b.y * 0.4, -10, 10));
     return;
@@ -433,42 +439,6 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   }
 }
 
-function offBallAI(s: S, p: P, it: Intent) {
-  const b = s.ball;
-  const dir = dirOf(p.team);
-  const gx = dir * GOAL_X;
-  const sp = SET[p.slot % 5];
-  const crash = s.tac[p.team]?.o ?? 0;
-  p.cutT -= DT;
-  if (p.cutT <= 0) {
-    if (!p.cutOn && rnd(s) < (crash > 0 ? 0.6 : crash < 0 ? 0.2 : 0.38) && dir * b.x > 10) {
-      p.cutOn = true;
-      p.cutT = 1.3 + rnd(s) * 0.5;
-      p.tx = gx - dir * ((crash > 0 ? 8 : 11) + rnd(s) * (crash > 0 ? 5 : 7));
-      p.ty = (rnd(s) < 0.5 ? -1 : 1) * (3 + rnd(s) * 5);
-    } else {
-      p.cutOn = false;
-      p.cutT = 1.6 + rnd(s) * 3;
-      p.tx = gx - dir * (sp[0] + (rnd(s) - 0.5) * 6 + (crash < 0 ? 6 : crash > 0 ? -3 : 0));
-      p.ty = (sp[1] + (rnd(s) - 0.5) * 7) * (crash < 0 ? 1.2 : 1);
-    }
-  }
-  let tx = p.tx;
-  let ty = p.ty;
-  // give the carrier room
-  if (b.owner >= 0 && b.owner !== p.id) {
-    const c = s.P[b.owner];
-    const dc = Math.hypot(tx - c.x, ty - c.y);
-    if (dc < 9) {
-      const sy = ty >= c.y ? 1 : -1;
-      ty = clamp(c.y + sy * 12, -HW + 5, HW - 5);
-      if (Math.abs(ty - c.y) < 9) tx -= dir * 9;
-    }
-  }
-  const d = go(it, p, tx, ty, 2.5);
-  it.spr = (d > 14 || p.cutOn) && p.stam > 0.25;
-}
-
 /** Fill `it` for a CPU-driven player. */
 export function aiIntent(s: S, p: P, it: Intent) {
   const lvl = s.cfg.lvl[p.team];
@@ -508,11 +478,11 @@ export function aiIntent(s: S, p: P, it: Intent) {
       if (no.p && no.d < 4 && d0 < 7 && p.cdHit <= 0 && rnd(s) < rung(LV.hitRate, lvl) * DT * 3) it.hit = true;
       return;
     }
-    if (s.poss === p.team) offBallAI(s, p, it);
+    if (s.poss === p.team) offBall(s, p, it);
     else defendAI(s, p, it, lvl);
     return;
   }
-  if (bt === p.team) offBallAI(s, p, it);
+  if (bt === p.team) offBall(s, p, it);
   else defendAI(s, p, it, lvl);
 }
 

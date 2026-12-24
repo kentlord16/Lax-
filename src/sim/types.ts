@@ -190,8 +190,10 @@ export interface P {
   think: number;
   mark: number;
   chase: boolean;
-  cutT: number;
+  /** Cutting through (to tx, ty) looking for it, and seconds he's got left; or planted at a man's shoulder, setting a pick. */
   cutOn: boolean;
+  cutT: number;
+  set: boolean;
   planT: number;
   aiCharge: number;
   aiAim: number;
@@ -336,6 +338,25 @@ export interface House {
   dark?: boolean;
 }
 
+/** How the side with the ball has set itself up (spacing.ts). */
+export interface Off {
+  /** Who had it when the spots were last given out, where he was, seconds till they're looked at again, and whether it was on the way up. */
+  own: number;
+  x: number;
+  y: number;
+  t: number;
+  up: boolean;
+  /** Which spot each man has, by slot. */
+  at: number[];
+  /** Seconds till the next man cuts. */
+  ct: number;
+  /** Who's up setting a pick, on which defender, seconds left (or till the next one), and how long the man with it has had it. */
+  pick: number;
+  on: number;
+  pt: number;
+  held: number;
+}
+
 export interface S {
   tick: number;
   phase: number;
@@ -378,6 +399,7 @@ export interface S {
   ts: [TStat, TStat];
   winner: number;
   slide: [number, number];
+  off: [Off, Off];
   /** Team tactics. d: -1 pack it in, 0 normal, 1 press high. o: -1 spread out, 0 normal, 1 crash the net. */
   tac: [Tac, Tac];
   lastScorer: number;

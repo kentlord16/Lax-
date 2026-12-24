@@ -302,6 +302,64 @@ export const MOVES: Move[] = [
     },
   },
   {
+    id: 'screen',
+    cat: 0,
+    title: 'USE THE PICK',
+    why: 'He runs into a wall. You walk in.',
+    say: ['Hold it a second. A mate stands in his way: run off his shoulder.', 'Hold it a second. A mate stands in his way: run off his shoulder.'],
+    key: 'stick',
+    on: 'b',
+    men: { [ME]: [47, -13, 0.2], [MATE]: [70, 7, 2.8], [MAN]: [52.5, -11, 2.9], 11: goalie },
+    ball: ME,
+    think: (c, s, p, it) => {
+      const me = s.P[ME];
+      const man = s.P[MAN];
+      if (p.id === MAN && !(c.n === 2 && c.since < 0.5)) {
+        // stays between you and the net, a stick away
+        const d = far(me, { x: 88, y: 0 }) || 1;
+        const k = Math.min(1, 5.4 / d);
+        const x = me.x + (88 - me.x) * k;
+        const y = me.y - me.y * k;
+        go(it, p, x, y, Math.min(1, far(p, { x, y }) / 2.5));
+        it.spr = far(p, { x, y }) > 6;
+      }
+      if (p.id === MATE) {
+        const at = { x: man.x + 0.3, y: man.y + 3.6 };
+        if (p.set) {
+          if (c.n > 1 && c.since > 0.5) p.set = false;
+        } else if (c.n < 2) {
+          go(it, p, at.x, at.y, Math.min(1, far(p, at) / 5));
+          if (far(p, at) < 0.9) {
+            p.set = true;
+            c.step(1, 'There he is. Go! Right off his shoulder.');
+          }
+        } else if (c.n > 1) go(it, p, 78, 8, 0.8);
+      }
+    },
+    thumb: (c, s, i) => {
+      const me = s.P[ME];
+      const m = s.P[MATE];
+      if (c.n && c.since > (c.n > 1 ? -1 : 0.35) && me.x < 54) go(i, me, 54.5, Math.min(m.y, -7) + 3.6);
+      else if (me.x >= 54) {
+        go(i, me, 84, 4);
+        if (c.n === 2 && me.x > 57) {
+          i.my = -0.8;
+          shoot(s, i);
+        }
+      }
+    },
+    slow: (c, s) => c.n === 1 && far(s.P[ME], s.P[MATE]) < 6.5,
+    see: (c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'pick' && e.p === MATE && s.P[ME].x > 49) c.step(2, 'He is stuck. In you go!');
+        if (e.k === 'strip' || (e.k === 'hit' && e.p2 === ME)) return '!Closer to your mate. Brush right past him.';
+        if (e.k === 'goal') return c.n === 2 ? 'WIDE OPEN' : '!It counts. Now run your man into the pick first.';
+      }
+      if (c.n < 2 && s.P[ME].x > s.P[MATE].x + 9) return '!Go past your mate, close enough to touch him.';
+      return null;
+    },
+  },
+  {
     id: 'spin',
     cat: 0,
     title: 'WALL SPIN',
@@ -849,7 +907,7 @@ export function chalk(i: number): Chalk {
       if (e.k === 'dodge') mark('swerve', e.p);
       if (e.k === 'leap') mark('leap', e.p);
       if (e.k === 'grit') mark('grit', e.p);
-      if (e.k === 'hit' || e.k === 'strip' || e.k === 'block' || e.k === 'ankles') mark('crunch', e.k === 'block' ? e.p : e.p2);
+      if (e.k === 'hit' || e.k === 'strip' || e.k === 'block' || e.k === 'ankles' || e.k === 'pick') mark('crunch', e.k === 'block' ? e.p : e.p2);
     }
     c.see(s);
     if (c.cuts !== cuts) break;

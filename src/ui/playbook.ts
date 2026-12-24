@@ -492,6 +492,8 @@ export function playbook(on?: string, back: () => void = () => mainMenu()) {
       say.classList.add('in');
     }
     say.replaceChildren(h('h2', null, mv.title), h('em', null, mv.why), h('p', null, mv.say[touch() ? 0 : 1]));
+    // (all on the one line, however many there are)
+    cards.style.setProperty('--n', String(Math.max(8, MOVES.filter((x) => x.cat === tab).length)));
     cards.replaceChildren(
       ...MOVES.map((x, k) => {
         if (x.cat !== tab) return null;

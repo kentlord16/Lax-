@@ -309,6 +309,9 @@ export class Scene3 {
   private gph: number[] = [];
   /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
   private downAt: number[] = [];
+  /** When each man without it found himself wide open (0 he isn't), and when we last looked. */
+  private openAt: number[] = new Array(12).fill(0);
+  private lookT: number[] = new Array(12).fill(-9);
   private layAt: number[] = [];
   private celAt: number[] = [];
   private freeAt: V3[] = [];
@@ -2019,9 +2022,23 @@ export class Scene3 {
     } else if (p.gk) {
       B = [0.5, 3.1, 0.8 * h];
       d = [0.2, 1, 0.15 * h];
+    } else if (p.set) {
+      // setting a pick: feet wide, stick across his chest, braced for it
+      B = [0.42, 4.3, -0.55 * h];
+      d = [0.1, 0.3, 1 * h];
+      crouch = 0.34;
+      lean = 0.1;
+      step = 0.35;
     } else if (defend) {
       B = [0.45, 3.6, -0.4 * h];
       d = [1, 0.25, 0.45 * h];
+    } else if (this.open3(p, s, v)) {
+      // nobody near him and he knows it: stick up for a target, other hand waving for it
+      const w = Math.sin(v.t * 10 + p.id);
+      B = [0.4, 5.05, 0.85 * h];
+      d = [0.16, 1, 0.12 * h];
+      free = [0.75, 7.15 + 0.12 * w, (-0.85 + 0.3 * w) * h];
+      lean = Math.min(lean, 0.12);
     }
     if (!moving && !has && !p.gk && !foC && !celeb && p.st === PS.FREE && shoot <= 0 && p.stam < 0.3 && (s.phase === PH.PLAY || s.phase === PH.WHISTLE)) {
       // gassed: hands on the knees, sucking wind, stick hanging
@@ -2695,6 +2712,37 @@ export class Scene3 {
       st: null,
     };
   }
+  /** Is he wide open, in range, with a clear lane to him? Then he's calling for it. */
+  private open3(p: RP, s: RView['s'], v: RView): boolean {
+    const i = p.id;
+    const c = v.ball.owner >= 0 ? v.P[v.ball.owner] : null;
+    if (p.gk || v.replay || s.phase !== PH.PLAY || p.st !== PS.FREE || !c || c.id === i || c.team !== p.team || c.gk) {
+      this.openAt[i] = 0;
+      return false;
+    }
+    if (Math.abs(v.t - this.lookT[i]) > 0.14) {
+      this.lookT[i] = v.t;
+      const gx = p.team === 0 ? GOAL_X : -GOAL_X;
+      let ok = Math.hypot(gx - p.x, p.y) < 36 && Math.abs(p.x) < GOAL_X - 4;
+      const dx = p.x - c.x;
+      const dy = p.y - c.y;
+      const L = dx * dx + dy * dy || 1;
+      if (ok)
+        for (const q of v.P) {
+          if (q.team === p.team || q.gk || q.st === PS.BOX || q.st === PS.DOWN) continue;
+          const u = Math.max(0.08, Math.min(1, ((q.x - c.x) * dx + (q.y - c.y) * dy) / L));
+          if (Math.hypot(q.x - p.x, q.y - p.y) < 6 || Math.hypot(c.x + dx * u - q.x, c.y + dy * u - q.y) < 3) {
+            ok = false;
+            break;
+          }
+        }
+      // (once it's up it stays up a moment)
+      if (ok) this.openAt[i] ||= v.t;
+      else if (v.t - this.openAt[i] > 0.6) this.openAt[i] = 0;
+    }
+    return this.openAt[i] > 0 && v.t - this.openAt[i] > 0.1;
+  }
+
   private square(g: Geo, p: RP, b: Boxer, S: number, v: RView) {
     const cr3 = this.useMdl ? this.gl.crew : null;
     const T = this.teams[p.team].roster[p.id % 6];

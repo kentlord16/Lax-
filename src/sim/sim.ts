@@ -1,6 +1,7 @@
 // The match simulation. Pure state + step(): no DOM, no audio. The presentation
 // layer reads `s.ev` after each step to drive sound, effects and commentary.
 import { aiIntent, teamThink } from './ai';
+import { clearOff, newOff } from './spacing';
 import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapOk, leapProb, leapU, leapZ } from './air';
 import { BUZZER_AT, DEEP_AT, Mods, NOMODS } from './mods';
 import { clutchOn, isPerfect } from './traits';
@@ -97,7 +98,7 @@ export function cfgForDifficulty(diff: number, qLen: number, street: boolean): C
   c.qLen = qLen;
   c.street = street;
   c.lvl = [2, Math.max(0, Math.min(3, diff))];
-  c.shotBias = [at([0.07, 0.03, 0, -0.03]), at([-0.06, -0.03, 0, 0.04])];
+  c.shotBias = [at([0.1, 0.06, 0.03, 0]), at([-0.07, -0.045, -0.02, 0.015])];
   c.checkBias = [at([0.06, 0.03, 0, -0.03]), at([-0.08, -0.04, 0, 0.05])];
   c.spdMul = [1, at([0.93, 0.98, 1.0, 1.04])];
   return c;
@@ -140,8 +141,9 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
         think: 0,
         mark: -1,
         chase: false,
-        cutT: 0,
         cutOn: false,
+        cutT: 0,
+        set: false,
         planT: 0,
         aiCharge: 0,
         aiAim: 0,
@@ -214,6 +216,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     ts: [tstat(), tstat()],
     winner: -1,
     slide: [-1, -1],
+    off: [newOff(), newOff()],
     tac: [
       { d: 0, o: 0 },
       { d: 0, o: 0 },
@@ -303,6 +306,7 @@ const FO_SPOTS: [number, number][] = [
 export function setupFaceoff(s: S) {
   s.sty = [0, 0];
   for (let t = 0; t < 2; t++) {
+    clearOff(s.off[t]);
     const dir = dirOf(t);
     let k = 0;
     for (let i = 0; i < 6; i++) {
@@ -315,7 +319,7 @@ export function setupFaceoff(s: S) {
       p.aiCharge = 0;
       p.qs = false;
       p.qsT = 0;
-      p.cutT = 0;
+      p.cutOn = p.set = false;
       p.planT = 0;
       p.face = t === 0 ? 0 : Math.PI;
       if (p.gk) {
@@ -488,6 +492,8 @@ export function passTarget(s: S, p: P, mx: number, my: number, keep = -1): P | n
       sc = open * 0.1 + dir * (m.x - p.x) * 0.012 - d * 0.012;
       if (s.crossed && dir * m.x < 1) sc -= 5;
     }
+    // he's got his hands full setting you a pick
+    if (m.set) sc -= stick ? 0.3 : 0.9;
     // hysteresis: the target already shown holds unless another is clearly better
     if (m.id === keep) sc += stick ? 0.45 : 0.6;
     if (sc > bs) {
@@ -1648,7 +1654,7 @@ function ballTick(s: S) {
           const mine = s.cfg.human[o.team] && s.ctrl[o.team] === o.id;
           if (mine) pi += 0.3;
           if (swing) pi += 0.18;
-          else if (s.cfg.human[o.team]) pi -= 0.02;
+          else if (s.cfg.human[o.team]) pi += 0.05;
           if (o.gk) pi += 0.2;
           if (rnd(s) < pi || (swing && sure(s, o))) {
             b.lastTouch = o.id;
@@ -2191,6 +2197,24 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
   integrate(s, p);
 }
 
+/** He's run into a pick: `h` set it, `v` never saw it. (nx, ny) points from him at the man he hit. */
+function picked(s: S, h: P, v: P, nx: number, ny: number) {
+  const into = v.vx * nx + v.vy * ny;
+  if (into < 5 || v.st !== PS.FREE) return;
+  v.vx -= nx * into;
+  v.vy -= ny * into;
+  v.vx *= 0.4;
+  v.vy *= 0.4;
+  if (!(s.cfg.human[v.team] && s.ctrl[v.team] === v.id)) {
+    v.st = PS.STAGGER;
+    v.stT = 0.2 + Math.min(0.2, into * 0.012);
+  }
+  const o = s.off[h.team];
+  if (o.pick === h.id) o.pt = Math.min(o.pt, 0.35);
+  addGrit(s, h.team, 0.05);
+  ev(s, { k: 'pick', p: h.id, p2: v.id, t: h.team, x: v.x, y: v.y, v: into });
+}
+
 function collide(s: S) {
   const P = s.P;
   const big = s.cfg.house?.size;
@@ -2209,8 +2233,13 @@ function collide(s: S) {
         const push = (min - d) / 2;
         const nx = dx / d;
         const ny = dy / d;
-        const wa = a.gk ? 0 : c.gk ? 2 : 1;
-        const wc = c.gk ? 0 : a.gk ? 2 : 1;
+        // a man setting a pick has his feet planted: you go round him, not through him
+        const pa = a.set && a.team !== c.team && !c.gk;
+        const pc = c.set && a.team !== c.team && !a.gk;
+        const wa = a.gk ? 0 : c.gk ? 2 : pa ? 0.2 : pc ? 1.8 : 1;
+        const wc = c.gk ? 0 : a.gk ? 2 : pc ? 0.2 : pa ? 1.8 : 1;
+        if (pa) picked(s, a, c, -nx, -ny);
+        else if (pc) picked(s, c, a, nx, ny);
         a.x -= nx * push * wa;
         a.y -= ny * push * wa;
         c.x += nx * push * wc;

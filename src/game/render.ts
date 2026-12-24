@@ -45,6 +45,8 @@ export interface RP {
   charge: number;
   stam: number;
   lay?: boolean;
+  /** Feet planted at a man's shoulder: he's setting a pick. */
+  set?: boolean;
   air?: number;
   /** In a replay, how he went down: seconds since, seconds in the air (-1 he wasn't), times over, which way. */
   fl?: [number, number, number, number];
