@@ -25,7 +25,7 @@ export function momentOpen(m: Moment) {
 
 export function clutchLine() {
   const n = starCount(save.clutch);
-  return n ? `★ ${n} / ${MOMENTS.length * 3}` : 'win it at the death';
+  return n ? `★ ${n} / ${MOMENTS.length * 3}` : 'win it late';
 }
 
 const clockTxt = (c: number) => `${Math.floor(c / 60)}:${String(Math.ceil(c) % 60).padStart(2, '0')}`;

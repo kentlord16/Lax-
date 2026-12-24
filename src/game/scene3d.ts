@@ -1341,6 +1341,13 @@ export class Scene3 {
       const f = focus || { x: tx, y: ty };
       e = [-HL + 0.6, 12.8, f.y * -0.1 - (f.y > 0 ? 2.5 : -2.5)];
       c = [-GOAL_X + 13, 2.1, f.y * 0.36];
+    } else if (mode === 7) {
+      // RAPID FIRE: a good deal nearer than in a game, him at the bottom of the picture and the net at the top of it
+      this.pushS += (this.push - this.pushS) * Math.min(1, dt * 4);
+      const x = Math.max(24, Math.min(HL - 19, tx));
+      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.12));
+      e = [x - 47 * zf, 27 * zf, ty * 0.62];
+      c = [x + 10, 0, ty * 0.74];
     } else if (mode === 4) {
       // face-off: down low behind the draw
       e = [-36, 25, -24];
@@ -1391,7 +1398,7 @@ export class Scene3 {
       this.lV = [0, 0, 0];
     } else {
       // a critically damped spring: the frame eases in and out of every move with no kink when the play turns
-      const st = replay ? 0.55 : goal ? 0.7 : mode === 4 ? 0.65 : mode > 4 ? 0.17 : 0.32;
+      const st = replay ? 0.55 : goal ? 0.7 : mode === 4 ? 0.65 : mode === 7 ? 0.26 : mode > 4 ? 0.17 : 0.32;
       this.eye = damp(this.eye, e, this.eV, st, dt);
       this.look = damp(this.look, c, this.lV, st * 0.9, dt);
     }

@@ -102,7 +102,8 @@ export function roll(el: HTMLElement, from: number, to: number, wait = 0, dur = 
   const t0 = performance.now() + wait;
   const step = (now: number) => {
     const k = Math.max(0, Math.min(1, (now - t0) / dur));
-    el.textContent = `${pre}${Math.round(from + (to - from) * (1 - (1 - k) ** 3))}`;
+    const v = Math.round(from + (to - from) * (1 - (1 - k) ** 3));
+    el.textContent = pre ? pre + v : v.toLocaleString('en-US');
     if (k < 1 && el.isConnected) requestAnimationFrame(step);
     else el.classList.add('flash');
   };

@@ -9,6 +9,7 @@ import type { Rule } from '../party';
 import { Stage, addGrit, clearChance, createState, fightResult, passTarget, rattleBonus, setOwner, soTally, stageMoment, step } from '../sim/sim';
 import type { Verdict } from '../clutch';
 import type { Teacher } from '../school';
+import type { Rapid } from '../rapid';
 import type { DareNews, Dares } from '../dares';
 import { JOBS } from '../turf';
 import { Feats, noFeats } from '../trophies';
@@ -28,6 +29,7 @@ import type { V3 } from './gl3';
 import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
 import { Controls, Labels } from './input';
+import { RapidHud } from './rapidhud';
 import { Badge, FONT, RB, RP, RView, Renderer, portrait } from './render';
 import { RAR_COL } from '../data/perkart';
 
@@ -108,6 +110,8 @@ export interface MatchOpts {
   job?: { i: number; had: boolean };
   /** A lesson instead of a game: the first-minute drills, or a page of the Playbook. */
   school?: Teacher;
+  /** RAPID FIRE instead of a game: a minute of chances, and what there is to beat. */
+  rapid?: { run: Rapid; best: number; who?: string };
   /** After every frame's been drawn. */
   onFrame?: (dt: number) => void;
   /** A cup final, and which cup: win it and your top scorer lifts it at the horn. */
@@ -261,6 +265,10 @@ export class Match {
       o.cfg.drill = o.school;
       o.school.set(this.s);
     }
+    if (o.rapid) {
+      o.cfg.rapid = o.rapid.run;
+      o.rapid.run.start(this.s);
+    }
     if (o.hero && !o.hero.still) this.pose(o.hero.cups?.mode === 'shelf' ? -1 : o.hero.id, o.hero.mood);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
@@ -325,6 +333,7 @@ export class Match {
       o.net.onDrop = () => this.forfeit('them');
     }
     this.r.follow(0, 0, 0, true);
+    if (o.rapid) this.deal();
   }
 
   start() {
@@ -1096,7 +1105,137 @@ export class Match {
     this.lead = { x: 0, y: 0 };
     const s = this.s;
     const bt = ballTeam(s);
-    this.r.follow(s.ball.x + (bt >= 0 ? dirOf(bt) * 8 : 0), s.ball.y * 0.92, 0, true, s.phase === PH.FACEOFF ? 4 : bt === 1 ? 1 : 0);
+    this.r.follow(s.ball.x + (bt >= 0 ? dirOf(bt) * 8 : 0), s.ball.y * 0.92, 0, true, s.phase === PH.FACEOFF ? 4 : this.o.rapid && this.r.gl ? 7 : bt === 1 ? 1 : 0);
+  }
+
+  /** RAPID FIRE: a fresh set of chances, and its own glass to read. */
+  private deal() {
+    const q = this.o.rapid!;
+    const hud = (this.r.rapid = new RapidHud(q.run));
+    hud.best = q.best;
+    hud.who = q.who || '';
+    hud.onPast = (name) => {
+      // a medal's worth, or the best there's been
+      const a = this.o.audio;
+      a.play('grit', { vol: 0.8, rate: 1.2 });
+      a.play('cheer', { vol: 0.8 });
+      this.fx.hype = 1;
+      if (this.o.vibrate !== false) a.buzz([25, 30, 60]);
+      a.say(name ? `${name}!` : 'That is a new best!', true);
+    };
+    this.dealt(q.run);
+  }
+  /** The next one's laid out: straight there, and a beat to look at it. */
+  private dealt(R: Rapid) {
+    const f = this.fx.flash;
+    this.cutTo();
+    // (a blink, not a blackout: there's one of these every other second)
+    this.fx.flash = Math.max(0.22, f * 0.5);
+    for (const n of R.notes) {
+      this.r.rapid!.note(n, this.t);
+      if (n.k === 'look') this.freeze = n.hold;
+    }
+    this.o.audio.play(R.gold ? 'ready' : 'whiff', { vol: R.gold ? 0.9 : 0.55, rate: R.gold ? 1.3 : 0.8 });
+    if (R.n === 1) this.o.audio.play('whistle', { vol: 0.8 });
+  }
+  /** RAPID FIRE: what the last tick was worth. */
+  private rush(R: Rapid) {
+    const n = R.cuts;
+    const notes = R.see(this.s);
+    if (R.cuts !== n) return this.dealt(R);
+    const a = this.o.audio;
+    const buzz = (ms: number | number[]) => this.o.vibrate !== false && a.buzz(ms);
+    for (const q of notes) {
+      this.r.rapid!.note(q, this.t);
+      if (q.k === 'goal') {
+        // every one in a row rings a note higher
+        a.play('cash', { vol: 0.75, rate: 0.9 + Math.min(12, R.row) * 0.055 });
+        if (q.gold || q.last) a.play('cheer', { vol: 1 });
+        if (Math.random() < 0.3) a.say(pick(GOAL_SAY));
+      } else if (q.k === 'up') {
+        a.play('grit', { vol: 0.7, rate: 0.9 + q.mult * 0.08 });
+        this.fx.roar(0, 1);
+        this.fx.zoomKick = 1.4;
+        buzz([20, 25, 70]);
+      } else if (q.k === 'miss') {
+        a.play('whiff', { vol: 0.7, rate: 0.7 });
+        if (q.lost > 1) {
+          a.play('ooh', { vol: 0.8 });
+          this.fx.kick(0.5);
+          buzz(60);
+        }
+      } else if (q.k === 'tick') {
+        a.play('tick', { vol: 0.9, rate: 1 + (5 - q.v) * 0.07 });
+        buzz(8);
+      } else if (q.k === 'last') {
+        a.play('ready', { vol: 1 });
+        this.slow = 0.25;
+        this.slowK = 0.4;
+      } else if (q.k === 'horn') {
+        a.play('buzzer', { vol: 0.9 });
+        a.play('cheer', { vol: 0.7 });
+        buzz([80, 40, 120]);
+        this.endAt = this.t + 1.15;
+        this.freeze = 9;
+      }
+    }
+  }
+  /** It's in, and there's another one coming: the net and a roar, but no banner, no replay and nobody hanging about. */
+  private netted() {
+    const { fx } = this;
+    const a = this.o.audio;
+    const kit = this.r.kits[0];
+    const n = Math.min(10, this.o.rapid!.run.row);
+    a.play('net');
+    a.play('cheer', { vol: 0.45 + n * 0.04 });
+    fx.flash = 0.35;
+    fx.flashColor = kit.c1;
+    fx.kick(0.7);
+    fx.hype = Math.min(1, 0.55 + n * 0.05);
+    fx.glee = 1;
+    fx.roar(0, 0.7 + n * 0.04);
+    fx.net[1] = 1;
+    fx.zoomKick = 1;
+    fx.confetti(GOAL_X - 3, 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a'], 26 + n * 6);
+    this.slow = 0.14;
+    this.slowK = 0.35;
+    if (this.o.vibrate !== false) a.buzz([30, 25, 55]);
+  }
+  /** The minute's up: he's stood out there on his own while you look at what you got. */
+  rest(id: number, mood: 'home' | 'win' | 'loss', left: number) {
+    const c = this.s.cfg;
+    this.o.hero = { id, mood, left };
+    this.me = -1;
+    c.rapid = undefined;
+    c.drill = { think() {} };
+    this.r.rapid = null;
+    this.cutTo();
+    this.s.gold = false;
+    this.bigCam = null;
+    this.endAt = -1;
+    this.skyT = this.t + 0.6;
+    this.showT = 5;
+    this.pose(id, mood);
+    this.resting = true;
+  }
+  private resting = false;
+  /** Straight back in, on the same floor: a new one, or fifteen more seconds of this one. */
+  again(q?: NonNullable<MatchOpts['rapid']>) {
+    const c = this.s.cfg;
+    const gl = this.r.gl;
+    const on = (this.o.rapid = q || this.o.rapid!);
+    this.o.hero = undefined;
+    this.me = 0;
+    c.drill = undefined;
+    c.rapid = on.run;
+    this.resting = this.done = this.paused = false;
+    this.result = null;
+    this.endAt = -1;
+    this.resumeT = 0;
+    if (gl) gl.camOverride = gl.focus = null;
+    if (q) on.run.start(this.s);
+    else on.run.extend(this.s);
+    this.deal();
   }
 
   /** What the buttons say, and the wind-up, for a screen that draws its own thumbs. */
@@ -1360,6 +1499,7 @@ export class Match {
           }
           if (o.judge && !this.verdict) this.callIt(o.judge(s, s.ev));
           if (sch) this.lesson(sch);
+          if (o.rapid) this.rush(o.rapid.run);
           if (o.dares) this.dared(o.dares.see(s));
           if ((s.tick & 1) === 0) {
             this.record();
@@ -1572,14 +1712,14 @@ export class Match {
     const liftCam = !this.replay && s.phase === PH.FINAL && !!this.lift && this.t >= this.liftFrom;
     // a win: down to the pile on the last scorer
     const winCam = !this.replay && !liftCam && s.phase === PH.FINAL && s.winner === 0 && this.me >= 0 && P[s.lastScorer]?.team === 0 && !P[s.lastScorer].gk && !s.so;
-    const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0) || liftCam || winCam;
+    const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0 && !this.o.rapid) || liftCam || winCam;
     const big = this.big();
     // a goal out of a dive or a one-on-one plays out in the shot it happened in, then cuts to the party
     if (big && !this.replay) this.bigCam = { mode: big === 1 ? 5 : 6, who: big === 1 ? s.ctrl[0] : s.du!.p };
     else if (s.phase !== PH.GOAL && !(s.phase === PH.PLAY && s.ball.mode === BM.SHOT)) this.bigCam = null;
     const bc = this.bigCam;
     const stay = !!r.gl && !!bc && !this.replay && s.phase === PH.GOAL && s.lastScorer === bc.who && (bc.mode === 5 ? P[bc.who].st === PS.LEAP || P[bc.who].st === PS.DOWN : s.pt > (s.cfg.first ? 3.4 : 4.2) - 0.6);
-    const mode = this.replay ? 2 : stay ? bc!.mode : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : big === 1 ? 5 : big === 2 && !!r.gl ? 6 : ballTeam(s) === 1 ? 1 : 0;
+    const mode = this.replay ? 2 : stay ? bc!.mode : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : big === 1 ? 5 : big === 2 && !!r.gl ? 6 : this.o.rapid && !this.resting && three ? 7 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
     const fid = this.potgOn && this.potg ? this.potg.p : liftCam ? this.hoist : s.lastScorer;
     if (stay) focus = P[bc!.who];
@@ -1636,7 +1776,7 @@ export class Match {
         if (tg) passTo = tg.id;
       }
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo', hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam };
     if (this.orbit) this.flyRound(v, dt);
     {
       const li = this.lastIn;
@@ -1707,7 +1847,7 @@ export class Match {
       }
       r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
       // controls step back while the play is dead so the celebration owns the screen
-      const quiet = s.phase === PH.GOAL || s.phase === PH.FINAL ? 0 : s.phase === PH.QEND ? 0.25 : 1;
+      const quiet = this.o.rapid ? 1 : s.phase === PH.GOAL || s.phase === PH.FINAL ? 0 : s.phase === PH.QEND ? 0.25 : 1;
       this.ctlA += (quiet - this.ctlA) * Math.min(1, DT * 8);
       r.ctx.globalAlpha = this.ctlA;
       {
@@ -1877,7 +2017,7 @@ export class Match {
 
   /** Nobody between the carrier and the net, and he's going: call it, once. */
   private breakaway() {
-    if (this.o.school) return;
+    if (this.o.school || this.o.rapid) return;
     const s = this.s;
     const b = s.ball;
     let who = -1;
@@ -1931,6 +2071,10 @@ export class Match {
     };
     const buzz = (ms: number | number[]) => {
       if (!q && this.o.vibrate !== false) au.buzz(ms);
+    };
+    // (RAPID FIRE says what happened to it across the middle of the screen, once)
+    const word: Fx['pop'] = (...a) => {
+      if (!this.o.rapid) fx.pop(...a);
     };
     for (const e of evs) {
       const p = e.p !== undefined && e.p >= 0 ? s.P[e.p] : null;
@@ -2004,7 +2148,7 @@ export class Match {
             fx.shootT[p.id] = 0.28;
             fx.btb[p.id] = !!e.s?.includes('btb');
             if (fx.btb[p.id]) {
-              fx.pop(p.x, p.y, 'BEHIND THE BACK!', '#ffe14a', 0.95, 7.6);
+              word(p.x, p.y, 'BEHIND THE BACK!', '#ffe14a', 0.95, 7.6);
               sfx('ooh', 0.8);
               this.fx.hype = Math.min(1, this.fx.hype + 0.25);
             }
@@ -2012,22 +2156,26 @@ export class Match {
             if (this.has('cannon')) fx.muzzle(bb.x, bb.y, bb.z, bb.vx, bb.vy);
             const mph = Math.round(Math.hypot(bb.vx, bb.vy, bb.vz) * 0.82);
             this.mph[p.team] = mph;
-            if (p.team === 0 && this.me >= 0 && mph >= 95) fx.pop(p.x, p.y, `${mph} MPH`, '#ffffff', 0.62, 4.6);
+            if (p.team === 0 && this.me >= 0 && mph >= 95) word(p.x, p.y, `${mph} MPH`, '#ffffff', 0.62, 4.6);
             if (p.team === 0 && this.me >= 0) buzz(Math.round(16 + Math.min(1, e.v || 0) * 22));
             if (p.team === 0 && this.me >= 0) this.shotAim = this.t - this.aimKeep.t < 0.4 ? Math.abs(this.aimKeep.y) : NaN;
             if (p.team === 0 && this.me >= 0) fx.zoomKick = Math.max(fx.zoomKick, 0.35 + Math.min(1, e.v || 0) * 0.35);
             if (e.s?.includes(' tr')) this.traitPop(p.id);
             if (e.s?.includes('dime') && e.p2 !== undefined) this.traitPop(e.p2);
-            if (e.s?.includes('air')) fx.pop(p.x, p.y, e.s.includes('qs') ? 'ALLEY-OOP!' : 'IN MID-AIR!', '#ffe14a', 1, 9);
-            else if (e.s?.includes('qs')) fx.pop(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
+            if (e.s?.includes('air')) word(p.x, p.y, e.s.includes('qs') ? 'ALLEY-OOP!' : 'IN MID-AIR!', '#ffe14a', 1, 9);
+            else if (e.s?.includes('qs')) word(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
             else if (e.s?.includes('perfect')) {
-              fx.pop(p.x, p.y, 'LASER!', '#2bd65b', 1);
+              word(p.x, p.y, 'LASER!', '#2bd65b', 1);
               sfx('rip');
             } else if (p.team === 0 && this.me >= 0 && (e.v || 0) > perfectWin(p)[1] + 0.02) fx.pop(p.x, p.y, 'HELD TOO LONG', '#ff7a5a', 0.75);
             else if (p.team === 0 && this.me >= 0 && p.id === s.ctrl[0] && !e.s?.includes('btb') && (e.v || 0) > 0.4 && (e.v || 0) < perfectWin(p)[0] - 0.03) fx.pop(p.x, p.y, 'A BIT EARLY', '#c8cdd6', 0.6);
           }
           break;
         case 'goal': {
+          if (this.o.rapid) {
+            this.netted();
+            break;
+          }
           const t = e.t!;
           const kit = kits[t];
           const gx = dirOf(t) * GOAL_X;
@@ -2140,7 +2288,7 @@ export class Match {
             addGrit(s, 0, 0.15);
             say(pick(['He read him all the way!', 'Robbed!', 'What a save!']), true);
             buzz([40, 30, 80]);
-          } else if (p) fx.pop(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
+          } else if (p) word(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
           this.lastShot = '';
           if (p) fx.roar(p.team, 0.55);
           if (p?.tr === 'wall') this.traitPop(p.id);
@@ -2150,7 +2298,7 @@ export class Match {
           break;
         case 'post':
           sfx('post');
-          fx.pop(e.x!, e.y!, 'PING!', '#ffe14a', 1.1);
+          word(e.x!, e.y!, 'PING!', '#ffe14a', 1.1);
           fx.sparks(e.x!, e.y!, 4, 12, '#fff3b0');
           fx.kick(0.4);
           fx.hype = Math.min(1, fx.hype + 0.3);
@@ -2159,7 +2307,7 @@ export class Match {
         case 'wide':
           // a near thing from your own man gets a groan; the rest just go
           if (e.t === 0 && this.me >= 0) {
-            fx.pop(s.ball.x, s.ball.y, Math.abs(s.ball.y) < GOAL_HALF + 0.6 ? 'OVER THE TOP' : 'WIDE', '#c9ccd3', 0.7);
+            word(s.ball.x, s.ball.y, Math.abs(s.ball.y) < GOAL_HALF + 0.6 ? 'OVER THE TOP' : 'WIDE', '#c9ccd3', 0.7);
             sfx('ooh', 0.35);
           }
           break;
@@ -2177,7 +2325,7 @@ export class Match {
             sfx('cheer', ours || this.me < 0 ? 0.7 : 0.3);
             if (Math.random() < 0.7) say(pick(['He sold out for that one!', 'Laid out and blocked it!', 'What a block!', 'Took one for the team!']), true);
             if (ours && this.me >= 0) this.o.audio.buzz(30);
-          } else fx.pop(e.x!, e.y!, 'BLOCKED!', '#fff', 0.9);
+          } else word(e.x!, e.y!, 'BLOCKED!', '#fff', 0.9);
           break;
         case 'layout':
           sfx('whiff', 0.7);
@@ -2208,7 +2356,7 @@ export class Match {
         case 'intercept':
           sfx('catch');
           sfx('ooh', 0.5);
-          fx.pop(e.x!, e.y!, 'PICKED OFF!', mine ? '#2bd65b' : '#ff4a3a', 1);
+          word(e.x!, e.y!, 'PICKED OFF!', mine ? '#2bd65b' : '#ff4a3a', 1);
           break;
         case 'check':
           sfx('check', 0.8);
@@ -2244,7 +2392,7 @@ export class Match {
           break;
         case 'strip':
           sfx('strip');
-          fx.pop(e.x!, e.y!, 'STRIPPED!', mine || (p && p.team === 0) ? '#2bd65b' : '#ff4a3a', 1);
+          word(e.x!, e.y!, 'STRIPPED!', mine || (p && p.team === 0) ? '#2bd65b' : '#ff4a3a', 1);
           // a beat of hit-stop when you're in it, either end of the stick
           if (this.me >= 0 && (e.p === s.ctrl[0] || e.p2 === s.ctrl[0])) {
             this.freeze = Math.max(this.freeze, 0.05);

@@ -263,7 +263,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   if (M) q += M[p.team].acc - M[1 - p.team].gk;
   q *= 0.22 + 0.78 * angF;
   // range: box goals are small and goalies are big, outside shots rarely go
-  q *= clamp(1.3 - d / (M && M[p.team].deep ? 50 : 36), 0.04, 1);
+  q *= clamp(1.3 - d / ((M && M[p.team].deep) || s.cfg.rapid ? 50 : 36), 0.04, 1);
   return clamp(q, 0.02, 0.93);
 }
 

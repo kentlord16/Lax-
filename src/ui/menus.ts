@@ -6,6 +6,7 @@ import { partyCard } from './party';
 import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
+import { dareModal, rapidLine, rapidScreen } from './rapid';
 import { passScreen, passStrip } from './pass';
 import { bannerSlot } from '../ads';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
@@ -14,8 +15,9 @@ import { audio } from '../game/audio';
 import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
+import type { RapidDare } from '../rapid';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, challenge, rapidDare, rapidToday, takeRapidDare, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, cut, h, ico, modal, mount, picker, roll, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroShow, heroStage, play, startDemo } from './game';
@@ -60,7 +62,7 @@ export function titleScreen() {
     'title',
     h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge ? `TAP TO TAKE ${challenge.n}'S CHALLENGE` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare ? `TAP TO TAKE ${(challenge || rapidDare)!.n}'S CHALLENGE` : 'TAP TO START'),
   );
   let city: City | null = null;
   let gone = false;
@@ -87,6 +89,7 @@ export function titleScreen() {
       const j = takeJoinCode();
       // a friend's "beat my score" link: the menu puts it in front of them once it's up
       pendingCh = takeChallenge();
+      pendingRf = takeRapidDare();
       if (j) return joinFromLink(j);
       if (!city) return mainMenu();
       // down over the rooftops, onto the rink where it all starts
@@ -101,12 +104,15 @@ export function titleScreen() {
 }
 
 let pendingCh: Challenge | null = null;
+let pendingRf: RapidDare | null = null;
 
 /** Show a challenge that came in on the link, once. */
 function showChallenge() {
   const c = pendingCh;
-  pendingCh = null;
+  const d = pendingRf;
+  pendingCh = pendingRf = null;
   if (c) challengeModal(c);
+  else if (d) dareModal(d);
 }
 
 export function allTeams(): TeamDef[] {
@@ -207,6 +213,7 @@ export function mainMenu(floor?: Arena) {
       tile('stays', 'WINNER STAYS', runLine(), () => sting(runScreen), dailyOpen() && save.run ? 'DAILY' : ''),
       leagueBtn(),
       tile('circuit', 'CIRCUIT', circuitLine()[0], () => sting(() => circuitScreen(), '#2f7dff'), circuitLine()[1]),
+      tile('rapid', 'RAPID FIRE', rapidLine(), () => sting(rapidScreen, '#ff4a3a'), rapidToday().played ? '' : 'TODAY'),
       clutchBtn(),
       tile('cup', 'CUP', cupLine(), cupScreen, save.cup && myTie(save.cup) ? 'YOUR TIE' : ''),
       onlineBtn(),
@@ -214,7 +221,7 @@ export function mainMenu(floor?: Arena) {
     ),
   );
   mount(el);
-  if (pendingCh) {
+  if (pendingCh || pendingRf) {
     // came in on a friend's challenge: that first, the daily card can wait for the next trip here
     if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
     return showChallenge();

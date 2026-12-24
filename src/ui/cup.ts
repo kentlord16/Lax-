@@ -28,7 +28,7 @@ export function cupLine() {
   const t = c && myTie(c);
   if (t) return `${ROUND_NAMES[c!.round].toLowerCase()} v ${crew(t.b).abbr}`;
   const won = lifted();
-  return won ? `${won} cup${won > 1 ? 's' : ''} lifted` : '8-crew knockout';
+  return won ? `${won} cup${won > 1 ? 's' : ''} lifted` : 'knockout';
 }
 
 /** For a device with no 3D: a cup, drawn. */

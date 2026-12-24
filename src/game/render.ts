@@ -11,6 +11,7 @@ import { Fx } from './fx';
 import { PERK_ART, RAR_COL } from '../data/perkart';
 import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
+import type { RapidHud } from './rapidhud';
 import type { Dare, Dares } from '../dares';
 import type { Job } from '../turf';
 import { GL3, sharedGL } from './gl3';
@@ -248,6 +249,8 @@ export class Renderer {
   jobAt: { t: number; k: 'up' | 'won' | 'lost'; n: number; j: Job } | null = null;
   /** School: no scoreboard, map or clocks; the lesson card instead. */
   lesson: Card | null = null;
+  /** RAPID FIRE: its own points and its own clock. */
+  rapid: RapidHud | null = null;
   private cardAt = { key: '', t: 0 };
   /** Spell out how the draw works (the first few games only). */
   tips = true;
@@ -3055,6 +3058,7 @@ export class Renderer {
     if (flat) this.weather(v);
     this.post(v);
     if (this.lesson) this.lessonCard(v, this.lesson);
+    else if (this.rapid) this.rapid.draw(g, this.W, this.H, this.ui, v.t, s.phase !== PH.PLAY || v.ball.mode === BM.SHOT);
     else if (!v.demo && !v.replay && !v.show) {
       this.hud(v);
       this.perkRow(v);
@@ -3349,6 +3353,7 @@ export class Renderer {
     this.weather(v);
     this.post(v);
     if (this.lesson) this.lessonCard(v, this.lesson);
+    else if (this.rapid) this.rapid.draw(g, this.W, this.H, this.ui, v.t, v.s.phase !== PH.PLAY || v.ball.mode === BM.SHOT);
     else if (!v.demo) {
       this.hud(v);
       this.perkRow(v);

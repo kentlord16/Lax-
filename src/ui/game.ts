@@ -19,7 +19,7 @@ import { TEAMS, capOf, overall, shortName, teamOverall } from '../data/teams';
 import { cardScreen, nightPanel } from './you';
 import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
-import { Match, MatchResult, NetLink } from '../game/match';
+import { Match, MatchOpts, MatchResult, NetLink } from '../game/match';
 import type { CupMode, CupSet } from '../game/cupshow';
 import { Peer, net } from '../game/net';
 import { gfxQ, gfxScale, lum, portrait } from '../game/render';
@@ -200,6 +200,41 @@ export function lessonStage(c: Coach, teams: [TeamDef, TeamDef], arena: Arena, o
   cur = m;
   isDemo = false;
   audio.music('menu');
+  if (import.meta.env.DEV) (window as any).__m = m;
+  m.start();
+  return m;
+}
+
+/** RAPID FIRE: a floor with the first chance already laid out on it. */
+export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef, arena: Arena, onPause: () => void, onEnd: (r: MatchResult) => void): Match {
+  stopMatch();
+  mount(null);
+  const st = save.settings;
+  const m = new Match({
+    canvas,
+    teams: [save.crew, foe],
+    arena,
+    cfg: cfgForDifficulty(1, 60, true),
+    mode: 'local',
+    audio,
+    replays: false,
+    fights: false,
+    zoom: st.zoom,
+    lefty: st.lefty,
+    autoSprint: st.autoSprint,
+    vibrate: st.vibrate,
+    gameMusic: st.gameMusic,
+    broadcast: st.broadcast,
+    celly: save.celly,
+    trail: save.trail,
+    head: save.head,
+    ball: save.ball,
+    rapid,
+    onPause,
+    onEnd,
+  });
+  cur = m;
+  isDemo = false;
   if (import.meta.env.DEV) (window as any).__m = m;
   m.start();
   return m;

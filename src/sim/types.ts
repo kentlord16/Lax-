@@ -310,6 +310,9 @@ export interface Cfg {
     /** Practice is about when, not luck: swing, lay out or read it right and it works, every time. */
     sure?: boolean;
   };
+  /** RAPID FIRE: one chance after another. No clocks and no whistles, men can be told what to do for a second or two (true
+   *  if this one has been), and a good look goes in while a bad one doesn't, near enough every time. */
+  rapid?: { think(s: S, p: P, it: Intent): boolean };
 }
 
 /** House rules, the same for both sides. Everything is optional and off means the ordinary game. */

@@ -14,6 +14,7 @@ import { faceId, fixLook, putOn, rollLook } from './data/looks';
 import { TEAMS, capOf, genAttrs, mulberry, overall, starterCrew, teamOverall } from './data/teams';
 import type { MatchResult } from './game/match';
 import { MOVES } from './moves';
+import { DARE_PAY, Rapid, RapidDare, RapidSave, bankRapid, noRapid } from './rapid';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
@@ -97,6 +98,8 @@ export interface Save {
   head?: string;
   /** Clutch Moments: best stars per moment. */
   clutch?: Record<string, number>;
+  /** RAPID FIRE: the best of it. */
+  rapid?: RapidSave;
   /** The Playbook: every move you've pulled off in there, and when. */
   moves?: Record<string, number>;
   /** The Street Cup in progress (or just finished), and cups won at each level. */
@@ -287,6 +290,8 @@ interface BountyDef {
   reward: number;
   val: (r: MatchResult) => number;
   sum: boolean; // accumulates across games, otherwise needs it in one game
+  /** What a go at RAPID FIRE's worth towards it (then nothing else counts). */
+  rf?: (r: Rapid) => number;
 }
 
 const BOUNTY_POOL: BountyDef[] = [
@@ -302,11 +307,29 @@ const BOUNTY_POOL: BountyDef[] = [
   { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [12, 20], reward: 90, val: (r) => r.ts[0].saves, sum: true },
   { id: 'air', text: (n) => `Score ${n} goals in mid-air`, goals: [2, 4], reward: 140, val: (r) => r.x?.airg || 0, sum: true },
   { id: 'rob', text: (n) => `Read ${n} shooters on your goalie`, goals: [4, 7], reward: 110, val: (r) => r.x?.read || 0, sum: true },
+  { id: 'rfs', text: (n) => `Put up ${n.toLocaleString('en-US')} in Rapid Fire`, goals: [2000, 4000], reward: 120, val: () => 0, sum: false, rf: (q) => q.score },
+  { id: 'rfg', text: (n) => `Bury ${n} in Rapid Fire`, goals: [20, 35], reward: 110, val: () => 0, sum: true, rf: (q) => q.goals - (q.paid?.goals || 0) },
 ];
 
 export function today(): string {
   const d = new Date();
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+/** Move today's bounties along by whatever `v` says each of them earned (nothing, if it's not that sort): the ones that finishes. */
+function bump(v: (d: BountyDef) => number | undefined): Bounty[] {
+  const out: Bounty[] = [];
+  for (const b of save.bounties.list) {
+    const d = BOUNTY_POOL.find((x) => x.id === b.id);
+    const n = !b.done && d ? v(d) : undefined;
+    if (n === undefined) continue;
+    b.prog = d!.sum ? b.prog + n : Math.max(b.prog, n);
+    if (b.prog < b.goal) continue;
+    b.done = true;
+    b.prog = b.goal;
+    out.push(b);
+  }
+  return out;
 }
 
 export function refreshBounties() {
@@ -504,6 +527,13 @@ export interface Challenge {
 }
 
 export let challenge: Challenge | null = null;
+/** Somebody's sixty seconds, off a link. */
+export let rapidDare: RapidDare | null = null;
+export function takeRapidDare() {
+  const c = rapidDare;
+  rapidDare = null;
+  return c;
+}
 
 export function takeChallenge() {
   const c = challenge;
@@ -514,9 +544,27 @@ export function takeChallenge() {
 /** What beating a friend's challenge pays, the first time. */
 export const chPrize = (c: Challenge) => 50 + 25 * c.d;
 
+const wrap = (c: object) => btoa(unescape(encodeURIComponent(JSON.stringify(c)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unwrap = (raw: string) => JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/')))));
+const cleanName = (n: unknown) => (typeof n === 'string' ? n : '').replace(/[^A-Za-z0-9 .'_-]/g, '').trim().slice(0, 16).toUpperCase() || 'A FRIEND';
+const linkTo = (q: string) => location.origin + location.pathname + q + (save.name ? `&f=${save.online.id}` : '');
+
 export function challengeLink(c: Challenge) {
-  const b = btoa(unescape(encodeURIComponent(JSON.stringify(c)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return location.origin + location.pathname + `?ch=${b}` + (save.name ? `&f=${save.online.id}` : '');
+  return linkTo(`?ch=${wrap(c)}`);
+}
+/** The same sixty seconds for somebody else, with what there is to beat. */
+export function rapidLink(c: RapidDare) {
+  return linkTo(`?rf=${wrap(c)}`);
+}
+export function parseRapid(raw: string): RapidDare | null {
+  try {
+    const j = unwrap(raw);
+    const ok = (v: unknown, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= hi;
+    if (typeof j.id !== 'string' || !/^[a-z0-9]{4,16}$/.test(j.id) || !ok(j.s, 4294967295) || !ok(j.p, 1000000)) return null;
+    return { id: j.id, n: cleanName(j.n), s: j.s, p: j.p };
+  } catch {
+    return null;
+  }
 }
 
 export function newChallengeId() {
@@ -525,12 +573,12 @@ export function newChallengeId() {
 
 function parseChallenge(raw: string): Challenge | null {
   try {
-    const j = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/')))));
+    const j = unwrap(raw);
     const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : lo);
     const str = (v: unknown, re: RegExp) => (typeof v === 'string' && re.test(v) ? v : '');
     const c: Challenge = {
       id: str(j.id, /^[a-z0-9]{4,16}$/),
-      n: (typeof j.n === 'string' ? j.n : '').replace(/[^A-Za-z0-9 .'_-]/g, '').trim().slice(0, 16).toUpperCase() || 'A FRIEND',
+      n: cleanName(j.n),
       o: str(j.o, /^[a-z0-9_-]{1,24}$/),
       a: str(j.a, /^[a-z0-9_-]{1,24}$/),
       d: num(j.d, 0, 3),
@@ -555,9 +603,12 @@ export function takeLinkParam() {
   const ch = q.get('ch');
   if (ch) challenge = parseChallenge(ch);
   q.delete('ch');
+  const rf = q.get('rf');
+  if (rf) rapidDare = parseRapid(rf);
+  q.delete('rf');
   const f = q.get('f');
   if (!f) {
-    if (j || ch) history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
+    if (j || ch || rf) history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
     return;
   }
   q.delete('f');
@@ -695,20 +746,8 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   // runs are first to five, shootouts are pocket games and a party's a party: none is a fair fight for a full game's marks
   const pbs = x.so || x.run || x.party ? [] : records(r);
   refreshBounties();
-  const doneNow: Bounty[] = [];
-  for (const b of save.bounties.list) {
-    if (b.done) continue;
-    const d = BOUNTY_POOL.find((x) => x.id === b.id);
-    if (!d) continue;
-    const v = d.val(r);
-    b.prog = d.sum ? b.prog + v : Math.max(b.prog, v);
-    if (b.prog >= b.goal) {
-      b.done = true;
-      b.prog = b.goal;
-      doneNow.push(b);
-      lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
-    }
-  }
+  const doneNow = bump((d) => (d.rf ? undefined : d.val(r)));
+  for (const b of doneNow) lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
   if (won && x.opp) {
     const pb = paybackFor(x.opp.key);
     if (pb) lines.push(['PAYBACK', pb]);
@@ -1181,6 +1220,36 @@ function cupLines(lines: [string, number][], r: MatchResult) {
     const t = (save.cups ||= [0, 0, 0, 0]);
     t[c.lvl] = (t[c.lvl] || 0) + 1;
   }
+}
+
+// ---------------------------------------------------------------- rapid fire
+
+/** Bank a go: the score, its medals, today's if it was today's, and a friend's if it was theirs and you beat it. */
+export function settleRapid(R: Rapid, kind: 'free' | 'day' | 'dare', dare?: RapidDare) {
+  const q = (save.rapid ||= noRapid());
+  const day = today();
+  const b = bankRapid(q, R, kind === 'day' ? day : '');
+  const lines = b.lines;
+  const beat = !!dare && R.score > dare.p;
+  if (beat && !(save.chBeat || []).includes(dare!.id)) {
+    (save.chBeat ||= []).push(dare!.id);
+    lines.push([`BEAT ${dare!.n}`, DARE_PAY]);
+  }
+  refreshBounties();
+  const bounties = bump((d) => d.rf?.(R));
+  for (const x of bounties) lines.push(['BOUNTY: ' + x.text.toUpperCase(), x.reward]);
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: bounties.length, trophies: 0, flat: (R.paid ? 0 : 10) + (b.medal - (R.paid?.m || 0)) * 5 });
+  R.paid = { m: b.medal, goals: R.goals };
+  for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
+  const total = lines.reduce((n, l) => n + l[1], 0);
+  save.cash += total;
+  persist();
+  return { ...b, total, pass, beat, bounties };
+}
+/** Today's sixty: what you've put up, and the medal it's good for. */
+export function rapidToday(): { best: number; med: number; played: boolean } {
+  const q = save.rapid;
+  return q?.day === today() ? { best: q.dbest || 0, med: q.dmed || 0, played: true } : { best: 0, med: 0, played: false };
 }
 
 // ---------------------------------------------------------------- clutch moments

@@ -684,6 +684,9 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   wide = clamp(wide, 0.03, 0.55);
   let out: number;
   let tyy = ty;
+  // a minute of these has to be about your thumbs, not the dice
+  const fair = !!s.cfg.rapid && t === 0;
+  if (fair) wide *= perfect || qs || air ? 0.35 : 0.8;
   const rz = rnd(s);
   let tz = Number.isFinite(aimZ) ? clamp(aimHeight(aimZ) + (rz - 0.5) * 0.7, 0.4, GOAL_H - 0.4) : 0.6 + rz * (GOAL_H - 1.1);
   if (s.cfg.drill && t === 0) out = OUT.GOAL;
@@ -692,7 +695,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
     out = OUT.WIDE;
     if (rnd(s) < 0.3) tz = GOAL_H + 1 + rnd(s) * 3;
     else tyy = (ty >= 0 ? 1 : -1) * (GOAL_HALF + 0.9 + rnd(s) * 2.5);
-  } else if (rnd(s) < pg) out = OUT.GOAL;
+  } else if (rnd(s) < (fair ? sharp(pg) : pg)) out = OUT.GOAL;
   else {
     const r = rnd(s);
     if (r < 0.1) {
@@ -774,6 +777,12 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   const tf = p.tr === 'sniper' && perfect ? ' tr' : p.tr === 'cannon' && charge >= 0.6 ? ' tr' : p.tr === 'clutch' && clutchOn(s) ? ' tr' : '';
   ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + tf + (dime ? ' dime' : '') + (btb ? ' btb' : '') + (air ? ' air' : '') + (read > 0 ? ' read' : read < 0 ? ' fooled' : ''), ...(dime ? { p2: b.assist } : {}) });
 }
+
+/** The same odds with the luck wrung out of them: a poor look hardly ever, a good one hardly ever not. */
+const sharp = (q: number) => {
+  const k = clamp((q - 0.13) / 0.27, 0, 1);
+  return 0.04 + 0.94 * k * k * (3 - 2 * k);
+};
 
 /** A quick release (under this much charge) while running away from the net goes behind the back. */
 const BTB_MAX = 0.6;
@@ -2001,7 +2010,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       }
     } else s.idle[t] = 0;
   } else if (s.cfg.drill && !p.gk) s.cfg.drill.think(s, p, it);
-  else aiIntent(s, p, it);
+  else if (!s.cfg.rapid?.think(s, p, it)) aiIntent(s, p, it);
   if (!live) {
     it.pass = it.charge = it.shoot = it.dodge = it.check = it.hit = it.grit = it.sw = it.call = it.leap = false;
   }
@@ -2573,7 +2582,7 @@ export function step(s: S, inp: [Input, Input]) {
       if (s.du) duelTick(s, inp);
       collide(s);
       ballTick(s);
-      if (s.phase !== PH.PLAY || s.cfg.drill) break;
+      if (s.phase !== PH.PLAY || s.cfg.drill || s.cfg.rapid) break;
       if (s.cfg.house) houseTick(s);
       rulesTick(s);
       if (s.phase !== PH.PLAY) break;

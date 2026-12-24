@@ -73,6 +73,9 @@ export function layOut(s: S, men: Record<number, [number, number, number]>, ball
   b.vx = b.vy = b.vz = 0;
   b.assist = -1;
   setOwner(s, ball);
+  // in his stick already, for whoever looks before the next tick
+  b.x = s.P[ball].x + Math.cos(s.P[ball].face) * 1.1;
+  b.y = s.P[ball].y + Math.sin(s.P[ball].face) * 1.1;
   // (whoever has it, you're this one)
   s.ctrl[0] = ctrl;
   s.poss = ball < 6 ? 0 : 1;
