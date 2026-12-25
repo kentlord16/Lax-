@@ -216,6 +216,8 @@ export function foeFor(r: Run): Foe {
 /** The game itself: pick-up rules, both sides' perks and tonight's house rule. */
 export function cfgForRun(r: Run, f: Foe): Cfg {
   const c = cfgForDifficulty(f.diff, f.clock, true);
+  // (a run's about how hard you can press your luck: nobody gets a hand up in one)
+  c.heart = false;
   c.first = f.first;
   const mine = modsFor(r.perks);
   const them = modsFor(f.perks);

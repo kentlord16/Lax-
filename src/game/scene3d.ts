@@ -2,7 +2,7 @@
 import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../data/looks';
 import { leapU, leapZ } from '../sim/air';
-import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
+import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, SNAP, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
 import { View, damp } from './cine';
@@ -220,6 +220,8 @@ export interface Extra {
   /** JUST YOU: where he's wanted, and the man he's to stay with (-1 none). */
   spot?: { x: number; y: number; a: number; cut: boolean };
   mark?: number;
+  /** A pass on its way to your man in shooting range: seconds till it lands (-1 none). */
+  snap?: number;
 }
 
 /** Shot clocks: on the end glass rail, this far either side of the middle, faces this far proud of the wall. */
@@ -3744,6 +3746,15 @@ export class Scene3 {
     if (ex.passTo >= 0 && v.P[ex.passTo]) {
       const p = v.P[ex.passTo];
       this.ring(r, p.x, p.y, 2.3, 2.8, rgba('#3cf0ff', 0.9));
+    }
+    if ((ex.snap ?? -1) >= 0 && ex.ctrl >= 0) {
+      // a pass on the way: a ring closes on him, and the moment to hit it is when it gets there
+      const p = v.P[ex.ctrl];
+      const now = ex.snap! < SNAP;
+      const R = 2.1 + Math.min(1.2, ex.snap!) * 9;
+      const a = Math.min(1, (1.2 - Math.min(1.2, ex.snap!)) * 4);
+      this.ring(r, p.x, p.y, 1.75, now ? 2.35 : 2, rgba(now ? '#8dffb0' : '#ffffff', now ? 0.95 : 0.5 * a));
+      this.ring(r, p.x, p.y, R, R + (now ? 0.75 : 0.5), rgba(now ? '#2bff7a' : '#3cf0ff', (now ? 1 : 0.85) * a));
     }
     const mk = (ex.mark ?? -1) >= 0 ? v.P[ex.mark!] : null;
     if (mk && mk.id !== bo) {

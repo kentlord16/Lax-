@@ -1,5 +1,6 @@
+import { lift } from './heart';
 import { clutchOn, isPerfect } from './traits';
-import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, P, PH, PR, PS, S, dirOf } from './types';
+import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, P, PH, PR, PS, S, SNAP, dirOf } from './types';
 
 export function rnd(s: S): number {
   s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
@@ -157,6 +158,66 @@ export function lone(s: S, t: number): number {
   return i === undefined || t || s.so || s.ps || s.P[i].st === PS.BOX ? -1 : i;
 }
 
+/** Is it somebody's own thumb on this man right now? */
+export const thumbed = (s: S, p: { id: number; team: number }) => s.cfg.human[p.team] && s.ctrl[p.team] === p.id;
+
+/** How late a press has to be to hit this pass dead on (a short one's there before you know it, so there's less to it). */
+export const snapWin = (eta: number) => Math.min(SNAP, eta * 0.6);
+
+/** Wring the luck out of a chance: a poor look all but never goes in, a good one all but always does. */
+export const sharp = (q: number) => {
+  const k = clamp((q - 0.13) / 0.27, 0, 1);
+  return 0.04 + 0.94 * k * k * (3 - 2 * k);
+};
+
+/**
+ * What a shot's worth as it leaves the stick. `look` is `shotProb` and whatever else he's got going for him; on top of that
+ * goes how it was let go: dead on from in close and it ought to go in, that's what the green's for. When it's a person's
+ * thumb behind it most of the luck comes out too, so it's the look, the spot and the release that settle it, not the dice.
+ */
+export function shotWorth(s: S, p: { id: number; team: number; tr?: P['tr']; gw?: number }, look: number, charge: number, d: number, held: boolean): number {
+  let q = look;
+  if (isPerfect(p, charge) && !held) q += 0.14 * clamp((27 - d) / 11, 0, 1);
+  // (one man's got fewer looks coming to him than five have, so they count for more)
+  if (s.cfg.one === p.id) q += 0.06;
+  if (!thumbed(s, p)) return q;
+  return q + (sharp(q) - q) * 0.6;
+}
+
+/** How often it misses the cage altogether, with his feet on the floor. A clean release from your own thumb hardly ever does. */
+export function shotWide(s: S, p: P, charge: number, d: number): number {
+  let w = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (nearestOpp(s, p, p.team).d < 3.5 ? 0.06 : 0);
+  if (isPerfect(p, charge)) w = thumbed(s, p) ? w * 0.3 : w - 0.05;
+  if (s.gritT[p.team] > 0) w -= s.rage[p.team] > 0 ? 0.1 : 0.06;
+  return w;
+}
+
+/** The one thing most wrong with a look right now, so it can be put right: too far out, no angle, a man on him, bodies in the
+ *  way, or a goalie who's already stood there. */
+export function lookWhy(s: S, p: { x: number; y: number; team: number }, ty: number): 'far' | 'angle' | 'man' | 'lane' | 'goalie' | '' {
+  const dir = dirOf(p.team);
+  const gx = dir * GOAL_X;
+  const front = Math.max(0.1, dir * (gx - p.x));
+  const d = Math.hypot(front, p.y);
+  const g = goalieOf(s, 1 - p.team);
+  const den = gx - p.x;
+  const err = Math.abs(p.y + (ty - p.y) * clamp(Math.abs(den) > 0.01 ? (g.x - p.x) / den : 1, 0, 1) - g.y);
+  const no = nearestOpp(s, p, p.team).d;
+  // roughly what each takes off it, going by `shotProb` (a man on him and bodies in the way also get sticks on it, so a bit more)
+  const range = 1 - clamp(1.3 - d / 36, 0.04, 1);
+  const side = 0.78 * (1 - Math.pow(front / d, 1.2));
+  const left = (1 - range) * (1 - side);
+  const cost: ['far' | 'angle' | 'man' | 'lane' | 'goalie', number][] = [
+    ['far', 0.5 * range + 0.12 * clamp((d - 12) / 30, 0, 1) + 0.14 * (1 - clamp((27 - d) / 11, 0, 1)) - 0.11],
+    ['angle', 0.5 * side],
+    ['man', (no < 3.5 ? 0.18 : no < 6 ? 0.11 : 0) * left],
+    ['lane', laneOpen(s, p.x, p.y, gx - dir * 3, 0, p.team) < 2.2 ? 0.13 * left : 0],
+    ['goalie', g.st === PS.DOWN || g.st === PS.BOX ? 0 : clamp(2.3 - err, 0, 2.3) * 0.11 * clamp(1.5 - d / 26, 0.1, 1) * left],
+  ];
+  cost.sort((a, b) => b[1] - a[1]);
+  return cost[0][1] > 0.05 ? cost[0][0] : '';
+}
+
 /** Somebody's steering this side's goalie when it's him against a shooter. */
 export const steered = (s: S, t: number) => s.cfg.human[t] && (s.cfg.one === undefined || !!s.ps || !!s.so);
 
@@ -293,7 +354,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   if (p.hot) q += 0.05;
   if (s.gritT[p.team] > 0) q += 0.22;
   if (s.gritT[1 - p.team] > 0) q -= 0.05;
-  q += s.cfg.shotBias[p.team];
+  q += s.cfg.shotBias[p.team] + 0.05 * lift(s, p.team);
   // nobody's legs last for ever: the longer overtime goes on, the more goes in
   if (s.q > 4) q += 0.06 * Math.min(3, s.q - 4);
   const M = s.cfg.mods;

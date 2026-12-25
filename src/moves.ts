@@ -5,7 +5,7 @@ import { TEAMS } from './data/teams';
 import { type Card, type Key, type Teacher, layOut } from './school';
 import { awayFrom, leapOk, leapU } from './sim/air';
 import { cfgForDifficulty, createState, setupFaceoff, step } from './sim/sim';
-import { BM, DT, type Ev, HW, type Input, type Intent, type P, PH, PS, RAGE_AT, type S, type TeamDef, noInput } from './sim/types';
+import { BM, DT, type Ev, HW, type Input, type Intent, type P, PH, PS, RAGE_AT, type S, SNAP, type TeamDef, noInput } from './sim/types';
 import { blockLane } from './sim/util';
 
 const ME = 0;
@@ -159,6 +159,41 @@ export const MOVES: Move[] = [
         if (e.k === 'call') c.step(1, 'Here it comes. Keep it held.');
         if (e.k === 'shot' && e.s?.includes('qs')) c.step(2);
         if (e.k === 'goal') return c.n === 2 ? 'ASKED AND ANSWERED' : '!That works. Now hold SHOOT the whole way.';
+      }
+      if (s.ball.owner >= 6) return '!They got it. Again.';
+      return null;
+    },
+  },
+  {
+    id: 'snap',
+    cat: 0,
+    title: 'THE SNAP',
+    why: 'Hit it as it lands. He never sees it.',
+    say: ['PASS. A ring closes on your man: tap SHOOT the moment it goes green.', 'Press J. A ring closes on your man: tap K the moment it goes green.'],
+    key: 'b',
+    on: 'ab',
+    men: { [ME]: [44, -20, 0.6], [MATE]: [68, 12, -2.5], [MAN]: [51, -15, PI], 11: goalie },
+    ball: ME,
+    think: (_c, s, p, it) => {
+      if (p.id === MAN && far(p, s.P[ME]) > 5 && s.ball.owner === ME) go(it, p, s.P[ME].x, s.P[ME].y, 0.35);
+    },
+    thumb: (c, s, i) => {
+      const b = s.ball;
+      if (b.owner === ME) i.a = c.t > 0.85;
+      else if (b.mode === BM.PASS) {
+        i.b = b.eta - b.life < SNAP * 0.6;
+        i.my = -0.6;
+      }
+    },
+    slow: (_c, s) => s.ball.mode === BM.PASS && s.ball.fromTeam === 0,
+    see: (c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'pass' && e.p === ME) c.step(1, 'Wait for the ring…');
+        if (e.k === 'shot' && c.n === 1) {
+          if (!e.s?.includes(' snap')) return e.s?.includes('qs') ? '!Too soon. Wait till it’s green.' : '!Too late. Hit it as it lands.';
+          c.step(2);
+        }
+        if (e.k === 'goal') return c.n === 2 ? 'SNAPPED IT' : '!Good goal. Now PASS, and snap the next one.';
       }
       if (s.ball.owner >= 6) return '!They got it. Again.';
       return null;
@@ -727,6 +762,7 @@ export class Coach implements Teacher {
   /** What the script's thumbs are up to. */
   inp = noInput();
   readonly over = false;
+  readonly rings = true;
   readonly touch: boolean;
   /** You did it. */
   nail: (m: Move) => void = () => {};

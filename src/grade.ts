@@ -139,7 +139,7 @@ export class Grade {
           const est = shotProb(s, q, 0.9, bestAim(s, q) * GOAL_HALF * AIM_REACH, !!e.s?.includes('qs'));
           if (mine) {
             let_go = true;
-            if (est > 0.27 || e.s?.includes('air')) this.mark('look', e.s?.includes('perfect') ? 1.5 : 1);
+            if (est > 0.27 || e.s?.includes('air')) this.mark('look', e.s?.includes('snap') ? 2 : e.s?.includes('perfect') ? 1.5 : 1);
             else if (est < 0.1 && s.sc > 5) this.mark('force');
           } else if (q.team === team) {
             if (this.fed && this.fed.to === q.id && this.t - this.fed.t < 2.2 && est > 0.2) this.mark('feed');

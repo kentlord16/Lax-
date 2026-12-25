@@ -13,9 +13,9 @@ import type { Rapid } from '../rapid';
 import type { DareNews, Dares } from '../dares';
 import { Grade, type GradeNews, type Mark } from '../grade';
 import { Feats, noFeats } from '../trophies';
-import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, SNAP, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
-import { ballTeam, bestAim, blockLane, lone, partySpot, pickAt, shotProb, steered } from '../sim/util';
+import { ballTeam, bestAim, blockLane, lone, lookWhy, partySpot, pickAt, sharp, shotProb, shotWide, shotWorth, snapWin, steered } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
@@ -212,6 +212,8 @@ export class Match {
   private brkT = -99;
   /** How the last shot went off (the sim's own words), and whether the shooter's tell has been felt yet. */
   private lastShot = '';
+  /** Somebody's three down and has had enough: which side, and by how many. Said at the next draw. */
+  private dig: [number, number] | null = null;
   private told = false;
   /** Penalty shot under way: the shooter (from the events, so the online guest knows too). */
   private psOn = -1;
@@ -1751,6 +1753,7 @@ export class Match {
           if (mine && touch && this.hintSeen.has('pass')) tryHint('tap', 'OR TAP A TEAMMATE TO PASS STRAIGHT TO HIM');
           if (mine && (s.sty?.[0] ?? 0) && this.hintSeen.has('pass')) tryHint('style', 'NEW MOVES BUILD A STYLE CHAIN: SCORE OFF IT FOR EXTRA GRIT');
           if (mine && dirOf(0) * b.x > 0) tryHint('qs', 'HOLD SHOOT WHILE THE PASS IS IN THE AIR FOR A QUICK-STICK');
+          if (mine && dirOf(0) * b.x > 20 && this.hintSeen.has('qs')) tryHint('snap', 'BETTER STILL: HIT SHOOT JUST AS THE RING CLOSES ON HIM');
           if (mine && this.r.gl && dirOf(0) * b.x > 52) tryHint('dive', touch ? 'RUN AT THE NET AND HOLD SHOOT AT THE CREASE TO DIVE OVER IT' : 'RUN AT THE NET AND HOLD K AT THE CREASE TO DIVE OVER IT');
           if (mine && dirOf(0) * b.x > 55) tryHint('fake', 'TAP SHOOT TO PUMP FAKE — THEN GO THE OTHER WAY');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
@@ -1929,6 +1932,9 @@ export class Match {
     }
     const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ...this.wanted(dt) };
     if (this.orbit) this.flyRound(v, dt);
+    v.snap = this.replay ? -1 : this.landing();
+    if (v.snap >= 0 && v.snap < SNAP && this.ctl.snap >= SNAP) this.ctl.tick();
+    this.ctl.snap = v.snap;
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
@@ -1938,8 +1944,11 @@ export class Match {
       else if (three && c && c.charge > 0 && s.ball.owner === c.id) {
         const n = Number.isNaN(v.aim) ? NaN : Math.max(-1, Math.min(1, v.aim));
         // the same call the sim makes when the ball leaves the stick, at a clean release
-        v.odds = Number.isNaN(n) ? shotProb(s, c, 0.9, bestSide(s, c) * GOAL_HALF * AIM_REACH, false) : shotProb(s, c, 0.9, n * GOAL_HALF * AIM_REACH, false) + (Number.isFinite(v.aimZ) ? 0.04 * Math.abs(Math.max(-1, Math.min(1, v.aimZ!))) : 0);
-        v.odds += rattleBonus(s, 0);
+        const ty = (Number.isNaN(n) ? bestSide(s, c) : n) * GOAL_HALF * AIM_REACH;
+        const d = Math.hypot(GOAL_X - c.x, c.y);
+        const q = shotProb(s, c, 0.9, ty, false) + (Number.isFinite(v.aimZ) ? 0.04 * Math.abs(Math.max(-1, Math.min(1, v.aimZ!))) : 0) + rattleBonus(s, 0);
+        v.odds = Math.max(0.02, Math.min(0.97, (1 - Math.max(0.03, shotWide(s, c, 0.9, d))) * (s.cfg.rapid ? sharp(q) : shotWorth(s, c, q, 0.9, d, false))));
+        v.why = lookWhy(s, c, ty);
       }
     }
     if (this.fight) {
@@ -2040,6 +2049,20 @@ export class Match {
     const o = this.o.mouth;
     if (!o || !this.r.foe) return;
     const s = this.s;
+    if (this.r.foSay && s.phase !== PH.FACEOFF) this.r.foSay = null;
+    if (this.dig && s.phase === PH.FACEOFF && !this.replay) {
+      // well behind, and not having it: say so once everybody's lined up again
+      const [t, by] = this.dig;
+      this.dig = null;
+      if (!this.quiet && this.me >= 0) {
+        this.r.foSay =
+          t === 0
+            ? ['BACKS TO THE WALL', `${by} DOWN  ·  YOUR GRIT FILLS FASTER TILL YOU'RE BACK IN IT`, '#ff9a3a']
+            : [`${this.o.teams[1].name} DIG IN`.toUpperCase(), "THEY'VE HAD ENOUGH OF THIS. DON'T LET UP NOW", '#ff6a5a'];
+        this.o.audio.play('ooh', { vol: 0.7 });
+        this.fx.roar(t, 0.6);
+      }
+    }
     if (s.phase === PH.FACEOFF && s.q !== this.yapQ) {
       this.yapQ = s.q;
       this.yapAt('quarter');
@@ -2155,6 +2178,26 @@ export class Match {
     this.askAt = this.t + 0.8;
   }
 
+  /** Seconds till a pass gets to your man somewhere he could hit it first time; -1 when there isn't one on its way. (Stretched
+   *  for a short one, so that inside SNAP always means now.) */
+  private landing(): number {
+    const s = this.s;
+    const b = s.ball;
+    if (this.me < 0 || s.phase !== PH.PLAY || b.mode !== BM.PASS || this.fight || (this.o.school && !this.o.school.rings)) return -1;
+    const c = s.P[s.ctrl[0]];
+    if (!c || c.gk || c.st !== PS.FREE || GOAL_X - c.x < 1 || Math.hypot(GOAL_X - c.x, c.y) > 44) return -1;
+    const host = this.o.mode !== 'guest';
+    if (host && (b.tgt !== c.id || b.fromTeam !== 0)) return -1;
+    if (host) return (Math.max(0, b.eta - b.life) * SNAP) / Math.max(0.05, snapWin(b.eta));
+    // (the guest's only told where the ball is and how fast it's going)
+    const dx = c.x - b.x;
+    const dy = c.y - b.y;
+    const d = Math.hypot(dx, dy);
+    const v = Math.hypot(b.vx, b.vy);
+    if (s.poss !== 0 || v < 8 || b.vx * dx + b.vy * dy < 0.94 * d * v) return -1;
+    return Math.max(0, d - 2.6) / v;
+  }
+
   private labels(): Labels {
     const L = this.names();
     const on = this.o.school?.on;
@@ -2178,7 +2221,7 @@ export class Match {
     if (this.big() === 2) return (this.lab = { a: '', b: '', c: Math.hypot(c.x - s.P[s.du!.p].x, c.y - s.P[s.du!.p].y) < 8 ? 'HIT' : '' });
     if (toMe && leapOk(s, c, 9)) return (this.lab = { a: 'PASS', b: 'ALLEY-OOP', c: 'DODGE' });
     if (s.ball.owner === c.id && leapOk(s, c)) return (this.lab = { a: 'PASS', b: 'DIVE', c: 'DODGE' });
-    if (toMe) return (this.lab = { a: 'PASS', b: 'ONE-TIME', c: 'DODGE' });
+    if (toMe) return (this.lab = { a: 'PASS', b: this.ctl.snap >= 0 && this.ctl.snap < SNAP ? 'NOW!' : 'ONE-TIME', c: 'DODGE' });
     if (s.ball.owner === c.id) return (this.lab = { a: 'PASS', b: 'SHOOT', c: 'DODGE' });
     // a teammate has it: ask for it, or ask and hold the one-timer
     const you = lone(s, 0) === c.id;
@@ -2275,7 +2318,7 @@ export class Match {
       const mine = e.t === 0 || (p && p.team === 0 && e.t === undefined);
       if (this.me >= 0 && (e.p === this.s.ctrl[this.me] || (e.k === 'grit' && e.t === this.me) || (e.k === 'read' && mine))) {
         this.did[e.k] = (this.did[e.k] || 0) + 1;
-        if (e.k === 'shot') for (const w of ['qs', 'btb']) if (e.s?.includes(w)) this.did[w] = (this.did[w] || 0) + 1;
+        if (e.k === 'shot') for (const w of ['qs', 'btb', 'snap']) if (e.s?.includes(w)) this.did[w] = (this.did[w] || 0) + 1;
         if (e.k === 'leap' && e.v) this.did.oop = (this.did.oop || 0) + 1;
       }
       switch (e.k) {
@@ -2373,7 +2416,10 @@ export class Match {
             if (e.s?.includes(' tr')) this.traitPop(p.id);
             if (e.s?.includes('dime') && e.p2 !== undefined) this.traitPop(e.p2);
             if (e.s?.includes('air')) word(p.x, p.y, e.s.includes('qs') ? 'ALLEY-OOP!' : 'IN MID-AIR!', '#ffe14a', 1, 9);
-            else if (e.s?.includes('qs')) word(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
+            else if (e.s?.includes(' snap')) {
+              word(p.x, p.y, 'SNAP!', '#8dffb0', 1.15);
+              sfx('rip');
+            } else if (e.s?.includes('qs')) word(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
             else if (e.s?.includes('perfect')) {
               word(p.x, p.y, 'LASER!', '#2bd65b', 1);
               sfx('rip');
@@ -2428,6 +2474,7 @@ export class Match {
           else if (e.s?.includes('oop')) head = 'ALLEY-OOP!';
           else if (e.s?.includes(' air')) head = pick(['TAKES FLIGHT!', 'OVER THE CREASE!', 'HANG TIME!']);
           else if (e.s?.includes('btb')) head = 'BEHIND THE BACK!';
+          else if (this.lastShot.includes(' snap')) head = pick(['SNAPPED IN!', 'FIRST TIME!', 'ONE TOUCH!']);
           else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
           else if (e.s?.startsWith('ps')) head = s.so ? 'SCORES!' : 'PENALTY SHOT GOAL!';
           if (e.s?.includes('gold') && head === 'GOAL!') head = 'GOLD GOAL!';
@@ -2583,6 +2630,9 @@ export class Match {
         case 'check':
           sfx('check', 0.8);
           if (e.x !== undefined) fx.sparks(e.x, e.y!, 4, 4, '#ffffff', 14);
+          break;
+        case 'heart':
+          this.dig = [e.t!, e.v || 3];
           break;
         case 'tactic': {
           // the CPU changing its plan: worth a heads-up

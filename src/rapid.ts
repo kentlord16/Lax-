@@ -91,11 +91,12 @@ export function bankRapid(q: RapidSave, r: { score: number; best: number; top: n
 export const medalsFor = (sc: number) => MEDALS.filter((m) => sc >= m.at).length;
 
 /** What each bit of flash adds, before the multiplier. */
-export const EXTRA = { perfect: 25, corner: 25, qs: 50, air: 50, oop: 75, btb: 75, ankles: 50, reb: 25, quick: 25 } as const;
+export const EXTRA = { perfect: 25, corner: 25, snap: 25, qs: 50, air: 50, oop: 75, btb: 75, ankles: 50, reb: 25, quick: 25 } as const;
 export type ExtraK = keyof typeof EXTRA;
 export const EXTRA_NAME: Record<ExtraK, string> = {
   perfect: 'PERFECT',
   corner: 'TOP CORNER',
+  snap: 'SNAP',
   qs: 'ONE-TIMER',
   air: 'IN MID-AIR',
   oop: 'ALLEY-OOP',
@@ -455,7 +456,7 @@ export class Rapid {
   private touch: boolean;
   /** Chances he's been told about already. */
   readonly known: Set<string>;
-  private shot: { at: number; perfect: boolean; qs: boolean; air: boolean; oop: boolean; btb: boolean } | null = null;
+  private shot: { at: number; perfect: boolean; qs: boolean; snap: boolean; air: boolean; oop: boolean; btb: boolean } | null = null;
   private ank = false;
   private miss = '';
   private free = 0;
@@ -597,7 +598,8 @@ export class Rapid {
       else if (q.air) v += this.add('air', tags);
       else if (q.qs) v += this.add('qs', tags);
       if (q.btb) v += this.add('btb', tags);
-      if (q.perfect) v += this.add('perfect', tags);
+      if (q.snap) v += this.add('snap', tags);
+      else if (q.perfect) v += this.add('perfect', tags);
       if (q.at < 1.35 && !q.qs) v += this.add('quick', tags);
     }
     if (this.ank) v += this.add('ankles', tags);
@@ -662,6 +664,7 @@ export class Rapid {
           at: this.lt,
           perfect: !!e.s?.includes('perfect'),
           qs: !!e.s?.includes('qs'),
+          snap: !!e.s?.includes(' snap'),
           air: !!e.s?.includes(' air'),
           oop: !!e.s?.includes(' air') && !!e.s?.includes('qs'),
           btb: !!e.s?.includes('btb'),

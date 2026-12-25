@@ -563,6 +563,7 @@ export function begin(spec: Spec) {
     cfg = defaultCfg();
     cfg.human = [true, true];
     cfg.lvl = [2, 2];
+    cfg.heart = true;
     cfg.qLen = spec.qLen;
     cfg.street = !!spec.street;
   } else if (spec.foe) cfg = cfgForRun(save.run!.cur!, spec.foe);
@@ -570,6 +571,8 @@ export function begin(spec: Spec) {
   else cfg = cfgForDifficulty(spec.hard ?? spec.diff, spec.qLen, spec.street || !!spec.three);
   // no soft touch when there's money down, on Legend (the last blocks aside), or in a run everybody plays the same
   if (!spec.online && !spec.foe && !spec.moment && !spec.bet && !spec.challenge && !spec.ring && (spec.diff < 3 || spec.hard !== undefined)) ease(cfg, save.skid || 0);
+  // (a clutch moment's meant to be as hard as it is)
+  if (spec.moment) cfg.heart = false;
   if (spec.three && !spec.night) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
   if (spec.kind === 'cup') cfg.soTie = true;

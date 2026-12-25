@@ -52,10 +52,10 @@ describe('dares', () => {
     const s = createState(cfg, [TEAMS[3], TEAMS[2]], 4);
     const d = new Dares(4, 22, mulberry(4));
     const get = (id: string) => DARES.find((x) => x.id === id)!;
-    d.shot = 'perfect,qs';
+    d.shot = 'perfect,qs,snap';
     d.fake = 3;
     const goal = (p: number, p2 = -1) => ({ k: 'goal', t: 0, p, p2, s: 'air,oop' }) as Parameters<(typeof DARES)[0]['hit']>[0];
-    for (const id of ['green', 'qs', 'fake', 'air']) {
+    for (const id of ['green', 'qs', 'snap', 'fake', 'air']) {
       expect(get(id).hit(goal(2), s, d), id).toBe(1);
       expect(get(id).hit(goal(3, 2), s, d), id).toBe(0);
     }

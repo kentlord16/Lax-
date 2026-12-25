@@ -11,6 +11,10 @@ export const GOAL_HALF = 3.3; // half the goal mouth (bigger than a real box net
 export const GOAL_H = 4.9;
 /** How far toward the post a full aim goes, as a share of GOAL_HALF. */
 export const AIM_REACH = 0.88;
+/** SHOOT pressed inside this many seconds of a pass landing is a SNAP: a one-timer hit dead on. */
+export const SNAP = 0.24;
+/** …and this long after it's landed, for a thumb that's a hair late. */
+export const SNAP_LATE = 0.1;
 /** Shot height on the goal line for an aim of -1 (low) .. 1 (high). */
 export const aimHeight = (az: number) => 0.6 + ((Math.max(-1, Math.min(1, az)) + 1) / 2) * (GOAL_H - 1.3);
 export const GOAL_DEPTH = 3.6;
@@ -153,6 +157,7 @@ export interface Intent {
   call: boolean; // calling for the ball
   pick: boolean; // going to plant himself at the shoulder of the man on the ball (JUST YOU)
   leap: boolean; // leave his feet at the crease
+  snap: boolean; // SHOOT hit as the pass got there
 }
 
 export interface P {
@@ -288,6 +293,8 @@ export interface Cfg {
   shotBias: [number, number];
   checkBias: [number, number];
   spdMul: [number, number];
+  /** A side that's well behind digs in (heart.ts). */
+  heart?: boolean;
   autoSwitch: boolean;
   /** JUST YOU: the one man (by slot, side 0) the person on that side ever runs. The other four think for themselves. */
   one?: number;
@@ -409,6 +416,9 @@ export interface S {
   prev: [Input, Input];
   /** Pass taps a human made just before the ball reached them, so a quick catch-and-move still goes. */
   bufA: [number, number];
+  /** SHOOT and a pass on its way to your man. Above 0: hit just as it gets there, and good for that long. A shade below: he's
+   *  only just caught it, so a hair late still counts. -9: pressed too soon, and there's only the one go at it a pass. */
+  snap: [number, number];
   /** Dodge pressed while locked (staggered, mid-pass) waits this long for a free frame. */
   bufC: [number, number];
   /** Sticky pass target per team while a human carries: what the arrow shows is what the pass hits. */

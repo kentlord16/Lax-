@@ -1,4 +1,5 @@
 // CPU brains: team-level assignments plus per-player intents.
+import { lvlOf } from './heart';
 import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
 import { leapOk, leapProb } from './air';
 import { offBall, offOver, offThink } from './spacing';
@@ -281,7 +282,9 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
     p.think = rung(LV.think, lvl) * (0.7 + rnd(s) * 0.6);
     const thr = rung(LV.shootThr, lvl) + (you >= 0 && s.sc > 6 ? 0.02 : 0);
     const aim = bestAim(s, p);
-    const est = shotProb(s, p, 0.9, aim * GOAL_HALF * AIM_REACH, false);
+    // (he goes by how the look seems to him: a crew that can't finish doesn't know it, and lets fly all the same)
+    const flat = Math.max(0, -s.cfg.shotBias[p.team]);
+    const est = shotProb(s, p, 0.9, aim * GOAL_HALF * AIM_REACH, false) + flat;
     if (offHalf) {
       const picky = s.sc > 24 ? 0.14 : s.sc > 17 ? 0.07 : s.sc > 9 ? 0.02 : -0.06;
       if ((s.sc < 2.5 && front > 1) || (est > thr + picky && rnd(s) < 0.75)) {
@@ -302,7 +305,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
         if (dir * m.x < 1) continue; // never pass back over centre
         const lane = laneOpen(s, p.x, p.y, m.x, m.y, p.team);
         if (lane < 3) continue;
-        const me = shotProb(s, m, 0.85, bestAim(s, m) * GOAL_HALF * AIM_REACH, true) + (m.id === you ? 0.06 : 0);
+        const me = shotProb(s, m, 0.85, bestAim(s, m) * GOAL_HALF * AIM_REACH, true) + flat + (m.id === you ? 0.06 : 0);
         if (me > be) {
           be = me;
           bm = m;
@@ -475,7 +478,7 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
 
 /** Fill `it` for a CPU-driven player. */
 export function aiIntent(s: S, p: P, it: Intent) {
-  const lvl = s.cfg.lvl[p.team];
+  const lvl = lvlOf(s, p.team);
   if (p.gk) {
     goalieAI(s, p, it);
     return;

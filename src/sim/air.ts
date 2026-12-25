@@ -1,6 +1,7 @@
 // The dive, and the big chance. With a head of steam at the edge of the crease a man can leave his feet, hang over
 // it and finish past the goalie before he lands. And whenever somebody is in on a goalie alone, the goalie gets one
 // read: which side is it going? Pure helpers; the moves themselves live in sim.ts.
+import { lift } from './heart';
 import { AIM_REACH, CREASE_R, GOAL_HALF, GOAL_X, P, PS, S, dirOf } from './types';
 import { clutchOn } from './traits';
 import { clamp, goalieOf, nearestOpp } from './util';
@@ -56,7 +57,7 @@ export function leapProb(s: S, p: P, ty: number, u: number): number {
   if (p.hot) q += 0.05;
   if (s.gritT[p.team] > 0) q += 0.16;
   if (s.gritT[1 - p.team] > 0) q -= 0.04;
-  q += s.cfg.shotBias[p.team];
+  q += s.cfg.shotBias[p.team] + 0.05 * lift(s, p.team);
   // a goalie who has seen it a few times tonight stops falling for it
   q -= Math.min(0.12, (s.lp?.[p.team] ?? 0) * 0.03);
   const M = s.cfg.mods;

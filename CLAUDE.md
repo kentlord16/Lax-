@@ -55,7 +55,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 
 | | |
 |---|---|
-| The rules, the men, the ball | `src/sim/sim.ts` (step, shots, hits, whistles), `ai.ts` (CPU brains), `spacing.ts` (who fills which spot, cuts, picks), `air.ts` (dives and the goalie's read), `traits.ts`, `mods.ts` (every number a perk or a rule can bend), `util.ts` (`shotProb`), `types.ts` (all the constants and `Cfg`) |
+| The rules, the men, the ball | `src/sim/sim.ts` (step, shots, hits, whistles), `ai.ts` (CPU brains), `spacing.ts` (who fills which spot, cuts, picks), `air.ts` (dives and the goalie's read), `traits.ts`, `mods.ts` (every number a perk or a rule can bend), `util.ts` (`shotProb`, `shotWorth`), `heart.ts` (digging in when they're well behind), `types.ts` (all the constants and `Cfg`) |
 | Running a game | `src/game/match.ts`: the loop, input, camera choice, and `events()`, which turns `s.ev` into sound, effects and words |
 | Picture | `gl3.ts` (WebGL: shaders, shadows, post), `scene3d.ts` (the floor, `figure()` = how a man's posed), `stance.ts` (shots, passes, stances as keyframes), `crew3.ts` (men on the GPU), `crowd3.ts`, `motes3.ts` (everything in the air), `sky3.ts` (snow tracks, lightning, litter), `light.ts` (a rig per arena), `setdress.ts` + `setart.ts` (what stands and what's painted round each floor), `render.ts` (HUD, 2D fallback, portraits) |
 | Close-ups | `cine.ts` (replay cameras), `clip.ts` + `theatre.ts` + `clipart.ts` + `rec.ts` + `mp4.ts` (a goal kept, cut and turned into a video file), `brawl.ts` + `fight.ts` (scraps), `cupshow.ts`, `bagshow.ts`, `partyfx.ts`, `gearfx.ts`, `rapidhud.ts` |
@@ -66,7 +66,9 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 
 | What | Where |
 |---|---|
-| Chance a shot scores | `shotProb` in `src/sim/util.ts` (low base; most of the odds come from how far the shot line misses the goalie), plus what `doShot` adds for how it was let go (`green`: dead on, from in close). It creeps up each overtime |
+| Chance a shot scores | `shotProb` in `src/sim/util.ts` is the look (low base; most of it comes from how far the shot line misses the goalie). `shotWorth` is what that's worth off a stick: dead on from in close adds up to 0.14, and when it's a person's own thumb 60% of the luck comes out of it (`sharp`), so a good look let go in the green mostly goes in and a bad one doesn't. The number on the glass is the same sum, and `lookWhy` picks the word under it |
+| One-timers | SHOOT held while a pass is coming is a quick stick. Hit inside `SNAP` (0.24 s) of it landing it's a SNAP: 0.92 of a wind-up, dead on. One go at it a pass; 0.1 s late still counts (`s.snap`) |
+| Digging in | `src/sim/heart.ts`: from two down a side's GRIT fills faster (double at five down); a CPU crew against a person also plays up to 1.2 levels better when it's losing and eases off when it's running away with it. Off in runs, Rapid Fire, Clutch Moments and drills |
 | Goal size, aim reach, aim height | `GOAL_HALF`, `GOAL_H`, `AIM_REACH`, `aimHeight` in `src/sim/types.ts` (goals are oversized on purpose; a picked corner beats auto-aim, which only goes 70% as wide) |
 | Run feel | `movePlayer` in `src/sim/sim.ts`: cuts against momentum get up to ~1.4x accel, braking 84; charging runs at 0.7 |
 | Stick response | `Controls.read` in `src/game/input.ts`: 0.12 dead zone, full jog at 72% travel, sprint past 90% |
@@ -82,7 +84,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | The five spots, cuts and picks | `SPOTS`, `bestSpots`, `offThink` in `src/sim/spacing.ts` |
 | Dive: how far out, how long, when he can let go | `src/sim/air.ts` |
 | Hits: nudge, down, off his feet, head over heels | `resolveHit` (force over 54 / 92 / 107) |
-| Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
+| Accuracy / wide shots, shot speed, outcomes | `shotWide` in `util.ts`, `doShot` in `src/sim/sim.ts` |
 | Check and hit success, penalties | `resolveCheck`, `resolveHit` |
 | GRIT gain | `addGrit(...)` calls in `sim.ts` (meter is 0..1, on to 2 for a RAMPAGE; active for 10 s) |
 | CPU patience, pass/shoot/dodge rates per level | `LV` table and `carrierAI` in `src/sim/ai.ts` |
@@ -93,10 +95,10 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | Economy | `settle`, `upgradeCost` in `src/store.ts` |
 
 Quarters are 60 s to 4 minutes in Quick Game, 90 in the league and on the Circuit, 75 in the cup; a run or a party game is one
-short period. A game of 90-second quarters takes about seven and a half minutes with everything in it, about ten goals, and
+short period. A game of 90-second quarters takes about seven and a half minutes with everything in it, ten to twelve goals, and
 something worth looking at every two seconds or so. A scripted player with ordinary thumbs and a crew that's kept up wins
-about 95% on Rookie, just under half on Pro and one in six on All-Star. Re-run `scripts/bot.ts` and `scripts/probe.ts` after
-touching anything in the table. All of that was tuned by simulation, **not by a human with a phone in their hands**: the first
+nearly every game on Rookie, five in six on Pro, just under half on All-Star and one in four on Legend, and more than half of
+the last three finish within two goals. Re-run `scripts/bot.ts` and `scripts/probe.ts` after touching anything in the table. All of that was tuned by simulation, **not by a human with a phone in their hands**: the first
 thing worth doing is playing ten games on a real device and adjusting.
 
 ## Known gaps, roughly in the order I'd do them
@@ -120,7 +122,8 @@ thing worth doing is playing ten games on a real device and adjusting.
 ## On the floor: mechanics and where they live
 
 - **Shots**: hold SHOOT to wind up, let go in the green (`perfect`). A quick release running away from the net is behind the back
-  (`awayFromNet`, `BTB_MAX` in `doShot`). SHOOT held while a pass is coming is a quick stick.
+  (`awayFromNet`, `BTB_MAX` in `doShot`). SHOOT held while a pass is coming is a quick stick; hit as it lands it's a SNAP, and a ring
+  closes on him to show you when (`Match.landing`; the button gets one too).
 - **The dive** (`src/sim/air.ts`): at a run near the crease SHOOT takes you off your feet; let go before you land. A pass to a man
   who's diving is an alley-oop. Whoever's in alone on a goalie gives the goalie one read of which side it's going (`read`), and
   when it's *your* goalie time slows and you pick (`Match.big()`).
@@ -189,7 +192,7 @@ thing worth doing is playing ten games on a real device and adjusting.
   (`League.belt`) is always one of next week's eight, and his captain wears it (`strapped` in `ui/game.ts`, `src/ui/belt.ts` for the
   flat one). Whatever you don't get round to is played for you when the week turns.
 - **Cup** `src/cup.ts`, **Clutch Moments** `src/clutch.ts` (staged by `stageMoment` from a `Stage`; `o.judge` ends it).
-- **The Playbook**: `src/moves.ts` is eighteen moves, each a script that does it live and then watches you do it. `src/coach.ts` picks one
+- **The Playbook**: `src/moves.ts` is nineteen moves, each a script that does it live and then watches you do it. `src/coach.ts` picks one
   worth working on out of the game you've just played.
 - **Weather**: `src/weather.ts`. Every floor without a roof has a forecast that turns every three hours, the same for everybody; runs,
   cups and online games take theirs from their seed (`ui/sky.ts`). First couple of games are dry.

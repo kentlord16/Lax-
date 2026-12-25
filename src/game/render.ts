@@ -5,6 +5,7 @@ import { crownOf } from '../data/looks';
 import { shortName } from '../data/teams';
 import { dense } from '../fit';
 import { LEAP_MAX, leapU, leapZ } from '../sim/air';
+import { heart } from '../sim/heart';
 import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
 import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef, styLinks } from '../sim/types';
@@ -105,6 +106,10 @@ export interface RView {
   aim?: number; // aim across the goal mouth -1..1, NaN = auto
   aimZ?: number; // aim low..high -1..1, NaN = none
   odds?: number; // chance this look goes in if the release is clean
+  /** The main thing wrong with it, if there is one. */
+  why?: 'far' | 'angle' | 'man' | 'lane' | 'goalie' | '';
+  /** Seconds till a pass lands on your man's stick, -1 for none. */
+  snap?: number;
   mode?: number; // 3D camera: 0 attacking, 1 defending
   brk?: boolean; // someone is in alone: the camera leans in
   /** How fast the game is running against the clock on the wall (slow motion is under 1). */
@@ -119,6 +124,8 @@ export interface RView {
   spot?: { x: number; y: number; a: number; cut: boolean };
   mark?: number;
 }
+
+const LOOK_WHY = { far: 'GET CLOSER', angle: 'NO ANGLE', man: 'MAN ON YOU', lane: 'BODIES IN THE WAY', goalie: "HE'S THERE", '': '' };
 
 function hexRgb(h: string): [number, number, number] {
   const n = parseInt(h.slice(1), 16);
@@ -259,6 +266,8 @@ export class Renderer {
   badges: [Badge[], Badge[]] | null = null;
   /** What the first draw says instead of FACE-OFF: a title and a line. */
   foCard: [string, string] | null = null;
+  /** The same for this one draw, whenever it is: a title, a line and a colour. The line stays up till the whistle. */
+  foSay: [string, string, string] | null = null;
   /** BLOCK PARTY: tonight's two rules, for the opening card. */
   rules: RuleCard[] | null = null;
   /** The dare on now, and what last happened with one. */
@@ -1807,6 +1816,18 @@ export class Renderer {
           g.fillText('RAMPAGE', t === 0 ? bx - 5 * ui : bx + bw + 5 * ui, gy + 4 * ui);
         }
       }
+      const dug = !on && val < RAGE_AT ? heart(s as S, t) : 0;
+      if (dug >= 0.5 && s.phase === PH.PLAY) {
+        // well behind: it fills faster, and it says so
+        g.font = `italic ${Math.round(11.5 * ui)}px ${FONT}`;
+        g.textAlign = t === 0 ? 'right' : 'left';
+        g.lineWidth = 3 * ui;
+        g.strokeStyle = 'rgba(12,13,16,0.84)';
+        const txt = `GRIT ×${1 + dug}`;
+        g.strokeText(txt, t === 0 ? bx - 5 * ui : bx + bw + 5 * ui, gy + 4 * ui);
+        g.fillStyle = Math.sin(v.t * 7) > 0 ? '#ffb04a' : '#ff7a1a';
+        g.fillText(txt, t === 0 ? bx - 5 * ui : bx + bw + 5 * ui, gy + 4 * ui);
+      }
       // style chain: a chip beside the score, growing with every new kind of move
       {
         const n = s.phase === PH.PLAY || s.phase === PH.GOAL ? styLinks(s.sty?.[t] ?? 0) : 0;
@@ -2494,8 +2515,13 @@ export class Renderer {
     }
     const ty = n * GOAL_HALF * AIM_REACH;
     const off = Math.abs(ty - gp);
-    const col = off > soft ? '#2bd65b' : off > hard ? '#ffe14a' : '#ff4a3a';
-    const word = off > soft ? 'OPEN' : off > hard ? 'TIGHT' : 'COVERED';
+    let col = off > soft ? '#2bd65b' : off > hard ? '#ffe14a' : '#ff4a3a';
+    let word = off > soft ? 'OPEN' : off > hard ? 'TIGHT' : 'COVERED';
+    if (v.odds !== undefined && !this.lesson) {
+      // the whole look, not just the goalie: is it on, and if it isn't, what's the matter with it?
+      col = v.odds >= 0.5 ? '#2bd65b' : v.odds >= 0.2 ? '#ffe14a' : '#ff4a3a';
+      word = v.odds >= 0.5 ? 'GOOD LOOK' : LOOK_WHY[v.why || ''] || (v.odds >= 0.35 ? 'NOT BAD' : 'TIGHT');
+    }
     return { gx, gp, hard, soft, auto, n, ty, col, word, gkTeam: gk.team };
   }
 
@@ -2656,10 +2682,11 @@ export class Renderer {
     g.font = `${Math.round(13 * ui)}px ${FONT}`;
     g.fillStyle = L.col;
     g.fillText(L.word, x0, y0 + mh + 14 * ui);
+    if (L.word.length > 10) return;
     g.textAlign = 'right';
     g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
     g.fillStyle = 'rgba(255,255,255,0.7)';
-    g.fillText(this.touch ? 'SLIDE YOUR THUMB ON SHOOT' : 'STEER TO MOVE THE SPOT', x0 + mw, y0 + mh + 14 * ui, mw - 62 * ui);
+    g.fillText(this.touch ? 'SLIDE TO AIM' : 'STEER TO AIM', x0 + mw, y0 + mh + 14 * ui, mw - 62 * ui);
   }
 
   /** The shooting HUD for the 3D view: a goal face to aim on, a marker on the real net and a release bar to time. */
@@ -3243,6 +3270,7 @@ export class Renderer {
       aim: look ? { x0: me!.x, y0: me!.y, x1: look.gx, y1: look.ty, col: look.col } : undefined,
       spot: v.spot,
       mark: v.mark,
+      snap: v.snap,
     });
     g.clearRect(0, 0, this.W, this.H);
     // the air is drawn in the scene itself where the device can; otherwise it's painted on top here
@@ -3471,21 +3499,23 @@ export class Renderer {
       g.lineWidth = 7;
       g.strokeStyle = '#0c0d10';
       const early = s.fo.early[v.me];
+      const say = !live && !early ? this.foSay : null;
       const card = this.foCard && s.tick < 600 && !live && !early && s.fo.wait >= 1.2 ? this.foCard : null;
       if (card && this.rules) {
         this.ruleCard(v, s.fo.wait - 1.2);
         return;
       }
-      const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : card ? card[0] : 'FACE-OFF';
+      const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : say ? say[0] : card ? card[0] : 'FACE-OFF';
       const yy = this.gl ? H * 0.25 : H * 0.34;
       g.strokeText(txt, W / 2, yy);
-      g.fillStyle = live ? '#2bd65b' : early ? '#ff4a3a' : '#fff';
+      g.fillStyle = live ? '#2bd65b' : early ? '#ff4a3a' : say && s.fo.wait >= 1.2 ? say[2] : '#fff';
       g.fillText(txt, W / 2, yy);
-      if (card) {
+      if (say || card) {
+        const line = (say || card)![1];
         g.font = `${Math.round(12 * ui)}px ${FONT}`;
-        g.strokeText(card[1], W / 2, yy + 28 * ui);
+        g.strokeText(line, W / 2, yy + 28 * ui);
         g.fillStyle = '#ffe14a';
-        g.fillText(card[1], W / 2, yy + 28 * ui);
+        g.fillText(line, W / 2, yy + 28 * ui);
       } else if (!live && this.tips) {
         g.font = `${Math.round(12 * ui)}px ${FONT}`;
         g.strokeText('TAP ANY BUTTON ON THE WHISTLE', W / 2, yy + 30 * ui);

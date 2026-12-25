@@ -1,6 +1,6 @@
 // Touch (floating stick + contextual buttons), keyboard and gamepad.
 import { thump } from './haptics';
-import { Input, noInput } from '../sim/types';
+import { Input, SNAP, noInput } from '../sim/types';
 import { FONT } from './render';
 
 interface Btn {
@@ -45,6 +45,8 @@ export class Controls {
   teach: 'stick' | 'a' | 'b' | 'c' | 'g' | null = null;
   /** Buttons whose move would land right now: they glow. */
   hot = { b: false, c: false };
+  /** Seconds till a pass lands on your man where he could hit it first time (-1 none): a ring closes on SHOOT. */
+  snap = -1;
   private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
   onPause: () => void = () => {};
   onTap: () => void = () => {};
@@ -197,7 +199,8 @@ export class Controls {
     e.preventDefault();
   }
 
-  private tick() {
+  /** A nudge under the thumb. */
+  tick() {
     if (this.haptic) thump(8);
   }
 
@@ -535,6 +538,16 @@ export class Controls {
         g.strokeStyle = b.down ? '#fff' : main ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.5)';
         g.lineWidth = (main ? 3.5 : 2.5) * ui;
         g.stroke();
+        if (main && this.snap >= 0) {
+          const now = this.snap < SNAP;
+          g.save();
+          g.strokeStyle = now ? '#2bff7a' : `rgba(60,240,255,${Math.min(0.9, (1.2 - Math.min(1.2, this.snap)) * 2)})`;
+          g.lineWidth = (now ? 6 : 4) * ui;
+          g.beginPath();
+          g.arc(b.x, b.y, rr + (3 + Math.min(1.2, this.snap) * 58) * ui, 0, Math.PI * 2);
+          g.stroke();
+          g.restore();
+        }
         const age = b.at ? (performance.now() - b.at) / 260 : 1;
         if (age < 1) {
           // a ring pops off the button on each press: the thumb gets an answer even mid-scramble

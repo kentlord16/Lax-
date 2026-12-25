@@ -1,0 +1,163 @@
+// What a well-taken shot is worth, and how a long night ends.
+import { describe, expect, it } from 'vitest';
+import { TEAMS, starterCrew } from '../data/teams';
+import { heart, lift, lvlOf } from './heart';
+import { cfgForDifficulty, createState, setOwner, step } from './sim';
+import { AIM_REACH, BM, GOAL_HALF, OUT, PH, PS, SNAP, noInput } from './types';
+import { lookWhy, shotProb } from './util';
+
+/** A man on his own with the ball, `x` feet up the floor and a bit to one side; everybody else is miles away. */
+function alone(seed: number, x: number) {
+  const s = createState(cfgForDifficulty(1, 60, true), [starterCrew(3), TEAMS[4]], seed);
+  while (s.phase !== PH.PLAY) step(s, [noInput(), noInput()]);
+  for (const p of s.P) {
+    p.st = PS.FREE;
+    p.vx = p.vy = 0;
+    p.charge = p.aiCharge = 0;
+    if (p.gk) continue;
+    p.x = -40 - p.slot * 4;
+    p.y = p.team ? 20 : -20;
+  }
+  const c = s.P[2];
+  c.x = x;
+  c.y = 9;
+  setOwner(s, 2);
+  s.ctrl[0] = 2;
+  s.crossed = true;
+  return s;
+}
+
+/** Wind up, let go once it's `at`, and say how many in a hundred go in. */
+function rate(x: number, at: number, n = 260): number {
+  let goals = 0;
+  let shots = 0;
+  for (let i = 0; i < n; i++) {
+    const s = alone(100 + i * 7, x);
+    for (let k = 0; k < 120 && s.ball.mode === BM.HELD; k++) step(s, [{ ...noInput(), b: s.P[2].charge < at }, noInput()]);
+    if (s.ball.mode !== BM.SHOT || s.ball.from !== 2) continue;
+    shots++;
+    goals += +(s.ball.out === OUT.GOAL);
+  }
+  expect(shots).toBeGreaterThan(n * 0.9);
+  return (100 * goals) / shots;
+}
+
+/** A pass across to a man in range, and SHOOT hit with `left` seconds of it to go (or that long after it's landed). What he
+ *  let go, if anything, by the time the thumb's been up half a second. */
+function fed(seed: number, left: number, hold = 0.05): string {
+  const s = alone(seed, 50);
+  s.P[2].y = -16;
+  s.P[3].x = 66;
+  s.P[3].y = 14;
+  let t = 0;
+  let down = -1;
+  let out = '';
+  let hit = -1;
+  for (let k = 0; k < 150; k++) {
+    const b = s.ball;
+    if (b.mode === BM.PASS && down < 0 && b.eta - b.life <= left) down = t;
+    if (b.owner === 3 && hit < 0) hit = t;
+    if (down < 0 && hit >= 0 && t - hit >= -left) down = t;
+    const i = noInput();
+    // the pass goes to whoever the stick points at
+    if (t < 0.1) [i.mx, i.my, i.a] = [0.47, 0.88, t > 0.03];
+    i.b = down >= 0 && t - down < hold;
+    step(s, [i, noInput()]);
+    for (const e of s.ev) if (e.k === 'shot') out = e.s || '-';
+    if (out) return out;
+    t += 1 / 60;
+  }
+  return out;
+}
+
+describe('one-timers', () => {
+  it('a tap as the pass lands is a snap, a hair late too, and one much too soon is nothing at all', () => {
+    for (let i = 0; i < 6; i++) {
+      expect(fed(40 + i, SNAP * 0.7), 'on time').toContain(' snap');
+      expect(fed(40 + i, 0.03), 'at the last').toContain(' snap');
+      expect(fed(40 + i, -0.05), 'a hair late').toContain(' snap');
+      expect(fed(40 + i, SNAP + 0.12), 'too soon, and let go of').toBe('');
+    }
+  });
+
+  it('SHOOT held down all the way is a plain one-timer', () => {
+    const got = fed(41, SNAP + 0.2, 2);
+    expect(got).toContain('qs');
+    expect(got).not.toContain('snap');
+  });
+});
+
+describe('what’s wrong with a look', () => {
+  const why = (f: (s: ReturnType<typeof alone>) => void, x = 74, ty = 0.8) => {
+    const s = alone(9, x);
+    s.P[2].y = 4;
+    s.P[11].x = 84;
+    s.P[11].y = -1.6;
+    f(s);
+    return lookWhy(s, s.P[2], ty * GOAL_HALF * AIM_REACH);
+  };
+  it('says so', () => {
+    expect(why(() => {})).toBe('');
+    expect(why(() => {}, 48)).toBe('far');
+    expect(why((s) => (s.P[2].y = 24), 82)).toBe('angle');
+    expect(why((s) => ([s.P[6].x, s.P[6].y] = [74, 7]))).toBe('man');
+    expect(why((s) => ([s.P[6].x, s.P[6].y] = [81, 1.4]))).toBe('lane');
+    expect(why((s) => (s.P[11].y = 2.6))).toBe('goalie');
+  });
+});
+
+describe('well behind', () => {
+  const at = (a: number, b: number) => {
+    const s = alone(3, 60);
+    s.score = [a, b];
+    return s;
+  };
+  it('they dig in, and nobody else does anything different', () => {
+    expect(heart(at(3, 3), 0)).toBe(0);
+    expect(heart(at(3, 4), 0)).toBe(0);
+    expect(heart(at(0, 3), 0)).toBe(0.5);
+    expect(heart(at(0, 9), 0)).toBe(1);
+    expect(heart(at(9, 0), 0)).toBe(0);
+    // a CPU crew eases off when it's running away with it, and comes at you when it isn't
+    expect(lift(at(0, 6), 1)).toBeLessThan(0);
+    expect(lift(at(6, 0), 1)).toBeGreaterThan(0);
+    expect(lvlOf(at(0, 6), 1)).toBeLessThan(lvlOf(at(0, 0), 1));
+    expect(lvlOf(at(6, 0), 1)).toBeGreaterThan(lvlOf(at(0, 0), 1));
+    // your own mates are as good as they are
+    expect(lvlOf(at(0, 6), 0)).toBe(lvlOf(at(0, 0), 0));
+  });
+  it('not in overtime sums, shootouts or anywhere it’s been turned off', () => {
+    const s = at(0, 6);
+    s.cfg.heart = false;
+    expect(heart(s, 0)).toBe(0);
+    expect(lift(s, 1)).toBe(0);
+    s.cfg.heart = true;
+    s.cfg.human = [true, true];
+    expect(heart(s, 0)).toBe(1);
+    expect(lift(s, 1)).toBe(0);
+  });
+});
+
+describe('shots', () => {
+  it('let go in the green from in close, it ought to go in', () => {
+    const good = rate(74, 0.86);
+    const early = rate(74, 0.5);
+    expect(good).toBeGreaterThan(55);
+    expect(good - early).toBeGreaterThan(18);
+    // from way out the green's worth having, but it's no cheat code
+    expect(rate(46, 0.86)).toBeLessThan(35);
+  });
+
+  it('gets easier to end it the longer overtime goes on', () => {
+    const s = alone(5, 66);
+    const p = s.P[2];
+    const at = (q: number) => {
+      s.q = q;
+      return shotProb(s, p, 0.7, 2, false);
+    };
+    expect(at(5)).toBeCloseTo(at(4), 1);
+    expect(at(6)).toBeGreaterThan(at(5) + 0.02);
+    expect(at(8)).toBeGreaterThan(at(6));
+    expect(at(30)).toBeLessThan(0.94);
+  });
+});

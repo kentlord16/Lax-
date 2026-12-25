@@ -36,7 +36,7 @@ your bit at the other end, and watch your grade move with everything you do.
 **Getting into it**
 
 - **Learn by playing**: the first launch is six short live drills, then you make yourself, then a real run
-- **The Playbook**: eighteen moves, each shown live on the floor with the thumbs beside it, then it's your go. After a
+- **The Playbook**: nineteen moves, each shown live on the floor with the thumbs beside it, then it's your go. After a
   game the coach picks out one thing to work on and takes you to it
 - **You**: your face, hair, hat, shades, name, number and how you play. You're the captain on every card, with a career and a
   player card of your own
@@ -88,7 +88,8 @@ Right thumb has three buttons that change with the situation:
 | Lower-left | **PASS** to the teammate the stick points at | **SWITCH** to the man nearest the ball |
 | Top | **DODGE**: slips checks, leaves lungers standing | **HIT**: body check |
 
-Hold SHOOT while a pass is in the air to quick-stick it. Tap a teammate on the floor to pass straight to him.
+Hold SHOOT while a pass is in the air to quick-stick it, or wait for the ring to close on him and hit SHOOT as it goes green:
+that's a SNAP, and it hardly ever misses the net. The panel in the corner says how good a look is and what's wrong with it. Tap a teammate on the floor to pass straight to him.
 Coming in on the crease at a run, SHOOT takes you off your feet: slide to a corner and let go before you land.
 The flame button appears when GRIT is full; leave it and a second, red bar fills toward a RAMPAGE.
 DODGE with your back to the boards for a wall spin. The buttons can be dragged wherever suits you, or swapped over for a

@@ -4,6 +4,7 @@ import { aiIntent, teamThink } from './ai';
 import { clearOff, newOff } from './spacing';
 import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapOk, leapProb, leapU, leapZ } from './air';
 import { BUZZER_AT, DEEP_AT, Mods, NOMODS } from './mods';
+import { heart, lift, lvlOf } from './heart';
 import { clutchOn, isPerfect } from './traits';
 import { gust } from '../weather';
 import {
@@ -36,6 +37,7 @@ import {
   STY,
   styLinks,
   SHOT_CLOCK,
+  SNAP_LATE,
   TStat,
   TeamDef,
   dirOf,
@@ -53,6 +55,10 @@ import {
   clampRink,
   dist,
   goalieOf,
+  sharp,
+  shotWide,
+  shotWorth,
+  snapWin,
   inCrease,
   laneOpen,
   lone,
@@ -102,9 +108,10 @@ export function cfgForDifficulty(diff: number, qLen: number, street: boolean): C
   c.qLen = qLen;
   c.street = street;
   c.lvl = [2, Math.max(0, Math.min(3, diff))];
-  c.shotBias = [at([0.1, 0.06, 0.03, 0]), at([-0.07, -0.045, -0.02, 0.015])];
-  c.checkBias = [at([0.06, 0.03, 0, -0.03]), at([-0.08, -0.04, 0, 0.05])];
-  c.spdMul = [1, at([0.93, 0.98, 1.0, 1.04])];
+  c.shotBias = [at([0.09, 0.045, 0.035, 0.05]), at([-0.045, -0.02, -0.006, 0.006])];
+  c.checkBias = [at([0.06, 0.03, 0, -0.02]), at([-0.08, -0.04, 0, 0.03])];
+  c.spdMul = [1, at([0.93, 0.98, 1.0, 1.03])];
+  c.heart = true;
   return c;
 }
 
@@ -213,6 +220,7 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     why: '',
     prev: [noInput(), noInput()],
     bufA: [0, 0],
+    snap: [0, 0],
     bufC: [0, 0],
     ptg: [-1, -1],
     idle: [0, 0],
@@ -293,7 +301,7 @@ function style(s: S, t: number, bit: number, pid: number) {
 
 export function addGrit(s: S, t: number, v: number) {
   if (s.gritT[t] > 0) return;
-  v *= mod(s, t).grit;
+  v *= mod(s, t).grit * (1 + heart(s, t));
   const was = s.grit[t];
   // past one bar it keeps filling, a little slower, toward RAMPAGE
   s.grit[t] = Math.min(RAGE_AT, was >= 1 ? was + v * 0.8 : was + v);
@@ -368,7 +376,7 @@ export function setupFaceoff(s: S) {
   s.fo.live = 0;
   s.fo.r = [-1, -1];
   s.fo.early = [false, false];
-  for (let t = 0; t < 2; t++) s.fo.ai[t] = 0.2 + rnd(s) * 0.22 + rung([0.24, 0.13, 0.05, 0], s.cfg.lvl[t]);
+  for (let t = 0; t < 2; t++) s.fo.ai[t] = 0.2 + rnd(s) * 0.22 + rung([0.24, 0.13, 0.05, 0], lvlOf(s, t));
   ev(s, { k: 'faceoffSet' });
 }
 
@@ -597,6 +605,7 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   p.aiCharge = 0;
   p.face = an;
   tgt.qsT = 0;
+  s.snap[p.team] = 0;
   // JUST YOU: put one in a man's shooting pocket and he'll hit it first time
   if (lone(s, p.team) === p.id && !tgt.gk) tgt.qs = true;
   if (!tgt.gk) take(s, p.team, tgt.id);
@@ -675,7 +684,7 @@ export function rattleBonus(s: S, t: number): number {
   return (s.rat?.[1 - t] ?? 0) * 0.1;
 }
 
-function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = NaN) {
+function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = NaN, snap = false) {
   const air = p.st === PS.LEAP;
   const b = s.ball;
   if (b.owner !== p.id) return;
@@ -720,14 +729,11 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   s.du = null;
   const base = air ? leapProb(s, p, ty, leapU(p)) + (qs ? 0.13 : 0) : shotProb(s, p, charge, ty, qs);
   const perfect = !air && isPerfect(p, charge);
-  // let go of it dead on from in close and it ought to go in: that's what the green's for
-  const green = perfect && !qs ? 0.14 * clamp((27 - d) / 11, 0, 1) : 0;
-  // (one man's got fewer looks coming to him than five have, so they count for more)
-  const pg = (read > 0 ? base * 0.16 : read < 0 ? Math.max(base, 0.45) + 0.12 : guess + base + green) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0) + (s.cfg.one === p.id ? 0.06 : 0);
-  const no = nearestOpp(s, p, t);
-  let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
-  if (perfect) wide -= 0.05;
-  if (grit) wide -= rage ? 0.1 : 0.06;
+  const look = (read > 0 ? base * 0.16 : read < 0 ? Math.max(base, 0.45) + 0.12 : guess + base) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + (snap ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0);
+  // a minute of Rapid Fire has to be about your thumbs, not the dice; in the air it's all in when he lets go
+  const fair = !!s.cfg.rapid && t === 0;
+  const pg = fair ? sharp(look) : air || read ? look : shotWorth(s, p, look, charge, d, qs && !snap);
+  let wide = shotWide(s, p, charge, d);
   if (btb) wide += 0.08;
   // from right on top of it he has to hit the cage; late, with the floor coming up, less so
   if (air) wide = leapU(p) > 0.8 ? 0.16 : 0.05;
@@ -735,8 +741,6 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   wide = clamp(wide, 0.03, 0.55);
   let out: number;
   let tyy = ty;
-  // a minute of these has to be about your thumbs, not the dice
-  const fair = !!s.cfg.rapid && t === 0;
   if (fair) wide *= perfect || qs || air ? 0.35 : 0.8;
   const rz = rnd(s);
   let tz = Number.isFinite(aimZ) ? clamp(aimHeight(aimZ) + (rz - 0.5) * 0.7, 0.4, GOAL_H - 0.4) : 0.6 + rz * (GOAL_H - 1.1);
@@ -746,7 +750,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
     out = OUT.WIDE;
     if (rnd(s) < 0.3) tz = GOAL_H + 1 + rnd(s) * 3;
     else tyy = (ty >= 0 ? 1 : -1) * (GOAL_HALF + 0.9 + rnd(s) * 2.5);
-  } else if (rnd(s) < (fair ? sharp(pg) : pg)) out = OUT.GOAL;
+  } else if (rnd(s) < pg) out = OUT.GOAL;
   else {
     const r = rnd(s);
     if (r < 0.1) {
@@ -826,14 +830,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   if (dime) style(s, t, STY.DIME, b.assist);
   // which trait (if any) helped, so the presentation can call it out
   const tf = p.tr === 'sniper' && perfect ? ' tr' : p.tr === 'cannon' && charge >= 0.6 ? ' tr' : p.tr === 'clutch' && clutchOn(s) ? ' tr' : '';
-  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + tf + (dime ? ' dime' : '') + (btb ? ' btb' : '') + (air ? ' air' : '') + (read > 0 ? ' read' : read < 0 ? ' fooled' : ''), ...(dime ? { p2: b.assist } : {}) });
+  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + (snap ? ' snap' : '') + tf + (dime ? ' dime' : '') + (btb ? ' btb' : '') + (air ? ' air' : '') + (read > 0 ? ' read' : read < 0 ? ' fooled' : ''), ...(dime ? { p2: b.assist } : {}) });
 }
-
-/** The same odds with the luck wrung out of them: a poor look hardly ever, a good one hardly ever not. */
-const sharp = (q: number) => {
-  const k = clamp((q - 0.13) / 0.27, 0, 1);
-  return 0.04 + 0.94 * k * k * (3 - 2 * k);
-};
 
 /** A quick release (under this much charge) while running away from the net goes behind the back. */
 const BTB_MAX = 0.6;
@@ -958,7 +956,7 @@ function startLeap(s: S, p: P, my: number, oop = false) {
 function bigChance(s: S, p: P, len: number) {
   const g = 1 - p.team;
   const him = steered(s, g);
-  const lvl = s.cfg.lvl[him ? p.team : g];
+  const lvl = lvlOf(s, him ? p.team : g);
   const y = s.cfg.human[p.team] && s.ctrl[p.team] === p.id ? 0 : Math.sign(p.aiAim) || 1;
   // the better they are the longer they hold their nerve, and a goalie who's seen this move waits on it
   const wait = rung([0.22, 0.32, 0.42, 0.5], lvl) + (him ? 0 : Math.min(0.2, s.lp[p.team] * 0.03));
@@ -991,7 +989,7 @@ function duelTick(s: S, inp: [Input, Input]) {
       const first = d.rd === 0;
       d.rd = Math.sign(my);
       // going before he shows it lets a good one change his mind
-      if (first && d.t < d.at && d.y === d.rd && !s.cfg.human[a.team] && rnd(s) < rung([0.15, 0.4, 0.65, 0.8], s.cfg.lvl[a.team])) {
+      if (first && d.t < d.at && d.y === d.rd && !s.cfg.human[a.team] && rnd(s) < rung([0.15, 0.4, 0.65, 0.8], lvlOf(s, a.team))) {
         d.y = -d.y;
         a.aiAim = -a.aiAim;
       }
@@ -1000,7 +998,7 @@ function duelTick(s: S, inp: [Input, Input]) {
   } else if (!d.rd && d.t >= d.at) {
     // most follow the way he's flying; a few sit still and make him beat them
     const way = Math.sign(a.st === PS.LEAP ? a.vy : a.vy || a.y) || 1;
-    const lvl = s.cfg.lvl[gt];
+    const lvl = lvlOf(s, gt);
     d.rd = rnd(s) < 0.1 + lvl * 0.05 ? 0.2 * way : rnd(s) < 0.64 ? way : -way;
     ev(s, { k: 'read', p: g.id, t: gt, v: d.rd });
   }
@@ -1152,7 +1150,7 @@ function resolveHit(s: S, h: P, v: P) {
   if (v.st === PS.LEAP) force += 34;
   if (h.tr === 'enforcer') force += 14;
   if (v.tr === 'enforcer') force -= 12;
-  force += s.cfg.checkBias[h.team] * 60;
+  force += (s.cfg.checkBias[h.team] + 0.04 * lift(s, h.team)) * 60;
   if (s.cfg.house?.bump) force += 62;
   const M = mod(s, h.team);
   force += M.hit;
@@ -1244,7 +1242,7 @@ function resolveCheck(s: S, c: P) {
       if (s.gritT[c.team] > 0) pr += 0.2;
       if (s.gritT[v.team] > 0) pr -= s.rage[v.team] ? 0.3 : 0.12;
       if (c.tr === 'pest') pr += 0.07;
-      pr += s.cfg.checkBias[c.team] + M.strip;
+      pr += s.cfg.checkBias[c.team] + 0.04 * lift(s, c.team) + M.strip;
       if (s.cfg.human[c.team] && s.ctrl[c.team] === c.id) pr += 0.05;
       pr = clamp(pr, 0.04, 0.8);
       ev(s, { k: 'check', p: c.id, p2: v.id, x: v.x, y: v.y });
@@ -1372,7 +1370,10 @@ function goal(s: S, t: number, pid: number) {
   const deep = !tieBreak && M.deep > 0 && !!b.far && b.from === pid;
   const blood = !tieBreak && M.first > 0 && s.gn[t] === 0;
   if (!tieBreak) {
+    const was = heart(s, 1 - t);
     s.score[t] += (gold ? 2 : 1) + (deep ? 1 : 0) + (blood ? 1 : 0);
+    // three down is about where somebody says enough
+    if (was < 0.5 && heart(s, 1 - t) >= 0.5) ev(s, { k: 'heart', t: 1 - t, v: s.score[t] - s.score[1 - t] });
     s.stats[pid].g++;
     s.gn[t]++;
     if (deep) perk(s, t, 'downtown', pid);
@@ -1719,7 +1720,7 @@ function ballTick(s: S) {
         const swing = o.st === PS.CHECK;
         if (dist(o, b) < (o.gk ? 3.3 : swing ? 3.7 : 2.9)) {
           b.miss |= 1 << o.id;
-          let pi = 0.17 + (o.a.def - 70) * 0.004 + rung([-0.08, -0.03, 0, 0.05], s.cfg.lvl[o.team]);
+          let pi = 0.17 + (o.a.def - 70) * 0.004 + rung([-0.08, -0.03, 0, 0.05], lvlOf(s, o.team));
           const mine = s.cfg.human[o.team] && s.ctrl[o.team] === o.id;
           if (mine) pi += 0.3;
           if (swing) pi += 0.18;
@@ -1763,17 +1764,20 @@ function ballTick(s: S) {
               // caught it up there: one motion, in or not
               const in0 = s.prev[t];
               const g = goalieOf(s, 1 - t);
-              const aim = human ? aimOf(in0) : steered(s, 1 - t) && s.du ? s.du.y * 0.85 : (g.y > 0 ? -0.85 : 0.85) * (rnd(s) < rung([0.55, 0.65, 0.75, 0.85], s.cfg.lvl[t]) ? 1 : -1);
+              const aim = human ? aimOf(in0) : steered(s, 1 - t) && s.du ? s.du.y * 0.85 : (g.y > 0 ? -0.85 : 0.85) * (rnd(s) < rung([0.55, 0.65, 0.75, 0.85], lvlOf(s, t)) ? 1 : -1);
               doShot(s, o, 0.8, aim, true, human && Number.isFinite(in0.az) ? in0.az! : NaN);
-            } else if (human && qsT > 0.02) {
+            } else if (human && (qsT > 0.02 || s.snap[t] > 0)) {
+              const snap = s.snap[t] > 0;
+              s.snap[t] = 0;
               if (dg < 45 && dir * (dir * GOAL_X - o.x) > 1) {
                 const in0 = s.prev[t];
-                doShot(s, o, clamp(0.62 + qsT * 0.7, 0.62, 0.97), aimOf(in0), true, Number.isFinite(in0.az) ? in0.az! : NaN);
+                doShot(s, o, snap ? 0.92 : clamp(0.62 + qsT * 0.7, 0.62, 0.97), aimOf(in0), true, Number.isFinite(in0.az) ? in0.az! : NaN, snap);
               } else o.charge = Math.min(0.9, qsT / 0.8);
-            } else if (!human && wasQs && !o.gk) {
-              const lvl = s.cfg.lvl[t];
+            } else if (human) s.snap[t] = !s.snap[t] && dg < 45 && dir * (dir * GOAL_X - o.x) > 1 ? -SNAP_LATE : 0;
+            else if (wasQs && !o.gk) {
+              const lvl = lvlOf(s, t);
               const aim = bestAim(s, o);
-              const est = shotProb(s, o, 0.85, aim * GOAL_HALF * AIM_REACH, true);
+              const est = shotProb(s, o, 0.85, aim * GOAL_HALF * AIM_REACH, true) + Math.max(0, -s.cfg.shotBias[t]);
               if (est > rung([0.26, 0.24, 0.22, 0.2], lvl)) doShot(s, o, 0.72 + rnd(s) * 0.25, aim * (0.7 + rnd(s) * 0.3), true);
             }
           } else {
@@ -1841,6 +1845,7 @@ const it: Intent = {
   call: false,
   pick: false,
   leap: false,
+  snap: false,
 };
 
 const it2: Intent = { ...it };
@@ -1869,6 +1874,7 @@ function resetIntent() {
   it.call = false;
   it.pick = false;
   it.leap = false;
+  it.snap = false;
 }
 
 /** Where a human is aiming across the goal mouth: the aim pad if it is in use, else the stick. */
@@ -1892,6 +1898,7 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
   const tm = p.team;
   const say = lone(s, tm) === p.id ? sayOf(s) : null;
   if (s.bufA[tm] > 0) s.bufA[tm] -= DT;
+  if (s.snap[tm] > 0) s.snap[tm] = Math.max(0, s.snap[tm] - DT);
   if (s.bufC[tm] > 0) s.bufC[tm] -= DT;
   if (say) {
     if (say.call > 0) say.call -= DT;
@@ -1919,6 +1926,9 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     it.pass = p.st === PS.FREE && s.bufA[tm] > 0;
     if (it.pass) s.bufA[tm] = 0;
     it.leap = eB && leapOk(s, p);
+    const late = s.snap[tm] < 0 && s.snap[tm] > -1;
+    it.snap = late && eB && !it.leap;
+    s.snap[tm] = late && !eB ? Math.min(0, s.snap[tm] + DT) : 0;
     it.charge = inp.b;
     it.shoot = !inp.b && prev.b && p.charge > 0;
     it.aimY = aimOf(inp);
@@ -1926,7 +1936,11 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     it.dodge = dodgeNow;
   } else if (toMe) {
     s.ptg[tm] = -1;
-    it.qs = inp.b;
+    // hit it just as the pass gets there and it's off first time, dead on, whether you keep your thumb down or not
+    // (too soon and that's your go gone, though holding it still gets you a one-timer)
+    const left = Math.max(0, b.eta - b.life);
+    if (eB && !s.snap[tm]) s.snap[tm] = left < snapWin(b.eta) ? left + 0.2 : -9;
+    it.qs = inp.b || s.snap[tm] > 0;
     // SHOOT held with it on the way, going at the net: up he goes to meet it
     it.leap = inp.b && b.life > 0.05 && b.eta - b.life < 0.27 && leapOk(s, p, 9);
     if (eA) s.bufA[tm] = 0.22;
@@ -1948,7 +1962,7 @@ function movePlayer(s: S, p: P, live: boolean) {
   const has = b.owner === p.id;
   const grit = s.gritT[p.team] > 0;
   const M = mod(s, p.team);
-  let max = p.gk ? 7 + p.a.gk * 0.085 : (14.5 + p.a.spd * 0.085) * s.cfg.spdMul[p.team] * M.spd * (1 + M.snow * Math.min(6, s.gn[p.team]));
+  let max = p.gk ? 7 + p.a.gk * 0.085 : (14.5 + p.a.spd * 0.085) * (s.cfg.spdMul[p.team] + (s.cfg.human[p.team] ? 0 : 0.03 * lift(s, p.team))) * M.spd * (1 + M.snow * Math.min(6, s.gn[p.team]));
   if (p.bst > 0) max *= 1.2;
   let mag = Math.hypot(it.mx, it.my);
   let mx = it.mx;
@@ -2096,7 +2110,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
   } else if (s.cfg.drill && !p.gk) s.cfg.drill.think(s, p, it);
   else if (!s.cfg.rapid?.think(s, p, it)) aiIntent(s, p, it);
   if (!live) {
-    it.pass = it.charge = it.shoot = it.dodge = it.check = it.hit = it.grit = it.sw = it.call = it.leap = it.pick = false;
+    it.pass = it.charge = it.shoot = it.dodge = it.check = it.hit = it.grit = it.sw = it.call = it.leap = it.pick = it.snap = false;
   }
 
   if (it.grit && s.grit[p.team] >= 1 && s.gritT[p.team] <= 0) {
@@ -2198,7 +2212,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         if (!human && !s.cfg.human[1 - p.team]) {
           // he's watched where the goalie went (some see it better than others)
           const g = goalieOf(s, 1 - p.team);
-          if (rnd(s) < rung([0.4, 0.55, 0.68, 0.8], s.cfg.lvl[p.team])) aim = (g.y > 0 ? -1 : 1) * Math.abs(aim);
+          if (rnd(s) < rung([0.4, 0.55, 0.68, 0.8], lvlOf(s, p.team))) aim = (g.y > 0 ? -1 : 1) * Math.abs(aim);
         }
         doShot(s, p, 0.8, aim, false, human && Number.isFinite(I.az) ? I.az! : NaN);
         p.aiCharge = 0;
@@ -2246,7 +2260,8 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
       const has = b.owner === p.id;
       if (it.leap && (has || (b.mode === BM.PASS && b.tgt === p.id))) startLeap(s, p, aimOf2(human, inp[p.team]), !has);
       else if (has) {
-        if (it.pass && !(s.ps && s.ps.p === p.id)) doPass(s, p, it.passTo, it.mx, it.my);
+        if (it.snap) doShot(s, p, 0.92, it.aimY, true, it.aimZ, true);
+        else if (it.pass && !(s.ps && s.ps.p === p.id)) doPass(s, p, it.passTo, it.mx, it.my);
         else if (it.shoot && p.charge > 0 && p.charge < 0.14 && human && p.cdCheck <= 0) pumpFake(s, p, it.aimY);
         else if (it.shoot && p.charge > 0) doShot(s, p, p.charge, it.aimY, false, it.aimZ);
         else if (it.charge) {

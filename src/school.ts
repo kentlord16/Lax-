@@ -43,6 +43,8 @@ export interface Teacher {
   thumb?(s: S): Input | null;
   /** It's only showing you: no noise, no shouting, no controls on the glass. */
   readonly hush?: boolean;
+  /** Show the ring that closes on a man with a pass coming (the first minute's got enough to look at without it). */
+  readonly rings?: boolean;
 }
 
 /** Put these men on the floor and everybody else on the bench. */

@@ -16,6 +16,8 @@ describe('the note after a game', () => {
     expect(noteFor(game({ won: false, score: [1, 5], ts: [ts({ sog: 14 }), ts()], did: { ...game().did, fake: 0 } }))?.move).toBe('fake');
     expect(noteFor(game({ won: false, score: [3, 5], ts: [ts(), ts({ ta: 24 })] }))?.move).toBe('ankles');
     expect(noteFor(game({ won: false, did: { ...game().did, grit: 0 } }))?.move).toBe('grit');
+    expect(noteFor(game({ did: { ...game().did, qs: 5 } }))?.move).toBe('snap');
+    expect(noteFor(game({ did: { ...game().did, qs: 5, snap: 1 } }))).toBeNull();
   });
 
   it('never the same thing twice running, and not what you’ve already got', () => {

@@ -30,6 +30,7 @@ const RULES: Record<string, Rule> = {
   },
   qs: ({ ts: [me], score, did }) =>
     me.sog >= 6 && score[0] / me.sog < 0.6 && !did.qs ? { k: 0.42, head: 'HE SAW THEM ALL COMING', say: 'Shoot it straight out of the air and he can’t get set.' } : null,
+  snap: ({ did }) => ((did.qs || 0) >= 3 && !did.snap ? { k: 0.45, head: 'YOU’RE JUMPING THE GUN', say: 'On a one-timer, wait for the ring to go green and hit it as it lands.' } : null),
   dive: ({ did, score }) => (!did.leap ? { k: score[0] < 5 ? 0.46 : 0.3, head: 'YOU NEVER LEFT YOUR FEET', say: 'Come at the net at a run, close in, and throw yourself over the crease.' } : null),
   draw: ({ ts: [me, them] }) => {
     const n = me.fo + them.fo;
@@ -56,7 +57,7 @@ export function noteFor(q: Seen, done: Record<string, unknown> = {}, was?: strin
     if (done[move] || move === was) continue;
     const r = f(q);
     // a win wants a new trick more than it wants telling off
-    const k = r ? r.k * (q.won && !['dive', 'oop', 'btb', 'qs', 'fake'].includes(move) ? 0.7 : 1) : 0;
+    const k = r ? r.k * (q.won && !['dive', 'oop', 'btb', 'qs', 'snap', 'fake'].includes(move) ? 0.7 : 1) : 0;
     if (r && k > (best?.k ?? 0)) best = { move, head: r.head, say: r.say, k };
   }
   return best && { move: best.move, head: best.head, say: best.say };
