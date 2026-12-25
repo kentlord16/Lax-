@@ -178,7 +178,8 @@ thing worth doing is playing ten games on a real device and adjusting.
   means "no change". `cfg.first` ends a game at N goals. A perk doing its thing emits `perk`. `ui/perkpic.ts` draws each card:
   one of your own men in the middle of doing it.
 - **Rapid Fire**: `src/rapid.ts` lays out sixty seconds of chances from a seed and keeps the score; `cfg.rapid` lets it tell men what to
-  do for a moment. Camera mode 7. Today's sixty is the same for everybody; `?rf=` is a friend's.
+  do for a moment. Camera mode 7. Today's sixty is the same for everybody; `?rf=` is a friend's. With `open` there's no clock and
+  nothing to win: that's shooting around (`ui/wait.ts`), what you do while somebody's being found for you online.
 - **The Circuit**: `src/turf.ts` (ten blocks, three stars each, takings, the nightly raid) on the city map (`ui/citymap.ts`, `game/city3.ts`).
   Beat a crew for the first time and you pick one of theirs (`ui/poach.ts`).
 - **Just You** (`cfg.one` = his slot): you run your captain and nobody else; the CPU has the other four and feeds him when he's open

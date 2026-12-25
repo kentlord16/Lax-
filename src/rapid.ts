@@ -39,6 +39,8 @@ export interface RapidSave {
   top: number;
   /** Chances he's had explained. */
   known: string[];
+  /** The most on the trot shooting around, with no clock on it. */
+  free?: number;
   /** Today's: which day, the best of it, and the medals it's paid. */
   day?: string;
   dbest?: number;
@@ -462,7 +464,9 @@ export class Rapid {
   private free = 0;
   private bag: Look[] = [];
 
-  constructor(seed: number, teams: [TeamDef, TeamDef], me: number, touch: boolean, known: Iterable<string> = []) {
+  /** `open`: no clock and nothing to win, for shooting around while there's somebody to wait for. It gets harder with every one
+   *  you bury and eases off when you miss. */
+  constructor(seed: number, teams: [TeamDef, TeamDef], me: number, touch: boolean, known: Iterable<string> = [], readonly open = false) {
     this.known = new Set(known);
     this.seed = seed;
     this.teams = teams;
@@ -486,7 +490,11 @@ export class Rapid {
     return this.gap <= 0 && !this.over;
   }
   get hard() {
-    return Math.max(0, Math.min(1, (this.n - 3) / 24));
+    return Math.max(0, Math.min(1, this.open ? this.row / 14 : (this.n - 3) / 24));
+  }
+  /** Seconds before this one's gone. */
+  get len() {
+    return this.look.len * (this.open ? 1.5 : 1);
   }
 
   think(s: S, p: P, it: Intent): boolean {
@@ -533,7 +541,7 @@ export class Rapid {
     this.n++;
     this.cuts++;
     this.look = this.draw();
-    this.gold = this.n % 6 === 0;
+    this.gold = !this.open && this.n % 6 === 0;
     this.lt = this.gap = this.free = 0;
     this.held = this.ank = false;
     this.shot = null;
@@ -616,7 +624,7 @@ export class Rapid {
     this.top = Math.max(this.top, v);
     this.notes.push({ k: 'goal', v, tags, mult: m, gold: this.gold, last: this.last });
     if (m > was) {
-      if (!this.last) this.t += STEP_TIME;
+      if (!this.last && !this.open) this.t += STEP_TIME;
       this.notes.push({ k: 'up', mult: m });
     }
     this.gap = 1.02 - Math.min(0.2, this.goals * 0.012);
@@ -643,7 +651,7 @@ export class Rapid {
     s.rat[0] = s.rat[1] = 0;
     s.lp = [0, 0];
     const was = this.t;
-    if (!this.held && !this.last) this.t = Math.max(0, this.t - DT);
+    if (!this.held && !this.last && !this.open) this.t = Math.max(0, this.t - DT);
     if (!this.held && !this.last && this.t < 5 && Math.ceil(was) !== Math.ceil(this.t) && this.t > 0) this.notes.push({ k: 'tick', v: Math.ceil(this.t) });
     if (this.gap > 0) {
       this.gap -= DT;
@@ -694,7 +702,7 @@ export class Rapid {
       this.gone(this.miss || (theirs ? 'PICKED OFF' : 'GONE'));
       return this.notes;
     }
-    if (this.lt > this.look.len + (this.last ? 1 : 0) && !flying) {
+    if (this.lt > this.len + (this.last ? 1 : 0) && !flying) {
       this.gone('TOO SLOW');
       return this.notes;
     }

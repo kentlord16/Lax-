@@ -13737,3 +13737,291 @@ button.plate:active {
     font-size: 14px;
   }
 }
+
+/* ---------------------------------------------------------------- online: two ways in, and a floor to wait on */
+.scr.live.lnx {
+  background:
+    linear-gradient(90deg, rgba(9, 10, 13, 0.94) 0%, rgba(9, 10, 13, 0.82) 38%, rgba(9, 10, 13, 0) 68%),
+    linear-gradient(0deg, rgba(9, 10, 13, 0.85) 0%, rgba(9, 10, 13, 0) 26%);
+}
+.lnme {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  background: rgba(24, 25, 31, 0.86);
+  color: #fff;
+  cursor: pointer;
+}
+.lnme b {
+  font: italic 400 16px var(--head);
+  letter-spacing: 0.4px;
+}
+.lnme svg {
+  width: 14px;
+  height: 14px;
+  color: var(--dim);
+}
+.lngo {
+  display: flex;
+  gap: 10px;
+}
+.lngo > .btn.big {
+  min-width: clamp(230px, 34vw, 340px);
+}
+.lncall {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lncall .spinner {
+  margin: 0;
+}
+.lnfr > small,
+.lnroom small,
+.lnas small,
+.lnrec small {
+  font: 400 clamp(10px, 2.9vh, 14px) var(--head);
+  letter-spacing: 1px;
+  color: #969ba7;
+}
+.lnfr > div {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lnfr em {
+  font-style: normal;
+  align-self: center;
+  margin-left: 8px;
+  font: 400 clamp(11px, 3.2vh, 15px) var(--head);
+  letter-spacing: 0.6px;
+  color: #cfd2da;
+  white-space: nowrap;
+}
+.lnfr input.codein {
+  flex: none;
+  width: 5.9em;
+  margin: 0;
+  font-size: 19px;
+}
+.lnas {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  width: max-content;
+}
+.lnas > button {
+  width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: rgba(24, 25, 31, 0.92);
+  color: var(--y);
+  font-size: 15px;
+  cursor: pointer;
+}
+.lnas > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: clamp(190px, 27vw, 280px);
+  padding: 3px 12px;
+  background: rgba(24, 25, 31, 0.92);
+}
+.lnas b {
+  overflow: hidden;
+  padding-right: 34px;
+  font: 400 clamp(15px, 4.6vh, 21px) / 1.15 var(--head);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lnas i {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font: italic 400 clamp(20px, 6vh, 28px) var(--head);
+  color: var(--y);
+}
+.lnrec {
+  position: absolute;
+  right: calc(16px + var(--sar));
+  bottom: calc(14px + var(--sab));
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+.lnrec ul,
+.lnrec > div {
+  margin: 0;
+  padding: 5px 12px 4px;
+  list-style: none;
+  background: rgba(18, 19, 24, 0.86);
+  border-bottom: 3px solid rgba(255, 255, 255, 0.2);
+}
+.lnrec > div b {
+  display: block;
+  font: 400 clamp(16px, 5.2vh, 28px) / 1.1 var(--head);
+}
+.lnrec li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font: 400 clamp(12px, 3.5vh, 16px) / 1.35 var(--head);
+  letter-spacing: 0.4px;
+}
+.lnrec li b {
+  font-weight: 400;
+  color: #cfd2da;
+}
+.lnrec .ahead b {
+  color: var(--g);
+}
+.lnrec .behind b {
+  color: #ff7a6c;
+}
+.lnroom {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.lnroom .seg {
+  margin-bottom: 6px;
+}
+.lnname {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+.lnname > div {
+  display: flex;
+  gap: 10px;
+}
+.lnname input {
+  width: 14em;
+  min-width: 0;
+  font-size: 20px;
+}
+/* they've turned up */
+.scr.lnhit {
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  background:
+    linear-gradient(100deg, transparent 0 18%, rgba(43, 214, 91, 0.16) 18% 24%, transparent 24% 76%, rgba(43, 214, 91, 0.16) 76% 82%, transparent 82%),
+    rgba(9, 10, 13, 0.84);
+  animation: none;
+}
+.lnhit small {
+  padding: 2px 14px 1px;
+  background: var(--g);
+  color: #0c0d10;
+  font: italic 400 clamp(17px, 5.6vh, 30px) var(--head);
+  transform: skewX(-10deg);
+  animation: lslam 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.lnhit h1 {
+  margin: 0;
+  font: italic 400 clamp(52px, 23vh, 150px) / 1.02 var(--head);
+  color: #fff;
+  text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.6);
+  animation: lslam 0.34s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.lnhit p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 4px 0 0;
+  font: 400 clamp(14px, 4.4vh, 22px) var(--head);
+  letter-spacing: 0.5px;
+}
+.lnhit p b {
+  font-weight: 400;
+}
+.lnhit p span:last-child {
+  color: var(--dim);
+}
+.lnhit .note {
+  font-family: var(--body, inherit);
+  letter-spacing: 0;
+}
+/* out shooting around: how the wait's going, in the corner */
+.wtc {
+  position: absolute;
+  left: calc(12px + var(--sal));
+  top: calc(8px + var(--sat));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.waitui.lefty .wtc {
+  left: auto;
+  right: calc(12px + var(--sar));
+  align-items: flex-end;
+}
+.wtw {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 5px 9px;
+  background: rgba(12, 13, 16, 0.86);
+  border-left: 4px solid var(--g);
+  font: 400 clamp(11px, 3.4vh, 15px) var(--head);
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.wtw i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--g);
+  animation: warmpulse 1.2s ease-in-out infinite;
+}
+.wtw b {
+  font-weight: 400;
+}
+.wtw span {
+  color: var(--y);
+}
+.wtw span:empty {
+  display: none;
+}
+.wtk {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+.wtk strong {
+  padding: 1px 6px 0 calc(6px + 0.14em);
+  background: #000;
+  border: 2px solid var(--y);
+  color: var(--y);
+  font: 400 clamp(24px, 8vh, 36px) / 1.12 var(--head);
+  letter-spacing: 0.14em;
+}
+.scr.schoolui .wtk .btn {
+  background: var(--y);
+  color: #17181d;
+}
+.scr.schoolui .wtx {
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+@media (max-width: 740px) {
+  .lnfr em {
+    display: none;
+  }
+  .lnrec ul,
+  .rfrec div ~ div {
+    display: none;
+  }
+}

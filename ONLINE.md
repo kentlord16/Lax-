@@ -9,10 +9,10 @@ dropped and the game runs straight between them, the same host-authoritative str
 - **Quick match**: each searcher claims the lowest free slot id (`concretelax-v4-q0` … `q5`) on the broker.
   A slot that's already taken has somebody waiting in it, so the newcomer calls them. Claiming answers
   at once; dialling an empty id takes the broker ~5 s to refuse, so the search never dials blind.
-  While it looks, WARM UP VS CPU starts a short local game; the search keeps running and the game swaps
-  over the moment somebody turns up.
-- **Play a friend**: MAKE A ROOM gives a four-letter code (`concretelax-v4-f<CODE>`); SEND THE LINK shares
-  `?join=CODE`, which opens the game and dials straight in. Rooms can carry an in-game cash stake and house
+  While it looks you're out on a floor shooting around (`src/ui/wait.ts`); the pause button offers a game against
+  the computer instead. The search keeps running either way, and the game takes over the moment somebody turns up.
+- **Play a friend**: MAKE A ROOM gives a four-letter code (`concretelax-v4-f<CODE>`), kept in the corner while you shoot
+  around; SEND IT shares `?join=CODE`, which opens the game and dials straight in. Rooms can carry an in-game cash stake and house
   rules (league, 3 ON 3 or shootout), sent with the deal.
 - After a game the line stays open for REMATCH. A heartbeat calls the other phone gone after 7 s of silence.
 - Bump `P2P_PROTO` and the id prefix together when the wire format changes, so old and new builds

@@ -52,9 +52,9 @@ your bit at the other end, and watch your grade move with everything you do.
   hours. The rougher it is, the more a win pays
 - **Crews with a mouth on them**: every captain has something to say before, during and after, and he remembers how it went last time
 - **Dares**: now and then somebody in the stands bets you can't. Do it in time for cash and GRIT
-- **Online, phone to phone**: quick match against whoever is looking (warm up against the CPU while it
-  searches), or make a room (league rules, 3 ON 3 or shootout) and send a friend the four-letter code.
-  No server needed.
+- **Online, phone to phone**: quick match against whoever is looking, or make a room (league rules, 3 ON 3 or
+  shootout) and send a friend the four-letter code. You shoot around while you wait: one chance after another, no
+  clock. No server needed.
 - **Friend challenges**: after any game against the CPU, send a link with that exact game and your
   margin; they play it with their crew and try to beat it
 - Dives over the crease, alley-oops, one-on-ones where you pick which way your goalie goes, penalty shots, behind-the-back

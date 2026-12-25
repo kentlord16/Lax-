@@ -84,24 +84,25 @@ export class RapidHud {
     // the hotter you are, the more the edges of the screen know about it
     if (mult > 1 && !R.over) this.edges(g, W, H, ui, t, mult, col);
 
-    // the points roll up once they've landed
+    // the points roll up once they've landed (with no clock on it, what counts is how many on the trot)
     const p = this.pay;
-    const air = p && t < p.at + FLY + FLIGHT ? p.v : 0;
-    const want = R.score - air;
+    const air = p && t < p.at + FLY + FLIGHT ? (R.open ? 1 : p.v) : 0;
+    const want = R.open ? R.row - (R.row ? air : 0) : R.score - air;
+    if (R.open && want < this.shown) this.shown = want;
     if (want > this.shown) {
       if (this.shown + 0.5 < want && !air && p && t - p.at < FLY + FLIGHT + dt * 1.5) this.bump = 1;
       this.shown = Math.min(want, this.shown + Math.max(4, (want - this.shown) * Math.min(1, dt * 14)));
       if (want - this.shown < 5) this.shown = want;
     }
     this.bump = Math.max(0, this.bump - dt * 4.5);
-    const m = medalsFor(this.shown);
+    const m = R.open ? 0 : medalsFor(this.shown);
     if (m > this.medals) {
       const q = MEDALS[m - 1];
       this.past = { at: t, txt: q.name, c: q.c };
       this.onPast(q.name);
     }
     this.medals = m;
-    if (!this.beat && this.best > 0 && this.shown > this.best) {
+    if (!this.beat && this.best > (R.open ? 2 : 0) && this.shown > this.best) {
       this.beat = true;
       this.past = { at: t, txt: this.who ? `PAST ${this.who}` : 'NEW BEST', c: '#ffe14a' };
       this.onPast('');
@@ -110,106 +111,109 @@ export class RapidHud {
     const y0 = 6 * ui;
     const h = 30 * ui;
     const mid = 80 * ui;
-    // ---- the points, and how far it is to the next medal
-    {
-      const w = 138 * ui;
-      const x = cx - mid / 2 - 6 * ui - w;
-      this.plate(g, x - 2 * ui, y0 - 2 * ui, w + 4 * ui, h + 4 * ui, INK);
-      this.plate(g, x, y0, w, h, '#23252c');
-      const s = 1 + this.bump * 0.28;
-      g.save();
-      g.translate(x + w - 14 * ui, y0 + h / 2 + 1);
-      g.scale(s, s);
-      g.textAlign = 'right';
-      this.word(g, num(this.shown), 0, 0, 25 * ui, this.bump > 0.05 && p ? p.col : '#fff', 0.14);
-      g.restore();
-      const nx = MEDALS[m];
-      const yb = y0 + h + 4 * ui;
-      const hb = 13 * ui;
-      this.plate(g, x + 3 * ui, yb, w - 12 * ui, hb, 'rgba(12,13,16,0.84)');
-      if (nx) {
-        const lo = m ? MEDALS[m - 1].at : 0;
-        this.plate(g, x + 3 * ui, yb + hb - 3 * ui, (w - 12 * ui) * cl((this.shown - lo) / (nx.at - lo)), 3 * ui, nx.c);
-      }
-      g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
-      g.textAlign = 'left';
-      g.fillStyle = nx ? nx.c : MEDALS[3].c;
-      g.fillText(nx ? nx.name : 'CONCRETE', x + 9 * ui, yb + hb / 2);
-      g.textAlign = 'right';
-      g.fillStyle = 'rgba(255,255,255,0.85)';
-      g.fillText(nx ? num(nx.at) : 'THE LOT', x + w - 14 * ui, yb + hb / 2);
-    }
-    // ---- the clock
-    {
-      const T = R.t;
-      const hot = T <= 10;
-      const tick = hot ? 1 - (T % 1 === 0 ? 1 : T % 1) : 1;
-      const s = 1 + (hot && !R.over ? (1 - tick) ** 3 * 0.24 : 0);
-      const red = hot && (R.last ? Math.sin(t * 22) > 0 : true);
-      g.save();
-      g.translate(cx, y0 + 19 * ui);
-      g.scale(s, s);
-      this.plate(g, -mid / 2 - 2 * ui, -20 * ui, mid + 4 * ui, 40 * ui, INK);
-      this.plate(g, -mid / 2, -18 * ui, mid, 36 * ui, red ? '#d8241c' : '#f4f5f7');
-      g.textAlign = 'center';
-      g.font = `italic ${Math.round(28 * ui)}px ${FONT}`;
-      g.fillStyle = red ? '#fff' : INK;
-      g.fillText(hot ? T.toFixed(1) : String(Math.ceil(T - 0.001)), 0, 1.5 * ui);
-      g.restore();
-      // a level's worth of time back
-      const k = (t - this.up.at) / 1.1;
-      if (k >= 0 && k < 1 && !R.last) {
-        g.globalAlpha = Math.min(1, (1 - k) * 3);
-        g.textAlign = 'center';
-        this.word(g, '+3 SEC', cx, y0 + (50 + k * 10) * ui, 15 * ui, '#5dff9a', 0.24);
-        g.globalAlpha = 1;
-      }
-    }
-    // ---- what it's all worth
-    {
-      const w = 112 * ui;
-      const x = cx + mid / 2 + 6 * ui;
-      const slam = cl(1 - (t - this.up.at) / 0.34);
-      const lost = this.bad && this.bad.lost > 1 ? cl(1 - (t - this.bad.at) / 0.45) : 0;
-      g.save();
-      g.translate(x + w / 2 + Math.sin(t * 90) * lost * 5 * ui, y0 + h / 2);
-      const s = 1 + slam * slam * 0.7;
-      g.scale(s, s);
-      g.translate(-w / 2, -h / 2);
-      this.plate(g, -2 * ui, -2 * ui, w + 4 * ui, h + 4 * ui, slam > 0.5 ? '#fff' : INK);
-      this.plate(g, 0, 0, w, h, mult > 1 ? col : '#23252c');
-      if (mult > 1) this.plate(g, 3 * ui, 0, w, h * 0.45, 'rgba(255,255,255,0.18)');
-      g.textAlign = 'left';
-      g.font = `italic ${Math.round(25 * ui)}px ${FONT}`;
-      g.fillStyle = mult > 1 ? INK : 'rgba(255,255,255,0.55)';
-      g.fillText(`×${mult}`, 10 * ui, h / 2 + 1.5 * ui);
-      // goals to the next one up
-      if (mult < STEPS.length) {
-        const need = STEPS[mult] - STEPS[mult - 1];
-        const have = R.row - STEPS[mult - 1];
-        const pw = 11 * ui;
-        for (let i = 0; i < need; i++) {
-          const fresh = i === have - 1 && p ? cl(1 - (t - p.at) / 0.4) : 0;
-          const px = w - 10 * ui - (need - i) * (pw + 2.5 * ui);
-          this.plate(g, px, h / 2 - (6 + fresh * 4) * ui, pw, (12 + fresh * 8) * ui, i < have ? (mult > 1 ? INK : '#fff') : mult > 1 ? 'rgba(12,13,16,0.25)' : 'rgba(255,255,255,0.2)');
-        }
-      } else {
-        g.font = `italic ${Math.round(17 * ui)}px ${FONT}`;
+    if (R.open) this.tally(g, cx, y0, h, ui, t, mult, col);
+    else {
+      // ---- the points, and how far it is to the next medal
+      {
+        const w = 138 * ui;
+        const x = cx - mid / 2 - 6 * ui - w;
+        this.plate(g, x - 2 * ui, y0 - 2 * ui, w + 4 * ui, h + 4 * ui, INK);
+        this.plate(g, x, y0, w, h, '#23252c');
+        const s = 1 + this.bump * 0.28;
+        g.save();
+        g.translate(x + w - 14 * ui, y0 + h / 2 + 1);
+        g.scale(s, s);
         g.textAlign = 'right';
-        g.fillText('MAX', w - 12 * ui, h / 2 + 1);
-      }
-      g.restore();
-      if (this.best > 0) {
+        this.word(g, num(this.shown), 0, 0, 25 * ui, this.bump > 0.05 && p ? p.col : '#fff', 0.14);
+        g.restore();
+        const nx = MEDALS[m];
         const yb = y0 + h + 4 * ui;
         const hb = 13 * ui;
-        this.plate(g, x + 9 * ui, yb, w - 12 * ui, hb, 'rgba(12,13,16,0.84)');
+        this.plate(g, x + 3 * ui, yb, w - 12 * ui, hb, 'rgba(12,13,16,0.84)');
+        if (nx) {
+          const lo = m ? MEDALS[m - 1].at : 0;
+          this.plate(g, x + 3 * ui, yb + hb - 3 * ui, (w - 12 * ui) * cl((this.shown - lo) / (nx.at - lo)), 3 * ui, nx.c);
+        }
         g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
         g.textAlign = 'left';
-        g.fillStyle = this.beat ? '#5dff9a' : 'rgba(255,255,255,0.6)';
-        g.fillText(this.who || 'BEST', x + 14 * ui, yb + hb / 2);
+        g.fillStyle = nx ? nx.c : MEDALS[3].c;
+        g.fillText(nx ? nx.name : 'CONCRETE', x + 9 * ui, yb + hb / 2);
         g.textAlign = 'right';
-        g.fillStyle = this.beat ? '#5dff9a' : '#fff';
-        g.fillText(num(this.best), x + w - 9 * ui, yb + hb / 2);
+        g.fillStyle = 'rgba(255,255,255,0.85)';
+        g.fillText(nx ? num(nx.at) : 'THE LOT', x + w - 14 * ui, yb + hb / 2);
+      }
+      // ---- the clock
+      {
+        const T = R.t;
+        const hot = T <= 10;
+        const tick = hot ? 1 - (T % 1 === 0 ? 1 : T % 1) : 1;
+        const s = 1 + (hot && !R.over ? (1 - tick) ** 3 * 0.24 : 0);
+        const red = hot && (R.last ? Math.sin(t * 22) > 0 : true);
+        g.save();
+        g.translate(cx, y0 + 19 * ui);
+        g.scale(s, s);
+        this.plate(g, -mid / 2 - 2 * ui, -20 * ui, mid + 4 * ui, 40 * ui, INK);
+        this.plate(g, -mid / 2, -18 * ui, mid, 36 * ui, red ? '#d8241c' : '#f4f5f7');
+        g.textAlign = 'center';
+        g.font = `italic ${Math.round(28 * ui)}px ${FONT}`;
+        g.fillStyle = red ? '#fff' : INK;
+        g.fillText(hot ? T.toFixed(1) : String(Math.ceil(T - 0.001)), 0, 1.5 * ui);
+        g.restore();
+        // a level's worth of time back
+        const k = (t - this.up.at) / 1.1;
+        if (k >= 0 && k < 1 && !R.last) {
+          g.globalAlpha = Math.min(1, (1 - k) * 3);
+          g.textAlign = 'center';
+          this.word(g, '+3 SEC', cx, y0 + (50 + k * 10) * ui, 15 * ui, '#5dff9a', 0.24);
+          g.globalAlpha = 1;
+        }
+      }
+      // ---- what it's all worth
+      {
+        const w = 112 * ui;
+        const x = cx + mid / 2 + 6 * ui;
+        const slam = cl(1 - (t - this.up.at) / 0.34);
+        const lost = this.bad && this.bad.lost > 1 ? cl(1 - (t - this.bad.at) / 0.45) : 0;
+        g.save();
+        g.translate(x + w / 2 + Math.sin(t * 90) * lost * 5 * ui, y0 + h / 2);
+        const s = 1 + slam * slam * 0.7;
+        g.scale(s, s);
+        g.translate(-w / 2, -h / 2);
+        this.plate(g, -2 * ui, -2 * ui, w + 4 * ui, h + 4 * ui, slam > 0.5 ? '#fff' : INK);
+        this.plate(g, 0, 0, w, h, mult > 1 ? col : '#23252c');
+        if (mult > 1) this.plate(g, 3 * ui, 0, w, h * 0.45, 'rgba(255,255,255,0.18)');
+        g.textAlign = 'left';
+        g.font = `italic ${Math.round(25 * ui)}px ${FONT}`;
+        g.fillStyle = mult > 1 ? INK : 'rgba(255,255,255,0.55)';
+        g.fillText(`×${mult}`, 10 * ui, h / 2 + 1.5 * ui);
+        // goals to the next one up
+        if (mult < STEPS.length) {
+          const need = STEPS[mult] - STEPS[mult - 1];
+          const have = R.row - STEPS[mult - 1];
+          const pw = 11 * ui;
+          for (let i = 0; i < need; i++) {
+            const fresh = i === have - 1 && p ? cl(1 - (t - p.at) / 0.4) : 0;
+            const px = w - 10 * ui - (need - i) * (pw + 2.5 * ui);
+            this.plate(g, px, h / 2 - (6 + fresh * 4) * ui, pw, (12 + fresh * 8) * ui, i < have ? (mult > 1 ? INK : '#fff') : mult > 1 ? 'rgba(12,13,16,0.25)' : 'rgba(255,255,255,0.2)');
+          }
+        } else {
+          g.font = `italic ${Math.round(17 * ui)}px ${FONT}`;
+          g.textAlign = 'right';
+          g.fillText('MAX', w - 12 * ui, h / 2 + 1);
+        }
+        g.restore();
+        if (this.best > 0) {
+          const yb = y0 + h + 4 * ui;
+          const hb = 13 * ui;
+          this.plate(g, x + 9 * ui, yb, w - 12 * ui, hb, 'rgba(12,13,16,0.84)');
+          g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
+          g.textAlign = 'left';
+          g.fillStyle = this.beat ? '#5dff9a' : 'rgba(255,255,255,0.6)';
+          g.fillText(this.who || 'BEST', x + 14 * ui, yb + hb / 2);
+          g.textAlign = 'right';
+          g.fillStyle = this.beat ? '#5dff9a' : '#fff';
+          g.fillText(num(this.best), x + w - 9 * ui, yb + hb / 2);
+        }
       }
     }
 
@@ -272,7 +276,7 @@ export class RapidHud {
     }
 
     // ---- time's nearly up on it
-    const left = R.look.len - R.lt;
+    const left = R.len - R.lt;
     if (R.live && !busy && !R.last && left < 1.7 && left > 0) {
       const y = y0 + 64 * ui;
       const w = 92 * ui;
@@ -302,7 +306,7 @@ export class RapidHud {
       if (a < FLY + FLIGHT) {
         const inn = cl(a / 0.13);
         const f = cl((a - FLY) / FLIGHT) ** 2;
-        const x1 = cx - mid / 2 - 40 * ui;
+        const x1 = R.open ? cx - 24 * ui : cx - mid / 2 - 40 * ui;
         const y = H * 0.26 + (y0 + h / 2 - H * 0.26) * f;
         g.save();
         g.translate(cx + (x1 - cx) * f, y);
@@ -310,18 +314,18 @@ export class RapidHud {
         g.scale(s, s);
         g.textAlign = 'center';
         g.globalAlpha = Math.min(1, inn * 2.5);
-        this.word(g, `+${num(p.v)}`, 0, 0, 58 * ui, p.gold ? '#ffd23f' : p.col, 0.15);
+        this.word(g, R.open ? (R.row > 1 ? `${R.row} ON THE TROT` : 'BURIED') : `+${num(p.v)}`, 0, 0, (R.open ? 44 : 58) * ui, p.gold ? '#ffd23f' : p.col, 0.15);
         g.restore();
         // the reasons, one under the other
         if (f <= 0) {
           g.textAlign = 'center';
-          const rows: [string, string][] = p.tags.map(([n, v]) => [n, `+${v}`]);
+          const rows: [string, string][] = p.tags.map(([n, v]) => [n, R.open ? '' : `+${v}`]);
           if (p.gold) rows.push(['GOLD BALL', '×2']);
           if (p.last) rows.push(['LAST ONE', '×2']);
           let x = cx;
           const px = 14 * ui;
           g.font = `italic ${Math.round(px)}px ${FONT}`;
-          const ws = rows.map(([n, v]) => g.measureText(`${n} ${v}`).width + 18 * ui);
+          const ws = rows.map(([n, v]) => g.measureText(v ? `${n} ${v}` : n).width + 18 * ui);
           x -= ws.reduce((s, w) => s + w, 0) / 2;
           rows.forEach(([n, v], i) => {
             const k = cl((a - 0.09 - i * 0.07) / 0.1);
@@ -373,6 +377,35 @@ export class RapidHud {
       g.restore();
     }
     g.restore();
+  }
+
+  /** No clock: how many on the trot, and the most there have been. */
+  private tally(g: CanvasRenderingContext2D, cx: number, y0: number, h: number, ui: number, t: number, mult: number, col: string) {
+    const R = this.R;
+    const w = 206 * ui;
+    const x = cx - w / 2;
+    const H = h + 6 * ui;
+    const slam = cl(1 - (t - this.up.at) / 0.34);
+    this.plate(g, x - 2 * ui, y0 - 2 * ui, w + 4 * ui, H + 4 * ui, slam > 0.5 ? '#fff' : INK);
+    this.plate(g, x, y0, w, H, '#23252c');
+    this.plate(g, x, y0, 74 * ui, H, mult > 1 ? col : '#3a3e49');
+    const s = 1 + this.bump * 0.32;
+    g.save();
+    g.translate(x + 37 * ui, y0 + H / 2 + 1);
+    g.scale(s, s);
+    g.textAlign = 'center';
+    g.font = `italic ${Math.round(30 * ui)}px ${FONT}`;
+    g.fillStyle = mult > 1 ? INK : '#fff';
+    g.fillText(String(Math.round(this.shown)), 0, 0);
+    g.restore();
+    g.textAlign = 'left';
+    g.font = `italic ${Math.round(15 * ui)}px ${FONT}`;
+    g.fillStyle = '#fff';
+    g.fillText('ON THE TROT', x + 84 * ui, y0 + H * 0.34);
+    const best = Math.max(this.best, R.best);
+    g.font = `${Math.round(10.5 * ui)}px ${FONT}`;
+    g.fillStyle = this.beat ? '#5dff9a' : 'rgba(255,255,255,0.62)';
+    g.fillText([best ? `${this.beat ? 'NEW BEST' : 'BEST'} ${best}` : '', R.n > 1 ? `${R.goals} OF ${R.n - (R.live ? 1 : 0)}` : best ? 'NO CLOCK' : 'NO CLOCK. TAKE YOUR TIME'].filter(Boolean).join('  ·  '), x + 84 * ui, y0 + H * 0.74);
   }
 
   /** Heat coming in at the sides; past ×3 it's got tongues. */

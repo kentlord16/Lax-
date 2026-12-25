@@ -1,5 +1,5 @@
 // Online lobby: name, quick match, friends, search, invites.
-import { TEAMS, teamOverall } from '../data/teams';
+import { TEAMS, capOf, teamOverall } from '../data/teams';
 import { ARENAS, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
 import { MatchInfo, Peer, defaultServer, net, sanitizeTeam } from '../game/net';
@@ -7,12 +7,13 @@ import { cleanCode, p2p } from '../game/p2p';
 import { BETS } from '../league';
 import type { TeamDef } from '../sim/types';
 import { persist, save } from '../store';
-import { brag, btn, h, modal, mount, picker, root, scr, seg, toast, topBar } from './dom';
-import { endWarmUp, play, startDemo } from './game';
+import { brag, btn, h, ico, modal, mount, picker, root, scr, seg, sting, toast, topBar } from './dom';
+import { endWarmUp, play, standOn, startDemo } from './game';
 import { circuitScreen } from './citymap';
 import { allTeams, mainMenu } from './menus';
 import { seeded } from './sky';
 import { rankBadge } from './rank';
+import { shootAround, waitOver } from './wait';
 
 let tab: 'quick' | 'friends' | 'find' | 'top' = 'quick';
 let board: { list: Peer[]; rank: number; of: number } | null = null;
@@ -42,7 +43,14 @@ function wire() {
   if (wired) return;
   wired = true;
   wireP2p();
-  net.onState = () => inLobby && draw();
+  net.onState = () => {
+    // out shooting around, and the line's gone
+    if (searching && !inLobby && net.state !== 'on') {
+      waitOver();
+      return void onlineScreen();
+    }
+    if (inLobby) draw();
+  };
   net.on('results', (m) => {
     results = m.list || [];
     if (inLobby) draw();
@@ -102,10 +110,13 @@ function wire() {
 }
 
 function startOnlineMatch(info: MatchInfo, viaP2p = false) {
-  if (endWarmUp()) {
-    audio.play('ready');
-    toast(`FOUND ONE: ${info.opp.name.toUpperCase()}`);
+  const word = lastOpp === info.opp.id ? 'RUN IT BACK' : how === 'host' ? 'THEY’RE IN' : how === 'join' ? 'YOU’RE IN' : 'FOUND ONE';
+  const warm = endWarmUp();
+  if (waitOver() || out || warm) {
+    audio.play('horn', { vol: 0.7 });
+    if (save.settings.vibrate) audio.buzz([60, 50, 140]);
   }
+  out = false;
   searching = false;
   pendingInvite = '';
   lastOpp = info.opp.id;
@@ -116,10 +127,21 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
   const mine: TeamDef = allTeams()[myTeam] || save.crew;
   let theirs: TeamDef | null = null;
   let started = false;
-  const wait = scr('solid', h('div', { style: 'margin:auto;text-align:center' }, h('h1', { style: 'font-family:var(--head);font-style:italic' }, `MATCHED WITH ${info.opp.name.toUpperCase()}`), h('div', { class: 'spinner' }), h('p', { class: 'note' }, info.rules && info.rules !== 'league' ? `${rulesName(info.rules)} · swapping rosters…` : 'Swapping rosters…')));
-  mount(wait);
+  const st0 = Math.max(0, Math.floor(info.stake || 0));
+  mount(
+    scr(
+      'lnhit',
+      h('small', null, word),
+      h('h1', null, info.opp.name.toUpperCase()),
+      h('p', null, rankBadge(info.opp.rep ?? 0), h('b', null, `${info.opp.w | 0}–${info.opp.l | 0}`), h('span', null, [rulesName(info.rules), st0 ? `$${st0} A SIDE` : ''].filter(Boolean).join('  ·  '))),
+      h2hLine(info.opp),
+    ),
+  );
+  // (a second to see who it is, however quick their phone answers)
+  const seen = performance.now() + 1300;
   const go = () => {
     if (started || !theirs) return;
+    if (performance.now() < seen) return void setTimeout(go, seen - performance.now() + 10);
     started = true;
     const stake = Math.max(0, Math.floor(info.stake || 0));
     const r = info.rules;
@@ -158,7 +180,6 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
 
 // ---- phone to phone (no lobby server) ----
 
-let dTab: 'quick' | 'friend' = 'quick';
 let dStake = 0;
 let dRules = 'league';
 const RULES: [string, string][] = [['LEAGUE', 'league'], ['3 ON 3', 'three'], ['SHOOTOUT', 'so']];
@@ -173,18 +194,20 @@ let drawnPh = '';
 
 function wireP2p() {
   p2p.onState = () => {
-    if (!inLobby) return;
-    // the search clock ticks every second: touch only the number, so a button isn't swapped out from under a thumb
-    const sec = root.querySelector('.p2psince');
-    if (p2p.phase === drawnPh && sec) {
-      sec.textContent = `${Math.floor(p2p.since)}s`;
-      return;
+    // out shooting around, and the line's gone: back in
+    if (out && p2p.phase === 'off') {
+      out = false;
+      endWarmUp();
+      waitOver();
+      return void onlineScreen();
     }
-    draw();
+    // (don't swap a button out from under a thumb for nothing)
+    if (inLobby && p2p.phase !== drawnPh) draw();
   };
   p2p.onError = (msg) => {
     audio.play('whistle');
-    toast(msg);
+    // (it may be about to change the screen)
+    setTimeout(() => toast(msg), 30);
     if (inLobby) draw();
   };
   p2p.onPaired = (info) => {
@@ -255,97 +278,172 @@ function warmUp() {
 /** ?join=CODE: open the lobby and dial straight in. */
 export function joinFromLink(code: string) {
   joinNext = cleanCode(code);
-  dTab = 'friend';
   onlineScreen();
 }
 
-function directBody(): HTMLElement {
-  const ph = p2p.phase;
-  drawnPh = ph;
-  let pane: HTMLElement;
-  if (dTab === 'quick') {
-    const looking = ph === 'searching';
-    pane = h(
-      'div',
-      { style: 'text-align:center;padding:10px' },
-      looking ? h('div', { class: 'spinner' }) : null,
-      h('p', { class: 'note' }, looking ? ['Looking for somebody to run with… ', h('span', { class: 'p2psince' }, `${Math.floor(p2p.since)}s`)] : 'Plays anyone else looking right now, phone to phone. 90-second quarters, league rules.'),
-      looking ? h('p', { class: 'note' }, 'Nobody yet? Warm up against the computer: the search keeps running and the game swaps over the moment somebody turns up. Or send a friend a room code from PLAY A FRIEND.') : null,
-      h(
-        'div',
-        { class: 'row', style: 'gap:8px;justify-content:center' },
-        btn(looking ? 'CANCEL' : 'FIND A GAME', () => (looking ? p2p.cancel() : p2p.quick(meP2p())), looking ? 'red big' : 'pri big'),
-        looking ? btn('WARM UP VS CPU', warmUp, 'big') : null,
-      ),
-    );
-  } else if (ph === 'hosting') {
-    const link = location.origin + location.pathname + '?join=' + p2p.code;
-    pane = h(
-      'div',
-      { style: 'text-align:center;padding:6px' },
-      p2p.code ? h('div', { class: 'roomcode' }, p2p.code) : h('div', { class: 'spinner' }),
-      h('p', { class: 'note' }, p2p.code ? `Your room · ${rulesName(p2p.rules)}${p2p.stake ? ` · $${p2p.stake} a side` : ''}. Send them the code or the link. The game starts when they join.` : 'Opening a room…'),
-      p2p.code
-        ? h(
-            'div',
-            { class: 'row', style: 'gap:8px;justify-content:center' },
-            btn('SEND THE LINK', () => brag(`Run it with me in Concrete Lax. Room ${p2p.code}:`, link), 'pri'),
-            btn('CLOSE ROOM', () => p2p.cancel(), 'ghost'),
-          )
-        : null,
-    );
-  } else if (ph === 'joining') {
-    pane = h('div', { style: 'text-align:center;padding:10px' }, h('div', { class: 'spinner' }), h('p', { class: 'note' }, `Calling room ${p2p.code}…`), btn('CANCEL', () => p2p.cancel(), 'ghost'));
-  } else {
-    const inp = h('input', { type: 'text', maxLength: 4, placeholder: 'CODE', value: dCode, class: 'codein', autocapitalize: 'characters', autocomplete: 'off' }) as HTMLInputElement;
-    inp.addEventListener('input', () => {
-      inp.value = dCode = cleanCode(inp.value);
-    });
-    const go = () => {
-      const c = cleanCode(inp.value);
-      if (c.length !== 4) return toast('CODES ARE FOUR LETTERS');
-      p2p.join(meP2p(), c);
-    };
-    inp.addEventListener('keydown', (e) => e.key === 'Enter' && go());
-    const opts = BETS.filter((b) => b <= save.cash).map((b) => [b ? `$${b}` : 'FOR FUN', b] as [string, number]);
-    if (dStake > save.cash) dStake = 0;
-    pane = h(
-      'div',
-      { class: 'duo' },
-      h('div', null, h('h4', null, 'HOST'), h('p', { class: 'note' }, 'Open a room and send them the code.'), seg(RULES, dRules, (v) => (dRules = v)), seg(opts, dStake, (v) => (dStake = v)), btn('MAKE A ROOM', () => p2p.host(meP2p(), dStake, dRules), 'pri')),
-      h('div', null, h('h4', null, 'JOIN'), h('p', { class: 'note' }, 'Got a code? Punch it in.'), h('div', { class: 'row', style: 'gap:8px' }, inp, btn('JOIN', go, 'pri'))),
-    );
-  }
+/** Who you've run with before, most often first. */
+const regulars = () =>
+  Object.entries(save.rivals)
+    .filter(([k, r]) => k.startsWith('p:') && r.w + r.l > 0)
+    .map(([, r]) => r)
+    .sort((x, y) => y.w + y.l - (x.w + x.l))
+    .slice(0, 3);
+
+const crewUp = () => allTeams()[myTeam] || save.crew;
+/** Changing what they call him. */
+let naming = false;
+
+/** He's stood out there in whichever crew you're taking. */
+function stageMe() {
+  const t = crewUp();
+  standOn(t, capOf(t), 'home', ARENAS[4], -0.22);
+}
+
+/** Phone to phone: two ways in, and him waiting. */
+function directPage(): HTMLElement {
+  drawnPh = p2p.phase;
+  stageMe();
+  const top = (...x: (HTMLElement | null)[]) => topBar('ONLINE', () => (naming ? ((naming = false), draw()) : leaveOnline()), h('div', { class: 'grow' }), ...x);
+  if (!save.name || naming) return scr('live lnx', top(), h('div', { class: 'rfl' }, namePrompt(() => ((naming = false), draw(), joinNext && dial()))));
+  if (p2p.phase === 'joining')
+    return scr('live lnx', top(), h('div', { class: 'rfl' }, h('h1', null, `CALLING ${p2p.code}`), h('div', { class: 'lncall' }, h('div', { class: 'spinner' }), h('p', null, 'Hang on. It can take a few seconds to get through.')), h('div', { class: 'lngo' }, btn('HANG UP', () => p2p.cancel(), 'ghost'))));
+  const inp = h('input', { type: 'text', maxLength: 4, placeholder: 'CODE', value: dCode, class: 'codein', autocapitalize: 'characters', autocomplete: 'off', 'aria-label': 'Their code' }) as HTMLInputElement;
+  inp.addEventListener('input', () => {
+    inp.value = dCode = cleanCode(inp.value);
+  });
+  const join = () => {
+    const c = cleanCode(inp.value);
+    if (c.length !== 4) return toast('CODES ARE FOUR LETTERS');
+    inp.blur();
+    how = 'join';
+    p2p.join(meP2p(), c);
+  };
+  inp.addEventListener('keydown', (e) => e.key === 'Enter' && join());
   const teams = allTeams();
-  return h(
-    'div',
-    { class: 'row' },
-    h(
-      'div',
-      { class: 'col', style: 'width:min(280px,40vw);flex:none' },
-      h('div', { class: 'panel' }, h('h3', null, 'YOU'), h('div', { class: 'kv' }, 'NAME', h('b', null, save.name)), h('div', { class: 'kv' }, 'RANK', rankBadge(save.rep)), h('div', { class: 'kv' }, 'ONLINE RECORD', h('b', null, `${save.stats.onW | 0} – ${save.stats.onL | 0}`)), h('div', { style: 'margin-top:6px' }, btn('CHANGE NAME', () => {
-        save.name = '';
+  const nm = h('b');
+  const ov = h('i');
+  const crew = (d: number) => {
+    myTeam = (myTeam + d + teams.length) % teams.length;
+    nm.textContent = crewUp().name.toUpperCase();
+    ov.textContent = String(teamOverall(crewUp()));
+    if (d) stageMe();
+  };
+  crew(0);
+  const arrow = (d: number) => h('button', { 'aria-label': d < 0 ? 'Crew before' : 'Next crew', onclick: () => (audio.play('click'), crew(d)) }, d < 0 ? '◀' : '▶');
+  const w = save.stats.onW | 0;
+  const l = save.stats.onL | 0;
+  const them = regulars();
+  return scr(
+    'live lnx',
+    top(
+      h('button', { class: 'lnme', onclick: () => {
+        audio.play('click');
+        naming = true;
         draw();
-      }, 'sm ghost'))),
-      h('div', { class: 'lbl' }, 'PLAY AS'),
-      picker(teams, myTeam, (t) => [t.name, `${teamOverall(t)} OVR`, t.c1, t.c2], (_t, i) => (myTeam = i)),
+      }, 'aria-label': 'Change your name' }, h('b', null, save.name.toUpperCase()), ico('pencil')),
+      rankBadge(save.rep),
     ),
     h(
       'div',
-      { class: 'col grow' },
-      seg([['QUICK MATCH', 'quick'], ['PLAY A FRIEND', 'friend']] as [string, typeof dTab][], dTab, (v) => {
-        if (v !== dTab && p2p.phase !== 'off') p2p.cancel();
-        dTab = v;
-        draw();
-      }),
-      h('div', { class: 'panel' }, pane),
-      h('p', { class: 'note' }, 'Phone to phone: the two of you connect directly once you find each other. A strict work or school network can block it; Wi-Fi or mobile data usually works.'),
+      { class: 'rfl' },
+      h('h1', null, 'WHO WANTS IT?'),
+      h('p', null, 'Their phone against yours, ninety-second quarters.'),
+      h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around till somebody turns up')),
+      h(
+        'div',
+        { class: 'lnfr' },
+        h('small', null, 'OR A FRIEND'),
+        h('div', null, btn('MAKE A ROOM', roomModal, '', 'send them the code'), h('em', null, 'GOT A CODE?'), inp, btn('JOIN', join)),
+      ),
+      h('div', { class: 'lnas' }, arrow(-1), h('div', null, h('small', null, 'TAKING'), nm, ov), arrow(1)),
+    ),
+    h(
+      'div',
+      { class: 'lnrec' },
+      them.length ? h('ul', null, h('small', null, 'YOU AND'), them.map((r) => h('li', { class: r.w > r.l ? 'ahead' : r.w < r.l ? 'behind' : '' }, r.n.toUpperCase().slice(0, 14), h('b', null, `${r.w}–${r.l}`)))) : null,
+      w + l ? h('div', null, h('b', null, `${w}–${l}`), h('small', null, 'ONLINE')) : null,
     ),
   );
 }
 
+/** What you're playing for, then the door's open. */
+function roomModal() {
+  const opts = BETS.filter((b) => b <= save.cash).map((b) => [b ? `$${b}` : 'FOR FUN', b] as [string, number]);
+  if (dStake > save.cash) dStake = 0;
+  modal(
+    'YOUR ROOM',
+    [h('div', { class: 'lnroom' }, h('small', null, 'WHAT ARE YOU PLAYING?'), seg(RULES, dRules, (v) => (dRules = v)), h('small', null, 'CASH ON IT?'), seg(opts, dStake, (v) => (dStake = v)))],
+    [
+      ['NOT NOW', () => {}, 'ghost'],
+      ['OPEN IT ▶', openRoom, 'pri'],
+    ],
+  );
+}
+
+/** Out on a floor till somebody comes: true from the moment you ask. */
+let out = false;
+let how: 'find' | 'host' | 'join' = 'find';
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const giveUp = () => {
+  out = false;
+  p2p.cancel();
+  onlineScreen();
+};
+
+function findGame() {
+  // (it may be going already: back from a game against the computer)
+  if (p2p.phase !== 'searching') p2p.quick(meP2p());
+  how = 'find';
+  inLobby = false;
+  out = true;
+  sting(() => {
+    // (found, or fallen over, before the paint was dry)
+    if (!out || p2p.phase !== 'searching') return;
+    shootAround({ crew: crewUp(), say: () => ['LOOKING FOR SOMEBODY', mmss(p2p.since)], stop: giveUp, stopLabel: 'STOP LOOKING', cpu: warmUp });
+  }, '#2bd65b');
+}
+
+/** The same, through the server. */
+function queueUp() {
+  searching = true;
+  inLobby = false;
+  how = 'find';
+  net.send({ t: 'queue', on: true });
+  const t0 = performance.now();
+  sting(() => {
+    if (!searching) return;
+    shootAround({
+      crew: crewUp(),
+      say: () => ['LOOKING FOR SOMEBODY', mmss((performance.now() - t0) / 1000)],
+      stop: () => {
+        net.send({ t: 'queue', on: false });
+        onlineScreen();
+      },
+      stopLabel: 'STOP LOOKING',
+    });
+  }, '#2bd65b');
+}
+
+function openRoom() {
+  p2p.host(meP2p(), dStake, dRules);
+  how = 'host';
+  inLobby = false;
+  out = true;
+  sting(() => {
+    if (!out || p2p.phase !== 'hosting') return;
+    shootAround({
+      crew: crewUp(),
+      say: () => [p2p.code ? 'YOUR ROOM’S OPEN' : 'OPENING A ROOM', [p2p.rules === 'league' ? '' : rulesName(p2p.rules), p2p.stake ? `$${p2p.stake}` : ''].filter(Boolean).join(' · ')],
+      code: () => p2p.code,
+      send: () => p2p.code && brag(`Run it with me in Concrete Lax. Room ${p2p.code}:`, location.origin + location.pathname + '?join=' + p2p.code),
+      stop: giveUp,
+      stopLabel: 'CLOSE IT',
+    });
+  }, '#2bd65b');
+}
+
 function namePrompt(after: () => void): HTMLElement {
-  const inp = h('input', { type: 'text', maxLength: 16, placeholder: 'YOUR NAME' }) as HTMLInputElement;
+  const inp = h('input', { type: 'text', maxLength: 16, placeholder: 'YOUR NAME', value: save.name || '' }) as HTMLInputElement;
   const lock = () => {
     const n = inp.value.trim().slice(0, 16);
     if (n.length < 2) return toast('TOO SHORT');
@@ -354,7 +452,7 @@ function namePrompt(after: () => void): HTMLElement {
     after();
   };
   inp.addEventListener('keydown', (e) => e.key === 'Enter' && lock());
-  return h('div', { class: 'panel tape', style: 'max-width:420px;margin:auto' }, h('h3', null, 'WHAT DO THEY CALL YOU?'), h('p', { class: 'note' }, 'The name your opponent sees. Up to 16 characters.'), inp, h('div', { class: 'foot', style: 'justify-content:flex-start;margin-top:8px' }, btn('LOCK IT IN', lock, 'pri')));
+  return h('div', { class: 'lnname' }, h('h1', null, 'WHAT DO THEY CALL YOU?'), h('p', null, 'It’s the name they’ll see. Up to 16 characters.'), h('div', null, inp, btn('LOCK IT IN', lock, 'pri')));
 }
 
 /** Straight back at it: same opponent, same stakes if you can still cover them. */
@@ -442,22 +540,18 @@ function peerRow(p: Peer, isFriend: boolean, place = 0) {
   );
 }
 
+function leaveOnline() {
+  inLobby = out = false;
+  if (searching) net.send({ t: 'queue', on: false });
+  searching = false;
+  if (p2p.phase !== 'paired') p2p.cancel();
+  mainMenu();
+}
+
 function draw() {
-  const url = serverUrl();
-  const leave = () => {
-    inLobby = false;
-    if (searching) net.send({ t: 'queue', on: false });
-    searching = false;
-    if (p2p.phase !== 'paired') p2p.cancel();
-    mainMenu();
-  };
+  if (direct()) return mount(directPage(), true);
   let body: HTMLElement;
-  if (!url) {
-    body = save.name ? directBody() : namePrompt(() => {
-      draw();
-      if (joinNext) dial();
-    });
-  } else if (net.state !== 'on') {
+  if (net.state !== 'on') {
     body = h(
       'div',
       { style: 'margin:auto;text-align:center' },
@@ -506,17 +600,8 @@ function draw() {
       pane = h(
         'div',
         { style: 'text-align:center;padding:10px' },
-        searching ? h('div', { class: 'spinner' }) : null,
-        h('p', { class: 'note' }, searching ? 'Looking for somebody to run with…' : `${net.onlineCount} on the floor right now. 90-second quarters, league rules. Every game moves your ladder rating.`),
-        btn(
-          searching ? 'CANCEL' : 'FIND A GAME',
-          () => {
-            searching = !searching;
-            net.send({ t: 'queue', on: searching });
-            draw();
-          },
-          searching ? 'red big' : 'pri big',
-        ),
+        h('p', { class: 'note' }, `${net.onlineCount} on the floor right now. 90-second quarters, league rules. Every game moves your ladder rating.`),
+        btn('FIND A GAME ▶', queueUp, 'pri big', 'shoot around till somebody turns up'),
       );
     } else if (tab === 'friends') {
       const invite = () => brag(`Run it with me in Concrete Lax: I'm ${net.me?.name}#${net.me?.tag}. Open this and we're friends.`);
@@ -570,7 +655,7 @@ function draw() {
       ),
     );
   }
-  mount(scr('', topBar(['ONLINE', net.state === 'on' ? h('small', null, `${net.onlineCount} online`) : !url ? h('small', null, 'phone to phone') : null], leave), h('div', { class: 'body', style: 'display:flex;flex-direction:column' }, body)), true);
+  mount(scr('', topBar(['ONLINE', net.state === 'on' ? h('small', null, `${net.onlineCount} online`) : null], leaveOnline), h('div', { class: 'body', style: 'display:flex;flex-direction:column' }, body)), true);
 }
 
 function connect() {
@@ -583,15 +668,17 @@ function connect() {
 function dial() {
   const c = joinNext;
   joinNext = '';
+  how = 'join';
   if (c.length === 4 && save.name) p2p.join(meP2p(), c);
 }
 
 export function onlineScreen() {
-  startDemo();
   wire();
   inLobby = true;
-  searching = false;
-  if (direct()) {
+  out = searching = false;
+  if (!direct()) startDemo();
+  else {
+    if (p2p.phase === 'searching') return findGame();
     if (p2p.phase === 'paired') p2p.cancel();
     draw();
     if (joinNext && save.name) dial();

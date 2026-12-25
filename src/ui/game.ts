@@ -246,12 +246,12 @@ export function lessonStage(c: Coach, teams: [TeamDef, TeamDef], arena: Arena, o
 }
 
 /** RAPID FIRE: a floor with the first chance already laid out on it. */
-export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef, arena: Arena, onPause: () => void, onEnd: (r: MatchResult) => void): Match {
+export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef, arena: Arena, onPause: () => void, onEnd: (r: MatchResult) => void, crew: TeamDef = save.crew): Match {
   stopMatch();
   mount(null);
   const m = new Match({
     canvas,
-    teams: [save.crew, foe],
+    teams: [crew, foe],
     arena,
     cfg: cfgForDifficulty(1, 60, true),
     mode: 'local',

@@ -215,6 +215,32 @@ describe('rapid fire', () => {
     expect(q.known).toEqual(['break']);
   });
 
+  it('shoots around with no clock on it: harder as you bury them, easier when you miss, and nothing to win', () => {
+    const cfg = cfgForDifficulty(1, 60, true);
+    const R = new Rapid(77, [TEAMS[0], TEAMS[1]], 2, true, [], true);
+    cfg.rapid = R;
+    const s = createState(cfg, [TEAMS[0], TEAMS[1]], 5);
+    R.start(s);
+    const h0 = R.hard;
+    expect(R.len).toBe(R.look.len * 1.5);
+    for (let k = 1; k <= 9; k++) {
+      score(R, s);
+      expect(R.gold).toBe(false);
+      expect(R.row).toBe(k);
+      on(R, s);
+    }
+    expect(R.hard).toBeGreaterThan(h0 + 0.5);
+    // nobody touches it for five minutes: he misses a few, and it's still going
+    for (let i = 0; i < 18000; i++) tick(R, s);
+    expect(R.over).toBe(false);
+    expect(R.last).toBe(false);
+    expect(R.t).toBe(TIME);
+    expect(R.row).toBe(0);
+    expect(R.hard).toBe(0);
+    expect(R.best).toBe(9);
+    expect(R.n).toBeGreaterThan(20);
+  });
+
   it('has a set for every day', () => {
     expect(todaysSet('2026-12-24')).toBe(todaysSet('2026-12-24'));
     expect(todaysSet('2026-12-24')).not.toBe(todaysSet('2026-12-25'));

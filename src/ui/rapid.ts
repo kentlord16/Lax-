@@ -14,6 +14,7 @@ import { mainMenu } from './menus';
 import { boardsBtn, postBoards } from './boards';
 import { rateMoment } from './nudges';
 import { slapOn } from './stickers';
+import { shootAround } from './wait';
 import { rewardName } from './pass';
 
 type Kind = 'free' | 'day' | 'dare';
@@ -60,7 +61,7 @@ export function rapidScreen() {
   mount(
     scr(
       'live rapidx',
-      topBar('RAPID FIRE', mainMenu, h('div', { class: 'grow' }), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('RAPID FIRE', mainMenu, h('div', { class: 'grow' }), btn('SHOOT AROUND', easy, 'sm rfez', 'no clock'), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },
@@ -102,6 +103,11 @@ export function rapidScreen() {
         : null,
     ),
   );
+}
+
+/** The same chances with nothing on them. */
+function easy() {
+  sting(() => shootAround({ say: () => ['SHOOTING AROUND', ''], stop: rapidScreen, stopLabel: 'THAT’LL DO' }), '#2bd65b');
 }
 
 /** Somebody's sent you theirs. */
