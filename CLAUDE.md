@@ -46,7 +46,7 @@ npm run server                   # online server on :8787
 
 In dev builds `window.__m` is the running `Match` and `window.__dev` has `play`, `TEAMS`, `ARENAS`, `save`, `step`, `under`.
 Handy for forcing states from the console or Playwright (e.g. `__m.s.grit[0] = 1`). Other hooks: `__fixedRes` (keep the picture
-quality still), `__gl1` (pretend there's no WebGL2), localStorage `concrete-lax-gfx` = `2` / `1` / `0`, and `?adtest`.
+quality still), `__gl1` (pretend there's no WebGL2), `__sh` (which way shadows are done: 0, 1 or -1), localStorage `concrete-lax-gfx` = `2` / `1` / `0`, and `?adtest`.
 A save made by a script should carry `news: 99` (or the what's-new card gets in the way) and leave `modes` out (or half the
 menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: look at 844 x 390 (a phone in landscape),
 667 x 375 (a small one) and 1376 x 1032 (a tablet).
@@ -266,6 +266,9 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   shrinks the shadow map. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
 - Some phones say they can draw into a float target and then show you white. `GL3.check` looks at the first few pictures, and if there's
   nothing in them steps down (`how`: plain 8-bit targets, then no antialiasing, then straight onto the glass) and starts again.
+- Some get the shadow map's own comparing wrong (every pretend iPhone: all of the floor comes out in shadow). `tryShadows` tries it on a
+  tiny one before the shaders are made: `shWay` 0 the chip compares, 1 we read the depths and do it (`SMREAD`), -1 no map at all, and
+  `Scene3.smear` paints the men a soft one each. `#game3d`'s `data-how` and `data-sh` say what a phone ended up with.
 - All eight texture units are spoken for: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow.
 - Glossy floors: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k); strength per surface in `GLOSS`.
 - Sets (`setdress.ts`) go up once their pack arrives, over plain scenery the scene starts with. Corners behind the far net get

@@ -490,7 +490,7 @@ const SCENES = {
     beats: 3,
     touch: true,
     crowd: 0.3,
-    save: { run: { best: 9, runs: 5, wins: 20, cur: { seed: 77, spun: 0, redraws: 1, back: false, down: false, draft: true, gf: 22, ga: 11, cash: 210, n: 4, perks: { legs: 1, heater: 2, wallrat: 1 }, order: ['legs', 'heater', 'heater', 'wallrat'], log: [] } } },
+    save: { run: { best: 9, runs: 5, wins: 20, cur: { seed: 1320, spun: 0, redraws: 1, back: false, down: false, draft: true, gf: 22, ga: 11, cash: 210, n: 4, perks: { legs: 1, heavy: 1, heater: 1, finders: 1 }, order: ['legs', 'heavy', 'heater', 'finders'], log: [] } } },
     async setup(p, until) {
       await home(p, until);
       await p.evaluate(async () => {
@@ -499,10 +499,10 @@ const SCENES = {
       });
       await until(() => document.querySelectorAll('.pcardx').length === 3, null, 60);
       await p.evaluate(() => {
+        // (two of what you're carrying go together: they do it at 0.8)
         window.__skip(400);
-        window.__at(1.24, () => document.querySelectorAll('.pcardx')[1].click());
       });
-      await say(p, 0.05, 'WIN. *STAY ON.* STACK PERKS.', 'tiny up right');
+      await say(p, 0.05, 'WIN. *STAY ON.* MIX PERKS.', 'tiny up right');
     },
   },
   map: {

@@ -301,7 +301,7 @@
       await sleep(1500);
     }
     say('at', where());
-    say('home', await frames(4000), 'picture', $('#game3d').dataset.how || 0);
+    say('home', await frames(4000), 'picture', $('#game3d').dataset.how || 0, 'shadows', $('#game3d').dataset.sh);
     await shot('home');
     for (const t of ['RAPID FIRE', 'MY CREW', 'ONLINE']) {
       if (press(t)) {

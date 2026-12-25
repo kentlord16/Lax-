@@ -42,7 +42,7 @@ import { beltPic } from './belt';
 import { brag, btn, h, ico, modal, mount, root, scr, seg, sting, toast } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, turfPanel } from './citymap';
-import { poachScreen } from './poach';
+import { owedPick, poachScreen } from './poach';
 import { mainMenu } from './menus';
 import { playbookText } from './playbook';
 import { playSetup } from './quick';
@@ -871,6 +871,7 @@ function postGame(r: MatchResult, spec: Spec) {
   if (spec.guest) guestGone();
   if (first) {
     save.circuit = stage + 1;
+    (save.pick ||= []).push(spec.teams[1].id);
     persist();
   }
   let chPay = 0;
@@ -921,7 +922,8 @@ function postGame(r: MatchResult, spec: Spec) {
   const head = lift >= 0 ? (pay.league?.belt === 'kept' ? 'STILL THE CHAMPS!' : 'CHAMPIONS!') : po ? (won ? 'INTO THE FINAL' : po === 'final' ? 'BEATEN IN THE FINAL' : 'OUT IN THE SEMI') : first ? 'THE BLOCK IS YOURS' : spec.raid && !r.forfeit ? (won ? 'HELD IT!' : 'THEY GOT IN') : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
     if (spec.kind === 'circuit') {
-      if (first) poachScreen(b, () => sting(() => circuitScreen({ took: stage }), a.c1, b.c1));
+      const from = owedPick();
+      if (from) poachScreen(from, () => sting(() => circuitScreen(first ? { took: stage } : { at: stage }), a.c1, b.c1));
       else sting(() => circuitScreen(pay.turf?.held ? { held: stage } : won && !spec.raid && stage === save.circuit - 1 ? {} : { at: stage }), a.c1, b.c1);
     } else if (spec.kind === 'online' || spec.warm) onlineScreen();
     else if (spec.kind === 'league') leagueScreen();

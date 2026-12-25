@@ -1,6 +1,6 @@
 // Beat a crew for the first time and one of theirs comes over to you: three of them step up, you pick one, he changes
 // jersey on the spot and goes straight into the lineup if he's better than who's there.
-import { overall, shortName } from '../data/teams';
+import { overall, shortName, teamById } from '../data/teams';
 import { audio } from '../game/audio';
 import { portrait } from '../game/render';
 import { TRAITS } from '../sim/traits';
@@ -19,10 +19,17 @@ function weakest(p: PlayerDef): number {
   return (same.length ? same : at).reduce((a, b) => (overall(r[b]) < overall(r[a]) ? b : a));
 }
 
+/** Somebody's still owed to you: the crew he's coming from. (He keeps, however you left the results.) */
+export const owedPick = () => (save.pick?.length ? teamById(save.pick[0]) : undefined);
+
 export function poachScreen(from: TeamDef, on: () => void) {
+  const settled = () => {
+    save.pick = (save.pick || []).filter((id) => id !== from.id);
+    persist();
+  };
   const pool = from.roster.slice(0, 5).sort((x, y) => overall(y) - overall(x)).slice(0, 3);
   let done = false;
-  const foot = h('div', { class: 'foot' }, btn('NO THANKS', on, 'ghost'));
+  const foot = h('div', { class: 'foot' }, btn('NO THANKS', () => (settled(), on()), 'ghost'));
   const title = h('h1', null, 'POACH A PLAYER');
   const sub = h('p', null, `You beat the ${from.name.replace(/^The /, '')} on their own floor. One of them wants to run with a winner.`);
   const box = h(
@@ -62,7 +69,7 @@ export function poachScreen(from: TeamDef, on: () => void) {
     const him: PlayerDef = JSON.parse(JSON.stringify(p));
     him.id = 'r-' + Date.now().toString(36);
     save.bench.push(him);
-    persist();
+    settled();
     audio.play('bighit', { vol: 0.8 });
     audio.buzz([25, 30, 50]);
     card.classList.add('took');

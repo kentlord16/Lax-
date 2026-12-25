@@ -78,6 +78,8 @@ export interface Save {
   crew: TeamDef;
   bench: PlayerDef[];
   circuit: number; // stages cleared
+  /** Crews you've taken a block off and haven't had your man from yet. */
+  pick?: string[];
   stats: { games: number; wins: number; losses: number; goals: number; hits: number; streak: number; best: number; onW: number; onL: number };
   settings: Settings;
   bounties: { day: string; list: Bounty[] };

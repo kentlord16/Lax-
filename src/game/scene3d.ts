@@ -3491,6 +3491,30 @@ export class Scene3 {
     for (let i = 0; i < n; i++) g.tri(ci, first + i, first + i + 1);
   }
 
+  /** A man's shadow, near enough, where there's no chip to work out a real one: long and soft, away from the light. */
+  private smear(g: Geo, x: number, y: number, a: number) {
+    const L = this.li.L;
+    const dx = (-L[0] / L[1]) * 5.6;
+    const dy = (-L[2] / L[1]) * 5.6;
+    const d = Math.hypot(dx, dy) || 1;
+    const half = d / 2 + 1.1;
+    const n = 18;
+    const put = (u: number, w: number, al: number) => g.vert(G(x + dx / 2 + (dx * u - dy * w) / d, y + dy / 2 + (dy * u + dx * w) / d, 0.045), [0, 1, 0], -1, -1, [0.02, 0.02, 0.05, al], UNLIT);
+    const mid = put(0, 0, a);
+    const first = g.nv;
+    for (let i = 0; i <= n; i++) {
+      const an = (i / n) * Math.PI * 2;
+      put(Math.cos(an) * half * 0.72, Math.sin(an) * 0.75, a * 0.9);
+      put(Math.cos(an) * half * 1.12, Math.sin(an) * 1.5, 0);
+    }
+    for (let i = 0; i < n; i++) {
+      const o = first + i * 2;
+      g.tri(mid, o, o + 2);
+      g.tri(o, o + 1, o + 3);
+      g.tri(o, o + 3, o + 2);
+    }
+  }
+
   private ring(g: Geo, x: number, y: number, r0: number, r1: number, col: RGBA, a0 = 0, a1 = Math.PI * 2) {
     const n = 28;
     const base = g.nv;
@@ -3747,6 +3771,7 @@ export class Scene3 {
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
       this.blob(r, p.x, p.y, 2.6, 0.42);
+      if (this.gl.footless) this.smear(r, p.x, p.y, 0.46 - this.arena.dark * 0.16);
       if (v.s.gritT[p.team] > 0 && calm < 0.98) {
         const rg = !!v.s.rage?.[p.team];
         const pu = 0.5 + 0.5 * Math.sin(v.t * (rg ? 14 : 10) + p.id);

@@ -249,9 +249,124 @@ export function mmul(a: M4, b: M4): M4 {
 
 // ---------------------------------------------------------------- shaders
 
+/** Who does the comparing when something asks whether it's in shadow. 0: the chip, which is what it's for. 1: we do: we read the
+ *  depths out and compare them ourselves, for the ones where asking the chip gets the same answer every time (then the whole floor's in
+ *  the dark: every pretend iPhone is like that). -1: nobody, and shadows are flat ones on the floor. Not known till it's been tried. */
+let shWay = -2;
+
+/** Try it: a tiny shadow map with something in front of its left half, and is it dark on the left and light on the right? */
+function tryShadows(g: WebGL2RenderingContext): number {
+  const forced = (globalThis as unknown as { __sh?: number }).__sh;
+  if (forced !== undefined) return forced;
+  const W = 16;
+  const bin: (() => void)[] = [];
+  const prog = (fs: string) => {
+    const p = g.createProgram()!;
+    bin.push(() => g.deleteProgram(p));
+    const vs = 'layout(location=0) in vec2 a;out vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,-.4,1.);}';
+    for (const [t, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]] as [number, string][]) {
+      const o = g.createShader(t)!;
+      g.shaderSource(o, '#version 300 es\nprecision highp float;precision highp sampler2D;precision highp sampler2DShadow;\n' + s);
+      g.compileShader(o);
+      g.attachShader(p, o);
+      g.deleteShader(o);
+    }
+    g.linkProgram(p);
+    return p;
+  };
+  const tex = () => {
+    const t = g.createTexture()!;
+    bin.push(() => g.deleteTexture(t));
+    g.bindTexture(g.TEXTURE_2D, t);
+    return t;
+  };
+  const buf = () => {
+    const f = g.createFramebuffer()!;
+    bin.push(() => g.deleteFramebuffer(f));
+    g.bindFramebuffer(g.FRAMEBUFFER, f);
+    return f;
+  };
+  const vb = g.createBuffer()!;
+  bin.push(() => g.deleteBuffer(vb));
+  let way = -1;
+  try {
+    g.activeTexture(g.TEXTURE0);
+    const map = tex();
+    smTex(g, W, 0);
+    const mapTo = buf();
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, map, 0);
+    g.drawBuffers([g.NONE]);
+    g.readBuffer(g.NONE);
+    g.bindBuffer(g.ARRAY_BUFFER, vb);
+    // (the left half, then the lot)
+    g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 0, -1, -1, 1, 0, 1, -1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+    for (let i = 1; i < 6; i++) g.disableVertexAttribArray(i);
+    g.enableVertexAttribArray(0);
+    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    g.disable(g.BLEND);
+    g.disable(g.CULL_FACE);
+    g.disable(g.STENCIL_TEST);
+    g.enable(g.DEPTH_TEST);
+    g.depthMask(true);
+    g.depthFunc(g.LEQUAL);
+    g.viewport(0, 0, W, W);
+    g.clear(g.DEPTH_BUFFER_BIT);
+    g.useProgram(prog('out vec4 c;void main(){c=vec4(1.);}'));
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.disable(g.DEPTH_TEST);
+    const got = tex();
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 4, 1, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+    const gotTo = buf();
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, got, 0);
+    g.viewport(0, 0, 4, 1);
+    const px = new Uint8Array(16);
+    for (const w of [0, 1]) {
+      g.bindTexture(g.TEXTURE_2D, map);
+      smHow(g, w);
+      const p = prog(w ? 'uniform sampler2D s;in vec2 v;out vec4 c;void main(){c=vec4(step(.5,texture(s,v).r));}' : 'uniform sampler2DShadow s;in vec2 v;out vec4 c;void main(){c=vec4(texture(s,vec3(v,.5)));}');
+      g.bindFramebuffer(g.FRAMEBUFFER, gotTo);
+      g.useProgram(p);
+      g.uniform1i(g.getUniformLocation(p, 's'), 0);
+      g.drawArrays(g.TRIANGLE_STRIP, 4, 4);
+      g.readPixels(0, 0, 4, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+      if (px[0] < 60 && px[12] > 195) {
+        way = w;
+        break;
+      }
+    }
+    g.bindFramebuffer(g.FRAMEBUFFER, mapTo);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, null, 0);
+  } catch {
+    // (then it isn't one that can)
+  }
+  g.bindFramebuffer(g.FRAMEBUFFER, null);
+  g.bindTexture(g.TEXTURE_2D, null);
+  g.bindBuffer(g.ARRAY_BUFFER, null);
+  g.useProgram(null);
+  for (const f of bin) f();
+  while (g.getError()) if (g.isContextLost()) break;
+  if (way) console.warn('3D: shadows the', way < 0 ? 'flat' : 'long', 'way');
+  return way;
+}
+
+/** The depths a shadow map's made of, for whatever texture's bound. */
+function smTex(g: WebGL2RenderingContext, size: number, way: number) {
+  g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT24, size, size, 0, g.DEPTH_COMPONENT, g.UNSIGNED_INT, null);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+  smHow(g, way);
+}
+function smHow(g: WebGL2RenderingContext, way: number) {
+  const f = way ? g.NEAREST : g.LINEAR;
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, f);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, f);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_MODE, way ? g.NONE : g.COMPARE_REF_TO_TEXTURE);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_FUNC, g.LEQUAL);
+}
+
 /** GLSL written once: ES 3.00 under WebGL2, ES 1.00 under WebGL1. */
 const head2 = (frag: boolean) =>
-  `#version 300 es\n#define GL2 1\n#define attribute in\n#define varying ${frag ? 'in' : 'out'}\n#define texture2D texture\n` +
+  `#version 300 es\n#define GL2 1\n${shWay > 0 ? '#define SMREAD 1\n' : ''}#define attribute in\n#define varying ${frag ? 'in' : 'out'}\n#define texture2D texture\n` +
   (frag ? 'precision highp float;\nprecision highp sampler2DShadow;\nout vec4 oC;\n#define gl_FragColor oC\n' : 'precision highp float;\n');
 const head1 = (frag: boolean) => (frag ? '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' : '');
 
@@ -309,7 +424,12 @@ uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGai
 uniform vec4 uSpot[4]; uniform float uDark; uniform float uDisco; uniform vec4 uLow;
 uniform vec4 uWx; uniform sampler2D uTrk; // snow lying about, snow on this floor, wet through, cloud over; where the snow's been run through
 #ifdef GL2
-uniform sampler2DShadow uSM; uniform mat4 uSMm; uniform float uSMt;
+#ifdef SMREAD
+uniform highp sampler2D uSM;
+#else
+uniform sampler2DShadow uSM;
+#endif
+uniform mat4 uSMm; uniform float uSMt;
 #endif
 varying vec3 vN; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO;
 #ifndef CREW
@@ -331,6 +451,21 @@ float shade(vec3 w, vec3 n){
   if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 1.0 || s.z >= 1.0) return 1.0;
   s.z -= 0.0012;
   float t = uSMt;
+#ifdef SMREAD
+  // how much of a square round here has nothing in front of it, three dots across (two if it's to be quick)
+  float hw = uQ < 1.5 ? 1.0 : 1.5;
+  int wd = uQ < 1.5 ? 3 : 4;
+  vec2 at = s.xy / t - hw;
+  vec2 b = floor(at);
+  vec2 f = at - b;
+  int most = int(1.0 / t + 0.5) - 1;
+  float a = 0.0;
+  for (int j = 0; j < wd; j++) for (int i = 0; i < wd; i++) {
+    vec2 k = vec2(i == 0 ? 1.0 - f.x : i == wd - 1 ? f.x : 1.0, j == 0 ? 1.0 - f.y : j == wd - 1 ? f.y : 1.0);
+    a += k.x * k.y * step(s.z, texelFetch(uSM, clamp(ivec2(b) + ivec2(i, j), 0, most), 0).r);
+  }
+  return a / (4.0 * hw * hw);
+#else
   if (uQ < 1.5) {
     return (texture(uSM, s + vec3(-0.6, -0.9, 0.0) * t) + texture(uSM, s + vec3(0.9, -0.6, 0.0) * t)
           + texture(uSM, s + vec3(-0.9, 0.6, 0.0) * t) + texture(uSM, s + vec3(0.6, 0.9, 0.0) * t)) * 0.25;
@@ -338,6 +473,7 @@ float shade(vec3 w, vec3 n){
   float a = 0.0;
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += texture(uSM, s + vec3(float(i) + float(j) * 0.4, float(j) - float(i) * 0.4, 0.0) * t * 1.7);
   return a / 9.0;
+#endif
 }
 #endif
 vec3 hue3(float h){ return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
@@ -919,6 +1055,10 @@ export class GL3 {
   private init() {
     const gl = this.gl;
     const g2 = this.g2;
+    if (g2 && !this.direct) {
+      if (shWay < -1) shWay = tryShadows(g2);
+      this.canvas.dataset.sh = String(shWay);
+    }
     this.main = this.prog(
       VS,
       FS,
@@ -1153,6 +1293,11 @@ export class GL3 {
 
   // ---------------------------------------------------------------- the frame
 
+  /** No shadow map, and the men drawn where a flat one can't get at them: they want something painted on the floor for them. */
+  get footless() {
+    return !!this.crew && (this.direct || shWay < 0);
+  }
+
   /**
    * Draw what blocks the key light into the shadow map. `lo`/`hi` bound the casters (GL coords).
    * Returns false when this device draws flat shadows instead (see `shadow`).
@@ -1160,7 +1305,7 @@ export class GL3 {
   castShadows(L: V3, lo: V3, hi: V3, list: Batch[], t = 0): boolean {
     this.smOn = false;
     const g = this.g2;
-    if (!g || this.direct) return false;
+    if (!g || this.direct || shWay < 0) return false;
     const size = this.q > 1 ? 2048 : this.q > 0 ? 1536 : 1024;
     if (!this.sm || this.sm.size !== size) {
       if (this.sm) {
@@ -1169,13 +1314,7 @@ export class GL3 {
       }
       const tex = g.createTexture()!;
       g.bindTexture(g.TEXTURE_2D, tex);
-      g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT24, size, size, 0, g.DEPTH_COMPONENT, g.UNSIGNED_INT, null);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_FUNC, g.LEQUAL);
+      smTex(g, size, shWay);
       const fb = g.createFramebuffer()!;
       g.bindFramebuffer(g.FRAMEBUFFER, fb);
       g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, tex, 0);
@@ -1357,10 +1496,7 @@ export class GL3 {
     if (!this.smNone || !g.isTexture(this.smNone)) {
       const t = g.createTexture()!;
       g.bindTexture(g.TEXTURE_2D, t);
-      g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT24, 1, 1, 0, g.DEPTH_COMPONENT, g.UNSIGNED_INT, null);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE);
+      smTex(g, 1, shWay > 0 ? 1 : 0);
       this.smNone = t;
     }
     return this.smNone;

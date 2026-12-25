@@ -16,7 +16,7 @@ const SHOTS = {
   2: { of: 'hit', at: 1.0, say: 'HIT *EVERYTHING.*', cls: 'left still' },
   3: { of: 'rapid', at: 1.35, say: '60 SECONDS. *GO.*', cls: 'left still' },
   4: { of: 'snap', at: 0.77, say: 'TIME IT. *GREEN.*', cls: 'left slim', cam: 'const h = m.s.P[2]; return { e: [56, 7, 17], c: [80, 3.4, 4], f: 0.76, at: [h.x, 4, h.y], lag: 0.05 };' },
-  5: { of: 'perks', at: 1.0, say: 'WIN. *STAY* *ON.* STACK PERKS.', cls: 'tiny up right' },
+  5: { of: 'perks', at: 1.0, say: 'WIN. *STAY* *ON.* MIX PERKS.', cls: 'tiny up right' },
   6: { of: 'call', at: 1.0, say: 'THEY *CALL.* YOU *ANSWER.*', cls: 'slim', hide: '.rgbook, .rgx .plate' },
   7: { of: 'map', at: 1.6, say: 'TAKE THE *CITY.*', cls: 'left still up', hide: '.toast' },
   8: { of: 'you', at: 2.3, say: 'MAKE HIM|*YOU.*', cls: 'left pair', hide: '.yoplate' },

@@ -40,6 +40,7 @@ import { newsCard, newsDue } from './news';
 import { LOOK_PAY, OPENS, type Open, type OpenId, dueOpen, isOpen, nextOpen, unseen } from '../opens';
 import { openCard, shutCard, visit } from './opens';
 import { phone } from './ringer';
+import { owedPick, poachScreen } from './poach';
 import { faceOf, helloFrom } from './says';
 import { roughest } from './sky';
 import { SKIES, skyName } from '../weather';
@@ -360,6 +361,8 @@ export function nextThing(): Next {
     const king = (cur.n + 1) % 5 === 0;
     return { tag: `${cur.day ? 'DAILY RUN' : 'WINNER STAYS'} · ${cur.n} STRAIGHT`, title: king ? 'THE KING IS NEXT' : `GAME ${cur.n + 1}`, sub: 'First to five. Keep the floor', go: () => sting(nextUp), cls: king ? 'gold' : '' };
   }
+  const from = owedPick();
+  if (from) return { tag: 'YOU TOOK THEIR BLOCK', title: 'PICK YOUR RECRUIT', sub: `One of the ${from.name.replace(/^The /, '')} wants in`, go: () => poachScreen(from, mainMenu), cls: 'gold' };
   const nw = OPENS.find((o) => unseen(save.modes, o.id));
   if (nw) return { tag: `JUST OPENED · +$${LOOK_PAY}`, title: nw.name, sub: 'Come and have a look', go: () => visit(nw.id), cls: 'warn' };
   const L = save.league;
