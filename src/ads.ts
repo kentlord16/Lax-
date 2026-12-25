@@ -10,7 +10,9 @@
 // - a between-games ad at most every third finished game and never inside 3 minutes of the last ad
 // - rewarded ads are always the player's choice, and pay something worth the 30 seconds
 
+import { AppAds, type AdPlug } from './admob';
 import { audio } from './game/audio';
+import { native, plug } from './shell';
 import { save } from './store';
 
 type Done = (ok: boolean) => void;
@@ -27,7 +29,8 @@ type Placement = {
 };
 
 const env = (import.meta as any).env || {};
-const CLIENT: string = env.VITE_ADSENSE_CLIENT || '';
+/** (The web's ads aren't allowed inside an app, and the app's don't run on the web.) */
+const CLIENT: string = native() ? '' : env.VITE_ADSENSE_CLIENT || '';
 const SLOT: string = env.VITE_ADSENSE_SLOT || '';
 const TEST = typeof location !== 'undefined' && /[?&]adtest\b/.test(location.search);
 /** No account yet: a stand-in card, only for a dev build or `?adtest`. */
@@ -39,8 +42,23 @@ let busy = false;
 let lastAd = 0;
 let gamesSince = 0;
 
+const UNITS = { reward: env.VITE_ADMOB_REWARDED || '', between: env.VITE_ADMOB_BETWEEN || '' };
+/** The app's, if it was built with some. */
+const app: AppAds | null = (UNITS.reward || UNITS.between) && plug('AdMob') ? new AppAds(plug('AdMob') as AdPlug, UNITS, (on) => quiet(on)) : null;
+
 /** Is anything going to show? The rewarded buttons hide when not. */
-export const adsOn = () => !!CLIENT || MOCK;
+export const adsOn = () => !!app || !!CLIENT || MOCK;
+
+/** The app's have to be asked about first (Google's form where the law wants one, Apple's question on an iPhone), and nobody
+ *  should be asked anything before they know whether they like the game. */
+export function readyAds() {
+  if (save.stats.games >= 2) void app?.start();
+}
+/** Is there something they can change their mind about, and somewhere to do it? */
+export function adChoices(open = false): boolean {
+  if (open) app?.change();
+  return !!app?.choices;
+}
 
 /** Load the ad script once, early. Nothing happens without a client id. */
 export function initAds() {
@@ -72,6 +90,7 @@ const quiet = (on: boolean) => {
  */
 export function rewarded(name: string, onReady: (play: (done: Done) => void) => void) {
   if (busy) return;
+  if (app) return app.when('reward', () => onReady((done) => app.show('reward', done)));
   if (MOCK) return onReady((done) => mockAd(name, true, done));
   if (!api) return;
   let cb: Done | null = null;
@@ -105,8 +124,9 @@ export function gamePlayed() {
 export function between(name: string, then: () => void) {
   const due = save.stats.games >= 3 && gamesSince >= 3 && performance.now() - lastAd > 180_000;
   // an ad blocker leaves the script unloaded: then there is nothing to wait for
-  if (busy || !due || (!MOCK && !(api && loaded))) return then();
+  if (busy || !due || (app ? !app.has('between') : !MOCK && !(api && loaded))) return then();
   gamesSince = 0;
+  if (app) return app.show('between', () => then());
   if (MOCK) return mockAd(name, false, () => then());
   let went = false;
   const go = () => {

@@ -1,4 +1,5 @@
 // Home-screen install: Chrome hands us a prompt to fire later; iPhone Safari needs telling where the button is.
+import { native } from '../shell';
 import { h, modal } from './dom';
 
 interface InstallPrompt extends Event {
@@ -16,7 +17,7 @@ window.addEventListener('appinstalled', () => (deferred = null));
 const iosSafari = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator as Navigator & { standalone?: boolean }).standalone;
 
 /** True when there's a way to put the game on the home screen from here. */
-export const canInstall = () => !!deferred || iosSafari();
+export const canInstall = () => !native() && (!!deferred || iosSafari());
 
 /** The one-time ask, a few games in. */
 export function installNudge() {

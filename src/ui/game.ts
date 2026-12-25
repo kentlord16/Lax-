@@ -174,6 +174,14 @@ export function stopMatch() {
   warmChip = null;
 }
 
+/** Is there a game going on? Stop it for a moment, the way its own button does (`look`: only say). */
+export function pauseGame(look = false): boolean {
+  const m = cur;
+  if (!m || isDemo || m.done || m.paused || !m.o.onPause) return false;
+  if (!look) m.ctl.onPause();
+  return true;
+}
+
 /** Quick match found somebody: drop the warm-up game where it stands (it doesn't count) and go. */
 export function endWarmUp() {
   if (!warmSpec) return false;

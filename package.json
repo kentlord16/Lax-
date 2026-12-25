@@ -11,15 +11,29 @@
     "test": "vitest run",
     "server": "node server/server.mjs",
     "balance": "vitest run src/sim/balance.test.ts",
-    "cap:sync": "npm run build && cap sync",
-    "ios": "npm run cap:sync && cap open ios",
-    "android": "npm run cap:sync && cap open android"
+    "phone": "npm run build && node scripts/phone.mjs",
+    "ios": "npm run phone -- ios && cap open ios",
+    "android": "npm run phone -- android && cap open android"
   },
   "dependencies": {
     "peerjs": "^1.5.5",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@bavrk/capacitor-game-center": "0.1.0",
+    "@capacitor-community/admob": "8.2.0",
+    "@capacitor-community/in-app-review": "8.0.0",
+    "@capacitor/android": "8.7.2",
+    "@capacitor/app": "8.1.3",
+    "@capacitor/cli": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/filesystem": "8.1.7",
+    "@capacitor/haptics": "8.0.3",
+    "@capacitor/ios": "8.7.2",
+    "@capacitor/local-notifications": "8.3.2",
+    "@capacitor/preferences": "8.0.2",
+    "@capacitor/share": "8.0.4",
+    "@capacitor/splash-screen": "8.0.3",
     "@fontsource/anton": "^5.3.1",
     "@fontsource/permanent-marker": "^5.3.1",
     "@types/ws": "^8.5.12",

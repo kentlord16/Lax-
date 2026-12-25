@@ -8,7 +8,7 @@ import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
 import { dareModal, rapidLine, rapidScreen } from './rapid';
 import { passScreen, passStrip } from './pass';
-import { bannerSlot } from '../ads';
+import { bannerSlot, readyAds } from '../ads';
 import { blown } from '../fit';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
@@ -121,6 +121,7 @@ export function mainMenu(floor?: Arena) {
   }
   const best = heroStage(floor);
   postBoards();
+  readyAds();
   refreshBounties();
   currentLeague();
   // a game that never finished takes its bet with it

@@ -4,3 +4,6 @@ dist
 .DS_Store
 server/data
 __pycache__
+# made by scripts/phone.mjs
+/android
+/ios

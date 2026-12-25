@@ -1,0 +1,171 @@
+# The game as a phone app (README "Phone builds").
+#
+# Android: an APK to put on a phone and play, tried out on a pretend one first. With the store's key in the repo's secrets
+# (ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) also the AAB the Play Console wants.
+# iPhone: built and tried out on a pretend one. With APPLE_TEAM_ID (a variable) and an App Store Connect key in the secrets
+# (APPLE_KEY_ID, APPLE_ISSUER_ID, APPLE_KEY_P8: the whole .p8 file) and "testflight" ticked, sent to TestFlight.
+# Ads: the variables in ADS.md. Without them the apps have none, and no ad code either.
+name: Phone builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Put the Android one on the Releases page, for a phone to get with one tap
+        type: boolean
+        default: false
+      testflight:
+        description: Send the iPhone one to TestFlight (needs the Apple secrets)
+        type: boolean
+        default: false
+  push:
+    branches: [claude/inspiring-knuth-0fnzw6]
+    paths: ['.github/workflows/phone.yml', 'scripts/phone.mjs', 'scripts/phone/**', 'capacitor.config.ts']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_BUILD: ${{ github.run_number }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      ADMOB_APP: ${{ vars.ADMOB_APP_ANDROID }}
+      VITE_ADMOB_REWARDED: ${{ vars.ADMOB_REWARDED_ANDROID }}
+      VITE_ADMOB_BETWEEN: ${{ vars.ADMOB_BETWEEN_ANDROID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run phone -- android
+      - name: Build the one to try
+        working-directory: android
+        run: |
+          ./gradlew assembleDebug --console=plain
+          mkdir -p ../out
+          cp app/build/outputs/apk/debug/app-debug.apk ../out/concrete-lax-test.apk
+          ls -la ../out
+      - name: Build the one for the store
+        working-directory: android
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ]; then echo "No store key: skipping."; exit 0; fi
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/store.keystore"
+          printf %s "$KEY" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          ./gradlew bundleRelease --console=plain
+          cp app/build/outputs/bundle/release/app-release.aab ../out/concrete-lax-play.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: concrete-lax-android
+          path: out
+      # from here on it's only to see whether it works
+      - name: Go round it on a pretend phone
+        run: |
+          node scripts/phone/look.mjs android pack
+          (cd android && ./gradlew assembleDebug --console=plain -q)
+          bash scripts/phone/emulator.sh
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          node scripts/phone/look.mjs android pictures/android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-android
+          path: pictures
+          if-no-files-found: ignore
+
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ADMOB_APP: ${{ vars.ADMOB_APP_IOS }}
+      VITE_ADMOB_REWARDED: ${{ vars.ADMOB_REWARDED_IOS }}
+      VITE_ADMOB_BETWEEN: ${{ vars.ADMOB_BETWEEN_IOS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run phone -- ios
+      - run: xcodebuild -version && xcrun simctl list devices available | head -60
+      - name: Send it to TestFlight
+        if: inputs.testflight
+        env:
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+          P8: ${{ secrets.APPLE_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf %s "$P8" > "$KEY"
+          SIGN=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/lax.xcarchive" DEVELOPMENT_TEAM="$TEAM" "${SIGN[@]}" -quiet
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$TEAM</string></dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/lax.xcarchive" -exportPath out -exportOptionsPlist "$RUNNER_TEMP/export.plist" "${SIGN[@]}"
+      - name: Build one for a pretend phone
+        run: |
+          node scripts/phone/look.mjs ios pack
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+          ls -la build/Build/Products/Debug-iphonesimulator
+      - name: Go round it
+        run: |
+          pick() { xcrun simctl list devices available | grep -E "$1" | head -1 | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}'; }
+          for kind in 'iPhone 17 Pro \(|iPhone 1[678] Pro \(|iPhone 1' 'iPad Pro 13|iPad Pro|iPad'; do
+            id=$(pick "$kind")
+            name=$([[ $kind == iPhone* ]] && echo iphone || echo ipad)
+            echo "== $name $id"
+            xcrun simctl boot "$id"
+            xcrun simctl bootstatus "$id" -b
+            xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
+            node scripts/phone/look.mjs ios "pictures/$name" || true
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-iphone
+          path: pictures
+          if-no-files-found: ignore
+
+  release:
+    if: inputs.release
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: concrete-lax-android
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release view phone -R "$REPO" >/dev/null 2>&1 || gh release create phone -R "$REPO" --prerelease --title "Try it on an Android phone" --notes "Open this page on the phone, tap concrete-lax-test.apk and let it install. A new one goes in over the old one and keeps your save."
+          gh release upload phone concrete-lax-test.apk -R "$REPO" --clobber

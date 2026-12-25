@@ -1,5 +1,5 @@
 // Settings: down one side what there is to change, on the other your man to try it out on.
-import { adsOn } from '../ads';
+import { adChoices, adsOn } from '../ads';
 import { openSave, packSave } from '../backup';
 import { teamOverall } from '../data/teams';
 import { ARENAS } from '../game/arenas';
@@ -8,7 +8,8 @@ import { CALM } from '../game/fx';
 import { defaultServer } from '../game/net';
 import { type GfxMode, SAVER, gfxQ, hudScale, setGfx } from '../game/render';
 import { blown, dense } from '../fit';
-import { askNudge, canNudge } from '../shell';
+import { canSend, send } from '../share';
+import { askNudge, canNudge, native } from '../shell';
 import { type Save, myMan, oldSave, persist, resetSave, save, swapSave } from '../store';
 import { type Kid, btn, brag, h, ico, modal, mount, scr, seg, toast, topBar } from './dom';
 import { beginSchool, heroJolt, standOn } from './game';
@@ -29,6 +30,8 @@ export function applySettings() {
 }
 
 export function goFull() {
+  // (the app's got it all already)
+  if (native()) return;
   const el: any = document.documentElement;
   try {
     const p = el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.();
@@ -308,7 +311,8 @@ const PAGES: Record<Tab, () => Kid[]> = {
         btn('WHAT’S NEW', () => newsCard(settingsScreen), 'sm'),
         btn('TELL SOMEBODY', () => brag('Street box lacrosse on your phone. No mercy:'), 'sm'),
         canInstall() ? btn('GET THE APP', install, 'sm') : null,
-        document.fullscreenEnabled && !document.fullscreenElement && blown() === 1 ? btn('FULL SCREEN', goFull, 'sm') : null,
+        document.fullscreenEnabled && !document.fullscreenElement && blown() === 1 && !native() ? btn('FULL SCREEN', goFull, 'sm') : null,
+        adChoices() ? btn('AD CHOICES', () => adChoices(true), 'sm') : null,
       ),
       h('div', { class: 'sxfold' }, fold('PRIVACY', privacy()), fold('CREDITS', credits()), fold('YOUR OWN SERVER', [h('p', null, 'Online games find each other without one. If you run your own (ONLINE.md in the code says how), put its address here.'), server])),
     ];
@@ -367,8 +371,8 @@ async function backUp() {
         'div',
         { class: 'sxbtns' },
         btn('COPY', () => void copy(), 'pri'),
-        navigator.canShare?.({ files: [file()] })
-          ? btn('SEND IT', () => void navigator.share({ files: [file()] }).catch(() => {}))
+        canSend(file())
+          ? btn('SEND IT', () => void send({ file: file() }))
           : btn('KEEP THE FILE', () => {
               const a = h('a', { href: URL.createObjectURL(file()), download: name });
               a.click();

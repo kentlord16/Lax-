@@ -74,7 +74,8 @@ export class AudioSys {
       this.applyVol();
       this.loadManifest();
     }
-    if (this.ctx!.state === 'suspended') this.ctx!.resume();
+    // (an iPhone has a third way of being off, for when somebody rings)
+    if (this.ctx!.state !== 'running') void this.ctx!.resume().catch(() => {});
   }
 
   /** The time a sound starts from: now, or wherever we are on the tape. */
@@ -121,6 +122,14 @@ export class AudioSys {
   }
 
   /** Silence everything while an ad plays. */
+  /** Nobody's looking: not a sound till they're back. */
+  sleep(on: boolean) {
+    if (!this.ctx) return;
+    void (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+    if (on) this.musicEl?.pause();
+    else void this.musicEl?.play().catch(() => {});
+  }
+
   hush(on: boolean) {
     if (!this.ctx) return;
     this.master.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.04);

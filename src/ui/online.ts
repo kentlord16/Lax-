@@ -13,6 +13,7 @@ import { circuitScreen } from './citymap';
 import { allTeams, mainMenu } from './menus';
 import { seeded } from './sky';
 import { rankBadge } from './rank';
+import { site } from '../shell';
 import { shootAround, waitOver } from './wait';
 
 let tab: 'quick' | 'friends' | 'find' | 'top' = 'quick';
@@ -435,7 +436,7 @@ function openRoom() {
       crew: crewUp(),
       say: () => [p2p.code ? 'YOUR ROOM’S OPEN' : 'OPENING A ROOM', [p2p.rules === 'league' ? '' : rulesName(p2p.rules), p2p.stake ? `$${p2p.stake}` : ''].filter(Boolean).join(' · ')],
       code: () => p2p.code,
-      send: () => p2p.code && brag(`Run it with me in Concrete Lax. Room ${p2p.code}:`, location.origin + location.pathname + '?join=' + p2p.code),
+      send: () => p2p.code && brag(`Run it with me in Concrete Lax. Room ${p2p.code}:`, site() + '?join=' + p2p.code),
       stop: giveUp,
       stopLabel: 'CLOSE IT',
     });

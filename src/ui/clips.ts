@@ -6,6 +6,7 @@ import { LOOKS, LookId } from '../game/clipart';
 import { Take, canShoot, canTakeTime, shoot } from '../game/rec';
 import { gfxQ } from '../game/render';
 import { Shape, Theatre } from '../game/theatre';
+import { canSend as canSendOut, send as sendOut } from '../share';
 import { shareUrl } from '../store';
 import { btn, h, mount, scr, seg, toast } from './dom';
 import { stopMatch } from './game';
@@ -194,16 +195,10 @@ export function theatreScreen(back: () => void) {
   const send = () => {
     if (!take) return;
     const c = kept[i];
-    const data: ShareData = { files: [take.file], text: `${c.name} · ${c.set.teams[0].name} ${c.score[0]}–${c.score[1]} ${c.set.teams[1].name}\nConcrete Lax ${shareUrl()}` };
-    navigator.share(data).catch((e: Error) => e.name !== 'AbortError' && save());
+    const text = `${c.name} · ${c.set.teams[0].name} ${c.score[0]}–${c.score[1]} ${c.set.teams[1].name}\nConcrete Lax ${shareUrl()}`;
+    void sendOut({ file: take.file, text }).then((r) => r === 'none' && save());
   };
-  const canSend = () => {
-    try {
-      return !!take && !!navigator.canShare?.({ files: [take.file] });
-    } catch {
-      return false;
-    }
-  };
+  const canSend = () => !!take && canSendOut(take.file);
 
   const opts = <T extends string>(name: string, all: { id: T; name: string; d: string }[], cur: T, on: (v: T) => void) =>
     h(

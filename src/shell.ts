@@ -4,7 +4,19 @@ import type { Nudge } from './nudge';
 
 const cap = () => (globalThis as any).Capacitor;
 export const native = (): boolean => !!cap()?.isNativePlatform?.();
-const plug = (name: string): any => (native() ? cap().Plugins?.[name] || null : null);
+export const platform = (): 'android' | 'ios' | 'web' => (native() ? cap().getPlatform?.() || 'web' : 'web');
+export const plug = (name: string): any => (native() ? cap().Plugins?.[name] || null : null);
+
+/** Where the game is on the web: what a link sent from inside the app has to point at. */
+const SITE: string = (import.meta as any).env?.VITE_SITE || 'https://kentlord16.github.io/Lax-/';
+export const site = () => (native() ? SITE : location.origin + location.pathname);
+
+/** `@capacitor/splash-screen`: the title's up, down it comes. */
+export const splashDown = () => void plug('SplashScreen')?.hide?.({ fadeOutDuration: 260 })?.catch?.(() => {});
+
+/** `@capacitor/app`: the BACK an Android has (ui/back.ts says what it does), and out of the way without shutting it. */
+export const onBack = (f: () => void) => void plug('App')?.addListener?.('backButton', f);
+export const leave = () => void plug('App')?.minimizeApp?.()?.catch?.(() => {});
 
 /** `@capacitor/local-notifications`: a shout when there's something waiting. */
 export const canNudge = () => !!plug('LocalNotifications');

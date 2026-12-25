@@ -26,6 +26,7 @@ import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
+import { site } from './shell';
 import { ROUGH, SKIES, SKY_IDS, type Sky, skyPay } from './weather';
 import type { Trait } from './sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
@@ -710,7 +711,7 @@ export const chPrize = (c: Challenge) => 50 + 25 * c.d;
 const wrap = (c: object) => btoa(unescape(encodeURIComponent(JSON.stringify(c)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unwrap = (raw: string) => JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/')))));
 const cleanName = (n: unknown) => (typeof n === 'string' ? n : '').replace(/[^A-Za-z0-9 .'_-]/g, '').trim().slice(0, 16).toUpperCase() || 'A FRIEND';
-const linkTo = (q: string) => location.origin + location.pathname + q + (save.name ? `&f=${save.online.id}` : '');
+const linkTo = (q: string) => site() + q + (save.name ? `&f=${save.online.id}` : '');
 
 export function challengeLink(c: Challenge) {
   return linkTo(`?ch=${wrap(c)}`);
@@ -786,7 +787,7 @@ export function takeLinkParam() {
 
 /** The link to send people: opening it puts you on their friends list. Only once you exist online. */
 export function shareUrl() {
-  return location.origin + location.pathname + (save.name ? `?f=${save.online.id}` : '');
+  return site() + (save.name ? `?f=${save.online.id}` : '');
 }
 
 /** Beat a crew that has your number: the deeper the hole, the bigger the bonus. */

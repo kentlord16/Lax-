@@ -6,6 +6,7 @@ import { DIVS } from '../league';
 import type { Match } from '../game/match';
 import { FONT, FONT2, lum, shade } from '../game/render';
 import type { TeamDef } from '../sim/types';
+import { canSend, send } from '../share';
 import { shareUrl } from '../store';
 import { btn, h, root, toast } from './dom';
 
@@ -105,12 +106,7 @@ function print(pic: HTMLCanvasElement, crew: TeamDef, lvl: number, line: string,
 export async function picture(cv: HTMLCanvasElement, name: string, text: string, type = 'image/jpeg') {
   const blob = await new Promise<Blob | null>((ok) => cv.toBlob(ok, type, 0.92));
   const file = blob && new File([blob], name, { type });
-  let can = false;
-  try {
-    can = !!file && !!navigator.canShare?.({ files: [file] });
-  } catch {
-    // (no share sheet for files here)
-  }
+  const can = !!file && canSend(file);
   const keep = () => {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -121,8 +117,8 @@ export async function picture(cv: HTMLCanvasElement, name: string, text: string,
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     toast('SAVED · CHECK YOUR DOWNLOADS');
   };
-  const send = () => (can ? navigator.share({ files: [file!], text }).catch((e: Error) => e.name !== 'AbortError' && keep()) : keep());
-  return { can, keep, send };
+  const go = () => (can ? void send({ file: file!, text }).then((r) => r === 'none' && keep()) : keep());
+  return { can, keep, send: go };
 }
 
 /** Everybody hold still. `lvl` is which cup, or with `belt`, which division's. */

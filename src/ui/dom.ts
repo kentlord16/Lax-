@@ -1,6 +1,7 @@
 // Tiny DOM helpers for the menus (no framework).
 import { ICON } from '../data/icons';
 import { audio } from '../game/audio';
+import { canSend, send } from '../share';
 import { shareUrl } from '../store';
 
 export const root = document.getElementById('ui') as HTMLDivElement;
@@ -135,10 +136,7 @@ export function toast(text: string) {
 /** The share sheet where there is one, the clipboard where there isn't. */
 export function brag(text: string, link?: string) {
   const url = link || shareUrl();
-  if (navigator.share) {
-    navigator.share({ text, url }).catch(() => {});
-    return;
-  }
+  if (canSend()) return void send({ text, url });
   const done = () => toast('COPIED · SEND IT TO YOUR CREW');
   if (navigator.clipboard) navigator.clipboard.writeText(`${text} ${url}`).then(done, () => toast('COULD NOT COPY'));
   else toast('SHARING NOT AVAILABLE HERE');
