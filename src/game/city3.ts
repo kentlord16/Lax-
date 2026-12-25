@@ -1,6 +1,7 @@
 // The city: ten blocks round a harbour, one for each crew on the Street Circuit, after dark. The shapes come out of
 // Blender (tools/blender/city.py) knowing only what they're made of. Whatever can change is made here: whose colours a
 // block wears, which lights are on, what the signs say, and the flags, traffic, smoke and snow.
+import { dense } from '../fit';
 import { CALM } from './fx';
 import { type Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, type Light, type M4, METAL, type RGBA, SKY, UNLIT, type V3, lookAt, mmul, mul, norm, perspective, rgba } from './gl3';
 import { glow } from './motes3';
@@ -775,7 +776,7 @@ export class City {
   private resize = () => {
     this.W = this.under.clientWidth || window.innerWidth;
     this.H = this.under.clientHeight || window.innerHeight;
-    this.g.resize(this.W, this.H, Math.min(window.devicePixelRatio || 1, 2) * this.k);
+    this.g.resize(this.W, this.H, (this.g.q > 1 ? dense() : Math.min(dense(), 2)) * this.k);
   };
 
   /** A slow phone gets a softer picture rather than a jerky one. */

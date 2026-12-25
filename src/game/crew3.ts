@@ -117,8 +117,10 @@ void bones(int r, vec4 b, vec4 w){
   if (w.z > 0.0) { m0 += texelFetch(uPl, ivec2(i.z, r), 0) * w.z; m1 += texelFetch(uPl, ivec2(i.z + 1, r), 0) * w.z; m2 += texelFetch(uPl, ivec2(i.z + 2, r), 0) * w.z; }
   if (w.w > 0.0) { m0 += texelFetch(uPl, ivec2(i.w, r), 0) * w.w; m1 += texelFetch(uPl, ivec2(i.w + 1, r), 0) * w.w; m2 += texelFetch(uPl, ivec2(i.w + 2, r), 0) * w.w; }
 }
-/** Where a point sits before the bones move it. Bare heads keep in the tangent slot which way each point goes as he opens his mouth. */
-vec3 still(int r, vec3 q, vec4 t){
+/** Where a point sits before the bones move it. Bare heads keep in the tangent slot which way each point goes as he opens his mouth;
+    shorts draw in where the shirt hides them, so a bent back never shows them through it. */
+vec3 still(int r, vec3 q, vec4 t, float cd){
+  if (int(cd + 0.5) >> 5 == 4) q.xz *= 1.0 - 0.5 * smoothstep(3.24, 3.52, q.y);
   return abs(t.w) > 0.4 ? q : q + t.xyz * ${JAW} * (texelFetch(uPl, ivec2(${KIT + 5}, r), 0).x - ${AJAR});
 }
 vec3 posed(int r, vec3 q, float loose){
@@ -142,7 +144,7 @@ ${SKINNING}
 void main(){
   int r = int(uRw[gl_InstanceID] + 0.5);
   bones(r, aB, aW);
-  vec3 w = posed(r, still(r, aP / 2048.0, aT), aLO.x);
+  vec3 w = posed(r, still(r, aP / 2048.0, aT, aCd), aLO.x);
   int cd = int(aCd + 0.5);
   int z = cd & 31;
   vN = vec3(dot(m0.xyz, aN), dot(m1.xyz, aN), dot(m2.xyz, aN));
@@ -166,7 +168,7 @@ ${SKINNING}
 void main(){
   int r = int(uRw[gl_InstanceID] + 0.5);
   bones(r, aB, aW);
-  gl_Position = uVP * vec4(posed(r, still(r, aP / 2048.0, aT), aLO.x), 1.0);
+  gl_Position = uVP * vec4(posed(r, still(r, aP / 2048.0, aT, aCd), aLO.x), 1.0);
 }`;
 
 /** Goes in front of the main fragment shader's body: kit designs drawn from where on the cloth a point is. */

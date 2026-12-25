@@ -5,6 +5,7 @@ import { audio } from '../game/audio';
 import { TROPHIES, type Trophy } from '../trophies';
 import { save, starTotal, trophyCount, unstuck } from '../store';
 import { h, mount, scr, topBar } from './dom';
+import { boardsBtn } from './boards';
 import { bestMan, standOn } from './game';
 import { ARENAS } from '../game/arenas';
 import { mainMenu } from './menus';
@@ -86,6 +87,6 @@ export function trophyScreen() {
     }),
   );
   standOn(save.crew, bestMan(), 'home', ARENAS[trophyCount() % ARENAS.length], 0);
-  mount(scr('live stx', topBar('STICKERS', mainMenu, h('div', { class: 'grow' }), h('div', { class: 'tcount' }, `${trophyCount()} / ${TROPHIES.length}`)), wall, card));
+  mount(scr('live stx', topBar('STICKERS', mainMenu, h('div', { class: 'grow' }), boardsBtn('stickers'), h('div', { class: 'tcount' }, `${trophyCount()} / ${TROPHIES.length}`)), wall, card));
   show(at, true);
 }

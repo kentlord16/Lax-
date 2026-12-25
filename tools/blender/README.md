@@ -1,13 +1,18 @@
 # Models
 
-Everything is built procedurally in Blender (no hand-made or third-party assets) into two files the game fetches at
-start-up:
+Everything is built procedurally in Blender (no hand-made or third-party assets) into the files in `public/models/`:
 
-- `public/models/crew.bin`: the players (bodies, kit, helmets, sticks, faces, hair) with baked fold and stitch detail.
-- `public/models/props.bin`: rinkside props and the crowd.
-- `public/models/bag.bin`: the gear bag on its own, fetched only when there's one to open.
+| File | What's in it | Made by |
+|---|---|---|
+| `crew.bin` | the players: bodies, kit, helmets, bare heads, hair, headwear, sticks, with baked fold and stitch detail | `crew.py`, `heads.py` |
+| `props.bin` | rinkside props and the cups | `append.py` (`props.py`) |
+| `crowd.bin` | the people in the stands | `crowd.py` |
+| `set.bin` | what stands round each floor: cars, brick blocks, a crane and a ship, pines, a train, a barn's insides | `street.py` |
+| `city.bin` | the city on the Circuit map | `city.py` |
+| `bag.bin` | the gear bag, fetched only when there's one to open | `append.py` (`bag.py`) |
 
-Until they arrive (or on a card without WebGL2) the renderer falls back to a simple tube-and-ball figure.
+The game never waits for any of them. Until the players arrive (or on a card without WebGL2) they're drawn as simple
+tube-and-ball figures; the stands, the scenery and the map each have a plain version too.
 
 ```sh
 python3 -m venv bl && bl/bin/pip install bpy scikit-image pillow   # Blender as a Python module, plus what the sculpts use
@@ -22,7 +27,8 @@ $PY $B/crew.py -- sculpt work sk     # sculpt a runner and drop his jersey and s
 $PY $B/crew.py -- sculpt work gk     # the same for a goalie
 $PY $B/crew.py -- game work sk       # thin him to three detail levels, unwrap, bake folds and shade, weight to the bones
 $PY $B/crew.py -- game work gk
-$PY $B/crew.py -- extras work        # face, hair, sticks
+$PY $B/crew.py -- extras work        # hair that shows under a lid, sticks
+for k in 0 1 2 3; do $PY $B/heads.py -- build work/mesh_h$k.npz $k 4; done     # bare heads, haircuts, beards, caps, shades (four shares, side by side if you like)
 $PY $B/crew.py -- pack work /path/to/repo/public/models/crew.bin
 ```
 
@@ -35,6 +41,7 @@ changed, `again work sk` rewrites the meshes from the last bake in a couple of s
 | `skater.py` | rest pose, limbs, gloves, shoes, and the cloth simulation for jersey and shorts |
 | `goalie.py` | chest and shoulder pads under a big jersey, leg boards |
 | `lids.py` | helmet and goalie mask shells, liners, wire cages |
+| `heads.py` | bare heads for the street, and everything that grows on them or gets worn on them |
 | `face.py`, `hair.py`, `stick.py` | the face behind the cage, flow and beards, the stick with its strung pocket |
 | `crew.py` | light meshes, unwrap, bake, bone weights, and the file format (described at `pack()` and `rec()`) |
 
@@ -47,15 +54,55 @@ new model.
 Bones follow the same joints the sim's poses compute (`Scene3.figure()`). The jersey has four bones of its own: `cap*`, the
 shoulder, turns half as far as the arm, and `slv*`, the sleeve, turns with the arm but not its twist.
 
-## Props and fans
+### Bare heads
+
+A head is a handful of sculpted faces (`FACES`), and a haircut, a beard or something to wear is one more mesh over the top of
+it (`HAIR`, `BEARD`, `WEAR`); which goes with which is `src/data/looks.ts`. There are no bones in a face: every point carries how
+far it travels between a shut mouth and a wide open one, and the eyes are painted on by the shader, so he can shout, blink and
+look about. Stubble, fades, brows, face paint and tattoos are paint as well. To look at one while you're working on it:
+`heads.py -- <seconds> <face>+<hair>+<beard>+<wear>` leaves it in the scene.
+
+## The people in the stands
+
+```sh
+bl/bin/python tools/blender/crowd.py -- public/models/crowd.bin
+```
+
+Half a dozen fans and a flag, each one mesh in two positions: sat down, and up with his arms in the air. The card slides every
+one of them between the two (`src/game/crowd3.ts`), so a goal can lift one end of the place while the other sits on its hands.
+There's a lighter cut of each for the back rows.
+
+## What stands round the floors
+
+```sh
+bl/bin/python tools/blender/street.py -- public/models/set.bin all         # every piece from scratch
+bl/bin/python tools/blender/street.py -- public/models/set.bin car pine    # just those
+```
+
+Each piece stands on the ground (y = 0), nose or front along +x. The pack holds nothing further than 16 ft from the middle, so a
+big piece is stored small with its scale beside it (`k`). Zones say what it's painted with (`SET_MAT` in
+`src/game/setdress.ts`); where the pieces go is in there too, and the painted ground, shopfronts, signs and murals are in
+`setart.ts`.
+
+## The city
+
+```sh
+bl/bin/python tools/blender/city.py -- public/models/city.bin
+```
+
+Ten blocks round a harbour, one mesh each, and lists of where the windows, lamps, signs, roads and chimneys are: the game makes
+those itself (`src/game/city3.ts`), because whose colours a block's in and which of its lights are on changes as you play.
+
+## Props
 
 ```sh
 bl/bin/python tools/blender/append.py -- public/models/props.bin all     # everything, from scratch
 bl/bin/python tools/blender/append.py -- public/models/props.bin cup     # adds or replaces prop_cup
+bl/bin/python tools/blender/append.py -- public/models/props.bin -barrel # takes one out
 ```
 
-- `fanA` / `fanB` / `fanC`: crowd fans standing, arms up and clapping (`crowd.py`), baked into the stands at arena build;
-  `fanAlo` / `fanBlo` / `fanClo` are lighter cuts for the back rows.
+The file (CLX4) is described at the top of `clx.py`.
+
 - `prop_bench`, `prop_stool`, `prop_crate`, `prop_table` (`props.py`): rinkside furniture, rigid, painted
   with prop zones (metal, team colour, rubber, white, team trim, wood). Seated subs and a man in the
   box are the player meshes in a sitting pose (`scene3d.ts` `sit()`).
@@ -71,9 +118,10 @@ bl/bin/python tools/blender/append.py -- public/models/props.bin cup     # adds 
   shot clock, unlit, with the dark segments faintly showing, flashing in the last five seconds.
 - `prop_glight` (`props.py`): the goal light between the clocks: base, neck, a lens and dome in a wire cage. The lens
   (zone 6) is recoloured every frame, dark red until a goal, then spinning bright red.
-- `prop_cup` (`props.py` `cup()`): the Street Cup. A lathed bowl with a rolled lip on a knotted stem, two looping
-  handles, an octagonal plinth with a white name band (zone 3) and a team-trim band round the bowl. Hoisted at
-  the horn of a won cup final (`scene3d.ts`, `lift`).
+- `prop_cup` (`props.py` `cup()`): the Street Cup, a plated trash can on a lump of kerb: the can, its lid and handles, a shield
+  for the holder's colours. The four levels are the same mesh in different metals (`src/game/cupshow.ts`). Hoisted at the horn of a
+  won cup final (`scene3d.ts`, `lift`).
+- `prop_spool`: a cable drum on its side, which is what the cups stand on.
 - `prop_barrel` (`props.py` `barrel()`): a burn barrel, lathed drum with rolled hoops, a paint band (zone 4), a
   charred bed and logs. Set out past the corner boards in the street arenas; the flames, glow and embers are live.
 - `prop_speaker` and `prop_woofer` (`props.py`): a sound-system stack (bass bin, mid-top with a horn, crew-colour

@@ -17,6 +17,7 @@ import { reelCard } from './clips';
 import { adOffer } from './adoffer';
 import { brag, btn, h, modal, mount, scr, sting, topBar, toast } from './dom';
 import { DIFFS, begin, bestMan, standOn } from './game';
+import { boardsBtn, postBoards } from './boards';
 import { rateMoment } from './nudges';
 import { slapOn } from './stickers';
 import { STAGE_ARENA } from '../turf';
@@ -68,7 +69,7 @@ export function runScreen() {
   };
   const el = scr(
     'live runs',
-    topBar('WINNER STAYS', mainMenu, h('div', { class: 'grow' }), h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
+    topBar('WINNER STAYS', mainMenu, h('div', { class: 'grow' }), boardsBtn('run'), h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
     h(
       'div',
       { class: 'rlob' },
@@ -211,6 +212,7 @@ export function nextUp() {
 export function runResult(r: MatchResult, f: Foe) {
   const { res, pay } = runGame(r, f, arenaFor(f).wx);
   if (!r.quit) gamePlayed();
+  postBoards();
   audio.play(res === 'on' ? 'win' : 'lose');
   if (res === 'on') rateMoment({ won: true, streak: f.game, big: f.game % 5 === 0 });
   if (res === 'on') draftScreen({ r, f, got: pay.total, win: pay.lines[0]?.[1] ?? 0, bag: pay.bag?.got });

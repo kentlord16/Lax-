@@ -123,6 +123,8 @@ export class Fight {
   }
 
   private pop(txt: string, x: number, y: number, col = '#ffe14a') {
+    // (one at a time in any one place, or nobody can read either)
+    this.pops = this.pops.filter((p) => Math.abs(p.y - y) > 0.2 || Math.abs(p.x - x) > 0.3);
     this.pops.push({ txt, x, y, life: 0.8, col });
   }
 
@@ -541,6 +543,8 @@ export class Fight {
     g.restore();
 
     // ---- what just landed
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
     for (const p of this.pops) {
       const k = p.life / 0.8;
       const s = 1 + Math.max(0, k - 0.82) * 4;

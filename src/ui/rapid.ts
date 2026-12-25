@@ -11,6 +11,7 @@ import { adOffer } from './adoffer';
 import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } from './dom';
 import { rapidStage, standOn } from './game';
 import { mainMenu } from './menus';
+import { boardsBtn, postBoards } from './boards';
 import { rateMoment } from './nudges';
 import { slapOn } from './stickers';
 import { rewardName } from './pass';
@@ -59,7 +60,7 @@ export function rapidScreen() {
   mount(
     scr(
       'live rapidx',
-      topBar('RAPID FIRE', mainMenu, h('div', { class: 'grow' }), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('RAPID FIRE', mainMenu, h('div', { class: 'grow' }), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },
@@ -250,5 +251,6 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
     ),
   );
   audio.play(won ? 'win' : 'lose', { vol: 0.8 });
+  postBoards();
   rateMoment({ won, streak: 0, big: res.first > 0 || (best && goal > 1) });
 }

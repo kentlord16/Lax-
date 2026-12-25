@@ -7,6 +7,7 @@ import { audio } from '../game/audio';
 import { CALM } from '../game/fx';
 import { defaultServer } from '../game/net';
 import { type GfxMode, SAVER, gfxQ, hudScale, setGfx } from '../game/render';
+import { blown, dense } from '../fit';
 import { askNudge, canNudge } from '../shell';
 import { type Save, myMan, oldSave, persist, resetSave, save, swapSave } from '../store';
 import { type Kid, btn, brag, h, ico, modal, mount, scr, seg, toast, topBar } from './dom';
@@ -128,7 +129,7 @@ function padPic() {
     const H = Math.min(innerWidth, innerHeight);
     const w = 216;
     const k = w / W;
-    const dpr = Math.min(2, devicePixelRatio || 1) * 1.5;
+    const dpr = dense() * 1.5;
     cv.width = w * dpr;
     cv.height = H * k * dpr;
     cv.style.aspectRatio = `${W} / ${H}`;
@@ -307,7 +308,7 @@ const PAGES: Record<Tab, () => Kid[]> = {
         btn('WHAT’S NEW', () => newsCard(settingsScreen), 'sm'),
         btn('TELL SOMEBODY', () => brag('Street box lacrosse on your phone. No mercy:'), 'sm'),
         canInstall() ? btn('GET THE APP', install, 'sm') : null,
-        document.fullscreenEnabled && !document.fullscreenElement ? btn('FULL SCREEN', goFull, 'sm') : null,
+        document.fullscreenEnabled && !document.fullscreenElement && blown() === 1 ? btn('FULL SCREEN', goFull, 'sm') : null,
       ),
       h('div', { class: 'sxfold' }, fold('PRIVACY', privacy()), fold('CREDITS', credits()), fold('YOUR OWN SERVER', [h('p', null, 'Online games find each other without one. If you run your own (ONLINE.md in the code says how), put its address here.'), server])),
     ];

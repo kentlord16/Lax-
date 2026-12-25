@@ -1,5 +1,6 @@
 // THE PICTURE ON A PERK'S CARD: one of your own men caught in the middle of doing it, with a wall of paint behind him.
 // Two sheets, so the card can slide one against the other: `back` is the paint, `front` is him and whatever flies about.
+import { dense } from '../fit';
 import type { Act } from '../game/scene3d';
 import { FONT, portrait } from '../game/render';
 import { type Attrs, PS, type TeamDef } from '../sim/types';
@@ -942,7 +943,7 @@ function pick(team: TeamDef, k: keyof Attrs, cap: number, hand = 0): number {
 export function perkPic(id: string, back: HTMLCanvasElement, him: HTMLCanvasElement, team: TeamDef, cap: number, foe: TeamDef) {
   const P = PICS[id];
   if (!P) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = dense();
   const seed = id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
   {
     const w = back.clientWidth || PIC_W;

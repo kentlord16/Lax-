@@ -1,4 +1,5 @@
 // Your goals from the last game (or the whole run), as clips: pick one, pick how it's cut, and send it to people.
+import { dense } from '../fit';
 import { audio } from '../game/audio';
 import { CUTS, Clip, CutId } from '../game/clip';
 import { LOOKS, LookId } from '../game/clipart';
@@ -73,7 +74,7 @@ export function theatreScreen(back: () => void) {
     const s = tall ? Math.min(w, (H * 9) / 16) : Math.min(H, (w * 9) / 16);
     out.style.width = `${Math.floor(tall ? s : (s * 16) / 9)}px`;
     out.style.height = `${Math.floor(tall ? (s * 16) / 9 : s)}px`;
-    th?.size(Math.max(270, Math.min(720, Math.round(s * Math.min(3, window.devicePixelRatio || 1) * (gfxQ() > 1 ? 0.85 : 0.65)))));
+    th?.size(Math.max(270, Math.min(720, Math.round(s * dense(3) * (gfxQ() > 1 ? 0.85 : 0.65)))));
   };
   const hear = () => {
     if (th) th.onCue = (c) => audio.play(c.n as Parameters<typeof audio.play>[0], { vol: (c.vol ?? 1) * 0.55, rate: c.rate });

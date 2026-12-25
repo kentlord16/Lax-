@@ -1,6 +1,7 @@
 // The Playbook: every move, done live on the floor behind the page by one of yours, with his thumbs on the glass beside
 // him; one tap and it's your turn. The cards along the bottom are the same moves chalked on a wall.
 import { TEAMS } from '../data/teams';
+import { dense } from '../fit';
 import { ARENAS } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { Match } from '../game/match';
@@ -27,7 +28,7 @@ const wob = (n: number) => {
 /** The move as somebody would chalk it up: O is yours, X is theirs, dashes are the ball. */
 export function drawChalk(cv: HTMLCanvasElement, i: number) {
   const g = cv.getContext('2d')!;
-  const dpr = Math.min(3, devicePixelRatio || 1);
+  const dpr = dense(3);
   const W = cv.clientWidth || 88;
   const H = cv.clientHeight || 66;
   cv.width = Math.round(W * dpr);
@@ -181,7 +182,7 @@ class Thumbs {
   draw(dt: number, inp: Input, pad: Match['pad'], c: Coach, col: string) {
     const cv = this.cv;
     const g = cv.getContext('2d')!;
-    const dpr = Math.min(3, devicePixelRatio || 1);
+    const dpr = dense(3);
     const k = (cv.clientWidth || 230) / 230;
     const W = Math.round(230 * k * dpr);
     if (cv.width !== W) {

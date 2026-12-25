@@ -137,7 +137,7 @@ function photoOf(lvl: number) {
 
 function side(id: string | undefined, score: number | undefined, won: boolean | undefined, so?: number) {
   if (!id) return h('div', { class: 'bs' }, h('i', { class: 'cchip none' }, '?'), h('b'));
-  return h('div', { class: 'bs' + (won ? ' w' : won === false ? ' l' : '') + (id === ME ? ' me' : '') }, chip(id), so !== undefined ? h('small', null, `(${so})`) : null, h('b', null, score === undefined ? '' : String(score)));
+  return h('div', { class: 'bs' + (won ? ' w' : won === false ? ' l' : '') + (id === ME ? ' me' : '') }, chip(id), h('span', null, crew(id).name), so !== undefined ? h('small', null, `(${so})`) : null, h('b', null, score === undefined ? '' : String(score)));
 }
 function tie(t: Tie | undefined, cls: string, d = 0) {
   const w = t?.w;

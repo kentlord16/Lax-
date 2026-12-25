@@ -2,6 +2,7 @@
 // copper, chrome, gold, holo), what he's good at and what he's done. One canvas, so what's on the screen is what gets sent.
 import { careerOf } from '../career';
 import { capOf, overall, shortName } from '../data/teams';
+import { dense } from '../fit';
 import { getCrew } from '../game/crew3';
 import { getModels } from '../game/models';
 import { FONT, FONT2, lum, portrait, shade } from '../game/render';
@@ -111,7 +112,7 @@ function splat(g: CanvasRenderingContext2D, x: number, y: number, r: number, col
 
 /** Him, cut out, with a white edge round him like a sticker. */
 function cutout(team: TeamDef, i: number, w: number, h: number): HTMLCanvasElement {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = dense();
   const him = page(1, 1);
   // (stick on the side it isn't in his face)
   portrait(him, team, i, false, false, team.roster[i].hand < 0 ? -0.36 : 0.42, i === 5 ? 'body' : 'bust', [w / dpr, h / dpr]);

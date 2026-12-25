@@ -2609,6 +2609,17 @@ export class Match {
           sfx('ankles');
           fx.pop(e.x!, e.y!, 'ANKLES!', '#ff3fa4', 1.15);
           fx.hype = Math.min(1, fx.hype + 0.3);
+          if (p) fx.roar(p.team, 0.62);
+          if (this.me >= 0 && e.p === s.ctrl[0]) {
+            // long enough to see him sit down
+            if (this.slow <= 0) {
+              this.slow = 0.3;
+              this.slowK = 0.4;
+            }
+            fx.zoomKick = Math.max(fx.zoomKick, 1.1);
+            sfx('ooh', 0.7);
+            buzz([12, 24, 45]);
+          }
           break;
         case 'bobble':
           sfx('thud', 0.5);

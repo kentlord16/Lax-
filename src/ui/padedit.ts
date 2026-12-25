@@ -1,4 +1,5 @@
 // Where your thumbs go: every button dragged to wherever it suits you, on a picture of the real thing.
+import { dense } from '../fit';
 import { audio } from '../game/audio';
 import { Controls, type Pad, type Thumb, stockPad } from '../game/input';
 import { FONT, hudScale } from '../game/render';
@@ -81,7 +82,7 @@ export function padEditor(done: () => void) {
     last = now;
     const W = el.clientWidth;
     const H = el.clientHeight;
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = dense();
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);

@@ -41,3 +41,54 @@ export async function keptNative(key: string): Promise<string | null> {
     return null;
   }
 }
+
+/**
+ * The phone's own scoreboards (what goes on them: boards.ts). `@bavrk/capacitor-game-center` on an iPhone, where the ids are
+ * ours; `@openforge/capacitor-game-connect` on an Android, where Google hands them out: copy them in here from the Play Console.
+ */
+const PLAY_IDS: Record<string, string> = {};
+const center = () => plug('GameCenter');
+const games = () => plug('CapacitorGameConnect');
+export const hasBoards = () => !!(center() || games());
+/** Apple wants this done as the game opens. `on` hears how it went, and again if they sign in or out later. */
+export async function signIn(on: (ok: boolean) => void) {
+  try {
+    const c = center();
+    if (c) {
+      void c.addListener?.('signedIn', (s: { signedIn: boolean }) => on(!!s.signedIn))?.catch?.(() => {});
+      on(!!(await c.signIn()).signedIn);
+    } else if (games()) {
+      await games().signIn();
+      on(true);
+    }
+  } catch {
+    on(false);
+  }
+}
+/** True once it's up there. */
+export async function sendScore(id: string, value: number, ids = PLAY_IDS): Promise<boolean> {
+  try {
+    if (center()) await center().submitScore({ leaderboard: id, value });
+    else if (games() && ids[id]) await games().submitScore({ leaderboardID: ids[id], totalScoreAmount: value });
+    else return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+export async function sendStickers(list: string[], ids = PLAY_IDS): Promise<boolean> {
+  try {
+    if (center()) await center().reportAchievements({ ids: list });
+    else if (games()) for (const id of list.filter((q) => ids[q])) await games().unlockAchievement({ achievementID: ids[id] });
+    else return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** Up they come, over the top of the game. */
+export function openBoards(what: 'scores' | 'stickers', id = '') {
+  const quiet = (p?: Promise<void>) => void p?.catch?.(() => {});
+  if (center()) quiet(center().show(what === 'stickers' ? { view: 'achievements' } : id ? { leaderboard: id } : { view: 'leaderboards' }));
+  else if (games()) quiet(what === 'stickers' ? games().showAchievements() : games().showLeaderboard({ leaderboardID: PLAY_IDS[id] || '' }));
+}

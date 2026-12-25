@@ -204,6 +204,8 @@ interface Pose {
   ay: number;
   /** Turning about his hips instead of his feet (off the floor, or flat on it after), and how far his legs trail. */
   piv: number;
+  /** Sat on the floor with his feet gone from under him, 0..1. */
+  sit: number;
   fly: number;
   /** Chest over to one side, and the back leg up behind him, 0..1. */
   sw: number;
@@ -407,6 +409,8 @@ export class Scene3 {
   private arcs: { p: V3; t: number; k: number }[][] = [];
   /** Checks thrown, to have them take turns at jabbing and slapping. */
   private swats: { n: number; on: boolean }[] = [];
+  /** Whose ankles have gone. */
+  private broke: boolean[] = [];
   private gph: number[] = [];
   /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
   private downAt: number[] = [];
@@ -450,7 +454,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0, sw: 0, kick: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0, sw: 0, kick: 0, sit: 0 });
     this.li = lightFor(arena);
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
@@ -1935,6 +1939,7 @@ export class Scene3 {
     let tw = 0;
     let kn = 0;
     let k1 = 0;
+    let sat = 0;
     let step = 0; // how far apart front to back his feet are set, standing
     let B: V3 = [0.5, 3.55, -0.45 * h];
     // where the lower hand goes when it isn't on the stick
@@ -2163,6 +2168,20 @@ export class Scene3 {
       Z = drive(Math.max(0, (0.34 - p.stT) / 0.34));
       zl = 0.3;
       quick = true;
+    } else if (p.st === PS.STAGGER && !p.gk && (p.stT > 0.62 || this.broke[p.id])) {
+      // his feet go one way and he goes the other: sat on the floor, stick in the air, watching him leave
+      this.broke[p.id] = true;
+      const up = p.stT < 0.2;
+      const w = Math.sin(v.t * 14 + p.id) * 0.25;
+      sat = up ? 0 : 1;
+      moving = false;
+      B = up ? [0.8, 3.2, 0.3 * h] : [0.6, 4.7 + w, 1.0 * h];
+      d = up ? [0.3, 0.8, 0.5 * h] : [0.3, 0.9, (0.45 + w) * h];
+      free = up ? null : [-1.05, 2.6, -1.3 * h];
+      lean = up ? 0.5 : -0.62;
+      crouch = up ? 0.4 : 0;
+      if (up) k1 = 0.7;
+      quick = true;
     } else if (p.st === PS.STAGGER && !p.gk) {
       const [f, r] = from(p.x + p.vx, p.y + p.vy);
       const m = 1 / Math.max(9, sp);
@@ -2271,6 +2290,7 @@ export class Scene3 {
       Z = pump(cycle, k, st0(B, d, h, crouch));
     } else if (p.st === PS.FREE) Z = s.phase === PH.PLAY || s.phase === PH.FACEOFF || v.replay ? ready(v.t, p.id) : loaf(v.t, p.id);
     if (p.st !== PS.CHECK && this.swats[p.id]) this.swats[p.id].on = false;
+    if (p.st !== PS.STAGGER) this.broke[p.id] = false;
     if (Z) {
       Z = handed(Z, h);
       B = Z.B;
@@ -2412,6 +2432,11 @@ export class Scene3 {
     // getting up off the floor he comes through his knees
     if (!down) k1 = Math.max(k1, Math.min(1, Math.max(0, Math.abs(P.tilt) - 0.12) * 2.4));
     P.kn += (kn - P.kn) * Math.min(1, dt * 11 + (dt > 0 ? 0 : 1));
+    {
+      const was = P.sit;
+      P.sit += (sat - P.sit) * Math.min(1, dt * (sat ? 13 : 9) + (dt > 0 ? 0 : 1));
+      if (was < 0.8 && P.sit >= 0.8 && dt > 0) this.fx.thud(p.x, p.y, 7, this.arena.dust);
+    }
     P.k1 += (k1 - P.k1) * Math.min(1, dt * 14 + (dt > 0 ? 0 : 1));
     lean = P.lean;
     tw = P.tw;
@@ -2479,7 +2504,7 @@ export class Scene3 {
     const idle = Math.sin(v.t * 1.9 + p.id * 2.1);
     const bob = moving ? (0.05 + 0.07 * pace) * (1 - Math.cos(TAU * 2 * (ph - gT / 2))) - 0.03 : 0.02 * idle;
     const knee = Math.max(P.kn, P.k1);
-    const hipY = (3.45 - crouch * 1.1 + bob) * (1 - knee) + (p.gk ? 2.3 : P.kn >= P.k1 ? 1.98 : 2.12) * knee;
+    const hipY = ((3.45 - crouch * 1.1 + bob) * (1 - knee) + (p.gk ? 2.3 : P.kn >= P.k1 ? 1.98 : 2.12) * knee) * (1 - P.sit) + 0.84 * P.sit;
     if (P.piv > 0.5) {
       // turning about his hips: they stay over his spot on the floor while the rest of him goes round them
       const q = Wd([0, hipY, 0]);
@@ -2519,6 +2544,13 @@ export class Scene3 {
         // the follow-through brings his back foot up off the floor behind him
         foot = mix(foot, [-1.35, 1.15, sg * 0.4], P.kick);
         toe = norm(mix(toe, [-0.1, -0.8, 0], P.kick));
+      }
+      if (P.sit > 0.01) {
+        // heels out in front of him, one of them still in the air
+        const hi = sg === h;
+        foot = mix(foot, [hi ? 2.0 : 2.45, hi ? 1.25 : base, sg * 0.8], P.sit);
+        bend = mix(bend, [0.35, 1, sg * 0.3], P.sit);
+        toe = norm(mix(toe, [0.35, 0.95, sg * 0.12], P.sit));
       }
       if (Math.abs(P.fly) > 0.01) {
         // off the floor: legs trailing out behind him, one kicked up; or thrown out in front when he's been hit

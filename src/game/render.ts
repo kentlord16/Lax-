@@ -3,6 +3,7 @@ import { RIP_T } from './stance';
 import { TRAILS, Trail } from '../data/gear';
 import { crownOf } from '../data/looks';
 import { shortName } from '../data/teams';
+import { dense } from '../fit';
 import { LEAP_MAX, leapU, leapZ } from '../sim/air';
 import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
@@ -356,6 +357,10 @@ export class Renderer {
   private ft = 16.7;
   private slowT = 0;
   private fastT = 0;
+  /** Dots to a pixel for the floor and the men. (A tablet's got twice as many to fill as a phone: they all get filled on the top setting only.) */
+  private fine() {
+    return this.gl!.gl.q > 1 ? this.dpr : Math.min(this.dpr, 2);
+  }
   /** Frame-time watchdog: on a struggling phone drop the costly effects first, then shrink the 3D canvas; grow
    *  the canvas back when there's headroom. What it settles on is remembered for the next game.
    *  The HUD canvas keeps full resolution so text stays sharp. */
@@ -382,12 +387,12 @@ export class Renderer {
     this.slowT = this.fastT = 0;
     this.glk = k;
     this.gl.refl = g.q > 0;
-    g.resize(this.W, this.H, this.dpr * k);
+    g.resize(this.W, this.H, this.fine() * k);
     if (gfx.mode === 'auto') learnGfx(g.q, k);
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = dense();
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.dpr = dpr;
@@ -397,7 +402,7 @@ export class Renderer {
     this.canvas.height = Math.round(h * dpr);
     this.ui = hudScale(w, h);
     if (this.gl) {
-      this.gl.gl.resize(w, h, dpr * this.glk);
+      this.gl.gl.resize(w, h, this.fine() * this.glk);
       this.gl.W = w;
       this.gl.H = h;
     }
@@ -3596,7 +3601,7 @@ export function playerSprite(team: TeamDef, idx: number, kit: Kit, face: number)
 }
 
 export function portrait(cv: HTMLCanvasElement, team: TeamDef, idx: number, withBall = true, bg = true, face = 0.42, shot?: Shot, size?: [number, number], act?: Act) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = dense();
   // (`size`: for a picture that's going on the glass, not on the page)
   const w = size?.[0] || cv.clientWidth || 44;
   const h = size?.[1] || cv.clientHeight || 52;

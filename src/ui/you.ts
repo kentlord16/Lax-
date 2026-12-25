@@ -110,14 +110,16 @@ export function whoScreen(then: () => void, fresh = true) {
     });
   const row = (n: string, ...k: Kid[]) => h('div', { class: 'cwset' }, h('span', null, n), ...k);
   const mir = h('div', { class: 'yomir' });
-  const face = () =>
+  let first = true;
+  const face = () => {
     mir.replaceChildren(
       mirror({
         crew,
         slot,
         stage: m,
         saved,
-        first: 'HAIR',
+        // (a new skin's no reason to lose your place)
+        first: first ? 'HAIR' : undefined,
         body: () => [
           row('HEIGHT', slide('build', 0.9, 1.18, 1)),
           row('WEIGHT', slide('mass', -1, 1, 0)),
@@ -128,6 +130,8 @@ export function whoScreen(then: () => void, fresh = true) {
         ],
       }),
     );
+    first = false;
+  };
   const go = () => {
     audio.play('confirm');
     name.blur();

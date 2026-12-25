@@ -9,6 +9,7 @@ import { clutchLine, clutchScreen } from './clutch';
 import { dareModal, rapidLine, rapidScreen } from './rapid';
 import { passScreen, passStrip } from './pass';
 import { bannerSlot } from '../ads';
+import { blown } from '../fit';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
 import { ARENAS, Arena, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
@@ -26,6 +27,7 @@ import { circuitLine, circuitScreen, looks } from './citymap';
 import { leagueLine, leagueScreen } from './league';
 import { playSetup } from './quick';
 import { canInstall, install, installNudge } from './install';
+import { postBoards } from './boards';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
 import { trophyScreen } from './stickers';
 import { playbook } from './playbook';
@@ -72,7 +74,8 @@ export function titleScreen() {
       applySettings();
       audio.music('menu');
       audio.play('bighit', { vol: 0.6 });
-      if (window.matchMedia('(pointer: coarse)').matches) goFull();
+      // (not on a tablet: a browser lays a full screen out its own way, and it'd all come out small again)
+      if (window.matchMedia('(pointer: coarse)').matches && blown() === 1) goFull();
       const j = takeJoinCode();
       // a friend's "beat my score" link: the menu puts it in front of them once it's up
       pendingCh = takeChallenge();
@@ -116,6 +119,7 @@ export function mainMenu(floor?: Arena) {
     return beginSchool(() => whoScreen(firstGame));
   }
   const best = heroStage(floor);
+  postBoards();
   refreshBounties();
   currentLeague();
   // a game that never finished takes its bet with it

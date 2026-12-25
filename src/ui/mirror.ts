@@ -28,6 +28,13 @@ interface Tile {
 
 const gearFor = (l: Look): Gear[] => [gearOf('top', String(l.top)), l.eyes ? gearOf('face', 'e' + l.eyes) : undefined, l.paint ? gearOf('face', 'p' + l.paint) : undefined].filter(Boolean) as Gear[];
 
+/** Pictures already taken, so picking something doesn't blank the wall they're on. */
+const taken = new Map<string, HTMLCanvasElement>();
+const keep = (key: string, cv: HTMLCanvasElement) => {
+  taken.set(key, cv);
+  if (taken.size > 72) taken.delete(taken.keys().next().value!);
+};
+
 /** The part of the mirror that's open, kept between visits. */
 let part: Part = 'HAIR';
 export const mirrorOn = () => part !== 'BODY';
@@ -161,10 +168,22 @@ export function mirror(o: {
     const cur = list.filter((t) => t.on);
     says(part === 'FACE' ? cur.filter((t) => !/^NO/.test(t.name)).map((t) => t.name).join(' + ') : cur[0]?.name ?? '', part === 'HAIR' && L.top !== TOP.BARE && L.top !== TOP.BAND ? 'His hat’s off so you can see.' : part === 'HAT' && L.top === TOP.LID ? 'Helmet paint is in the locker.' : '');
     grid.className = 'mirgrid';
+    const up = new Set<HTMLCanvasElement>();
     grid.replaceChildren(
       ...list.map((t) => {
         const have = !t.gear || owns(t.gear) || t.on;
-        const cv = h('canvas', null);
+        const key = [o.crew.c1, o.crew.c2, o.slot, JSON.stringify(t.show)].join('|');
+        let had = taken.get(key);
+        // (as he is now is on the wall more than once: one picture can't hang in two places)
+        if (had && up.has(had)) {
+          const cp = h('canvas', null);
+          cp.width = had.width;
+          cp.height = had.height;
+          cp.getContext('2d')!.drawImage(had, 0, 0);
+          had = cp;
+        }
+        const cv = had || h('canvas', null);
+        up.add(cv);
         const b = h('button', {
           class: 'mt' + (t.on ? ' on' : '') + (have ? '' : ' no'),
           'aria-label': t.name,
@@ -182,7 +201,12 @@ export function mirror(o: {
         }, cv);
         if (!have) b.append(h('i', { class: 'mlock', html: LOCK }));
         const team = { ...o.crew, roster: o.crew.roster.map((q, i) => (i === o.slot ? { ...q, look: t.show } : q)) };
-        soon(() => cv.isConnected && portrait(cv, team, o.slot, false, false, 0.5, 'mug'));
+        if (!had)
+          soon(() => {
+            if (!cv.isConnected) return;
+            portrait(cv, team, o.slot, false, false, 0.5, 'mug');
+            keep(key, cv);
+          });
         return b;
       }),
     );

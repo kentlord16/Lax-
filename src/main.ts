@@ -4,6 +4,7 @@ import './styles.css';
 import { titleScreen } from './ui/menus';
 import { applySettings } from './ui/settings';
 import './ui/nudges';
+import { startBoards } from './ui/boards';
 import { getModels } from './game/models';
 import { getCrew } from './game/crew3';
 import { getCrowd } from './game/crowd3';
@@ -13,7 +14,9 @@ import { rescue, save, takeLinkParam } from './store';
 import { setGfx } from './game/render';
 import './ui/install';
 import { initAds } from './ads';
+import { fitScreen } from './fit';
 
+fitScreen();
 takeLinkParam();
 
 // installed to the home screen, it plays with no signal (offline: everything but online games)
@@ -50,4 +53,5 @@ Promise.race([Promise.all([document.fonts.load('20px Anton'), document.fonts.loa
   applySettings();
   setGfx(save.settings.gfx);
   titleScreen();
+  startBoards();
 });
