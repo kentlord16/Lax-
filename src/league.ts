@@ -111,6 +111,16 @@ export const DOWN = 6;
 export const prizeFor = (div: number, place: number) => Math.round((PRIZES[place] * (1 + div * 0.35)) / 5) * 5;
 /** First league game of each day pays a little extra. */
 export const MATCHDAY = 50;
+/** The top four of the table play off for the belt: first at home to fourth, second to third. */
+export const CUT = 4;
+/** What a playoff win pays there and then, the semi and the final, before the division's cut. */
+const PO_PAY = [100, 300];
+export const poPay = (div: number, final: boolean) => Math.round((PO_PAY[final ? 1 : 0] * (1 + div * 0.35)) / 5) * 5;
+/** How much harder they come at you when it's win or go home. */
+export const PO_HARD = [0.15, 0.3];
+/** Beating whoever has the belt, and winning while it's you. */
+export const CHAMP_BONUS = 50;
+export const BELT_PAY = 25;
 
 export interface LeagueGame {
   /** Home and away: indices into League.ids. */
@@ -129,6 +139,16 @@ export interface SeasonEnd {
   move: number;
   w: number;
   l: number;
+  /** Who won the playoffs, and how far you got: not in them, out in the semi, beaten in the final, or the belt. */
+  champ?: string;
+  run?: 0 | 1 | 2 | 3;
+}
+
+/** Four crews, two semis and a final. The better seed is at home. */
+export interface Playoffs {
+  semis: [LeagueGame, LeagueGame];
+  /** Set once both semis are in. */
+  final?: LeagueGame;
 }
 
 export interface League {
@@ -146,10 +166,16 @@ export interface League {
   n: number;
   /** Last season's summary, waiting to be shown. */
   done?: SeasonEnd;
-  /** Best finish ever: place (0 = champion) and division. */
+  /** Best finish in the table ever: place (0 = top) and division. */
   best?: { place: number; div: number };
   /** Titles won, counted per division. */
   cups?: number[];
+  /** The playoffs, from the minute the seventh round is in. */
+  po?: Playoffs;
+  /** Who's wearing the belt this week: whoever won it last week, 'mine' if that's you. */
+  belt?: string;
+  /** The division it was won in, when that isn't this one. */
+  beltDiv?: number;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -166,12 +192,15 @@ export function daysLeft(d = new Date()): number {
   return 7 - ((d.getDay() + 6) % 7);
 }
 
-export function newLeague(week: string, div: number, salt: string, prev?: League): League {
+export function newLeague(week: string, div: number, salt: string, prev?: League, holder?: { id: string; div: number }): League {
   const r = mulberry(hash(`${week}:${div}:${salt}`));
   // seven crews from a window of the city that slides up with the division
   const pool = TEAMS.slice().sort((x, y) => teamOverall(x) - teamOverall(y));
   const lo = Math.max(0, Math.min(div, pool.length - 7));
   const pick = pool.slice(lo, lo + 7).map((t) => t.id);
+  // whoever has the belt is in it with you, wherever you've gone (the weakest of them makes way)
+  if (holder && holder.id !== 'mine' && !pick.includes(holder.id) && teamById(holder.id)) pick[0] = holder.id;
+  const belt = holder?.id || pick[6];
   for (let i = pick.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
     [pick[i], pick[j]] = [pick[j], pick[i]];
@@ -190,7 +219,7 @@ export function newLeague(week: string, div: number, salt: string, prev?: League
     rounds.push(g);
     ring.splice(1, 0, ring.pop()!);
   }
-  return { week, div, ids, rounds, played: 0, day: '', n: prev?.n ?? 0, best: prev?.best, cups: prev?.cups };
+  return { week, div, ids, rounds, played: 0, day: '', n: prev?.n ?? 0, best: prev?.best, cups: prev?.cups, belt, beltDiv: holder?.div };
 }
 
 /** Your game in round k. */
@@ -230,7 +259,7 @@ export function simScore(r: () => number, oa: number, ob: number): { s: [number,
   return { s: [a, b], ot };
 }
 
-/** Your game in the current round is final: write it in and settle the rest of the round. */
+/** Your game in the current round is final: write it in and settle the rest of the round. After the last one, the playoffs are on. */
 export function recordRound(L: League, mine: number, theirs: number, ot: boolean, crewOvr: number, salt: string) {
   const k = L.played;
   if (k >= L.rounds.length) return;
@@ -246,6 +275,7 @@ export function recordRound(L: League, mine: number, theirs: number, ot: boolean
     }
   }
   L.played++;
+  openPlayoffs(L, crewOvr, salt);
 }
 
 export interface Row {
@@ -286,6 +316,85 @@ export function standings(L: League): Row[] {
   return rows.sort((x, y) => y.pts - x.pts || y.gf - y.ga - (x.gf - x.ga) || y.gf - x.gf || x.i - y.i);
 }
 
+// ---------------------------------------------------------------- the playoffs
+
+/** Who won it (an index into the league's crews), or -1 if it hasn't been played. */
+export const wonBy = (g?: LeagueGame) => (g?.s ? (g.s[0] > g.s[1] ? g.a : g.b) : -1);
+const mineIn = (g: LeagueGame) => g.a === 0 || g.b === 0;
+
+/** Draw the semis once the table's settled. Not in the top four: they get on with it without you. */
+export function openPlayoffs(L: League, crewOvr: number, salt: string) {
+  if (L.po || L.played < L.rounds.length) return;
+  const q = standings(L).map((r) => r.i);
+  L.po = { semis: [{ a: q[0], b: q[3] }, { a: q[1], b: q[2] }] };
+  if (!L.po.semis.some(mineIn)) carryOn(L, crewOvr, salt);
+}
+
+/** Your playoff game, if there's one to play. */
+export function myPlayoff(L: League): { g: LeagueGame; final: boolean } | null {
+  const po = L.po;
+  if (!po) return null;
+  const semi = po.semis.find((g) => mineIn(g) && !g.s);
+  if (semi) return { g: semi, final: false };
+  return po.final && mineIn(po.final) && !po.final.s ? { g: po.final, final: true } : null;
+}
+
+/** Write a playoff score in. A title counts the moment it's won. */
+function put(L: League, g: LeagueGame, s: [number, number], ot: boolean) {
+  g.s = s;
+  g.ot = ot;
+  if (g === L.po!.final && wonBy(g) === 0) {
+    L.cups = DIVS.map((_, i) => L.cups?.[i] || 0);
+    L.cups[L.div]++;
+  }
+}
+
+/** Everything in the playoffs that isn't waiting on you: the other semi goes on while you play yours, and if you're out of it the
+ *  final does too. `all`: yours as well, without you (your crew a step slower). */
+function carryOn(L: League, crewOvr: number, salt: string, all = false) {
+  const po = L.po!;
+  if (!all && po.semis.some((g) => mineIn(g) && !g.s)) return;
+  const r = mulberry(hash(`${L.week}:po:${salt}`));
+  // (yours got this far, so they've always got a puncher's chance)
+  const str = (i: number, foe: number) => (i === 0 ? Math.max(crewOvr - 4, leagueOvr(L, foe, crewOvr) - 6) : leagueOvr(L, i, crewOvr));
+  const sim = (g: LeagueGame) => {
+    if (g.s || (mineIn(g) && !all)) return;
+    const x = simScore(r, str(g.a, g.b), str(g.b, g.a));
+    put(L, g, x.s, x.ot);
+  };
+  po.semis.forEach(sim);
+  if (!po.final) {
+    const seed = standings(L).map((x) => x.i);
+    const [a, b] = po.semis.map(wonBy).sort((x, y) => seed.indexOf(x) - seed.indexOf(y));
+    po.final = { a, b };
+  }
+  sim(po.final);
+}
+
+/** Your playoff game's over. */
+export function recordPlayoff(L: League, mine: number, theirs: number, ot: boolean, crewOvr: number, salt: string) {
+  const p = myPlayoff(L);
+  if (!p) return;
+  put(L, p.g, p.g.a === 0 ? [mine, theirs] : [theirs, mine], ot);
+  carryOn(L, crewOvr, salt);
+}
+
+/** How far you got: 0 not in them, 1 out in the semi, 2 beaten in the final, 3 the belt. While it's still going, how far you're sure of. */
+export function poRun(L: League): 0 | 1 | 2 | 3 {
+  const po = L.po;
+  if (!po || !po.semis.some(mineIn)) return 0;
+  if (!po.final || !mineIn(po.final)) return 1;
+  return wonBy(po.final) === 0 ? 3 : 2;
+}
+
+/** The crew that's won this week's belt, once somebody has. */
+export const champOf = (L: League): string | undefined => (L.po?.final?.s ? L.ids[wonBy(L.po.final)] : undefined);
+/** Who has a belt on right now, and which division's it is. */
+export function beltOf(L: League): { id: string; div: number } {
+  const c = champOf(L);
+  return c ? { id: c, div: L.div } : { id: L.belt!, div: L.beltDiv ?? L.div };
+}
+
 /** Close the season: games you never played are settled without you (your crew a step slower), then the table is final. */
 export function finishSeason(L: League, crewOvr: number, salt: string): SeasonEnd {
   while (L.played < L.rounds.length) {
@@ -295,23 +404,30 @@ export function finishSeason(L: League, crewOvr: number, salt: string): SeasonEn
     const x = simScore(r, crewOvr - 4, leagueOvr(L, opp, crewOvr));
     recordRound(L, x.s[0], x.s[1], x.ot, crewOvr, salt);
   }
+  openPlayoffs(L, crewOvr, salt);
+  carryOn(L, crewOvr, salt, true);
   const rows = standings(L);
   const place = rows.findIndex((x) => x.i === 0);
   const me = rows[place];
-  const move = place < UP && L.div < DIVS.length - 1 ? 1 : place >= DOWN && L.div > 0 ? -1 : 0;
-  return { week: L.week, div: L.div, place, prize: prizeFor(L.div, place), move, w: me.w, l: me.l + me.otl };
+  const run = poRun(L);
+  // the belt takes you up from wherever you finished
+  const move = (place < UP || run === 3) && L.div < DIVS.length - 1 ? 1 : place >= DOWN && L.div > 0 ? -1 : 0;
+  return { week: L.week, div: L.div, place, prize: prizeFor(L.div, place), move, w: me.w, l: me.l + me.otl, champ: champOf(L), run };
 }
 
 /** The league for this week: a fresh one the first time, and last week's closed out on the first visit after Monday. */
 export function rollLeague(L: League | undefined, crewOvr: number, salt: string, now = new Date()): { L: League; end?: SeasonEnd } {
   const week = weekKey(now);
   if (!L) return { L: newLeague(week, 0, salt) };
-  if (L.week === week) return { L };
+  if (L.week === week) {
+    // (a season from before there were playoffs, or a belt)
+    L.belt ||= L.ids.slice(1).sort((x, y) => teamOverall(teamById(y)!) - teamOverall(teamById(x)!))[0];
+    openPlayoffs(L, crewOvr, salt);
+    return { L };
+  }
   const end = finishSeason(L, crewOvr, salt);
   const best = !L.best || end.div > L.best.div || (end.div === L.best.div && end.place < L.best.place) ? { place: end.place, div: end.div } : L.best;
-  const cups = DIVS.map((_, i) => L.cups?.[i] || 0);
-  if (end.place === 0) cups[end.div]++;
-  const next = newLeague(week, Math.max(0, Math.min(DIVS.length - 1, L.div + end.move)), salt, { ...L, best, cups });
+  const next = newLeague(week, Math.max(0, Math.min(DIVS.length - 1, L.div + end.move)), salt, { ...L, best }, { id: end.champ!, div: end.div });
   next.n = L.n + 1;
   next.done = end;
   return { L: next, end };

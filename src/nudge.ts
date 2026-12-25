@@ -19,6 +19,8 @@ export interface NudgeFrom {
   /** Your crew, and whoever has your number. */
   crew: string;
   foe?: string;
+  /** There's a league playoff waiting on them: which, against who, and any time on the last day of the week. */
+  po?: { final: boolean; foe: string; last: number };
 }
 
 const H = 3600e3;
@@ -49,6 +51,8 @@ export function planNudges(q: NudgeFrom): Nudge[] {
     if (out.some((n) => new Date(n.at).toDateString() === day)) return;
     out.push({ id: 100 + out.length, at: t, title, body });
   };
+  // the week's nearly up and there's a playoff to play
+  if (q.po) add(at(q.po.last, 16), q.po.final ? 'THE FINAL’S TONIGHT' : 'THE SEMI’S TONIGHT', `${q.po.foe} are waiting. Leave it past midnight and it’s played without you.`);
   // a run of days on the line
   if (q.streak >= 2) add(at(q.now + (q.today ? DAY : 0), 18.5), `DAY ${q.streak + 1}`, 'One game keeps the streak alive. Rapid Fire takes a minute.');
   // the crate's in

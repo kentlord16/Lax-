@@ -78,6 +78,17 @@ describe('a shout when nobody’s playing', () => {
     expect(planNudges(from({ foe: 'Alley Rats' })).some((n) => n.title.includes('ALLEY RATS'))).toBe(true);
   });
 
+  it('says when a playoff’s about to be played without them', () => {
+    const last = at(15) + 2 * 24 * 3600e3;
+    const l = planNudges(from({ po: { final: true, foe: 'Midnight Shift', last } }));
+    const n = l.find((x) => x.title === 'THE FINAL’S TONIGHT')!;
+    expect(new Date(n.at).toDateString()).toBe(new Date(last).toDateString());
+    expect(n.title.length).toBeLessThan(32);
+    expect(n.body.length).toBeLessThan(80);
+    // (that day's gone: nothing to say)
+    expect(planNudges(from({ now: at(17), po: { final: false, foe: 'Ghosts', last: at(3) } })).some((x) => /SEMI/.test(x.title))).toBe(false);
+  });
+
   it('waits for morning', () => {
     expect(hour(civil(at(3)))).toBe(FROM);
     expect(hour(civil(at(23)))).toBe(FROM);

@@ -113,10 +113,9 @@ thing worth doing is playing ten games on a real device and adjusting.
    Fights and dares are solo only.
 4. **Native wrappers.** Capacitor config is here but the `android/` and `ios/` projects are not generated. STORE.md has
    the checklist, and the plugins the game already knows how to use.
-5. **Playoffs** for the weekly league (`src/league.ts`).
-6. **Line changes / fatigue / goalie pull**, delayed penalties, majors.
-7. **Man-down defence** is just man-to-man minus one.
-8. **Teams swap ends** each quarter (they don't, to keep "you attack right" simple).
+5. **Line changes / fatigue / goalie pull**, delayed penalties, majors.
+6. **Man-down defence** is just man-to-man minus one.
+7. **Teams swap ends** each quarter (they don't, to keep "you attack right" simple).
 
 ## On the floor: mechanics and where they live
 
@@ -177,7 +176,10 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **The Circuit**: `src/turf.ts` (ten blocks, three stars each, takings, the nightly raid) on the city map (`ui/citymap.ts`, `game/city3.ts`).
   Beat a crew for the first time and you pick one of theirs (`ui/poach.ts`).
 - **Block Party**: `src/party.ts`, two daft rules a night (`cfg.house`), the same for everybody.
-- **League** `src/league.ts`, **Cup** `src/cup.ts`, **Clutch Moments** `src/clutch.ts` (staged by `stageMoment` from a `Stage`; `o.judge` ends it).
+- **League** `src/league.ts`: seven rounds, then the top four play off for the division's belt (`League.po`). Whoever has it
+  (`League.belt`) is always one of next week's eight, and his captain wears it (`strapped` in `ui/game.ts`, `src/ui/belt.ts` for the
+  flat one). Whatever you don't get round to is played for you when the week turns.
+- **Cup** `src/cup.ts`, **Clutch Moments** `src/clutch.ts` (staged by `stageMoment` from a `Stage`; `o.judge` ends it).
 - **The Playbook**: `src/moves.ts` is eighteen moves, each a script that does it live and then watches you do it. `src/coach.ts` picks one
   worth working on out of the game you've just played.
 - **Weather**: `src/weather.ts`. Every floor without a roof has a forecast that turns every three hours, the same for everybody; runs,

@@ -22,7 +22,7 @@ import { MOVES } from './moves';
 import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from './rapid';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
-import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
+import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
 import { ROUGH, SKIES, SKY_IDS, type Sky, skyPay } from './weather';
 import type { Trait } from './sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
@@ -486,6 +486,17 @@ export interface Payout {
   me?: MyNight;
   /** First win in this kind of weather: it can be called up in Play Now from here on. */
   sky?: Sky;
+  /** A league game: what it did to the week. */
+  league?: LeagueGain;
+}
+
+export interface LeagueGain {
+  /** It was a playoff. */
+  po?: 'semi' | 'final';
+  /** The belt: taken off somebody, held on to, or gone. */
+  belt?: 'won' | 'kept' | 'lost';
+  /** That was the seventh: where you finished (0 is the top). */
+  seed?: number;
 }
 
 export interface PassGain {
@@ -800,16 +811,37 @@ function betLines(lines: [string, number][], won: boolean, kind: Kind, x: Settle
   else lines.push(['SIDE BET LOST', -stake]);
 }
 
-/** A league game: write the score into this week's table and settle the rest of the round. */
-function leagueLines(lines: [string, number][], r: MatchResult) {
+/** A league game: write the score into this week's table, or its playoffs, and settle whatever else was on that night. */
+function leagueLines(lines: [string, number][], r: MatchResult): LeagueGain | undefined {
   const L = save.league;
   if (!L) return;
-  recordRound(L, r.score[0], r.score[1], !!r.ot, teamOverall(save.crew), save.online.id);
+  const won = r.winner === 0;
+  const had = L.belt === 'mine';
+  const ovr = teamOverall(save.crew);
+  const g: LeagueGain = {};
+  const p = myPlayoff(L);
+  if (p) {
+    g.po = p.final ? 'final' : 'semi';
+    recordPlayoff(L, r.score[0], r.score[1], !!r.ot, ovr, save.online.id);
+    if (won) lines.push([!p.final ? 'WON THE SEMI' : had ? 'KEPT THE BELT' : 'TOOK THE BELT', poPay(L.div, p.final)]);
+    if (won && p.final) {
+      g.belt = had ? 'kept' : 'won';
+      (save.bags ||= []).push(2);
+      award('belt');
+    } else if (had && !won) g.belt = 'lost';
+  } else {
+    const m = myGame(L);
+    recordRound(L, r.score[0], r.score[1], !!r.ot, ovr, save.online.id);
+    if (won && m && L.ids[m.a || m.b] === L.belt) lines.push(['BEAT THE CHAMPS', CHAMP_BONUS]);
+    if (won && had) lines.push(['CHAMPS’ PAY', BELT_PAY]);
+    if (L.po) g.seed = standings(L).findIndex((x) => x.i === 0);
+  }
   const day = dayKey();
   if (L.day !== day) {
     L.day = day;
     lines.push(['MATCHDAY BONUS', MATCHDAY]);
   }
+  return g;
 }
 
 /** Bank a finished game: cash, stats, bounties, ladder, league, bets and rivalries. */
@@ -841,7 +873,10 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     return { lines, total: amt, bounties: [], rep };
   }
   if (kind === 'online') lines.push([won ? 'ONLINE WIN' : 'ONLINE GAME', won ? 140 : 40]);
-  else if (kind === 'league') lines.push([won ? 'LEAGUE WIN' : r.ot ? 'SUDDEN DEATH POINT' : 'LEAGUE GAME', won ? 70 + diff * 40 : 25]);
+  else if (kind === 'league') {
+    const po = save.league && myPlayoff(save.league);
+    lines.push([won ? (po ? 'PLAYOFF WIN' : 'LEAGUE WIN') : po ? 'PLAYOFF GAME' : r.ot ? 'SUDDEN DEATH POINT' : 'LEAGUE GAME', won ? 70 + diff * 40 : 25]);
+  }
   else if (x.run) lines.push([won ? (x.run % 5 === 0 ? 'BEAT THE KING' : `WIN #${x.run}`) : 'TOUGH LOSS', won ? winPay(x.run) : 10]);
   else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
   else if (x.party) lines.push([won ? 'BLOCK PARTY WIN' : 'BLOCK PARTY', won ? 45 + diff * 25 : 15]);
@@ -850,7 +885,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   if (rough && !x.skyAsked) lines.push([SKIES[rough].won, skyPay(lines[0][1], rough)]);
   const newSky = rough && !(save.skies || []).includes(rough) ? rough : undefined;
   if (newSky) (save.skies ||= []).push(newSky);
-  if (kind === 'league') leagueLines(lines, r);
+  const league = kind === 'league' ? leagueLines(lines, r) : undefined;
   if (x.cup) cupLines(lines, r);
   const night = x.party ? partyLines(lines, r) : undefined;
   if (r.score[0] > 0 && !x.so && !x.run && !x.party) lines.push([`${r.score[0]} GOAL${r.score[0] > 1 ? 'S' : ''}`, r.score[0] * 5]);
@@ -902,7 +937,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   persist();
   // (there's something worth keeping in there now)
   holdOn();
-  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me, sky: newSky };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me, sky: newSky, league };
 }
 
 // ---------------------------------------------------------------- the map
@@ -1238,6 +1273,8 @@ export function currentLeague(): League {
   if (L !== save.league) {
     save.league = L;
     persist();
+    // (they won it without you: it still counts)
+    if (end?.run === 3) award('belt');
   }
   return L;
 }

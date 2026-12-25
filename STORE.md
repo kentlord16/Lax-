@@ -65,7 +65,7 @@ else has next. New today: real weather on every floor, and ten captains who won'
 >
 > TEN CREWS, ALL TALK. Every captain's got something to say, and he remembers how it went last time.
 >
-> And there's more: a weekly league with promotion, a knockout cup, clutch moments, a block party with new daft rules every
+> And there's more: a weekly league with playoffs for a title belt, a knockout cup, clutch moments, a block party with new daft rules every
 > night, dares from the stands, 3 on 3, shootouts, your goals as videos to send to your friends, and online games by a
 > four-letter code. Most of it plays with no signal at all.
 >
@@ -128,8 +128,8 @@ Winner Stays and the stickers. In a browser, or without the plugin, none of that
 | `rep` | REP | never |
 
 All five are whole numbers, the biggest on top. For the daily two pick a recurring one, a day long, starting at midnight where most
-of your players live. The forty stickers are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out all forty
-pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (825 of the 1,000 allowed).
+of your players live. The stickers, all forty-one, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
+the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (855 of the 1,000 allowed).
 
 **iPhone**: `npm i @bavrk/capacitor-game-center` (MIT; iOS 15 and up; as of December 2026 it's small and new, so read it through first,
 and it wants Capacitor 7 or 8: put `@8` after every `@capacitor/...` you install until it's caught up with 9). Then:

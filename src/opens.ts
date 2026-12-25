@@ -15,7 +15,7 @@ export const OPENS: Open[] = [
   { id: 'circuit', need: 1, name: 'THE CIRCUIT', d: 'Ten crews, ten blocks. Beat them on their own floor, take the block, and take one of their men with you.', c: '#4a9bff' },
   { id: 'rapid', need: 2, name: 'RAPID FIRE', d: 'Sixty seconds, one chance after another. Goals on the trot are worth up to five times as much.', c: '#ff5a3a' },
   { id: 'pass', need: 3, name: 'STREET PASS', d: 'Everything you play moves you up it. Thirty prizes a month, and you can’t buy a single one of them.', c: '#ffd34a' },
-  { id: 'league', need: 4, name: 'THE LEAGUE', d: 'Eight crews, seven rounds, and a new season every week. Finish in the top two and you go up.', c: '#3fe492' },
+  { id: 'league', need: 4, name: 'THE LEAGUE', d: 'Eight crews, seven rounds, then the top four play off for the belt. A new season every week.', c: '#3fe492' },
   { id: 'clutch', need: 5, name: 'CLUTCH MOMENTS', d: 'Down one, forty seconds left, your ball. Short, sharp, and three stars to be had in each of them.', c: '#ff4fb0' },
   { id: 'party', need: 6, name: 'BLOCK PARTY', d: 'Two daft rules, different ones every night. Beach balls. Bumper cars. Enormous heads.', c: '#c65bff' },
   { id: 'cup', need: 8, name: 'THE CUP', d: 'Eight crews, three rounds, one trophy. Level at the horn? Five shots each, then sudden death.', c: '#ffc93a' },

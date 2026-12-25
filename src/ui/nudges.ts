@@ -1,5 +1,5 @@
 // Keeping the phone up to date with what's worth a shout (../nudge plans them, ../shell hands them over), and asking first.
-import { dayKey } from '../league';
+import { dayKey, daysLeft, myPlayoff } from '../league';
 import { TEAMS } from '../data/teams';
 import { planNudges } from '../nudge';
 import { goodTime, type Moment } from '../rate';
@@ -10,6 +10,8 @@ import { h, modal, toast } from './dom';
 const plan = () => {
   const d = dropState();
   const foe = nemesis();
+  const L = save.league;
+  const p = L && myPlayoff(L);
   return planNudges({
     now: Date.now(),
     crates: d.n,
@@ -18,6 +20,7 @@ const plan = () => {
     today: save.daily.day === dayKey(),
     crew: save.crew.name,
     foe: foe ? TEAMS.find((t) => t.id === foe.key)?.name : undefined,
+    po: p ? { final: p.final, foe: TEAMS.find((t) => t.id === L.ids[p.g.a || p.g.b])?.name || 'They', last: Date.now() + (daysLeft() - 1) * 24 * 3600e3 } : undefined,
   });
 };
 

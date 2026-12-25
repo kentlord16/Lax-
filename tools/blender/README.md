@@ -10,6 +10,7 @@ Everything is built procedurally in Blender (no hand-made or third-party assets)
 | `set.bin` | what stands round each floor: cars, brick blocks, a crane and a ship, pines, a train, a barn's insides | `street.py` |
 | `city.bin` | the city on the Circuit map | `city.py` |
 | `bag.bin` | the gear bag, fetched only when there's one to open | `append.py` (`bag.py`) |
+| `belt.bin` | the league belt, fetched only when somebody's wearing it | `append.py` (`belt.py`) |
 
 The game never waits for any of them. Until the players arrive (or on a card without WebGL2) they're drawn as simple
 tube-and-ball figures; the stands, the scenery and the map each have a plain version too.
@@ -131,8 +132,11 @@ The file (CLX4) is described at the top of `clx.py`.
 
 ```sh
 bl/bin/python tools/blender/append.py -- public/models/bag.bin bag     # about twenty seconds
+bl/bin/python tools/blender/append.py -- public/models/belt.bin belt   # the same
 ```
 
+- `prop_belt` / `prop_beltup` (`belt.py`): built flat, then bent, so it comes out buckled round a man and pulled tight between his
+  hands. The game colours the metals by division (`BELT_LOOK` in `src/game/cupshow.ts`) and the medal by whose it is.
 - `prop_bag` / `prop_bago` (`bag.py`): a duffel sewn from a tube of cloth, blown up and dropped on the floor by the cloth
   simulation so it slumps and creases where the straps and the zip hold it. The same points in the same order, zipped and
   open, so the game can pull it from one to the other. Painted with prop zones: body (1), webbing (2), lettering (3),

@@ -17,14 +17,14 @@ import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import type { RapidDare } from '../rapid';
-import { MATCHDAY, betOdds, dayKey, titles } from '../league';
+import { DIVS, MATCHDAY, beltOf, betOdds, dayKey, daysLeft, myPlayoff, titles } from '../league';
 import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, takeRapidDare, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, cut, h, ico, modal, mount, picker, roll, root, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, play, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
-import { leagueLine, leagueScreen } from './league';
+import { leagueLine, leagueScreen, leagueTeam } from './league';
 import { playSetup } from './quick';
 import { canInstall, install, installNudge } from './install';
 import { postBoards } from './boards';
@@ -201,7 +201,7 @@ export function mainMenu(floor?: Arena) {
           'button',
           { class: 'nextup-card ' + (next.cls || ''), onclick: () => (audio.unlock(), audio.play('confirm'), next.go()) },
           h('small', null, next.tag),
-          h('b', { class: next.title.length > 11 ? 'long' : '' }, next.title),
+          h('b', { class: next.title.length > 10 ? 'long' : '' }, next.title),
           h('span', null, next.sub),
           h('i', { class: 'go' }, '▶'),
         ),
@@ -217,6 +217,7 @@ export function mainMenu(floor?: Arena) {
           { class: 'plate', onclick: () => (audio.unlock(), audio.play('confirm'), save.made ? cardScreen(mainMenu, best, () => whoScreen(mainMenu, false)) : whoScreen(mainMenu, false)) },
           h('em', null, `#${star.num}`),
           h('b', null, shortName(star.name).toUpperCase()),
+          save.league?.belt === 'mine' ? h('small', { class: 'hbelt' }, `HAS THE ${DIVS[beltOf(save.league).div]} BELT`) : null,
           h('small', null, save.made ? `${overall(star)} OVR · ${careerOf(star).g} GOAL${careerOf(star).g === 1 ? '' : 'S'}` : 'IS THIS YOU? ✎'),
         ),
       ),
@@ -319,7 +320,7 @@ interface Next {
 }
 
 /** The one thing to do next: whatever is half done or about to run out, else a fresh run. */
-function nextThing(): Next {
+export function nextThing(): Next {
   const R = save.run;
   const cur = R?.cur;
   if (cur?.down) return { tag: 'WINNER STAYS', title: 'NOT DONE?', sub: `${cur.n} straight on the line`, go: runScreen, cls: 'warn' };
@@ -331,6 +332,11 @@ function nextThing(): Next {
   const nw = OPENS.find((o) => unseen(save.modes, o.id));
   if (nw) return { tag: `JUST OPENED · +$${LOOK_PAY}`, title: nw.name, sub: 'Come and have a look', go: () => visit(nw.id), cls: 'warn' };
   const L = save.league;
+  const po = L && myPlayoff(L);
+  if (po) {
+    const foe = leagueTeam(L.ids[po.g.a || po.g.b]).name;
+    return { tag: `${po.final ? 'FOR THE BELT' : 'LEAGUE PLAYOFFS'}${daysLeft() === 1 ? ' · ENDS TONIGHT' : ''}`, title: po.final ? 'THE FINAL' : 'YOUR SEMI', sub: `${foe}. Win or go home`, go: leagueScreen, cls: 'gold' };
+  }
   if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), sting(nextUp)), cls: 'warn' };
   if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOUR TIE IS UP', sub: cupLine(), go: cupScreen, cls: 'gold' };
   if (L && L.played > 0 && L.played < L.rounds.length && L.day !== dayKey()) return { tag: `MATCHDAY · +$${MATCHDAY}`, title: 'LEAGUE GAME', sub: leagueLine(), go: leagueScreen };
@@ -342,7 +348,8 @@ function nextThing(): Next {
 /** The league tile, lit up when today's matchday bonus is still on the table. */
 function leagueBtn() {
   const L = save.league;
-  return tile('league', 'LEAGUE', leagueLine(), () => visit('league'), L && L.played < L.rounds.length && L.day !== dayKey() ? `+$${MATCHDAY}` : '');
+  const po = L && myPlayoff(L);
+  return tile('league', 'LEAGUE', leagueLine(), () => visit('league'), po ? (po.final ? 'FINAL' : 'PLAYOFFS') : L && L.played < L.rounds.length && L.day !== dayKey() ? `+$${MATCHDAY}` : '');
 }
 
 /** Clutch Moments, flagged until the first one is played. */

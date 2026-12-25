@@ -20,7 +20,7 @@ import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
 import { BagShow } from './bagshow';
-import { CUP_LOOK, CupSet, CupShow } from './cupshow';
+import { CupSet, CupShow, getBelt, prizeLook } from './cupshow';
 import { Brawl } from './brawl';
 import { Fight } from './fight';
 import { Fx } from './fx';
@@ -123,8 +123,12 @@ export interface MatchOpts {
   rapid?: { run: Rapid; best: number; who?: string };
   /** After every frame's been drawn. */
   onFrame?: (dt: number) => void;
-  /** A cup final, and which cup: win it and your top scorer lifts it at the horn. */
-  trophy?: { name: string; lvl: number };
+  /** A cup final, and which cup: win it and your top scorer lifts it at the horn. (Or the league's, and it's a belt.) */
+  trophy?: { name: string; lvl: number; belt?: boolean };
+  /** What the first draw says, when there's more to it than a game: a line, and a smaller one. */
+  card?: [string, string];
+  /** The league belt, and which of the twelve has it on. */
+  belt?: { lvl: number; on: number };
   onPause?: () => void;
 }
 
@@ -300,6 +304,7 @@ export class Match {
     // rough out there: the first draw says so, and what it does
     const w = o.arena.wx && SKIES[o.arena.wx];
     if (w?.pay && !o.run && !o.party && !o.tips && !o.stage && !o.rapid && !o.school && o.mode !== 'demo') this.r.foCard = [skyName(o.arena), w.d.toUpperCase()];
+    if (o.card) this.r.foCard = o.card;
     if (o.party) {
       this.r.rules = o.party;
       this.r.gl?.setRules(o.party.map((q) => q.id));
@@ -320,9 +325,12 @@ export class Match {
       if (this.r.gl) {
         this.cups = this.r.gl.cups = new CupShow(this.fx, q.mode, q.lvl, q.holders);
         this.r.gl.cupLvl = q.lvl;
+        this.r.gl.strap = !!q.belt;
       }
       if (q.mode === 'lift') this.lift = { t: q.up ? 5 : 0.7, cap: o.hero.id, in: false, up: !!q.up, n: 0 };
     }
+    if (this.r.gl) this.r.gl.belt = o.belt ?? null;
+    if (o.belt || o.trophy?.belt || o.hero?.cups?.belt) void getBelt();
     if (o.hero?.bag !== undefined && this.r.gl) {
       this.bag = this.r.gl.bag = new BagShow(this.fx, o.hero.bag);
       this.camK = this.camTo = 0;
@@ -630,7 +638,8 @@ export class Match {
     q.t += dt;
     const at = (t: number) => was < t && q.t >= t;
     const T = o.teams[0];
-    const L = CUP_LOOK[gl?.cupLvl ?? o.trophy?.lvl ?? 2];
+    const belt = !!(o.trophy?.belt || o.hero?.cups?.belt);
+    const L = prizeLook(gl?.cupLvl ?? o.trophy?.lvl ?? 2, belt);
     if (!q.in) {
       q.in = true;
       this.crewIn(q.cap);
@@ -666,7 +675,7 @@ export class Match {
       this.skyT = this.t + 4.6;
       if (o.vibrate !== false) o.audio.buzz([80, 40, 80, 40, 160]);
       if (o.trophy) {
-        o.audio.say('Champions! Lift it up!', true);
+        o.audio.say(belt ? 'And the new champions! Hold it up!' : 'Champions! Lift it up!', true);
         fx.banner('CHAMPIONS!', `${o.trophy.name}  ·  ${T.abbr} ${this.s.score[0]} – ${this.s.score[1]} ${o.teams[1].abbr}`, '#ffd23f', T.c1, true, 5.4, true);
       }
     }
@@ -2769,10 +2778,13 @@ export class Match {
             this.hoist = best;
             this.lift = { t: 0, cap: best, in: false, up: false, n: 0 };
             this.liftFrom = this.t + 2.1;
-            if (this.r.gl) this.r.gl.cupLvl = this.o.trophy.lvl;
+            if (this.r.gl) {
+              this.r.gl.cupLvl = this.o.trophy.lvl;
+              this.r.gl.strap = !!this.o.trophy.belt;
+            }
             const hp = s.P[s.lastScorer >= 0 && s.lastScorer < 5 ? s.lastScorer : best];
             if (hp) fx.confetti(hp.x, hp.y, ['#ffd23f', '#fff3b0', '#ffffff', kits[0].c1], 140);
-            fx.banner("THAT'S THE CUP!", `${this.o.trophy.name}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
+            fx.banner(this.o.trophy.belt ? "THAT'S THE BELT!" : "THAT'S THE CUP!", `${this.o.trophy.name}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
             fx.flash = 0.6;
             fx.flashColor = '#ffe38a';
             fx.hype = 1;

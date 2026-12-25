@@ -78,6 +78,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'run5', name: 'KING SLAYER', text: 'Win five straight in WINNER STAYS and take the king down', cash: 100, test: () => false },
   { id: 'run10', name: 'NOBODY’S MOVING YOU', text: 'Ten straight in WINNER STAYS', cash: 250, test: () => false },
   { id: 'cup', name: 'NAME ON IT', text: 'Win the Street Cup, any of them', cash: 150, test: () => false },
+  { id: 'belt', name: 'AROUND YOUR WAIST', text: 'Win the league playoffs and take the belt', cash: 250, test: () => false },
   { id: 'rfgold', name: 'SIXTY SECONDS', text: 'Gold in RAPID FIRE', cash: 150, test: () => false },
   { id: 'rfrow', name: 'CAN’T MISS', text: 'Eleven on the trot in RAPID FIRE', cash: 150, test: () => false },
   { id: 'sky', name: 'ALL WEATHER', text: 'Win in the rain, the snow, the fog, the wind and a storm', cash: 250, test: () => false },

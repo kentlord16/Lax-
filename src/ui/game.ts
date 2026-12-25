@@ -32,11 +32,12 @@ import { starText } from '../turf';
 import { SKIES, skyName, under } from '../weather';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
-import { DIVS, ordinal, rankOf, standings } from '../league';
-import { Challenge, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
+import { CUT, DIVS, beltOf, champOf, myPlayoff, ordinal, rankOf, standings } from '../league';
+import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle } from '../store';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
-import { brag, btn, h, modal, mount, root, scr, seg, sting, toast } from './dom';
+import { beltPic } from './belt';
+import { brag, btn, h, ico, modal, mount, root, scr, seg, sting, toast } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, turfPanel } from './citymap';
 import { poachScreen } from './poach';
@@ -90,6 +91,8 @@ export interface Spec {
   night?: Night;
   /** The weather's one they asked for, not the forecast. */
   skyAsked?: boolean;
+  /** A league game that's a playoff. */
+  po?: 'semi' | 'final';
 }
 
 const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
@@ -297,14 +300,22 @@ export function cityStage(look: BlockLook[]): City | null {
 }
 
 let heroKey = '';
+/** Whoever has the league belt has it on when he's stood there: your captain, or one of theirs. */
+function strapped(a: TeamDef, b?: TeamDef): { lvl: number; on: number } | undefined {
+  const L = save.league;
+  if (!L?.belt) return;
+  const { id, div } = beltOf(L);
+  return a.id === id ? { lvl: div, on: capOf(a) } : b?.id === id ? { lvl: div, on: 6 + capOf(b) } : undefined;
+}
 /** One of a crew, close up on a floor: what the home screen and the results stand on. */
-function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet } = {}, foe?: TeamDef, set?: Moment) {
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; belt?: { lvl: number; on: number } } = {}, foe?: TeamDef, set?: Moment) {
   stopMatch();
   const cfg = defaultCfg();
   if (night) cfg.house = { ...night.big.house, ...night.small.house };
   cfg.human = [false, false];
   if (set?.three) cfg.three = true;
-  cur = new Match({ canvas, stage: set?.stage, teams: [t, foe ?? TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...x }, party: night && [night.big, night.small] });
+  const { belt, ...hero } = x;
+  cur = new Match({ canvas, belt, stage: set?.stage, teams: [t, foe ?? TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...hero }, party: night && [night.big, night.small] });
   heroKey = key;
   isDemo = true;
   cur.start();
@@ -326,8 +337,9 @@ export function soloStage(o: { id?: number; bag?: number; left: number; far?: nu
 export function heroStage(arena?: Arena) {
   const c = save.crew;
   const best = bestMan();
-  const key = JSON.stringify([c.c1, c.c2, c.abbr, c.cut, c.lid, c.roster[best], save.head, save.celly]);
-  if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', arena || anyFloor(), key);
+  const belt = strapped(c);
+  const key = JSON.stringify([c.c1, c.c2, c.abbr, c.cut, c.lid, c.roster[best], save.head, save.celly, belt]);
+  if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', arena || anyFloor(), key, undefined, { belt });
   return best;
 }
 /** Your best man out on tonight's floor, with tonight's rules done to him. */
@@ -348,8 +360,9 @@ export const heroJolt = (shake: number, flash: number) => {
 };
 /** Anybody from any crew, on any floor: who you're about to meet, or how a run ended. */
 export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number) {
-  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, arena.wx, left]);
-  if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left });
+  const belt = strapped(t);
+  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, arena.wx, left, belt]);
+  if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left, belt });
 }
 
 /** A clutch moment, held still the second before it starts. */
@@ -363,16 +376,16 @@ export function momentStage(m: Moment, left: number) {
 export const topMan = capOf;
 /** Two crews squared up on a floor, best man to best man. The match is handed back so the screen can change who's in it. */
 export function duoStage(a: TeamDef, b: TeamDef, arena: Arena, x: { left?: number; far?: number } = {}): Match {
-  heroOn({ ...a }, topMan(a), 'home', arena, '', undefined, { duo: topMan(b), ...x }, { ...b });
+  heroOn({ ...a }, topMan(a), 'home', arena, '', undefined, { duo: topMan(b), belt: strapped(a, b), ...x }, { ...b });
   return cur!;
 }
 
-/** The Street Cup: all four stood out on the floor, the one you're playing for next to your man, or a crew lifting it. The
- *  match is handed back so the screen can run it. */
-export function cupStage(mode: CupMode, o: { lvl: number; holders: string[]; left: number; team?: TeamDef; idx?: number; foe?: TeamDef; arena?: Arena; up?: boolean }): Match {
+/** The Street Cup: all four stood out on the floor, the one you're playing for next to your man, or a crew lifting it (or a
+ *  league belt). The match is handed back so the screen can run it. */
+export function cupStage(mode: CupMode, o: { lvl: number; holders: string[]; left: number; team?: TeamDef; idx?: number; foe?: TeamDef; arena?: Arena; up?: boolean; belt?: boolean }): Match {
   const t = o.team ?? save.crew;
-  const key = JSON.stringify(['cup', mode, mode === 'shelf' ? 0 : [o.lvl, o.idx, o.foe?.id, o.arena?.id, o.arena?.wx], t.id, t.c1, t.c2, t.abbr, o.holders]);
-  if (!(cur && isDemo && heroKey === key)) heroOn({ ...t }, o.idx ?? bestMan(), 'home', o.arena ?? anyFloor(), key, undefined, { left: o.left, cups: { mode, lvl: o.lvl, holders: o.holders, up: o.up } }, o.foe);
+  const key = JSON.stringify(['cup', mode, mode === 'shelf' ? 0 : [o.lvl, o.idx, o.foe?.id, o.arena?.id, o.arena?.wx, o.belt], t.id, t.c1, t.c2, t.abbr, o.holders]);
+  if (!(cur && isDemo && heroKey === key)) heroOn({ ...t }, o.idx ?? bestMan(), 'home', o.arena ?? anyFloor(), key, undefined, { left: o.left, cups: { mode, lvl: o.lvl, holders: o.holders, up: o.up, belt: o.belt } }, o.foe);
   return cur!;
 }
 
@@ -413,6 +426,15 @@ function seriesLine(spec: Spec): string {
   return r.w > r.l ? `YOU LEAD THE SERIES ${r.w}–${r.l}` : r.w < r.l ? `THEY LEAD THE SERIES ${r.l}–${r.w} · PAYBACK +$${paybackFor(rivalKey(spec).key)}` : `SERIES TIED ${r.w}–${r.l}`;
 }
 
+/** A league game with the belt in it somewhere: who has it, or that it's what they're playing for. */
+function leagueStake(spec: Spec) {
+  const L = save.league;
+  if (!L) return null;
+  const { id } = beltOf(L);
+  const t = spec.po === 'final' ? (id === 'mine' ? 'YOUR BELT IS ON THE LINE' : 'WINNER TAKES THE BELT') : id === spec.teams[1].id ? 'THEY HAVE THE BELT' : id === 'mine' ? 'YOU HAVE THE BELT' : spec.po ? 'WIN OR GO HOME' : '';
+  return t ? h('span', { class: 'strap' }, ico('belt'), t) : null;
+}
+
 /** The versus card, then the game. A rematch has seen the card: it only gets a beat of it. */
 export function play(spec: Spec, again = false) {
   stopMatch();
@@ -446,14 +468,17 @@ export function play(spec: Spec, again = false) {
       skyBadge(spec.arena, { pay: !spec.skyAsked && !spec.challenge }),
       spec.kind === 'cup' && save.cup
         ? `  ·  ${CUP_LEVELS[save.cup.lvl].name} ${ROUND_NAMES[save.cup.round]}  ·  LEVEL AT THE HORN GOES TO A SHOOTOUT`
-        : `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.raid ? `TURF WAR · ${DIFFS[spec.diff]}` : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
+        : spec.po && save.league
+          ? `  ·  ${DIVS[save.league.div]} ${spec.po === 'final' ? 'FINAL' : 'SEMIFINAL'}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`
+          : `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.raid ? `TURF WAR · ${DIFFS[spec.diff]}` : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
     ),
     h('div', { class: 'vtip' }, h('b', null, 'TIP'), h('span', null, TIPS[Math.floor(Math.random() * TIPS.length)]), spec.kind !== 'online' ? h('i', { class: 'tapgo' }, 'TAP TO PLAY ▶') : null),
     h(
       'div',
       { class: 'stakes' },
       spec.kind === 'circuit' ? h('div', { class: 'cjobs vjobs' }, starText(spec.stage ?? 0).map((x, k) => h('div', { class: blockStars(spec.stage ?? 0) & (1 << k) ? 'on' : '' }, h('i', null, '★'), x))) : h('span', null, seriesLine(spec)),
-      spec.kind === 'league' && save.league ? h('span', null, `${DIVS[save.league.div]} · ROUND ${save.league.played + 1}`) : null,
+      spec.kind === 'league' && save.league && !spec.po ? h('span', null, `${DIVS[save.league.div]} · ROUND ${save.league.played + 1}`) : null,
+      spec.kind === 'league' ? leagueStake(spec) : null,
       spec.bet ? h('span', { class: 'bet' }, spec.kind === 'online' ? `$${spec.bet} EACH · WINNER TAKES $${spec.bet * 2}` : `$${spec.bet} ON IT · A WIN PAYS +$${Math.round(spec.bet * (spec.odds ?? 1))}`) : null,
     ),
   );
@@ -515,7 +540,8 @@ export function begin(spec: Spec) {
     you: spec.shootout ? undefined : { i: myMan(), g: careerOf(save.crew.roster[myMan()]).g },
     job: spec.kind === 'circuit' ? { i: spec.stage ?? 0, had: !!(blockStars(spec.stage ?? 0) & 4) } : undefined,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
-    trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? { name: CUP_LEVELS[save.cup.lvl].name, lvl: save.cup.lvl } : undefined,
+    trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? { name: CUP_LEVELS[save.cup.lvl].name, lvl: save.cup.lvl } : spec.po === 'final' && save.league ? { name: DIVS[save.league.div], lvl: save.league.div, belt: true } : undefined,
+    card: spec.po && save.league ? (spec.po === 'final' ? ['THE FINAL', `THE ${DIVS[save.league.div]} BELT IS ON THE LINE`] : ['SEMIFINAL', 'WIN OR GO HOME']) : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
     ...mine(),
     fights: st.fights && !spec.night,
@@ -761,9 +787,10 @@ function postGame(r: MatchResult, spec: Spec) {
   // (you, if you were anywhere near it)
   const you = rank.find((x) => x.t === 0 && x.i === myMan());
   const star = you && you.sc > top.sc * 0.55 ? you : top;
-  // (or the whole crew with the cup, if that's what it was for)
-  const lift = spec.kind === 'cup' && won && save.cup?.champ === 'mine' ? save.cup.lvl : -1;
-  const him = () => (lift >= 0 ? void cupStage('lift', { lvl: lift, holders: [], left: 0, team: a, idx: star.i, arena: spec.arena, up: true }) : heroOn(a, star.i, won ? 'win' : 'loss', spec.arena));
+  // (or the whole crew with the cup, or the belt, if that's what it was for)
+  const strap = won && !!pay.league?.belt && !!save.league;
+  const lift = strap ? save.league!.div : spec.kind === 'cup' && won && save.cup?.champ === 'mine' ? save.cup.lvl : -1;
+  const him = () => (lift >= 0 ? void cupStage('lift', { lvl: lift, holders: [], left: 0, team: a, idx: star.i, arena: spec.arena, up: true, belt: strap }) : heroOn(a, star.i, won ? 'win' : 'loss', spec.arena, '', undefined, { belt: strapped(a) }));
   him();
   const row = tugRow(a, b);
   // what the game paid, and the rewarded offer under it: a broken streak back, or the winnings doubled
@@ -789,7 +816,8 @@ function postGame(r: MatchResult, spec: Spec) {
   const chLink = r.forfeit ? null : challengeFor(r, spec);
   const ts = r.ts;
   rateMoment({ won, streak: save.stats.streak, big: lift >= 0 || first });
-  const head = lift >= 0 ? 'CHAMPIONS!' : first ? 'THE BLOCK IS YOURS' : spec.raid && !r.forfeit ? (won ? 'HELD IT!' : 'THEY GOT IN') : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
+  const po = pay.league?.po;
+  const head = lift >= 0 ? (pay.league?.belt === 'kept' ? 'STILL THE CHAMPS!' : 'CHAMPIONS!') : po ? (won ? 'INTO THE FINAL' : po === 'final' ? 'BEATEN IN THE FINAL' : 'OUT IN THE SEMI') : first ? 'THE BLOCK IS YOURS' : spec.raid && !r.forfeit ? (won ? 'HELD IT!' : 'THEY GOT IN') : r.forfeit ? (won ? 'THEY WALKED OUT' : 'FORFEIT') : r.so ? (won ? 'WON THE SHOOTOUT' : 'LOST THE SHOOTOUT') : won ? (r.ot ? 'SUDDEN DEATH WIN' : 'YOU WIN') : r.ot ? 'LOST IN SUDDEN DEATH' : 'YOU LOSE';
   const next = () => {
     if (spec.kind === 'circuit') {
       if (first) poachScreen(b, () => sting(() => circuitScreen({ took: stage }), a.c1, b.c1));
@@ -803,7 +831,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const note = noteOn(r, (spec.qLen || 90) * 4);
   // one more game is the first thing to hand when there's nothing waiting to be collected
   const again = (spec.kind === 'quick' && !spec.warm) || (spec.kind === 'circuit' && !won);
-  const mode = spec.kind === 'league' ? 'LEAGUE' : spec.raid ? 'TURF WAR' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
+  const mode = po ? `LEAGUE ${po === 'final' ? 'FINAL' : 'SEMI'}` : spec.kind === 'league' ? 'LEAGUE' : spec.raid ? 'TURF WAR' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
   const el: HTMLElement = scr(
     'result' + (won ? ' won' : ' lost'),
     h(
@@ -830,6 +858,7 @@ function postGame(r: MatchResult, spec: Spec) {
         { class: 'rr' },
           spec.kind === 'online' || r.forfeit ? null : saysCard(b, partingFrom(b, mine), won ? '' : 'up'),
           soonPanel(),
+          pay.league ? leaguePanel(pay.league) : null,
           pay.turf ? turfPanel(pay.turf) : null,
           skyPanel(pay.sky),
           nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),
@@ -867,7 +896,7 @@ function postGame(r: MatchResult, spec: Spec) {
               )
             : null,
           pay.rep ? repPanel(pay.rep) : null,
-          spec.kind === 'league' ? leagueNote() : null,
+          spec.kind === 'league' && pay.league && !pay.league.po && pay.league.seed === undefined ? leagueNote() : null,
           h(
             'div',
             { class: 'panel' },
@@ -911,7 +940,7 @@ function postGame(r: MatchResult, spec: Spec) {
       }, 'ghost'),
       r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
       spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : again ? btn(spec.kind === 'circuit' ? 'CIRCUIT' : 'NEW GAME', brk(next)) : btn('RUN IT BACK', brk(() => play(spec, true))),
-      again ? btn(won ? 'RUN IT BACK ▶' : 'REMATCH ▶', brk(() => play(spec, true)), 'pri') : btn(first ? 'PICK YOUR RECRUIT' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
+      again ? btn(won ? 'RUN IT BACK ▶' : 'REMATCH ▶', brk(() => play(spec, true)), 'pri') : btn(first ? 'PICK YOUR RECRUIT' : (po === 'semi' && won) || (pay.league?.seed ?? 9) < CUT ? 'THE PLAYOFFS ▶' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
     ),
   );
   mount(el);
@@ -925,12 +954,26 @@ function bragLine(r: MatchResult, spec: Spec) {
   const [s0, s1] = r.score;
   const opp = spec.online ? spec.online.opp.name : spec.teams[1].name;
   const sd = r.ot ? ' in sudden death' : '';
+  if (spec.po === 'final' && r.winner === 0 && save.league) return `${DIVS[save.league.div]} champions: beat ${opp} ${s0}–${s1}${sd} in the Concrete Lax final. The belt's here if you want to come and get it.`;
   const where = spec.kind === 'league' && save.league ? ` (${DIVS[save.league.div]} league)` : spec.kind === 'online' ? ' online' : '';
   const head = r.winner === 0 ? `Beat ${opp} ${s0}–${s1}${sd}${where} in Concrete Lax.` : `Dropped one to ${opp} ${s0}–${s1}${sd}${where} in Concrete Lax. Running it back.`;
   return `${head} I'm ${rankOf(save.rep).label}. Think you can take me?`;
 }
 
 const money = (v: number) => (v < 0 ? `−$${-v}` : `+$${v}`);
+
+/** The table's settled, or a playoff is: who's left, and what that means for you. */
+function leaguePanel(g: LeagueGain) {
+  const L = save.league;
+  if (!L?.po || (!g.po && g.seed === undefined)) return null;
+  const p = myPlayoff(L);
+  const foe = p ? (L.ids[p.g.a || p.g.b] === 'mine' ? save.crew : TEAMS.find((t) => t.id === L.ids[p.g.a || p.g.b]) || TEAMS[0]) : null;
+  const champ = champOf(L);
+  const who = champ && champ !== 'mine' ? TEAMS.find((t) => t.id === champ) : null;
+  const head = g.seed !== undefined ? (g.seed < CUT ? `${ordinal(g.seed + 1)}: YOU’RE IN THE PLAYOFFS` : `${ordinal(g.seed + 1)}: MISSED THE CUT`) : g.belt === 'won' ? 'THE BELT IS YOURS' : g.belt === 'kept' ? 'THE BELT STAYS PUT' : p ? 'ONE GAME FROM THE BELT' : g.belt === 'lost' ? 'THE BELT’S GONE' : 'THAT’S YOUR WEEK';
+  const text = p && foe ? `${p.final ? 'The final' : 'The semi'}: ${foe.name}, ${teamOverall(foe)} OVR.` : champ === 'mine' ? (L.div < DIVS.length - 1 ? `It goes with you up to Division ${5 - (L.div + 1)} next week.` : 'It goes with you into next week. There’s nobody above you.') : who ? `${who.name} won it. They’ll be in with you next week, wearing it.` : '';
+  return h('div', { class: 'panel pores' + (champ === 'mine' || p ? ' yes' : '') }, h('h3', null, head), h('div', { class: 'porow' }, beltPic(L.div, champ ?? beltOf(L).id), h('p', null, text)));
+}
 
 /** League games: where that leaves you in the table. */
 function leagueNote() {

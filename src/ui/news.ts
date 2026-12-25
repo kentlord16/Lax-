@@ -1,11 +1,13 @@
 // WHAT'S NEW: a card with the latest on it, and a way straight into each.
 import { NEWS, type NewsItem } from '../data/news';
 import { audio } from '../game/audio';
+import { type OpenId, isOpen } from '../opens';
 import { persist, save } from '../store';
 import { h, ico, modal, sting } from './dom';
 import { ARENAS } from '../game/arenas';
 import { arenaUnlocked, mainMenu } from './menus';
 import { playSetup } from './quick';
+import { visit } from './opens';
 import { roughest } from './sky';
 import { playbook } from './playbook';
 import { rapidScreen } from './rapid';
@@ -15,6 +17,7 @@ const GO: Record<NewsItem['go'], () => void> = {
   rapid: () => sting(rapidScreen, '#ff4a3a'),
   you: () => whoScreen(mainMenu, false),
   book: () => playbook(),
+  league: () => visit('league'),
   quick: () => playSetup(roughest(ARENAS.filter(arenaUnlocked)) || undefined),
 };
 
@@ -38,7 +41,8 @@ export function newsCard(back: () => void = () => {}) {
       h(
         'div',
         { class: 'sxnews' },
-        NEWS.items.map((n) => {
+        // (nothing about anything they can't get at yet)
+        NEWS.items.filter((n) => (n.go !== 'league' && n.go !== 'rapid') || isOpen(save.modes, n.go as OpenId)).map((n) => {
           const b = h('button', {
             onclick: () => {
               audio.play('confirm');

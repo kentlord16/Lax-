@@ -4,7 +4,9 @@ import { audio } from '../game/audio';
 import { BETS, DAILY, DIVS, SeasonEnd, ordinal, rankOf, titles } from '../league';
 import { RepChange, bonusCash, save } from '../store';
 import { adOffer } from './adoffer';
+import { beltPic } from './belt';
 import { brag, h, modal, seg } from './dom';
+import { leagueTeam } from './league';
 
 /** Tier-coloured tag: ROOKIE III, CITY I, LEGEND. */
 export function rankBadge(rep: number, cls = '') {
@@ -93,7 +95,10 @@ export function dailyCard(d: { streak: number; reward: number }, then?: () => vo
 
 /** The week rolled over: where you finished and what it means. */
 export function seasonCard(e: SeasonEnd, then?: () => void) {
-  const head = e.place === 0 ? 'CHAMPIONS!' : e.move > 0 ? 'PROMOTED!' : e.move < 0 ? 'RELEGATED' : 'SEASON OVER';
+  // the belt's what makes a champion, not the table
+  const champ = e.run === 3;
+  const them = !champ && e.champ ? leagueTeam(e.champ).name : '';
+  const head = champ ? 'CHAMPIONS!' : e.move > 0 ? 'PROMOTED!' : e.move < 0 ? 'RELEGATED' : 'SEASON OVER';
   audio.play(e.move >= 0 && e.place < 4 ? 'win' : 'lose');
   modal(
     head,
@@ -101,21 +106,21 @@ export function seasonCard(e: SeasonEnd, then?: () => void) {
       h(
         'div',
         { class: 'season' },
-        h('div', { class: 'place' + (e.place === 0 ? ' gold' : '') }, ordinal(e.place + 1)),
+        champ ? h('div', { class: 'place gold strap' }, beltPic(e.div, 'mine')) : h('div', { class: 'place' + (e.place === 0 ? ' gold' : '') }, ordinal(e.place + 1)),
         h(
           'div',
           null,
           h('p', null, `You finished ${ordinal(e.place + 1)} of 8 in ${DIVS[e.div]}, ${e.w}–${e.l}.`),
           h('p', { class: e.move > 0 ? 'ok' : e.move < 0 ? 'err' : 'note' }, e.move > 0 ? `Up to ${DIVS[e.div + 1]} this week.` : e.move < 0 ? `Down to ${DIVS[e.div - 1]} this week. Win it back.` : `Another week in ${DIVS[e.div]}.`),
           e.prize ? h('p', null, 'Prize money: ', h('b', { style: 'color:var(--g)' }, `+$${e.prize}`)) : null,
-          e.place === 0 ? h('p', { class: 'ok' }, `Title #${titles(save.league)} goes in the trophy case.`) : null,
+          champ ? h('p', { class: 'ok' }, `Title #${titles(save.league)}. The belt’s yours to defend.`) : them ? h('p', null, `${them} won the playoffs${e.run === 2 ? ': they beat you in the final' : ''}. They’re back in with you, wearing the belt.`) : null,
         ),
       ),
     ],
     [
-      ...(e.place === 0 || e.move > 0
+      ...(champ || e.move > 0
         ? [['SHARE', () => {
-            brag(e.place === 0 ? `Won ${DIVS[e.div]} in Concrete Lax, ${e.w}–${e.l}. Come take the belt.` : `Promoted out of ${DIVS[e.div]} in Concrete Lax. ${DIVS[e.div + 1]} next.`);
+            brag(champ ? `Won ${DIVS[e.div]} in Concrete Lax, ${e.w}–${e.l}. Come take the belt.` : `Promoted out of ${DIVS[e.div]} in Concrete Lax. ${DIVS[e.div + 1]} next.`);
             then?.();
           }, 'ghost'] as [string, () => void, string]]
         : []),

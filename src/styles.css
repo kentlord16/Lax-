@@ -12316,3 +12316,249 @@ button.plate:active {
     font-size: 30px;
   }
 }
+
+/* ---------------------------------------------------------------- the league's playoffs, and the belt */
+.beltpic {
+  line-height: 0;
+}
+.beltpic svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+}
+.table em.blt {
+  padding: 0;
+  background: none;
+  color: var(--y);
+}
+.table em.blt .ic svg {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  margin: -4px 0;
+  vertical-align: -5px;
+}
+.lgleft .table td.nm {
+  white-space: nowrap;
+}
+.lgleft tr.cut td {
+  border-bottom: 1.5px dashed rgba(255, 225, 74, 0.6);
+}
+.legend .cutk {
+  color: var(--y);
+}
+.seg.lgtab {
+  align-self: flex-start;
+  flex-wrap: nowrap;
+}
+.seg.lgtab button {
+  padding: 3px 13px;
+  font-size: 12.5px;
+}
+.brk.two {
+  grid-template-columns: 1.08fr 1fr;
+}
+.brk.two .r1 .bc::before {
+  display: none;
+}
+.brk.two .bt {
+  position: relative;
+}
+.brk.two .bs {
+  gap: 7px;
+  padding: 5px 9px 5px 6px;
+}
+.brk.two .bs span {
+  font-size: 13.5px;
+}
+.brk.two .bs:not(.w):not(.l) span {
+  color: #e8eaf0;
+}
+.brk.two .bs b {
+  font-size: 18px;
+}
+.brk.two .seed {
+  width: 9px;
+  font-style: normal;
+  font-size: 11px;
+  color: #8d919c;
+}
+.brk.two .sdn {
+  position: absolute;
+  right: 6px;
+  bottom: -8px;
+  padding: 0 5px;
+  background: var(--r);
+  color: #fff;
+  font-size: 8.5px;
+  letter-spacing: 0.8px;
+}
+.brk.two .now {
+  --glow: var(--y);
+}
+.forit {
+  position: relative;
+}
+.forit .onit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: calc(50% + 42px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.forit .beltpic {
+  width: min(100%, 39vh, 340px);
+}
+.forit .who {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 44px);
+  text-align: center;
+  font: 400 11px var(--head);
+  letter-spacing: 0.8px;
+  color: var(--y);
+}
+.lgleft.po .note {
+  font-size: 12px;
+}
+.lgfoot .lgfor {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 7px);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 400 12.5px var(--head);
+  letter-spacing: 0.7px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+}
+.lgnext p .skyb {
+  margin-left: 7px;
+}
+.pox .lgnext > p:last-child {
+  margin-left: auto;
+  max-width: 200px;
+}
+.lgfor span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  background: var(--y);
+  color: #131417;
+  text-shadow: none;
+}
+.lgfor .ic svg,
+.stakes .strap .ic svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+.lgfor b {
+  padding: 2px 8px;
+  background: rgba(12, 13, 17, 0.82);
+  font-weight: 400;
+  color: var(--g);
+}
+.plate small.hbelt {
+  color: var(--y);
+}
+.stakes .strap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--y);
+}
+.porow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.porow .beltpic {
+  flex: 0 0 104px;
+}
+.porow p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #d0d3db;
+}
+.pores.yes h3 {
+  color: var(--y);
+}
+.season .place.strap {
+  width: 150px;
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .lgleft.po .note,
+  .legend {
+    font-size: 15px;
+  }
+  .seg.lgtab button {
+    padding: 6px 18px;
+    font-size: 17px;
+  }
+  .brk.two .bs {
+    padding: 11px 14px 11px 10px;
+  }
+  .brk.two .bs span {
+    font-size: 19px;
+    line-height: 24px;
+  }
+  .brk.two .bs b {
+    font-size: 27px;
+    line-height: 26px;
+  }
+  .brk.two .seed {
+    width: 14px;
+    font-size: 15px;
+  }
+  .brk.two .bs .cchip {
+    font-size: 16px;
+    padding: 4px 10px;
+  }
+  .brk.two .brc > small {
+    font-size: 14px;
+  }
+  .forit .onit {
+    bottom: calc(50% + 78px);
+  }
+  .forit .who {
+    top: calc(50% + 70px);
+    font-size: 16px;
+  }
+  .lgfoot .lgfor {
+    font-size: 18px;
+  }
+  .pox .lgnext > p:last-child {
+    max-width: 300px;
+  }
+  .lgfor .ic svg {
+    width: 24px;
+    height: 24px;
+  }
+  .porow .beltpic {
+    flex-basis: 150px;
+  }
+  .porow p {
+    font-size: 16px;
+  }
+}
+@media (max-width: 740px) {
+  .pox .lgfoot .btn.big {
+    padding-left: 11px;
+    padding-right: 11px;
+    font-size: 17px;
+  }
+  .pox .lgfoot .btn small {
+    display: none;
+  }
+}

@@ -1,7 +1,8 @@
 // The team photo: the lift, printed on card with who, what and when written on it, ready to send.
 import { CUP_LEVELS } from '../cup';
 import { audio } from '../game/audio';
-import { CUP_LOOK } from '../game/cupshow';
+import { prizeLook } from '../game/cupshow';
+import { DIVS } from '../league';
 import type { Match } from '../game/match';
 import { FONT, FONT2, lum, shade } from '../game/render';
 import type { TeamDef } from '../sim/types';
@@ -15,10 +16,11 @@ const PIC: [number, number] = [972, 778];
 /** Ink that reads on card: a pale crew's colour goes darker till it does. */
 const ink = (c: string) => (lum(c) > 0.62 ? shade(c, -0.45) : c);
 
-function print(pic: HTMLCanvasElement, crew: TeamDef, lvl: number, line: string): HTMLCanvasElement {
+function print(pic: HTMLCanvasElement, crew: TeamDef, lvl: number, line: string, belt = false): HTMLCanvasElement {
   const cv = h('canvas', { width: W, height: H });
   const g = cv.getContext('2d')!;
-  const L = CUP_LOOK[lvl];
+  const L = prizeLook(lvl, belt);
+  const what = belt ? `${DIVS[lvl]} CHAMPIONS` : `${CUP_LEVELS[lvl].name} CHAMPIONS`;
   g.fillStyle = '#f3efe4';
   g.fillRect(0, 0, W, H);
   // a bit of tooth to the card
@@ -54,8 +56,8 @@ function print(pic: HTMLCanvasElement, crew: TeamDef, lvl: number, line: string)
   };
   g.textBaseline = 'alphabetic';
   g.fillStyle = '#15161a';
-  fit(`${CUP_LEVELS[lvl].name} CHAMPIONS`, (px) => `italic ${px}px ${FONT}`, 118, PIC[0] - 8);
-  g.fillText(`${CUP_LEVELS[lvl].name} CHAMPIONS`, x, 972);
+  fit(what, (px) => `italic ${px}px ${FONT}`, 118, PIC[0] - 8);
+  g.fillText(what, x, 972);
   g.fillStyle = L.glow;
   g.fillRect(x, 996, PIC[0], 10);
   // the crew signs it
@@ -123,15 +125,16 @@ export async function picture(cv: HTMLCanvasElement, name: string, text: string,
   return { can, keep, send };
 }
 
-/** Everybody hold still. */
-export async function takePhoto(m: Match, crew: TeamDef, lvl: number, line: string) {
+/** Everybody hold still. `lvl` is which cup, or with `belt`, which division's. */
+export async function takePhoto(m: Match, crew: TeamDef, lvl: number, line: string, belt = false) {
   const pic = await m.photo(PIC[0], PIC[1]);
   if (!pic) return toast('NO CAMERA ON THIS DEVICE');
   audio.play('click');
   audio.play('pass', { rate: 0.6, vol: 0.5 });
-  const cv = print(pic, crew, lvl, line);
-  const name = `concrete-lax-${CUP_LEVELS[lvl].name.toLowerCase().replace(/[^a-z]+/g, '-')}.jpg`;
-  const { can, keep, send } = await picture(cv, name, `${crew.name}: ${CUP_LEVELS[lvl].name.toLowerCase()} champions. Come and take it off us.\nConcrete Lax ${shareUrl()}`);
+  const cv = print(pic, crew, lvl, line, belt);
+  const what = belt ? DIVS[lvl] : CUP_LEVELS[lvl].name;
+  const name = `concrete-lax-${what.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`;
+  const { can, keep, send } = await picture(cv, name, `${crew.name}: ${what.toLowerCase()} champions. Come and take it off us.\nConcrete Lax ${shareUrl()}`);
   const ov = h(
     'div',
     { class: 'over photo' },

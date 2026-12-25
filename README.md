@@ -18,7 +18,8 @@ loud, and a little mean.
 - **Quick Game** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
   rules, **3 ON 3** (three runners a side, gold balls worth two) or a **SHOOTOUT** (penalty shots in turn,
   five each, then sudden death)
-- **League**: a weekly table with promotion, matchday side bets and a REP ladder
+- **League**: a weekly table with promotion, matchday side bets and a REP ladder, and playoffs for a title belt: the top
+  four go through, and the winner's captain wears it into the next week, till somebody takes it off him
 - **Street Cup**: an eight-crew knockout at four levels. Three wins lifts it. A game level at the horn
   goes straight to a shootout, and the winner of the final hoists the cup on the floor and gets the photo
 - **Clutch Moments**: eighteen short, scripted late-game situations (down one with forty seconds left,
@@ -37,7 +38,7 @@ at a time over the first eight games.
 - **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
   dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
 - **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass**, **The Drop** every four hours,
-  forty **stickers** to earn. All of it by playing: nothing's for sale
+  forty-one **stickers** to earn. All of it by playing: nothing's for sale
 - **Your goals as videos**: pick one, pick how it's cut, send it
 
 **On the floor**

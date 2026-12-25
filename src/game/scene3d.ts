@@ -16,7 +16,7 @@ import { Fall, Motes, glow } from './motes3';
 import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, splat, tubeMan } from './partyfx';
 import { paintBall } from './gearfx';
 import { BAG_LOOK, BagShow } from './bagshow';
-import { CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, cupCols } from './cupshow';
+import { BELT_GRIP, BELT_K, BELT_MAT, CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, beltCols, cupCols, getBelt, peekBelt, prizeLook } from './cupshow';
 import { CATCH_T, FAKE_T, PASS_T, RIP_T, SCOOP_T, Stance, cradle, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, shield, soft, swat, windUp } from './stance';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
@@ -426,6 +426,10 @@ export class Scene3 {
   hoist = -1;
   cupLvl = 2;
   up = 1;
+  /** It's the league belt he's got, not a cup (cupLvl is then the division). */
+  strap = false;
+  /** The belt, and which of them has it on, when somebody's come out wearing it. */
+  belt: { lvl: number; on: number } | null = null;
   /** How each of the crew round him is taking it (0 arms up, 1 stick overhead, 2 on a knee), when it's a set piece. */
   styles: Record<number, number> | null = null;
   private liftAt = -1;
@@ -1968,13 +1972,15 @@ export class Scene3 {
     const Q = this.pose[p.id];
     const foC = s.phase === PH.FACEOFF && !p.gk && Math.hypot(p.x, p.y) < 5;
     // the cup over his head, both hands on the handles, pumping it to the crowd
-    const lift = this.hoist === p.id && s.phase === PH.FINAL && !down && !!this.mdl?.m.prop_cup;
+    const prize = this.strap ? peekBelt()?.prop_beltup : this.mdl?.m.prop_cup;
+    const lift = this.hoist === p.id && s.phase === PH.FINAL && !down && !!prize;
+    const grip = lift && this.strap ? BELT_GRIP : 1.35;
     if (lift) {
       // held to his chest till it goes up, a dip of the knees first, then pumping it
       const u = this.up;
       const pump = Math.abs(Math.sin(v.t * 3.2)) * Math.max(0, u * 4 - 3);
       const e = u * u * (3 - 2 * u);
-      B = [1.05 - 0.6 * e + Math.sin(e * Math.PI) * 0.45, 4.05 + 3.52 * e + pump * 0.26, -0.675 * h];
+      B = [1.05 - 0.6 * e + Math.sin(e * Math.PI) * 0.45, 4.05 + 3.52 * e + pump * 0.26, (-grip / 2) * h];
       d = [0, 0, h];
       crouch = 0.05 + (u >= 1 ? (1 - pump) * 0.1 : Math.sin(Math.min(1, u * 2.4) * Math.PI) * 0.3);
       lean = 0.06 - 0.16 * e;
@@ -2597,7 +2603,7 @@ export class Scene3 {
       const wide = p.gk ? 1.3 : 1.12 + fat;
       const deep = p.gk ? 1.3 : 1.02 + fat;
       let out = 0;
-      for (const t of [0, 1.35]) {
+      for (const t of [0, grip]) {
         const q = add(b0, sc(dn, t));
         const up = (q[1] - hipY) / 2.12;
         if (up < -0.3 || up > 1.08) continue;
@@ -2609,7 +2615,7 @@ export class Scene3 {
       b0[0] += fw[0] * out;
       b0[2] += fw[2] * out;
     }
-    const top = add(b0, sc(dn, 1.35));
+    const top = add(b0, sc(dn, grip));
     const hb = add(b0, sc(dn, p.gk ? 3.3 : 2.95));
     const hl = p.gk ? 1.3 : 1.0;
     const flat = norm(cross(dn, [dn[1], -dn[0], 0.3]));
@@ -2645,10 +2651,28 @@ export class Scene3 {
     const O: V3 = [p.x + off[0], off[1], p.y + off[2]];
     if (lift) {
       // no stick in the photo: the cup sits between his hands, handles in his gloves
-      const mid = add(b0, sc(dn, 0.675));
-      const k = 1.15;
-      // hands low on the handles, so the kerb clears his helmet
-      this.rigid(g, this.mdl!.m.prop_cup, [mid[0], mid[1] - (1.22 - this.up * 0.24) * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, O, cupCols(this.cupLvl, kit.c1), -1, CUP_MAT);
+      const mid = add(b0, sc(dn, grip / 2));
+      if (this.strap) {
+        // pulled tight between his fists, tipped down at everybody looking up at it
+        const a = 0.06 + this.up * 0.2;
+        const c = Math.cos(a) * BELT_K;
+        const q = Math.sin(a) * BELT_K;
+        this.rigid(g, prize, mid, [c, -q, 0], [q, c, 0], [0, 0, BELT_K], Wd, S, O, beltCols(this.cupLvl, kit.c1), -1, BELT_MAT);
+      } else {
+        // hands low on the handles, so the kerb clears his helmet
+        const k = 1.15;
+        this.rigid(g, prize, [mid[0], mid[1] - (1.22 - this.up * 0.24) * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, O, cupCols(this.cupLvl, kit.c1), -1, CUP_MAT);
+      }
+    }
+    if (this.belt?.on === p.id && !lift) {
+      const m = peekBelt()?.prop_belt;
+      if (m) {
+        // round his waist, over the jersey, going wherever his back does
+        const y = norm(sub(C, J.waist));
+        const z = square(side, y);
+        const f = 1 + heft * (heft > 0 ? 0.15 : 0.09);
+        this.rigid(g, m, add(J.waist, sc(y, 0.07)), sc(cross(y, z), f), y, sc(z, f), Wd, S, O, beltCols(this.belt.lvl, kit.c1), -1, BELT_MAT);
+      } else void getBelt();
     }
     this.pocket[p.id] = W(add(add(hb, sc(dn, hl * 0.6)), sc(Zf, cr3 ? -0.12 : 0)));
     if ((this.tracks || this.wetK) && dt > 0 && !v.replay) {
@@ -3986,8 +4010,8 @@ export class Scene3 {
     }
     if (this.hoist >= 0 && this.up > 0.9 && v.s.phase === PH.FINAL && v.P[this.hoist]) {
       const p = v.P[this.hoist];
-      const c = glow(CUP_LOOK[this.cupLvl].glow);
-      this.raysAt(M, G(p.x, p.y, 10.4), c, 13, 11, 0.12, t);
+      const c = glow(prizeLook(this.cupLvl, this.strap).glow);
+      this.raysAt(M, G(p.x, p.y, this.strap ? 9.2 : 10.4), c, 13, 11, 0.12, t);
     }
     const bag = this.bag;
     if (bag && bag.gone < 1 && bag.shut) {

@@ -2,6 +2,7 @@
 // Only where they are and how lit; scene3d.ts draws them, ui/cup.ts runs the screen.
 import type { Fx } from './fx';
 import { GLOSS, LIT, PLATE, RGBA, rgba } from './gl3';
+import { SkinMesh, loadModels } from './models';
 
 /** A plated trash can on a lump of kerb. The can, what's bolted to it, and the light that comes off it. */
 export const CUP_LOOK = [
@@ -19,6 +20,35 @@ export function cupCols(lvl: number, holder: string | null): RGBA[] {
   const L = CUP_LOOK[lvl] ?? CUP_LOOK[2];
   return [L.can, L.fit, '#17181c', holder ? '#f6f3ea' : '#6d7078', holder ?? '#34363d', '#8d8983', '#ffffff'].map((c) => rgba(c));
 }
+
+// ---------------------------------------------------------------- the league belt
+
+/** What each division's belt is made of: the plates, the fittings on them, the strap, and the light that comes off it. */
+export const BELT_LOOK = [
+  { can: '#7f8b98', fit: '#e4ebf2', strap: '#1b1c21', glow: '#a9d0f5' },
+  { can: '#d9804a', fit: '#eef2f6', strap: '#231913', glow: '#ff8a48' },
+  { can: '#d3dce6', fit: '#ffcf45', strap: '#15161a', glow: '#ffe9a0' },
+  { can: '#ffcf45', fit: '#f4f7fa', strap: '#101115', glow: '#ffc832' },
+  { can: '#3a3c48', fit: '#ffd257', strap: '#ece8dc', glow: '#ff5fb0' },
+];
+export const BELT_MAT = [PLATE, PLATE, LIT, LIT, GLOSS, LIT, LIT];
+export function beltCols(lvl: number, holder: string): RGBA[] {
+  const L = BELT_LOOK[lvl] ?? BELT_LOOK[0];
+  return [L.can, L.fit, L.strap, '#f6f3ea', holder, '#34363d', '#ffffff'].map((c) => rgba(c));
+}
+/** What's being lifted: one of the cups, or a belt. */
+export const prizeLook = (lvl: number, belt?: boolean) => (belt ? BELT_LOOK[lvl] : CUP_LOOK[lvl]) ?? CUP_LOOK[2];
+
+let strap: Promise<Record<string, SkinMesh> | null> | null = null;
+let straps: Record<string, SkinMesh> | null = null;
+/** The belt, buckled round a man (prop_belt) and pulled tight between his hands (prop_beltup). In a file of its own
+ *  (tools/blender/belt.py): only fetched once there's somebody to put it on. */
+export const getBelt = () => (strap ??= loadModels('models/belt.bin').then((m) => (straps = m?.m.prop_belt && m.m.prop_beltup ? m.m : null)));
+export const peekBelt = () => straps;
+/** How big it is over his head, and how far apart that puts his fists. */
+export const BELT_K = 1.2;
+export const BELT_GRIP = 2.6 * BELT_K;
+
 export const SPOOL_COLS = ['#8f959c', '#8f959c', '#15161a', '#ecebe4', '#8f959c', '#9a7146', '#ffffff'].map((c) => rgba(c));
 
 export interface StoodCup {
@@ -45,6 +75,8 @@ export interface CupSet {
   lvl: number;
   holders: (string | null)[];
   up?: boolean;
+  /** It's a belt they're lifting, and `lvl` is the division. */
+  belt?: boolean;
 }
 
 export class CupShow {

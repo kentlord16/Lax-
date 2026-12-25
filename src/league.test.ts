@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry } from './data/teams';
-import { BETS, DIVS, TIERS, betOdds, dailyStep, daysLeft, finishSeason, myGame, newLeague, rankOf, recordRound, repDelta, rollLeague, simScore, standings, titles, weekKey } from './league';
+import { BETS, CUT, DIVS, TIERS, beltOf, betOdds, champOf, dailyStep, daysLeft, finishSeason, myGame, myPlayoff, newLeague, poPay, poRun, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, simScore, standings, titles, weekKey, wonBy } from './league';
+import type { League } from './league';
 
 describe('ranks', () => {
   it('splits each tier into III, II, I and keeps legends counting', () => {
@@ -80,7 +81,7 @@ describe('league', () => {
     const end = finishSeason(L, 70, 'salt');
     expect(L.played).toBe(7);
     expect(end.w + end.l).toBe(7);
-    expect(end.move).toBe(end.place < 2 ? 1 : end.place >= 6 ? -1 : 0);
+    expect(end.move).toBe(end.place < 2 || end.run === 3 ? 1 : end.place >= 6 ? -1 : 0);
     // a crew that wins every game goes up
     const W = newLeague('2026-12-14', 0, 'salt');
     for (let k = 0; k < 7; k++) recordRound(W, 9, 1, false, 70, 'salt');
@@ -99,6 +100,7 @@ describe('league', () => {
     const { L } = rollLeague(undefined, 70, 's', mon);
     expect(L.week).toBe('2026-12-14');
     for (let k = 0; k < 7; k++) recordRound(L, 9, 0, false, 70, 's');
+    for (let k = 0; k < 2; k++) recordPlayoff(L, 5, 4, true, 70, 's');
     const same = rollLeague(L, 70, 's', new Date(2026, 11, 20, 23));
     expect(same.end).toBeUndefined();
     const next = rollLeague(L, 70, 's', new Date(2026, 11, 21, 8));
@@ -110,6 +112,9 @@ describe('league', () => {
     expect(next.L.best).toEqual({ place: 0, div: 0 });
     expect(next.L.cups).toEqual([1, 0, 0, 0, 0]);
     expect(titles(next.L)).toBe(1);
+    expect(next.end?.run).toBe(3);
+    // (last week's belt, on somebody who's gone up since)
+    expect(beltOf(next.L)).toEqual({ id: 'mine', div: 0 });
   });
 
   it('weeks start on Monday', () => {
@@ -132,6 +137,119 @@ describe('league', () => {
     expect(tot / 2000).toBeGreaterThan(9);
     expect(tot / 2000).toBeLessThan(18);
     expect(fav / 2000).toBeGreaterThan(0.6);
+  });
+});
+
+describe('the playoffs', () => {
+  const week = '2026-12-14';
+  /** All seven played, winning this many of them. */
+  const after = (wins: number, div = 0, salt = 'salt') => {
+    const L = newLeague(week, div, salt);
+    for (let k = 0; k < 7; k++) recordRound(L, k < wins ? 9 : 1, k < wins ? 1 : 9, false, 70, salt);
+    return L;
+  };
+  const place = (L: League) => standings(L).findIndex((r) => r.i === 0);
+
+  it('has nothing on until the table is settled, then first plays fourth and second plays third', () => {
+    const L = newLeague(week, 0, 'salt');
+    for (let k = 0; k < 6; k++) recordRound(L, 9, 1, false, 70, 'salt');
+    expect(L.po).toBeUndefined();
+    expect(myPlayoff(L)).toBeNull();
+    recordRound(L, 9, 1, false, 70, 'salt');
+    const q = standings(L).map((r) => r.i);
+    expect(L.po!.semis).toEqual([{ a: q[0], b: q[3] }, { a: q[1], b: q[2] }]);
+    expect(myPlayoff(L)!.final).toBe(false);
+    expect(champOf(L)).toBeUndefined();
+  });
+
+  it('two wins and the belt is yours: the title counts there and then, once', () => {
+    const L = after(7);
+    recordPlayoff(L, 6, 5, false, 70, 'salt');
+    // the other semi went on at the same time
+    expect(L.po!.semis.every((g) => !!g.s)).toBe(true);
+    expect(poRun(L)).toBe(2);
+    const p = myPlayoff(L)!;
+    expect(p.final).toBe(true);
+    // (the better seed's at home)
+    expect(p.g.a).toBe(0);
+    expect(p.g.b).toBe(wonBy(L.po!.semis[1]));
+    expect(titles(L)).toBe(0);
+    recordPlayoff(L, 3, 2, true, 70, 'salt');
+    expect(myPlayoff(L)).toBeNull();
+    expect(champOf(L)).toBe('mine');
+    expect(beltOf(L)).toEqual({ id: 'mine', div: 0 });
+    expect(titles(L)).toBe(1);
+    recordPlayoff(L, 9, 0, false, 70, 'salt');
+    const end = finishSeason(L, 70, 'salt');
+    expect(end.run).toBe(3);
+    expect(titles(L)).toBe(1);
+  });
+
+  it('goes on without you when you are out of it', () => {
+    const L = after(7);
+    recordPlayoff(L, 2, 6, false, 70, 'salt');
+    expect(poRun(L)).toBe(1);
+    expect(myPlayoff(L)).toBeNull();
+    expect(L.po!.final!.s).toBeTruthy();
+    expect(champOf(L)).not.toBe('mine');
+    expect(titles(L)).toBe(0);
+    // and it's all over by the time you look if you never made the four
+    const out = after(0);
+    expect(place(out)).toBeGreaterThanOrEqual(CUT);
+    expect(poRun(out)).toBe(0);
+    expect(champOf(out)).toBeTruthy();
+    expect(out.belt).toBeTruthy();
+  });
+
+  it('lets a crew that scraped in take it, and sends them up for it', () => {
+    let found = 0;
+    for (let i = 0; i < 40 && !found; i++) {
+      const L = after(4, 0, 'w' + i);
+      if (place(L) !== 2 && place(L) !== 3) continue;
+      found++;
+      recordPlayoff(L, 5, 4, false, 70, 'w' + i);
+      recordPlayoff(L, 5, 4, false, 70, 'w' + i);
+      const end = finishSeason(L, 70, 'w' + i);
+      expect(end.place).toBeGreaterThan(1);
+      expect(end.move).toBe(1);
+    }
+    expect(found).toBe(1);
+  });
+
+  it('settles what you never played, and puts whoever has the belt in with you next week', () => {
+    let mine = 0;
+    for (let i = 0; i < 150; i++) {
+      const L = after(7, i % 5, 'x' + i);
+      const { L: next, end } = rollLeague(L, 70, 'x' + i, new Date(2026, 11, 21, 8));
+      expect(end!.champ).toBeTruthy();
+      expect(next.belt).toBe(end!.champ);
+      expect(next.po).toBeUndefined();
+      expect(new Set(next.ids).size).toBe(8);
+      if (end!.champ === 'mine') mine++;
+      expect(next.ids).toContain(next.belt);
+      expect(titles(next)).toBe(end!.run === 3 ? 1 : 0);
+    }
+    expect(mine).toBeGreaterThan(0);
+    expect(mine).toBeLessThan(40);
+  });
+
+  it('somebody has the belt before anybody has won it, and seasons from before it catch up', () => {
+    const L = after(5);
+    expect(L.ids.slice(1)).toContain(L.belt);
+    const old = JSON.parse(JSON.stringify(L)) as League;
+    delete old.po;
+    delete old.belt;
+    const { L: now, end } = rollLeague(old, 70, 'salt', new Date(2026, 11, 18));
+    expect(end).toBeUndefined();
+    expect(now.belt).toBe(L.belt);
+    expect(now.po).toEqual(L.po);
+  });
+
+  it('pays more for the final, and more the higher up you are', () => {
+    for (let d = 0; d < DIVS.length; d++) {
+      expect(poPay(d, true)).toBeGreaterThan(poPay(d, false));
+      if (d) expect(poPay(d, true)).toBeGreaterThan(poPay(d - 1, true));
+    }
   });
 });
 

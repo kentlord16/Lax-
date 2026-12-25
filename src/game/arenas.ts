@@ -1,5 +1,5 @@
 // Venues. Each one is a palette plus a few procedural painters, so there are
-// no image assets to ship. Opus/art pass: these are the knobs to turn.
+// no image assets to ship: these are the knobs to turn.
 import { HL, HW } from '../sim/types';
 import { mulberry } from '../data/teams';
 import type { Sky } from '../weather';
