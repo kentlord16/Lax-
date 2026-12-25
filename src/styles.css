@@ -4332,10 +4332,11 @@ input.codein {
   margin-top: 4px;
 }
 .nfoot .npay {
-  font: 400 14px var(--head);
+  font: 400 clamp(11.5px, 1.75vw, 14px) / 1.15 var(--head);
   color: var(--g);
   flex: 1;
   text-align: right;
+  white-space: nowrap;
 }
 .nextup.king {
   background:
@@ -12010,4 +12011,207 @@ button.plate:active {
 }
 .cupnext .skyb {
   overflow: visible;
+}
+
+/* ---- ways to play that open up one at a time ---- */
+.slot {
+  display: contents;
+}
+.tile.shut {
+  border-top: 3px dashed color-mix(in srgb, var(--rc) 65%, transparent);
+  background: rgba(14, 15, 19, 0.62);
+}
+.tile.shut b {
+  color: #9aa0ab;
+}
+.tile.shut .ic {
+  color: var(--rc);
+}
+.tile.shut small {
+  color: color-mix(in srgb, var(--rc) 70%, #fff);
+}
+.tile.shut.pop {
+  animation: shutpop 0.5s ease-in both;
+}
+@keyframes shutpop {
+  0%,
+  40% {
+    transform: none;
+  }
+  10%,
+  30% {
+    transform: rotate(-2.5deg) translateX(-3px);
+  }
+  20%,
+  38% {
+    transform: rotate(2.5deg) translateX(3px);
+  }
+  60% {
+    transform: translateY(-9px) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(40px) scale(0.8);
+    opacity: 0;
+  }
+}
+.tile.just,
+.slot > .just {
+  animation: modeland 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes modeland {
+  0% {
+    transform: translateY(-70px) scale(1.7);
+    opacity: 0;
+  }
+  45% {
+    transform: none;
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.95);
+    filter: brightness(2.4);
+  }
+  100% {
+    box-shadow: 0 0 0 26px rgba(255, 255, 255, 0);
+    filter: none;
+  }
+}
+.tile .pip.new {
+  background: var(--y);
+}
+/* the card that says what it is */
+.over.opener {
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--rc) 30%, rgba(8, 8, 10, 0.86)), rgba(8, 8, 10, 0.9) 70%);
+}
+.opn {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  width: min(760px, 95vw);
+  background: #131418;
+  box-shadow:
+    0 0 0 3px var(--rc),
+    12px 12px 0 rgba(0, 0, 0, 0.5);
+  animation: opnin 0.42s cubic-bezier(0.2, 1.25, 0.4, 1) both;
+}
+@keyframes opnin {
+  from {
+    transform: scale(0.72) rotate(-4deg);
+    opacity: 0;
+  }
+}
+.opic {
+  --cut: 100%;
+  position: relative;
+  min-height: clamp(190px, 58vh, 330px);
+}
+.opic .part {
+  clip-path: inset(-60px 0 0 0);
+}
+.optx {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px 20px 16px 18px;
+}
+.optx::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  left: -16px;
+  top: 0;
+  bottom: 0;
+  width: 32px;
+  background: #131418;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%, 46% 0);
+}
+.optx > * {
+  position: relative;
+  z-index: 4;
+}
+.optx small {
+  font: 400 12px var(--head);
+  letter-spacing: 1.6px;
+  color: #131418;
+  background: var(--rc);
+  padding: 2px 8px 1px;
+  transform: skewX(-12deg);
+}
+.optx h2 {
+  margin: 4px 0 0;
+  font: italic 400 clamp(28px, 10.5vh, 50px) / 0.98 var(--head);
+  color: #fff;
+}
+.optx p {
+  margin: 4px 0 10px;
+  font-size: clamp(12.5px, 3.7vh, 16px);
+  line-height: 1.4;
+  color: #cfd2d8;
+}
+.optx .foot {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+.optx .btn small {
+  all: unset;
+  display: block;
+  font: 600 10.5px/1.1 Inter, system-ui, sans-serif;
+  opacity: 0.75;
+}
+.opener.shut .opic .part {
+  filter: grayscale(0.9) brightness(0.5);
+}
+.oplock {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  color: var(--rc);
+}
+.oplock .ic {
+  width: 62px;
+  height: 62px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.8));
+}
+/* after a game: what the next one opens */
+.opsoon {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-left: 4px solid var(--rc);
+}
+.opsoon .ic {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: var(--rc);
+}
+.opsoon small {
+  display: block;
+  font: 400 10.5px var(--head);
+  letter-spacing: 1px;
+  color: var(--dim);
+}
+.opsoon b {
+  font: italic 400 19px/1.1 var(--head);
+  color: #fff;
+}
+.opsoon.now {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--rc) 34%, #16171b), #16171b);
+}
+.opsoon.now small {
+  color: var(--rc);
+}
+@media (max-width: 720px) {
+  .nfoot {
+    gap: 8px;
+  }
+  .nfoot .btn.big {
+    padding-inline: 15px;
+    font-size: 21px;
+  }
 }

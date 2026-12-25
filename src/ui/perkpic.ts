@@ -700,7 +700,191 @@ const PICS: Record<string, Pic> = {
     },
     front: (g, r) => sparks(g, r, 125, 70, 14, 100, '#fffbe0', 2.6),
   },
+
+  // -------------------------------------------------------------- and one for each way to play
+  'm:circuit': {
+    act: ACTS.cradle, who: 'spd', c: ['#4a9bff', '#071a4e'],
+    back: (g, r) => {
+      // the city after dark, and a pin on every block
+      for (const [y, a, k] of [[118, 0.35, 0.8], [150, 0.72, 1]])
+        for (let x = -12 + r() * 8; x < 262; ) {
+          const w = (15 + r() * 21) * k;
+          const h = (30 + r() * 66) * k;
+          g.fillStyle = `rgba(4,10,40,${a})`;
+          g.fillRect(x, y - h, w, h + 40);
+          for (let j = 0; j < h / 8 - 1; j++)
+            for (let i = 0; i < w / 6 - 1; i++)
+              if (r() > 0.5) {
+                g.fillStyle = r() > 0.3 ? 'rgba(255,220,130,0.85)' : 'rgba(150,205,255,0.75)';
+                g.fillRect(x + 3 + i * 6, y - h + 5 + j * 8, 2.6, 3.6);
+              }
+          x += w + 1.5;
+        }
+      for (const [x, y, k, c] of [[42, 62, 1.25, '#ffe14a'], [202, 52, 1.7, '#ffe14a'], [232, 92, 1, '#ffffff'], [16, 98, 0.9, '#ffffff']] as const) pin(g, x, y, k, c);
+    },
+  },
+  'm:rapid': {
+    act: ACTS.shoot, who: 'sht', c: ['#ff5a3a', '#48040a'],
+    back: (g, r) => {
+      streaks(g, r, '#ffdca6', 24, -0.16, 6);
+      word(g, '60', 52, 60, 84, '#ffffff', -0.1, '#3a0306');
+    },
+    front: (g, r) => {
+      for (const [x, y, q] of [[228, 78, 7], [214, 34, 11], [176, 14, 6]] as const) {
+        streaks2(g, x, y, q * 7.4, q * 1.9, 2.72, ['rgba(255,190,60,0.85)', 'rgba(255,255,230,0.95)']);
+        ball(g, x, y, q);
+      }
+      sparks(g, r, 208, 38, 12, 34, '#ffe27a');
+    },
+  },
+  'm:pass': {
+    act: { ...ACTS.celly, to: [-0.36, 0] }, who: 'sht', c: ['#ffd84a', '#6b3a00'],
+    back: (g, r) => {
+      // up a step at a time, and something on every one of them
+      for (let i = 0; i < 6; i++) {
+        const x = -8 + i * 45;
+        const y = 140 - i * 21;
+        g.fillStyle = A('#4a2600', 0.55);
+        g.fillRect(x, y, 45, 200);
+        g.fillStyle = i < 3 ? '#fff6cf' : 'rgba(255,246,207,0.55)';
+        g.fillRect(x, y, 43, 5);
+        star(g, x + 21, y - 15, 11, i < 3 ? '#ffffff' : 'rgba(255,255,255,0.45)', 0.1 * (i - 2));
+      }
+      sparks(g, r, 60, 60, 10, 50, '#fff6cf');
+    },
+    front: (g, r) => paper(g, r, 16, 0.9),
+  },
+  'm:league': {
+    act: { ...ACTS.mean, face: 0.62, cam: [5.0, 12.6, -1.9], to: [-0.52, 0] }, who: 'tgh', c: ['#3fe492', '#04331f'],
+    back: (g) => {
+      // the table: two go up, and everybody else has to watch
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = i < 2 ? 'rgba(255,255,255,0.5)' : 'rgba(2,30,18,0.42)';
+        g.fillRect(-20, 6 + i * 18, 290, 15);
+      }
+      g.fillStyle = '#ffe14a';
+      g.fillRect(-20, 42, 290, 2.5);
+      g.save();
+      g.translate(125, 26);
+      g.fillStyle = '#ffffff';
+      g.fill(new Path2D('M0 -20 L20 0 H9 V17 H-9 V0 H-20 Z'));
+      g.restore();
+    },
+    foes: [{ act: { ...ACTS.mean, face: -0.62, cam: [5.0, 12.6, -1.9], to: [0, 0] }, at: [190, 75, 1] }],
+  },
+  'm:clutch': {
+    act: ACTS.dive, who: 'sht', c: ['#ff4fb0', '#33042f'],
+    back: (g) => {
+      // the clock on the wall, and there's nothing left on it
+      g.save();
+      g.translate(188, 62);
+      g.fillStyle = 'rgba(255,255,255,0.92)';
+      g.beginPath();
+      g.arc(0, 0, 54, 0, TAU);
+      g.fill();
+      g.fillStyle = 'rgba(255,60,120,0.9)';
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.arc(0, 0, 46, -Math.PI / 2 - 0.5, -Math.PI / 2);
+      g.fill();
+      g.strokeStyle = '#33042f';
+      g.lineCap = 'round';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU;
+        g.lineWidth = i % 3 ? 2 : 4;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 41, Math.sin(a) * 41);
+        g.lineTo(Math.cos(a) * 47, Math.sin(a) * 47);
+        g.stroke();
+      }
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(Math.cos(-Math.PI / 2 - 0.5) * 40, Math.sin(-Math.PI / 2 - 0.5) * 40);
+      g.moveTo(0, 0);
+      g.lineTo(0, -27);
+      g.stroke();
+      g.restore();
+    },
+    front: (g, r) => {
+      word(g, '0:03', 200, 126, 40, '#ffffff', -0.08, '#33042f');
+      sparks(g, r, 60, 44, 9, 34, '#ffd6ec');
+    },
+  },
+  'm:party': {
+    act: { ...ACTS.celly, cam: [5.7, 14.2, -2.8], mad: -0.6 }, who: 'spd', c: ['#c65bff', '#1d0a5c'],
+    back: (g, r) => {
+      ['#ff4a6a', '#ff9a2a', '#ffe14a', '#4ade80', '#3fb8ff', '#a86bff'].forEach((c, i) => {
+        g.strokeStyle = A(c, 0.92);
+        g.lineWidth = 12.5;
+        g.beginPath();
+        g.arc(125, 158, 146 - i * 12, Math.PI, TAU);
+        g.stroke();
+      });
+      for (let i = 0; i < 9; i++) glow(g, r() * 250, r() * 60, 7 + r() * 8, '#fff2b0', 0.9);
+    },
+    front: (g, r) => paper(g, r, 46, 1.1),
+  },
+  'm:cup': {
+    act: { ...ACTS.fist, to: [-0.42, 0] }, who: 'tgh', c: ['#ffc93a', '#5a2c00'],
+    back: (g, r) => {
+      glow(g, 184, 62, 92, '#fffbe0', 0.95);
+      g.save();
+      g.translate(184, 74);
+      g.scale(1.2, 1.2);
+      g.lineWidth = 7;
+      g.strokeStyle = '#e59a12';
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.ellipse(s * 25, -30, 13, 17, s * 0.2, 0, TAU);
+        g.stroke();
+      }
+      const m = g.createLinearGradient(-26, 0, 26, 0);
+      m.addColorStop(0, '#f0a51c');
+      m.addColorStop(0.36, '#fff2b8');
+      m.addColorStop(0.62, '#ffc93a');
+      m.addColorStop(1, '#b8690a');
+      g.fillStyle = m;
+      g.fill(new Path2D('M-27 -56 H27 C27 -22 20 -6 6 0 L6 18 H-6 L-6 0 C-20 -6 -27 -22 -27 -56 Z'));
+      g.fillRect(-30, -60, 60, 7);
+      g.fillRect(-15, 16, 30, 7);
+      g.fillStyle = '#3b2410';
+      g.fillRect(-23, 23, 46, 17);
+      star(g, 0, -32, 13, '#ffffff', 0);
+      g.restore();
+      sparks(g, r, 184, 40, 12, 66, '#ffffff', 2.6);
+    },
+    front: (g, r) => paper(g, r, 20, 1),
+  },
 };
+
+/** You are here. */
+function pin(g: G, x: number, y: number, k: number, c: string) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(0, 1, 7, 2.6, 0, 0, TAU);
+  g.fill();
+  g.fillStyle = c;
+  g.fill(new Path2D('M0 0C-3 -8 -11 -12 -11 -21A11 11 0 1 1 11 -21C11 -12 3 -8 0 0Z'));
+  g.fillStyle = '#071a4e';
+  g.beginPath();
+  g.arc(0, -21, 4.6, 0, TAU);
+  g.fill();
+  g.restore();
+}
+function star(g: G, x: number, y: number, r: number, c: string, a: number) {
+  g.fillStyle = c;
+  g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const q = a - Math.PI / 2 + (i / 10) * TAU;
+    const R = i % 2 ? r * 0.45 : r;
+    g.lineTo(x + Math.cos(q) * R, y + Math.sin(q) * R);
+  }
+  g.fill();
+}
 
 /** A tail with a head on it, pointing back along `a`. */
 function streaks2(g: G, x: number, y: number, l: number, w: number, a: number, cols: string[]) {

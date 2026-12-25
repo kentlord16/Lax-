@@ -17,10 +17,10 @@ import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import type { RapidDare } from '../rapid';
 import { MATCHDAY, betOdds, dayKey, titles } from '../league';
-import { Challenge, TRAIT_MAX, challenge, rapidDare, rapidToday, takeRapidDare, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, takeRapidDare, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
-import { btn, cut, h, ico, modal, mount, picker, roll, scr, seg, sting, toast, topBar } from './dom';
-import { DIFFS, beginSchool, challengeModal, cityStage, heroShow, heroStage, play, startDemo } from './game';
+import { btn, cut, h, ico, modal, mount, picker, roll, root, scr, seg, sting, toast, topBar } from './dom';
+import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, play, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
 import { leagueLine, leagueScreen } from './league';
@@ -34,6 +34,8 @@ import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 import { applySettings, goFull, settingsScreen } from './settings';
 import { newsCard, newsDue } from './news';
+import { LOOK_PAY, OPENS, type Open, type OpenId, dueOpen, isOpen, nextOpen, unseen } from '../opens';
+import { openCard, shutCard, visit } from './opens';
 import { faceOf, helloFrom } from './says';
 import { roughest } from './sky';
 import { SKIES, skyName } from '../weather';
@@ -123,6 +125,49 @@ export function mainMenu(floor?: Arena) {
   const star = c.roster[best];
   const next = nextThing();
   const nem = nemesisRow();
+  const row = h('div', { class: 'tiles' });
+  const pass = h('div', { class: 'slot' });
+  const party = h('div', { class: 'slot' });
+  const has = (id: OpenId) => isOpen(save.modes, id);
+  /** Everything that's open, and the one that's next. `just` has only now arrived. */
+  const fill = (just?: OpenId) => {
+    const T: [string, number, () => HTMLElement][] = [
+      ['stays', 1.28, () => tile('stays', 'WINNER STAYS', runLine(), () => sting(runScreen), dailyOpen() && save.run ? 'DAILY' : '')],
+      ['league', 0.95, leagueBtn],
+      ['circuit', 0.98, () => tile('circuit', 'CIRCUIT', circuitLine()[0], () => visit('circuit'), circuitLine()[1])],
+      ['rapid', 1.12, () => tile('rapid', 'RAPID FIRE', rapidLine(), () => visit('rapid'), rapidToday().played ? '' : 'TODAY')],
+      ['clutch', 0.95, clutchBtn],
+      ['cup', 0.82, () => tile('cup', 'CUP', cupLine(), () => visit('cup'), save.cup && myTie(save.cup) ? 'YOUR TIE' : '')],
+      ['online', 0.95, onlineBtn],
+      ['crew', 1.02, crewBtn],
+    ];
+    const gated = (id: string) => OPENS.some((o) => o.id === id);
+    const on = T.filter(([id]) => !gated(id) || has(id as OpenId));
+    const els = on.map(([id, , f]) => {
+      const e = f();
+      if (id === just) e.classList.add('just');
+      if (gated(id) && unseen(save.modes, id as OpenId)) {
+        const pip = e.querySelector('.pip') || e.appendChild(h('i', { class: 'pip' }));
+        pip.textContent = 'NEW';
+        pip.className = 'pip new';
+        e.classList.add('lit');
+      }
+      return e;
+    });
+    const w = on.map(([, k]) => k);
+    const nx = nextOpen(save.modes, st.games);
+    if (nx) {
+      els.push(shutTile(nx.o, nx.left));
+      w.push(1.1);
+    }
+    row.style.gridTemplateColumns = w.map((k) => `minmax(0, ${k}fr)`).join(' ');
+    row.replaceChildren(...els);
+    pass.replaceChildren(...(has('pass') ? [passStrip(() => visit('pass'))] : []));
+    party.replaceChildren(...(has('party') ? [partyCard(() => visit('party'))] : []));
+    if (just === 'pass') pass.firstElementChild?.classList.add('just');
+    if (just === 'party') party.firstElementChild?.classList.add('just');
+  };
+  fill();
   const rough = roughest(ARENAS.filter(arenaUnlocked));
   const cashEl = h('div', { class: 'hstat cash' }, `$${save.cash}`);
   if (seenCash >= 0 && save.cash > seenCash) roll(cashEl, seenCash, save.cash, 450, 900);
@@ -139,7 +184,7 @@ export function mainMenu(floor?: Arena) {
       st.streak > 1 ? h('div', { class: 'hstat hot' }, h('small', null, 'STREAK'), `${st.streak}W`) : null,
       cashEl,
       iconBtn('trophy', 'Stickers', trophyScreen, `${trophyCount()}`),
-      iconBtn('book', 'Playbook', () => playbook(), save.stats.games >= 1 && !movesDone() ? '!' : ''),
+      iconBtn('book', 'Playbook', () => playbook(), save.stats.games >= 3 && !movesDone() ? '!' : ''),
       iconBtn('gear', 'Settings', settingsScreen),
     ),
     h(
@@ -156,7 +201,7 @@ export function mainMenu(floor?: Arena) {
           h('span', null, next.sub),
           h('i', { class: 'go' }, '▶'),
         ),
-        partyCard(),
+        party,
         btn('QUICK GAME', () => playSetup(rough || undefined), 'qg', rough ? `${skyName(rough).toLowerCase()} at ${rough.name} · wins +${Math.round(SKIES[rough.wx!].pay * 100)}%` : 'any crew, any floor'),
       ),
       h(
@@ -176,7 +221,7 @@ export function mainMenu(floor?: Arena) {
         { class: 'hright' },
         h('div', { class: 'chips' }, dropChip(mainMenu), bagChip(mainMenu)),
         nem,
-        passStrip(() => passScreen(mainMenu)),
+        pass,
         h(
           'div',
           { class: 'panel hb' },
@@ -195,18 +240,7 @@ export function mainMenu(floor?: Arena) {
         bannerSlot(),
       ),
     ),
-    h(
-      'div',
-      { class: 'tiles' },
-      tile('stays', 'WINNER STAYS', runLine(), () => sting(runScreen), dailyOpen() && save.run ? 'DAILY' : ''),
-      leagueBtn(),
-      tile('circuit', 'CIRCUIT', circuitLine()[0], () => sting(() => circuitScreen(), '#2f7dff'), circuitLine()[1]),
-      tile('rapid', 'RAPID FIRE', rapidLine(), () => sting(rapidScreen, '#ff4a3a'), rapidToday().played ? '' : 'TODAY'),
-      clutchBtn(),
-      tile('cup', 'CUP', cupLine(), cupScreen, save.cup && myTie(save.cup) ? 'YOUR TIE' : ''),
-      onlineBtn(),
-      crewBtn(),
-    ),
+    row,
   );
   mount(el);
   if (pendingCh || pendingRf) {
@@ -222,6 +256,7 @@ export function mainMenu(floor?: Arena) {
   const d = claimDaily();
   if (d) dailyCard(d, () => (save.league?.done ? season() : mainMenu()));
   else if (save.league?.done) season();
+  else if (dueOpen(save.modes, st.games)) reveal(el, dueOpen(save.modes, st.games)!, fill);
   else if (newsDue()) newsCard();
   else if (st.games >= 3 && !save.askedInstall && canInstall()) {
     // once, after a few games: put it on the home screen
@@ -230,6 +265,30 @@ export function mainMenu(floor?: Arena) {
     installNudge();
   }
   if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
+}
+
+/** The one that opens next: the padlock, what's behind it and how long to go. */
+function shutTile(o: Open, left: number) {
+  const e = tile('lock', o.name.replace('THE ', ''), left === 1 ? 'one more game' : `in ${left} games`, () => shutCard(o, left, () => nextThing().go()), '', 'shut');
+  e.style.setProperty('--rc', o.c);
+  return e;
+}
+
+/** Something's opened since they were last here. The lock goes, the thing itself lands, and then we say what it is. */
+function reveal(el: HTMLElement, o: Open, fill: (just?: OpenId) => void) {
+  const at = (ms: number, f: () => void) => setTimeout(() => el.isConnected && !root.querySelector('.over') && f(), ms);
+  at(650, () => {
+    el.querySelector('.tile.shut')?.classList.add('pop');
+    audio.play('post', { vol: 0.8 });
+  });
+  at(1150, () => {
+    openNow(o.id);
+    fill(o.id);
+    audio.play('bighit');
+    audio.buzz([30, 30, 90]);
+    heroJolt(0.5, 0.25);
+    setTimeout(() => el.isConnected && openCard(o), 850);
+  });
 }
 
 /** One mode on the home screen: icon, name, where you're up to, and a flag when something's waiting. */
@@ -265,6 +324,8 @@ function nextThing(): Next {
     const king = (cur.n + 1) % 5 === 0;
     return { tag: `${cur.day ? 'DAILY RUN' : 'WINNER STAYS'} · ${cur.n} STRAIGHT`, title: king ? 'THE KING IS NEXT' : `GAME ${cur.n + 1}`, sub: 'First to five. Keep the floor', go: () => sting(nextUp), cls: king ? 'gold' : '' };
   }
+  const nw = OPENS.find((o) => unseen(save.modes, o.id));
+  if (nw) return { tag: `JUST OPENED · +$${LOOK_PAY}`, title: nw.name, sub: 'Come and have a look', go: () => visit(nw.id), cls: 'warn' };
   const L = save.league;
   if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), sting(nextUp)), cls: 'warn' };
   if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOUR TIE IS UP', sub: cupLine(), go: cupScreen, cls: 'gold' };
@@ -277,12 +338,12 @@ function nextThing(): Next {
 /** The league tile, lit up when today's matchday bonus is still on the table. */
 function leagueBtn() {
   const L = save.league;
-  return tile('league', 'LEAGUE', leagueLine(), leagueScreen, L && L.played < L.rounds.length && L.day !== dayKey() ? `+$${MATCHDAY}` : '');
+  return tile('league', 'LEAGUE', leagueLine(), () => visit('league'), L && L.played < L.rounds.length && L.day !== dayKey() ? `+$${MATCHDAY}` : '');
 }
 
 /** Clutch Moments, flagged until the first one is played. */
 function clutchBtn() {
-  return tile('clutch', 'CLUTCH', clutchLine(), () => clutchScreen(), !save.clutch && save.stats.games >= 1 ? 'NEW' : '');
+  return tile('clutch', 'CLUTCH', clutchLine(), () => visit('clutch'), !save.clutch && save.stats.games >= 1 ? 'NEW' : '');
 }
 
 /** My Crew, flagged once a signature trait is affordable and there's room for one. */

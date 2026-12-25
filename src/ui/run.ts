@@ -21,6 +21,7 @@ import { rateMoment } from './nudges';
 import { slapOn } from './stickers';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
+import { soonPanel } from './opens';
 import { bubble, helloFrom, partingFrom, saysCard } from './says';
 import { drawn, skyBadge } from './sky';
 
@@ -400,6 +401,7 @@ function closeOut() {
         : nx
           ? h('p', { class: 'note' }, `A run of ${nx.need} puts a new ${RAR_NAME[nx.rar].toLowerCase()} perk in the draft.`)
           : null),
+      soonPanel(),
       h(
         'div',
         { class: 'foot' },

@@ -49,13 +49,13 @@ function clock(pre = '') {
 }
 
 /** The card on the home screen: what's on tonight and how long it's on for. */
-export function partyCard() {
+export function partyCard(go: () => void = partyScreen) {
   const n = tonight();
   const p = partyState();
   const fresh = !p.w && !p.l;
   return h(
     'button',
-    { class: 'pcard2', style: `--a:${n.big.color};--b:${n.small.color}`, onclick: () => (audio.unlock(), audio.play('confirm'), partyScreen()) },
+    { class: 'pcard2', style: `--a:${n.big.color};--b:${n.small.color}`, onclick: () => (audio.unlock(), audio.play('confirm'), go()) },
     h('small', null, h('b', null, 'BLOCK PARTY'), clock()),
     h('span', { class: 'prow' }, ruleIcon(n.big), h('b', null, n.big.name), h('em', null, '+'), ruleIcon(n.small), h('b', { class: 'sm' }, n.small.name)),
     fresh ? h('i', { class: 'pip' }, 'TONIGHT') : p.w >= 5 ? null : h('i', { class: 'pip dim' }, `${p.w} WON`),

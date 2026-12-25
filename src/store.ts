@@ -4,6 +4,7 @@ import { Bag, DayWins, countWin, rollBag, toNextBag } from './bag';
 import { GEAR, Gear, GearKind, gearOf } from './data/gear';
 import { Mark, Night, addNight, careerOf, marksPassed } from './career';
 import { Pick, addXp, train, xpFrom } from './level';
+import { LOOK_PAY, type Modes, type OpenId, isOpen, openUp, unseen } from './opens';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, holderOf, myTie, newCup, recordMine } from './cup';
@@ -162,6 +163,8 @@ export interface Save {
   rate?: RateSave;
   /** The last WHAT'S NEW they've had. */
   news?: number;
+  /** Which ways to play have opened up so far (nothing here: all of them). */
+  modes?: Modes;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -198,6 +201,7 @@ function fresh(): Save {
     daily: { day: '', streak: 0, best: 0 },
     rivals: {},
     escrow: 0,
+    modes: { g: 0, on: {} },
   };
 }
 
@@ -215,7 +219,7 @@ function dress(s: Save): Save {
   }
   // (bare heads came later: men from before that get a haircut to go with what they had)
   for (const p of [...(s.crew?.roster || []), ...(s.bench || [])]) p.look = fixLook(p.look, p.num);
-  return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals } };
+  return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals }, modes: s.modes };
 }
 
 function load(): Save {
@@ -400,6 +404,20 @@ export function today(): string {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
+/** They've gone in for a look at something that's just opened: that's worth a bit, once. */
+export function lookedIn(id: OpenId): number {
+  if (!unseen(save.modes, id)) return 0;
+  save.modes!.on[id] = 1;
+  save.cash += LOOK_PAY;
+  persist();
+  return LOOK_PAY;
+}
+export function openNow(id: OpenId) {
+  if (!save.modes) return;
+  openUp(save.modes, id, save.stats.games);
+  persist();
+}
+
 /** Move today's bounties along by whatever `v` says each of them earned (nothing, if it's not that sort): the ones that finishes. */
 function bump(v: (d: BountyDef) => number | undefined): Bounty[] {
   const out: Bounty[] = [];
@@ -422,7 +440,8 @@ export function refreshBounties() {
   let seed = 0;
   for (const ch of day + save.online.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
   const r = mulberry(seed);
-  const pool = BOUNTY_POOL.slice();
+  // (nothing that can't be done yet)
+  const pool = BOUNTY_POOL.filter((d) => !d.rf || isOpen(save.modes, 'rapid'));
   const list: Bounty[] = [];
   for (let i = 0; i < 3; i++) {
     const d = pool.splice(Math.floor(r() * pool.length), 1)[0];
@@ -881,6 +900,8 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const xp = x.so ? undefined : crewXp(r, won);
   if (newSky && ROUGH.every((k) => save.skies!.includes(k))) award('sky');
   persist();
+  // (there's something worth keeping in there now)
+  holdOn();
   return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me, sky: newSky };
 }
 

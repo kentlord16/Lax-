@@ -43,8 +43,10 @@ import { poachScreen } from './poach';
 import { mainMenu } from './menus';
 import { playbookText } from './playbook';
 import { playSetup } from './quick';
+import { soonPanel } from './opens';
 import { bubble, helloFrom, partingFrom, saysCard } from './says';
 import { skyBadge, skyLine, skyPanel, tonight } from './sky';
+import { isOpen } from '../opens';
 import { Mouth, mouthOf, talks } from '../talk';
 import { slapOn, sticker } from './stickers';
 import { p2p } from '../game/p2p';
@@ -827,6 +829,7 @@ function postGame(r: MatchResult, spec: Spec) {
         'div',
         { class: 'rr' },
           spec.kind === 'online' || r.forfeit ? null : saysCard(b, partingFrom(b, mine), won ? '' : 'up'),
+          soonPanel(),
           pay.turf ? turfPanel(pay.turf) : null,
           skyPanel(pay.sky),
           nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),
@@ -845,7 +848,7 @@ function postGame(r: MatchResult, spec: Spec) {
             : null,
           won ? coachPanel(note, () => (him(), mount(el))) : null,
           xpPanel(pay),
-          pay.pass ? passPanel(pay.pass) : null,
+          pay.pass && isOpen(save.modes, 'pass') ? passPanel(pay.pass) : null,
           ch
             ? h(
                 'div',
