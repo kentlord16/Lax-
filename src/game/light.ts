@@ -145,10 +145,130 @@ const UNDER: Record<string, Partial<Record<Sky, Partial<Rig>>>> = {
     wind: { fogR: [240, 940, 0.0014], wx: [0, 0, 0, 0.5] },
   },
 };
-const rigFor = (a: Arena): Rig => {
-  const r = RIGS[a.id] || RIGS.lot;
-  return a.wx ? { ...r, ...UNDER[a.id]?.[a.wx] } : r;
+// ---- what time it is
+
+const mul = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
+const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+/** Which way something in the sky is: round to the right of straight up the floor, and how high. */
+const up = (az: number, el: number): V3 => [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)];
+
+/** The night, hour by hour (run.ts HOURS): along the horizon, overhead, the light at everybody's back from either side, what
+ *  fills in the shadows, and where the moon's got to (or the sun). */
+interface Hour3 {
+  fog: V3;
+  top: V3;
+  a: V3;
+  b: V3;
+  fill: V3;
+  sk: [V3, number];
+}
+const NIGHT: Hour3[] = [
+  // the sun's on the rooftops
+  { fog: [0.92, 0.36, 0.13], top: [0.1, 0.07, 0.2], a: [2.7, 1.2, 0.4], b: [0.32, 0.42, 1.05], fill: [0.46, 0.42, 0.62], sk: [up(-0.04, 0.17), 0.8] },
+  // the last of it, pink along the street
+  { fog: [0.25, 0.05, 0.115], top: [0.022, 0.012, 0.055], a: [2.8, 0.5, 0.95], b: [0.35, 0.45, 1.8], fill: [0.27, 0.2, 0.42], sk: [up(0.34, 0.1), -0.5] },
+  { fog: [0.085, 0.034, 0.17], top: [0.013, 0.008, 0.046], a: [1.75, 0.6, 2.6], b: [0.3, 0.6, 2.1], fill: [0.23, 0.2, 0.46], sk: [up(0.16, 0.2), -1] },
+  { fog: [0.03, 0.056, 0.17], top: [0.006, 0.011, 0.045], a: [0.55, 0.85, 2.7], b: [1.5, 0.5, 1.7], fill: [0.18, 0.24, 0.5], sk: [up(-0.03, 0.235), -1] },
+  { fog: [0.016, 0.085, 0.15], top: [0.004, 0.015, 0.038], a: [0.25, 1.5, 2.5], b: [0.8, 0.6, 2.2], fill: [0.15, 0.27, 0.46], sk: [up(-0.2, 0.2), -1] },
+  { fog: [0.02, 0.1, 0.1], top: [0.005, 0.02, 0.026], a: [0.3, 2.1, 1.75], b: [0.4, 0.75, 2.0], fill: [0.15, 0.28, 0.36], sk: [up(-0.32, 0.14), -0.9] },
+  // the hour when nothing good happens
+  { fog: [0.055, 0.1, 0.034], top: [0.014, 0.024, 0.014], a: [1.15, 2.1, 0.4], b: [0.5, 1.1, 1.6], fill: [0.2, 0.28, 0.27], sk: [up(-0.46, 0.08), -0.8] },
+  // somebody's put a light on, a long way off
+  { fog: [0.46, 0.17, 0.235], top: [0.035, 0.05, 0.15], a: [2.7, 1.0, 1.5], b: [0.45, 0.65, 1.6], fill: [0.34, 0.34, 0.56], sk: [up(-0.34, -0.05), 0.45] },
+  // and there it is
+  { fog: [1.1, 0.55, 0.2], top: [0.16, 0.24, 0.48], a: [3.0, 1.75, 0.7], b: [0.5, 0.7, 1.25], fill: [0.52, 0.52, 0.7], sk: [up(-0.34, 0.105), 1] },
+  // the morning after
+  { fog: [0.92, 0.7, 0.48], top: [0.17, 0.33, 0.68], a: [2.7, 2.0, 1.2], b: [0.6, 0.8, 1.25], fill: [0.58, 0.62, 0.8], sk: [up(-0.27, 0.27), 1] },
+];
+/** Whose lamps they are, once it's down to the lamps. */
+const LAMPS: Record<string, Partial<Rig>> = {
+  lot: { sun: [2.6, 2.02, 1.32], lampC: [4.0, 2.7, 1.25], gnd: [0.15, 0.13, 0.15], exp: 1.24, nt: [0.4, 0.4, 0.55] },
+  docks: { sun: [2.7, 1.9, 1.05], lampC: [4.2, 2.3, 0.8], gnd: [0.14, 0.15, 0.17], exp: 1.24 },
+  // (there's snow down: it takes next to nothing to light it)
+  frost: { sun: [1.75, 1.66, 1.6], lampC: [3.0, 2.7, 2.3], gnd: [0.22, 0.26, 0.36], exp: 0.95, nt: [0.26, 0.28, 0.42] },
+  roof: { sun: [2.75, 2.75, 2.6], lampC: [2.6, 1.8, 3.4], gnd: [0.16, 0.18, 0.26], exp: 1.2 },
 };
+/** The same place at that time of night. The weather keeps what's the weather's: how far you can see, and how wet it is. */
+function atHour(r: Rig, a: Arena): Rig {
+  const h = NIGHT[a.hr!];
+  const nt = LAMPS[a.id].nt;
+  // from three in the morning the clouds are in, whatever else it's doing
+  if (!a.wx && a.hr! >= 5 && a.hr! < 8) r = { ...r, wx: [0, 0, 0, 0.42] };
+  const lid = a.wx && !/^(clear|wind)$/.test(a.wx) ? 1 : 0;
+  const white = a.id === 'frost' ? 1 : 0;
+  const day = a.hr === 0 || a.hr! >= 8;
+  // under a lid of cloud there's less colour to go round, and no sun and no moon
+  const dull = (c: V3): V3 => mix(c, mul([0.9, 1, 1.12], c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15), lid * (day ? 0.45 : 0.3));
+  const murk = a.wx === 'fog' ? 1.7 : a.wx === 'snow' ? 1.35 : 1;
+  const o: Rig = {
+    ...r, ...LAMPS[a.id],
+    fog: mul(dull(h.fog), (lid && day ? 0.62 : 1) * murk), top: mul(dull(h.top), lid ? murk * 1.25 : 1),
+    r1c: h.a, r2c: h.b, r1: n3(0.62, 0.3, -0.72), r2: n3(0.7, 0.32, 0.64), sky: mix(h.fill, mul(h.fill, 0.8), lid),
+    lift: [0.006, 0.005, 0.026], gain: [1.01, 1, 1.02], con: 0.38, sat: 1.12, bloom: Math.max(0.28, r.bloom), glow: 7,
+    base: 0.6, pool: 1.25, out: 0.42, far: 0.13, sk: [...h.sk[0], h.sk[1]],
+    shaft: lid ? mul(r.shaft, 1.1) : [0.045, 0.031, 0.016],
+  };
+  // snow down where there's usually none: it throws back all it gets
+  if (a.wx === 'snow' && !white) Object.assign(o, { sun: mul(o.sun, 0.56), exp: o.exp * 0.8 });
+  if (white) Object.assign(o, { fogR: [r.fogR[0] * 1.2, r.fogR[1] * 1.15, r.fogR[2]] });
+  if (a.hr === 7) Object.assign(o, { nt: nt && mix(nt, [1, 0.86, 0.94], 0.45), sun: mul(o.sun, 0.86), exp: o.exp * 1.04, base: 0.68, pool: 1.2, out: 0.5, far: 0.26 });
+  if (!day) return o;
+  // low sun: long shadows, and it gets everywhere
+  const dawn = a.hr! >= 8;
+  const am = a.hr === 9;
+  Object.assign(o, {
+    nt: white ? (am ? [1, 0.94, 0.92] : [1, 0.76, 0.7]) : undefined,
+    L: am ? n3(0.3, 0.58, -0.76) : dawn ? n3(0.42, 0.42, -0.8) : n3(-0.2, 0.62, -0.76),
+    sun: mul(am ? [3.7, 2.95, 1.95] : dawn ? [3.9, 2.65, 1.35] : [3.1, 2.15, 1.35], (lid ? 0.62 : 1) * (white ? 0.62 : 1) * (a.wx === 'snow' && !white ? 0.75 : 1)), sky: mul(h.fill, white ? 1.05 : 1), gnd: white ? [0.42, 0.36, 0.4] : [0.3, 0.24, 0.22],
+    exp: white ? 0.8 : (dawn ? 1.16 : 1.1) * (a.wx === 'snow' ? 0.84 : 1), lift: [0.012, 0.009, 0.022], gain: [1.02, 1, 0.98], con: 0.32, sat: 1.1, bloom: dawn ? 0.24 : 0.2, glow: 6,
+    base: 0.82, pool: 1.14, out: 0.66, far: 0.5,
+  });
+  return o;
+}
+
+const ONE: V3 = [1, 1, 1];
+const OFF: [number, number, number, number] = [0, 0, 0, 0];
+/** Some of the way from one light to another. */
+function blend(a: Rig, b: Rig, k: number): Rig {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const n = (x: number, y: number) => x + (y - x) * k;
+  const v = <V extends number[]>(x: V, y: V) => x.map((q, i) => n(q, y[i])) as V;
+  const o = { ...b };
+  for (const q of ['sun', 'sky', 'gnd', 'r1', 'r1c', 'r2', 'r2c', 'lampC', 'fog', 'top', 'fogR', 'lift', 'gain', 'shaft'] as const) o[q] = v(a[q], b[q]);
+  for (const q of ['exp', 'con', 'sat', 'bloom', 'glow', 'wet', 'shin', 'ks', 'bump'] as const) o[q] = n(a[q], b[q]);
+  o.L = norm(v(a.L, b.L));
+  o.nt = v(a.nt ?? ONE, b.nt ?? ONE);
+  if (a.wx || b.wx) o.wx = v(a.wx ?? OFF, b.wx ?? OFF);
+  if (a.mist !== undefined || b.mist !== undefined) o.mist = n(a.mist ?? 1, b.mist ?? 1);
+  // the sun's down before the stars are out, and they've gone before it's up
+  const [s, t] = [a.sk ?? OFF, b.sk ?? OFF];
+  if (s[3] * t[3] > 0) o.sk = [...norm(v([s[0], s[1], s[2]] as V3, [t[0], t[1], t[2]] as V3)), n(s[3], t[3])];
+  else if (k < 0.5) o.sk = [...norm([s[0], s[1] - k * 0.4, s[2]]), s[3] * (1 - k * 2)];
+  else o.sk = [...norm([t[0], t[1] - (1 - k) * 0.4, t[2]]), t[3] * (k * 2 - 1)];
+  return o;
+}
+
+function rigAt(a: Arena): Rig {
+  const r = RIGS[a.id] || RIGS.lot;
+  const w: Rig = a.wx ? { ...r, ...UNDER[a.id]?.[a.wx] } : r;
+  // (no telling, with a roof on)
+  if (a.hr === undefined || !LAMPS[a.id]) return w;
+  // nobody does a sundown like the lot
+  if (a.hr === 0 && a.id === 'lot') return a.wx && !/^(clear|wind)$/.test(a.wx) ? w : { ...w, sk: [...up(-0.04, 0.25), 0.75] };
+  return atHour(w, a);
+}
+/** Does it look any different out there from one hour to the next? */
+export const tells = (id: string) => !!LAMPS[id];
+/** The hours, and anywhere between two of them. */
+function rigFor(a: Arena): Rig {
+  const h = Math.min(9, a.hr ?? 0);
+  const i = Math.floor(h);
+  if (h === i || !LAMPS[a.id]) return rigAt({ ...a, hr: a.hr === undefined ? undefined : h });
+  const o = blend(rigAt({ ...a, hr: i }), rigAt({ ...a, hr: i + 1 }), h - i);
+  for (const q of ['base', 'pool', 'out', 'far'] as const) o[q] = rigAt({ ...a, hr: i })[q] + (rigAt({ ...a, hr: i + 1 })[q] - rigAt({ ...a, hr: i })[q]) * (h - i);
+  return o;
+}
 
 export type SceneLight = Light & { shaft: V3 };
 

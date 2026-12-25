@@ -89,12 +89,15 @@ export interface Mods {
   run: number;
   /** BACK TO BACK: score, and another inside this many seconds counts two. */
   b2b: number;
+  // ---- the hour (run.ts HOURS)
+  /** NOBODY LIES DOWN: every goal that leaves you two or more behind fills your GRIT. */
+  rise: number;
 }
 
 export const NOMODS: Mods = {
   spd: 1, charge: 1, pow: 0, acc: 0, green: 0, pass: 1, aim: 1, lungs: 1, hit: 0, strip: 0, reach: 0, dodge: 1, gk: 0, scoop: 0, grit: 1, fuse: 0,
   snow: 0, hot: 0, lead: 0, ankles: 0, magnet: 0, finders: 0, boil: 0, wall: 0, buzzer: 0, ghost: 0, deep: 0, first: 0, bully: 0, encore: 0, free: 0,
-  chill: 0, domino: 0, outlet: 0, dish: 0, melt: 0, pocket: 0, vac: 0, mist: 0, smoke: 0, carry: 0, carom: 0, late: 0, run: 0, b2b: 0,
+  chill: 0, domino: 0, outlet: 0, dish: 0, melt: 0, pocket: 0, vac: 0, mist: 0, smoke: 0, carry: 0, carom: 0, late: 0, run: 0, b2b: 0, rise: 0,
 };
 
 /** The numbers that multiply; the rest add. */

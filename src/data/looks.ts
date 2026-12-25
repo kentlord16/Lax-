@@ -47,10 +47,13 @@ export interface Top {
   name: string;
   mesh?: string;
   over?: boolean;
-  /** Pattern on the cloth: 1 bandana print, 2 knitted stripes, 3 camo, 4 straw, 5 snakeskin round the band, 6 a lamp that's on. */
+  /** Pattern on the cloth: 1 bandana print, 2 knitted stripes, 3 camo, 4 straw, 5 snakeskin round the band, 6 a lamp that's on,
+   *  7 pyjama stripes, all the way along it. */
   pat?: number;
   /** Nothing of his hair gets out from under it. */
   shut?: boolean;
+  /** How far down over his brow it comes: what light it keeps off his face. */
+  dark?: number;
   /** Painted its own colours, whoever's wearing it ('c1' and 'c2' are his crew's after all). */
   own?: { cloth?: string; trim?: string; shell?: string; metal?: string; pad?: string };
 }
@@ -61,19 +64,24 @@ export const TOPS: Top[] = [
   { id: 'beanie', name: 'BEANIE', mesh: 'beanie', over: true, pat: 2 },
   { id: 'rag', name: 'BANDANA', mesh: 'rag', over: true, pat: 1 },
   { id: 'band', name: 'SWEATBAND', mesh: 'band' },
-  { id: 'bucket', name: 'BUCKET HAT', mesh: 'bucket', over: true, pat: 3 },
+  { id: 'bucket', name: 'BUCKET HAT', mesh: 'bucket', over: true, dark: 0.5, pat: 3 },
   { id: 'crown', name: 'THE CROWN', mesh: 'crown', over: true },
   // one off each crew, for whoever they've come to trust (THE RINGER), in the order of the crews
-  { id: 'binlid', name: 'THE BIN LID', mesh: 'binlid', over: true, own: { metal: '#a4adb6', trim: '#cdb27c' } },
+  { id: 'binlid', name: 'THE BIN LID', mesh: 'binlid', over: true, dark: 0.5, own: { metal: '#a4adb6', trim: '#cdb27c' } },
   { id: 'dogears', name: 'THE EARS', mesh: 'dogears', own: { cloth: '#8c5a30', trim: '#26221f', pad: '#e9a7a2' } },
   { id: 'hardhat', name: 'THE HARD HAT', mesh: 'hardhat', over: true, own: { shell: '#ffbe12', trim: '#26221f', cloth: 'c1' } },
   { id: 'hood', name: 'THE HOOD', mesh: 'hood', over: true, shut: true, own: { cloth: '#39434e', trim: '#97a8b3', pad: '#dfe8ea' } },
   { id: 'horns', name: 'THE HORNS', mesh: 'horns', own: { cloth: '#53290f', shell: '#f3e6c8', metal: '#e0ac3c' } },
-  { id: 'fedora', name: 'THE FEDORA', mesh: 'fedora', over: true, pat: 5, own: { cloth: '#1f4a30', trim: '#d8c078' } },
+  { id: 'fedora', name: 'THE FEDORA', mesh: 'fedora', over: true, dark: 0.5, pat: 5, own: { cloth: '#1f4a30', trim: '#d8c078' } },
   { id: 'headlamp', name: 'THE HEADLAMP', mesh: 'headlamp', pat: 6, own: { cloth: '#23262d', metal: '#6a727e' } },
   { id: 'cans', name: 'THE GOLD CANS', mesh: 'cans', own: { cloth: '#17171b', metal: '#f4bd32' } },
-  { id: 'straw', name: 'THE STRAW HAT', mesh: 'straw', over: true, pat: 4, own: { cloth: '#e0bd6a', trim: 'c1' } },
+  { id: 'straw', name: 'THE STRAW HAT', mesh: 'straw', over: true, dark: 0.5, pat: 4, own: { cloth: '#e0bd6a', trim: 'c1' } },
   { id: 'topper', name: 'THE TOP HAT', mesh: 'topper', over: true, own: { shell: '#17171b', trim: 'c1' } },
+  // what's left lying about between midnight and morning (WINNER STAYS, AFTER HOURS)
+  { id: 'nightcap', name: 'THE NIGHTCAP', mesh: 'nightcap', over: true, pat: 7, own: { cloth: '#27408f', trim: '#f4efe2' } },
+  { id: 'souwester', name: 'THE SOU’WESTER', mesh: 'souwester', over: true, dark: 0.5, own: { shell: '#ffc21a', trim: '#3a2a10' } },
+  { id: 'sleepmask', name: 'THE SLEEP MASK', mesh: 'sleepmask', own: { cloth: '#4a3a9c', trim: '#17171b', pad: '#f4efe2' } },
+  { id: 'rooster', name: 'THE ROOSTER', mesh: 'rooster', over: true, dark: 0.4, own: { cloth: '#f4efe2', shell: '#e2261c', metal: '#ffae12', trim: '#10241f', pad: '#ffffff' } },
 ];
 
 export const EYEWEAR = [
@@ -90,7 +98,7 @@ export const DYES = ['', '#e9d9a0', '#b8321e', '#c9ced2', '#59c8ff', '#ff62b0', 
 
 export const N_FACE = 3;
 /** Places in the lists above that the rest of the game asks for by name. */
-export const TOP = { LID: 0, BARE: 1, CAP: 2, BEANIE: 3, RAG: 4, BAND: 5, BUCKET: 6, CROWN: 7, RING: 8 } as const;
+export const TOP = { LID: 0, BARE: 1, CAP: 2, BEANIE: 3, RAG: 4, BAND: 5, BUCKET: 6, CROWN: 7, RING: 8, NIGHTCAP: 18, SOUWESTER: 19, SLEEPMASK: 20, ROOSTER: 21 } as const;
 export const HAIR = { BALD: 0, BUZZ: 1, FADE: 2, CROP: 3, TOP: 4, FRO: 5, LOCKS: 6, HAWK: 7, FLOW: 8, CURLS: 9, BUN: 10, ROWS: 11 } as const;
 
 /** The look he'd have with this out of the locker on. */

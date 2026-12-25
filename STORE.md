@@ -57,6 +57,9 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > a hot streak, long shots worth two. Carry two that go together and you make a third: sixteen mixes to find. Every fifth
 > game a king shows up. One loss ends it.
 >
+> STAY OUT LATE. Beat the king and it's 10 PM. Then midnight. Then 1 AM, when they bring their own rules. The light goes, the
+> crews get meaner and the money gets better, all the way to sunrise. Nobody holds the floor till morning. Do they?
+>
 > TAKE THE CITY. Ten crews on ten blocks, from a chain-link lot to a neon rooftop. Beat them on their own floor, take the
 > block and one of their men with you, and hold on to it when they come back for it.
 >

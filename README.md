@@ -8,8 +8,10 @@ loud, and a little mean.
 
 - **Winner Stays On**: first to five. Win and you keep the floor and draft one of three perks; every fifth
   game is a king; the first loss ends the run (one buy-back). Carry two perks that go together, win, and the next draft has
-  a **mix** in it, made of both: sixteen of them to find, and a mixtape to write them on. A **daily run** deals everyone the
-  same crews and perks, one go a day
+  a **mix** in it, made of both: sixteen of them to find, and a mixtape to write them on. It starts at sundown, and it's an
+  hour later every time a king goes down: 10 PM, midnight, on to sunrise, each hour with its own rule, its own light and
+  something left lying about for the first to get there. Any hour you've seen you can start from. A **daily run** deals
+  everyone the same crews and perks, one go a day
 - **Rapid Fire**: sixty seconds, one chance after another. Goals on the trot are worth up to five times as much.
   Today's sixty is the same for everybody, and a link sends a friend the one you've just played
 - **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block

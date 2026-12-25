@@ -2266,6 +2266,7 @@ export class Renderer {
     g.restore();
   }
 
+  ruleHead = "TONIGHT'S RULES";
   /** The opening card at a BLOCK PARTY: tonight's rules slam in one after the other. `left` is how long it's still up. */
   private ruleCard(v: RView, left: number) {
     const g = this.ctx;
@@ -2280,9 +2281,9 @@ export class Renderer {
     g.lineWidth = 5 * ui;
     g.strokeStyle = '#0c0d10';
     const top = this.H * 0.13;
-    g.strokeText("TONIGHT'S RULES", this.W / 2, top);
+    g.strokeText(this.ruleHead, this.W / 2, top);
     g.fillStyle = '#fff';
-    g.fillText("TONIGHT'S RULES", this.W / 2, top);
+    g.fillText(this.ruleHead, this.W / 2, top);
     rs.forEach((r, i) => {
       const t = age - 0.25 - i * 0.55;
       if (t <= 0) return;

@@ -9,8 +9,15 @@ const hash = (n: number) => {
   return s - Math.floor(s);
 };
 
+/** The seas on the moon: where the middle of each one is, and how far off it still counts. */
+const SEAS: [number, number, number, number][] = [
+  [0.46, 0.62, 0.63, 0.87], [-0.2, 0.55, 0.81, 0.93], [0.82, 0.12, 0.56, 0.91], [-0.62, -0.05, 0.78, 0.9], [0.1, -0.7, 0.71, 0.95], [-0.8, 0.5, -0.33, 0.9],
+  [0.3, 0.2, -0.93, 0.88], [0.7, -0.55, -0.46, 0.94], [-0.35, -0.8, -0.49, 0.9], [-0.95, -0.25, 0.18, 0.96],
+];
+
 /** Which of a ball's two colours is at this spot (a point on the unit sphere). */
 export function onPat(b: Ball, x: number, y: number, z: number): boolean {
+  if (b.pat === 'moon') return SEAS.some((s) => s[0] * x + s[1] * y + s[2] * z > s[3]);
   const lon = Math.atan2(z, x) / (Math.PI * 2) + 0.5;
   if (b.pat === 'band') return Math.abs(y) < 0.36;
   if (b.pat === 'rib') return Math.floor(lon * 12) % 2 === 1;
@@ -69,11 +76,12 @@ export function ballPic(cv: HTMLCanvasElement, b: Ball) {
           c = h > 0.72 ? [0.6 + e[0] * 0.5, 0.6 + e[1] * 0.5, 0.6 + e[2] * 0.5] : [0.32 + h * 0.6, 0.35 + h * 0.6, 0.45 + h * 0.6];
         } else if (b.pat && onPat(b, x2, y1, z2)) {
           c = B;
-          glow = b.glow ? 1 : 0;
+          glow = b.glow && b.pat !== 'moon' ? 1 : 0;
         }
         const l = -0.42 * x + 0.66 * y + 0.62 * z;
-        const sh = glow ? 1.05 : 0.34 + 0.74 * Math.max(0, l) + 0.1 * Math.max(0, -l);
-        const hot = Math.pow(Math.max(0, -0.38 * x + 0.62 * y + 0.69 * z), 34) * 0.75;
+        const moon = b.pat === 'moon';
+        const sh = glow ? 1.05 : moon ? 0.72 + 0.34 * Math.max(0, l) : 0.34 + 0.74 * Math.max(0, l) + 0.1 * Math.max(0, -l);
+        const hot = moon ? 0 : Math.pow(Math.max(0, -0.38 * x + 0.62 * y + 0.69 * z), 34) * 0.75;
         for (let q = 0; q < 3; q++) s[q] += Math.min(1, c[q] * sh + hot);
         s[3]++;
       }
@@ -266,6 +274,12 @@ export function paintBall(g: Geo, c: V3, r: number, b: Ball, q: Spin, t: number,
         const e = hue(h * 0.35 + t * 0.06);
         col = [A[0] * (0.3 + h * 0.4) + (0.5 + e[0]) * f, A[1] * (0.3 + h * 0.4) + (0.5 + e[1]) * f, A[2] * (0.34 + h * 0.4) + (0.5 + e[2]) * f, 1];
         flag = f > 0.35 ? GLOW : GLOSS;
+      } else if (b.pat === 'moon') {
+        // all of it's lit, the seas a good bit less
+        const c0 = on ? B : A;
+        const f = on ? 0.13 : 0.24;
+        col = [c0[0] * f, c0[1] * f, c0[2] * f, 1];
+        flag = GLOW;
       } else if (on) {
         col = B;
         if (b.glow) {
@@ -340,6 +354,23 @@ function strike(fx: Fx, x: number, y: number, big = 1) {
   fx.sound?.('bighit', 0.9 * big, 0.8 + R() * 0.15);
 }
 
+/** A falling star: out of the sky at `a`, gone by `b`, shedding what it's made of all the way. */
+function star(fx: Fx, a: [number, number, number], b: [number, number, number], T: number, col: string, big = 1, land?: () => void) {
+  const v = [0, 1, 2].map((i) => (b[i] - a[i]) / T);
+  const head = { x: a[0], y: a[1], z: a[2], vx: v[0], vy: v[1], vz: v[2], life: T, grav: 0 };
+  fx.add({ ...head, size: 0.5 * big, color: '#ffffff', kind: 1 });
+  fx.add({ ...head, size: 1.15 * big, color: col, kind: 1 });
+  for (let k = 1; k < 12; k++) {
+    const u = k / 12;
+    fx.later(u * T, () => {
+      const at = { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, z: a[2] + (b[2] - a[2]) * u };
+      fx.add({ ...at, vx: v[0] * 0.05 + (R() - 0.5) * 3, vy: v[1] * 0.05 + (R() - 0.5) * 3, vz: v[2] * 0.05 + (R() - 0.5) * 3, life: 0.5 + R() * 0.8, size: (0.3 + R() * 0.4) * big, color: k % 3 ? col : '#ffffff', kind: 4, grav: 1.5 });
+    });
+  }
+  if (land) fx.later(T, land);
+}
+const WISH = ['#fff1b8', '#9fe0ff', '#ffb8e6', '#c9b8ff'];
+
 const paint = (fx: Fx, x: number, y: number, z: number, n: number, cols: string[], ux = 0, uy = 0) => {
   for (let i = 0; i < n; i++) {
     const a = R() * Math.PI * 2;
@@ -375,6 +406,26 @@ export function blastAt(fx: Fx, id: string, x: number, y: number, inn: number, c
   } else if (id === 'works') {
     for (let k = 0; k < 4; k++) fx.later(k * 0.13, () => shell(fx, x - inn * (6 + R() * 14), y + (k - 1.5) * 15 + R() * 5, 28 + R() * 14, [c1, c2, '#ffe14a']));
     fx.confetti(x + inn * 3, y, cols, 36);
+  } else if (id === 'stars') {
+    // twelve of them down round the net, and the last one's for the net itself
+    for (let k = 0; k < 12; k++) {
+      const last = k === 11;
+      const px = x + (last ? 0 : inn * (R() * 26 - 3));
+      const py = y + (last ? 0 : (R() * 2 - 1) * 24);
+      const c = last ? '#fff1b8' : WISH[k % WISH.length];
+      fx.later(last ? 0.95 : k * 0.075, () =>
+        star(fx, [px + inn * (26 + R() * 14), py - 34 - R() * 16, 44 + R() * 12], [px, py, 0.4], last ? 0.3 : 0.42 + R() * 0.12, c, last ? 2 : 1, () => {
+          fx.sparks(px, py, 0.4, last ? 60 : 12, c, last ? 56 : 26);
+          fx.wave(px, py, last ? 38 : 8, c, last ? 2.2 : 1.1, last ? 0.6 : 0.35);
+          if (!last) return void fx.sound?.('tick', 0.5, 1.4 + k * 0.06);
+          fx.orb(x, y, 2, 16, '#fff6d8', 0.4);
+          fx.flash = Math.max(fx.flash, 0.5);
+          fx.flashColor = '#fff3cf';
+          fx.kick(0.8);
+          fx.sound?.('bighit', 0.9, 1.1);
+        }),
+      );
+    }
   } else if (id === 'nova') {
     for (let i = 0; i < 80; i++) {
       const a = R() * Math.PI * 2;
@@ -418,7 +469,22 @@ export function blastShow(fx: Fx, id: string, x: number, y: number, ux: number, 
     for (const [t, d, s] of [[0.1, 24, -10], [0.55, 30, 9], [1.15, 22, -3]] as const) fx.later(t, () => strike(fx, ...at(d, s), 0.7));
   } else if (id === 'blaze') for (let k = -3; k <= 3; k++) fx.jet(...at(13 + Math.abs(k), k * 4.6), 1.7, Math.abs(k) * 0.08);
   else if (id === 'works') for (let k = 0; k < 9; k++) fx.later(k * 0.2, () => shell(fx, ...at(46 + R() * 22, (R() * 2 - 1) * 26), 13 + R() * 17, [...cols, '#ffe14a']));
-  else if (id === 'nova') {
+  else if (id === 'stars') {
+    // and a whole shower of them across the sky behind him
+    for (let k = 0; k < 16; k++)
+      fx.later(k * 0.13 + R() * 0.1, () => {
+        const far = 44 + R() * 46;
+        const sd = (R() - 0.25) * far * 0.8;
+        const h0 = 20 + R() * 0.32 * far;
+        const [ax, ay] = at(far, sd);
+        const [bx, by] = at(far, sd - far * (0.42 + R() * 0.2));
+        star(fx, [ax, ay, h0], [bx, by, h0 - 9 - R() * 8], 0.55 + R() * 0.3, WISH[k % WISH.length], 1.5);
+      });
+    for (let i = 0; i < 50; i++) {
+      const [px, py] = at(4 + R() * 26, (R() * 2 - 1) * 16);
+      fx.add({ x: px, y: py, z: R() * 12, vx: 0, vy: 0, vz: 1 + R() * 3, life: 1.4 + R() * 1.6, size: 0.3, color: WISH[i % WISH.length], kind: 4, grav: 0 });
+    }
+  } else if (id === 'nova') {
     for (let k = 0; k < 3; k++) fx.later(0.1 + k * 0.34, () => fx.wave(x, y, 34, k % 2 ? cols[1] : cols[0], 1.8, 0.7));
     for (let i = 0; i < 70; i++) {
       const [px, py] = at(2 + R() * 22, (R() * 2 - 1) * 15);

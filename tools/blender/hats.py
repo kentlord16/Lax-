@@ -1,5 +1,6 @@
-# THE RINGER's hats: one from each crew, for whoever they've come to trust. Lofted from rings and bars laid on the same
-# sculpted head everything else is worn on (heads.py), so they stay clean at a few hundred triangles.
+# THE RINGER's hats: one from each crew, for whoever they've come to trust. Then what WINNER STAYS leaves lying about
+# between midnight and morning. Lofted from rings and bars laid on the same sculpted head everything else is worn on
+# (heads.py), so they stay clean at a few hundred triangles.
 #   $PY $B/hats.py -- build work/mesh_h4.npz          then crew.py -- pack as usual
 import math
 import numpy as np
@@ -322,7 +323,157 @@ def hood(at, lv):
     return out
 
 
-HATS = {'binlid': binlid, 'dogears': dogears, 'hardhat': hardhat, 'hood': hood, 'horns': horns, 'fedora': fedora, 'headlamp': headlamp, 'cans': cans, 'straw': straw, 'topper': topper}
+def bag(path, a, b, n, lump=None, cap=True):
+    """A soft tube along `path`, `a` across front to back and `b` across side to side, as big as it needs to be at each ring."""
+    P = np.array(path, float); k = len(P)
+    t = np.gradient(P, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True)
+    s = np.array((1., 0, 0)) - t * t[:, :1]; s /= np.linalg.norm(s, axis=1, keepdims=True)
+    w = np.cross(s, t)
+    th = 2 * np.pi * np.arange(n) / n
+    R = []
+    for j in range(k):
+        q = 1 + (lump(th, j / (k - 1)) if lump else 0)
+        R.append(P[j] + np.outer(np.cos(th) * a[j] * q, s[j]) + np.outer(np.sin(th) * b[j] * q, w[j]))
+    m = sheet(np.stack(R), cap=cap)
+    # (stripes go by how far along it you are, and the knit by how far round)
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    AB = np.stack([np.tile(th * .4, k), np.repeat(d, n)], 1)
+    AB = np.concatenate([AB, np.repeat([[0, d[-1]]], len(m[0]) - len(AB), 0)])
+    return m, AB
+
+
+def nightcap(at, lv):
+    """2 AM. He was in bed. The end of it's somewhere round his ear."""
+    f = lambda x: np.interp(x, [-.5, -.3, 0, .2, .36], [.060, .095, .165, .215, .245])
+    prof = [(-.072, .006), (-.060, .044), (-.020, .066), (.030, .066), (.066, .040), (.074, .004)] if lv else [(-.07, .006), (0, .070), (.07, .006)]
+    out = [(hoop(at, f, prof, 34 if lv else 14), WEAR2)]
+    k, n = (15, 22) if lv else (7, 9)
+    p = curve([(-.050, .235, 0), (-.052, .390, .004), (-.075, .535, .030), (-.110, .625, .120), (-.140, .625, .255), (-.155, .520, .375), (-.160, .375, .440), (-.160, .235, .462)], k)
+    u = np.linspace(0, 1, k)
+    A = np.interp(u, [0, .14, .29, .43, .57, .71, .86, 1], [.468, .440, .350, .250, .170, .115, .078, .050])
+    B = np.interp(u, [0, .14, .29, .43, .57, .71, .86, 1], [.402, .375, .300, .215, .150, .105, .072, .046])
+    # it's slept in
+    fold = lambda th, t: .045 * np.sin(np.pi * t) * np.sin(th * 3 + t * 17) + .025 * np.sin(np.pi * min(1, t * 2)) * np.sin(th * 5 - t * 11)
+    m, AB = bag(p, A, B, n, fold if lv else None)
+    out.append((m, WEAR1, AB))
+    # and a bobble
+    c = p[-1] + np.array([.0, -.070, .010]); N = 12 if lv else 7; r = .092
+    bob = []
+    for j, q in enumerate(np.linspace(.12, np.pi - .12, 7 if lv else 4)):
+        th = 2 * np.pi * np.arange(N) / N
+        rr = r * (1 + (.09 * np.sin(th * 4 + j * 2.1) if lv else 0))
+        bob.append(np.stack([c[0] + np.sin(q) * rr * np.cos(th), np.full(N, c[1] - np.cos(q) * r), c[2] + np.sin(q) * rr * np.sin(th)], 1))
+    out.append((sheet(np.stack(bob), cap=True), WEAR2))
+    return out
+
+
+def souwester(at, lv):
+    """3 AM, and it's coming in sideways."""
+    n = 42 if lv else 16
+    seam = lambda th, r: r * (1 + .016 * np.abs(np.cos(th * 3)) * (r > .1))
+    dome = [(.476, .130), (.482, .205), (.466, .315), (.418, .420), (.330, .502), (.205, .552), (.070, .572)]
+    if not lv: dome = [dome[0], dome[2], dome[4], dome[6]]
+    out = [(lathe(dome, n, .05, None, .86, cap=True, r=seam), HELM)]
+    # next to nothing at the front, turned up; down over the back of his neck behind
+    back = lambda th: np.clip(-np.cos(th), 0, 1) ** 1.3
+    def brim(th, r): return .474 + (r - .474) * (.62 + .22 * np.sin(th) ** 2 + 1.05 * back(th))
+    def drop(x, z, r):
+        t = np.clip((r - .474) / .26, 0, 1); th = np.arctan2(z, x - AX)
+        return t ** 1.3 * (.075 * np.clip(np.cos(th), 0, 1) ** 1.2 - .050 * np.sin(th) ** 2 - .235 * back(th))
+    # (rad, not where it's ended up: how far across the brim this ring is)
+    rings = [(.474, .150), (.545, .146), (.630, .140), (.715, .132), (.734, .122), (.716, .114)] if lv else [(.474, .150), (.734, .130)]
+    th = 2 * np.pi * np.arange(n) / n
+    R = []
+    for rad, y in rings:
+        q = brim(th, rad); x, z = AX + np.cos(th) * q, np.sin(th) * q * .88
+        R.append(np.stack([x, y + .05 * x + drop(x, z, np.full(n, rad)), z], 1))
+    out.append((sheet(np.stack(R)), HELM))
+    if lv:
+        # the seams, stood up
+        for q in np.pi * (np.arange(6) + .5) / 3 - np.pi / 6 + np.pi / 6:
+            pts = [(AX + math.cos(q) * r * 1.012, y + .05 * (AX + math.cos(q) * r) + .004, math.sin(q) * r * .86 * 1.012) for r, y in dome[1:]]
+            out.append((loft(pts, .010, .010, 4, (-math.sin(q), 0, math.cos(q))), HELM))
+        out.append((lathe([(.486, .150), (.492, .158), (.489, .190), (.480, .196)], n, .05, None, .86), WEAR2))
+        # and tied under his chin
+        S = np.linspace(0, 1, 13)
+        Y, Q = np.interp(S, [0, .3, .6, .85, 1], [.150, -.06, -.27, -.415, -.455]), np.interp(S, [0, .3, .6, .85, 1], [1.62, 1.52, 1.24, .74, .0])
+        strap = np.array([out_to(at, np.array([y]), np.array([q]), .012)[0] for y, q in zip(Y, Q)])
+        for m in both(loft(strap, .020, .008, 5)): out.append((m, WEAR2))
+    return out
+
+
+def sleepmask(at, lv):
+    """4 AM. Pushed up out of the way, just for now."""
+    f = lambda x: np.interp(x, [-.5, -.3, 0, .2, .36], [.075, .110, .172, .222, .262])
+    out = [(hoop(at, f, [(-.026, .004), (-.020, .018), (.020, .018), (.026, .004)] if lv else [(-.026, .006), (.026, .006)], 34 if lv else 14), WEAR2)]
+    # two pads and a dip for his nose, lying up his forehead
+    nu, nv = (25, 9) if lv else (11, 4)
+    U = np.linspace(-1, 1, nu)
+    rows = []
+    for v in np.linspace(-1, 1, nv):
+        q = U * .86
+        lobe = np.sqrt(np.clip(1 - (np.abs(np.abs(U) - .50) / .52) ** 2.6, 0, 1))
+        lo = -.098 * lobe + .058 * np.exp(-(U / .13) ** 2)
+        hi = .076 * np.clip(1 - np.abs(U) ** 3.2, 0, 1) ** .5
+        y = .268 + np.where(v < 0, -lo * v, hi * v) - .020 * U * U
+        puff = .016 + .040 * (1 - v ** 4) * np.clip(1 - np.abs(U) ** 6, 0, 1)
+        rows.append(out_to(at, y, q, puff))
+    out.append((sheet(np.array(rows), shut=False), WEAR1))
+    if lv:
+        # eyes shut, and somebody's drawn the lashes on
+        for sg in (1, -1):
+            a = np.linspace(-.21, .21, 9)
+            y = lambda t: .262 - .046 * (1 - (t / .21) ** 2)
+            out.append((loft([out_to(at, np.array([y(t)]), np.array([sg * (.43 + t)]), .0605)[0] for t in a], .0085, .005, 4), PAD))
+            for t in (-.19, -.10, 0, .10, .19):
+                p0 = out_to(at, np.array([y(t)]), np.array([sg * (.43 + t)]), .061)[0]
+                p1 = out_to(at, np.array([y(t) - .036]), np.array([sg * (.43 + t * 1.28)]), .054)[0]
+                out.append((loft([p0, (p0 + p1) / 2, p1], [.0075, .006, .003], .004, 4), PAD))
+    return out
+
+
+def rooster(at, lv):
+    """Morning. Somebody's got to tell them."""
+    n = 40 if lv else 16
+    dome = [(.482, .070), (.488, .140), (.480, .230), (.448, .345), (.386, .445), (.290, .518), (.165, .560), (.050, .574)]
+    if not lv: dome = [dome[0], dome[2], dome[4], dome[7]]
+    # feathers at the hem, longer behind
+    hem = lambda x, z, r: (np.abs(r - .4822) < 5e-4) * (np.clip(-x - .10, 0, 1) * -.30 + .060 * np.clip(x, 0, 1) + (.026 * np.abs(np.sin(np.arctan2(z, x) * 7)) if lv else 0)) * np.clip((.150 - .070) / .08, 0, 1)
+    first = lathe([(.4822, .070), (.490, .150)], n, .05, hem, .86)
+    out = [(lathe(dome[1:], n, .05, None, .86, cap=True), WEAR1), (first, WEAR1)]
+    # the comb: five of them, off the front of his head to the back
+    N = 14 if lv else 7
+    for i, (t, r) in enumerate([(.86, .082), (.44, .112), (.02, .128), (-.42, .112), (-.86, .086)]):
+        c = np.array([AX + math.sin(t) * .462, .078 + math.cos(t) * .500 + .038, 0])
+        up = np.array([math.sin(t), math.cos(t), 0])
+        out.append((puck(c + up * r * .42, (0, 0, 1), [(r * .86, -.036), (r, -.016), (r, .016), (r * .86, .036)] if lv else [(r, -.028), (r, .028)], N), HELM))
+    ridge = [(AX + math.sin(t) * .470, .078 + math.cos(t) * .508 + .010, 0) for t in np.linspace(1.10, -1.12, 13 if lv else 6)]
+    out.append((loft(ridge, .040, .050, 6 if lv else 4, (0, 0, 1)), HELM))
+    # the beak, over his brow
+    b = curve([(.360, .300, 0), (.480, .306, 0), (.590, .270, 0), (.668, .196, 0)], 8 if lv else 4)
+    u = np.linspace(0, 1, len(b))
+    out.append((loft(b, np.interp(u, [0, .35, .75, 1], [.128, .110, .058, .006]), np.interp(u, [0, .35, .75, 1], [.066, .062, .036, .006]), 8 if lv else 5, (0, 0, 1)), CAGE))
+    if lv:
+        b2 = curve([(.390, .236, 0), (.490, .224, 0), (.565, .190, 0)], 5)
+        out.append((loft(b2, [.092, .082, .062, .036, .008], [.030, .028, .022, .014, .005], 6, (0, 0, 1)), CAGE))
+    # wide awake
+    for sg in (1, -1):
+        d = np.array([.66, .16, sg * .735]); d /= np.linalg.norm(d)
+        c = np.array([.262, .356, sg * .262])
+        out.append((puck(c, d, [(.092, -.040), (.096, .004), (.076, .026)] if lv else [(.092, -.04), (.084, .02)], 14 if lv else 7), PAD))
+        out.append((puck(c + d * .022 + np.array([.012, -.004, 0]), d, [(.046, -.010), (.044, .012), (.026, .018)] if lv else [(.046, -.01), (.040, .016)], 10 if lv else 6), WEAR2))
+        # what hangs down either side
+        out.append((puck(np.array([.235, .175, sg * .392]), (.42, 0, sg * .91), [(.052, -.022), (.064, 0), (.050, .022)] if lv else [(.06, -.02), (.06, .02)], 10 if lv else 6), HELM))
+    # and a tail, for show
+    for z, h, w in ((0, .30, .050), (.105, .22, .044), (-.105, .22, .044)) if lv else ((0, .28, .07),):
+        T = curve([(-.470, .235, z * .6), (-.610, .330, z), (-.720, .330 + h * .55, z * 1.5), (-.735, .300 + h * 1.02, z * 1.9), (-.665, .300 + h * 1.12, z * 2.1)], 9 if lv else 4)
+        q = np.linspace(0, 1, len(T))
+        out.append((loft(T, np.interp(q, [0, .25, .7, 1], [w * .7, w, w * 1.05, .008]), np.interp(q, [0, .6, 1], [.026, .020, .006]), 6 if lv else 4, (0, 0, 1)), WEAR2))
+    return out
+
+
+HATS = {'binlid': binlid, 'dogears': dogears, 'hardhat': hardhat, 'hood': hood, 'horns': horns, 'fedora': fedora, 'headlamp': headlamp, 'cans': cans, 'straw': straw, 'topper': topper,
+        'nightcap': nightcap, 'souwester': souwester, 'sleepmask': sleepmask, 'rooster': rooster}
 
 
 def openness(bvh, P, N, rays=56, far=.55):
@@ -358,15 +509,17 @@ def build(what, dst):
         for lv in (1, 0):
             parts = HATS[nm](at, lv)
             V, F, b = list(hv), list(hf), len(hv)
-            for (P, N, f), cd in parts:
+            for (P, N, f), cd, *_ in parts:
                 V += [tuple(p) for p in P]; F += [tuple(int(i) + b for i in t) for t in f]; b += len(P)
             bvh = BVHTree.FromPolygons(V, F)
             rows = []
-            for (P, N, f), cd in parts:
+            for (P, N, f), cd, *uv in parts:
                 ao = .22 + .78 * np.clip(openness(bvh, P, N) * 1.06, 0, 1)
-                AB = np.stack([np.arctan2(P[:, 2], P[:, 0] + .05) * .43, P[:, 1]], 1)
+                AB = uv[0] if uv else np.stack([np.arctan2(P[:, 2], P[:, 0] + .05) * .43, P[:, 1]], 1)
                 loose = np.zeros(len(P))
                 if nm == 'dogears' and cd != WEAR2: loose = .75 * np.clip((np.abs(P[:, 2]) - .36) / .22, 0, 1) ** 1.3
+                if nm == 'nightcap': loose = .85 * np.clip((P[:, 2] - .13) / .28, 0, 1) ** 1.2 * (P[:, 0] < -.02) * (np.hypot(P[:, 0] + .155, 0) < .16) * (np.clip(P[:, 2] - .30, 0, 1) > 0)
+                if nm == 'rooster' and cd == WEAR2: loose = .5 * np.clip((-P[:, 0] - .50) / .2, 0, 1)
                 if nm == 'hood': loose = .16 * np.clip((-P[:, 0] - .30) / .3, 0, 1)
                 rows.append(row(P, N, np.zeros_like(P), AB, cd, loose, ao, f))
             VV, FF = join_rows(rows)

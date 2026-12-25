@@ -7,6 +7,7 @@ import { TEAMS } from '../data/teams';
 import { audio } from '../game/audio';
 import { PARTY_CUTS } from '../party';
 import { REWARDS } from '../pass';
+import { HOURS } from '../run';
 import { anyFresh, bagsWaiting, buyCelly, gearCount, isFresh, kit, owns, save, seeGear, wearGear, wearing } from '../store';
 import { bagScreen } from './bag';
 import { btn, h, mount, scr, toast, topBar } from './dom';
@@ -35,6 +36,10 @@ export function whence(g: Gear): [string, string] {
   if (g.from === 'ring') {
     const t = TEAMS[+g.id - TOP.RING];
     return ['THE RINGER', `${t.name} give you theirs once you’re a REGULAR.`];
+  }
+  if (g.from === 'late') {
+    const at = HOURS.find((H) => H.gear === `${g.k}:${g.id}`)?.at;
+    return at ? [at, `WINNER STAYS: still have the floor at ${at}.`] : ['MORNING', 'WINNER STAYS: hold the floor till the sun comes up.'];
   }
   if (g.from === 'king') return ['BEAT THE KINGS', 'Take the Rooftop Kings’ block on the map and the crown is yours.'];
   return ['GEAR BAG', 'Turns up in gear bags: your 1st, 4th and 8th win of the day.'];

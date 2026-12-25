@@ -6,10 +6,10 @@ export interface NewsItem {
   go: 'rapid' | 'you' | 'book' | 'quick' | 'league' | 'ring' | 'stays';
 }
 export const NEWS: { v: number; items: NewsItem[] } = {
-  v: 6,
+  v: 7,
   items: [
     { icon: 'phone', name: 'THE RINGER', text: 'Crews a man short ring you up. One night, just your own man, a letter grade at the end, and a hat if they get to like you.', go: 'ring' },
     { icon: 'book', name: 'WATCH THE RING', text: 'It closes on your man as a pass gets there: SHOOT as it goes green. Orange is one of theirs about to let go: CHECK on green and up goes his stick.', go: 'book' },
-    { icon: 'tape', name: 'MIXES', text: 'In WINNER STAYS some perks go together. Carry the two and win, and there’s a third in the draft, made of both. Sixteen to find.', go: 'stays' },
+    { icon: 'clear', name: 'AFTER HOURS', text: 'Beat the king in WINNER STAYS and it’s 10 PM. Then midnight. Every hour has rules of its own, all the way to sunrise. And some perks go together now: carry two, make a third.', go: 'stays' },
   ],
 };

@@ -22,6 +22,7 @@ export const PLATE = 7; // polished metal: trophies
 export const SKIN = 5;
 export const CLOTH = 6;
 export const GLOW = 8; // lamps, neon, digits: brighter than white, so they bloom
+export const BACK = 9; // painted on, a long way off: the only thing it knows about the light is how late it is
 
 const colCache = new Map<string, RGBA>();
 export function rgba(c: string, a = 1): RGBA {
@@ -349,6 +350,107 @@ function tryShadows(g: WebGL2RenderingContext): number {
   return way;
 }
 
+/** What a frame's drawn to before it's on the glass, best first: brighter-than-white and smoothed, plain and smoothed, plain. */
+const PAINTS3: [boolean, boolean][] = [
+  [true, true],
+  [false, true],
+  [false, false],
+];
+let paints = -2;
+/** Does what's drawn there come back the colour it went in? The first of those that does, or 3: none of them, straight onto the glass.
+ *  (There are phones that say they can, and then it's all white.) */
+function tryPaint(g: WebGL2RenderingContext): number {
+  const float = !!(g.getExtension('EXT_color_buffer_float') || g.getExtension('EXT_color_buffer_half_float'));
+  const W = 8;
+  const bin: (() => void)[] = [];
+  const mk = <T>(o: T, kill: (o: T) => void) => (bin.push(() => kill(o)), o);
+  const quad = mk(g.createBuffer()!, (o) => g.deleteBuffer(o));
+  const p = mk(g.createProgram()!, (o) => g.deleteProgram(o));
+  for (const [t, s] of [
+    [g.VERTEX_SHADER, 'layout(location=0) in vec2 a;out vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}'],
+    [g.FRAGMENT_SHADER, 'uniform sampler2D s;uniform vec4 k;in vec2 v;out vec4 c;void main(){c=k.a>0.?vec4(k.rgb,1.):vec4(texture(s,v*.5+.2).rgb*.5,1.);}'],
+  ] as [number, string][]) {
+    const o = g.createShader(t)!;
+    g.shaderSource(o, '#version 300 es\nprecision highp float;\n' + s);
+    g.compileShader(o);
+    g.attachShader(p, o);
+    g.deleteShader(o);
+  }
+  g.linkProgram(p);
+  const tex = (i: number, t: number) => {
+    const x = mk(g.createTexture()!, (o) => g.deleteTexture(o));
+    g.bindTexture(g.TEXTURE_2D, x);
+    g.texImage2D(g.TEXTURE_2D, 0, i, W, W, 0, g.RGBA, t, null);
+    for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR);
+    for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
+    const f = mk(g.createFramebuffer()!, (o) => g.deleteFramebuffer(o));
+    g.bindFramebuffer(g.FRAMEBUFFER, f);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, x, 0);
+    return { x, f };
+  };
+  let best = 3;
+  try {
+    g.activeTexture(g.TEXTURE0);
+    g.bindBuffer(g.ARRAY_BUFFER, quad);
+    g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+    for (let i = 1; i < 6; i++) g.disableVertexAttribArray(i);
+    g.enableVertexAttribArray(0);
+    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    for (const c of [g.DEPTH_TEST, g.CULL_FACE, g.STENCIL_TEST]) g.disable(c);
+    g.viewport(0, 0, W, W);
+    g.useProgram(p);
+    const k = g.getUniformLocation(p, 'k');
+    g.uniform1i(g.getUniformLocation(p, 's'), 0);
+    const px = new Uint8Array(4);
+    for (let i = 0; i < 3 && best > 2; i++) {
+      const [hdr, smooth] = PAINTS3[i];
+      if (hdr && !float) continue;
+      const f = hdr ? g.RGBA16F : g.RGBA8;
+      const most = smooth ? (g.getInternalformatParameter(g.RENDERBUFFER, f, g.SAMPLES) as Int32Array | null) : null;
+      const rb = mk(g.createRenderbuffer()!, (o) => g.deleteRenderbuffer(o));
+      g.bindRenderbuffer(g.RENDERBUFFER, rb);
+      g.renderbufferStorageMultisample(g.RENDERBUFFER, Math.min(4, most && most.length ? most[0] : 0), f, W, W);
+      const from = mk(g.createFramebuffer()!, (o) => g.deleteFramebuffer(o));
+      g.bindFramebuffer(g.FRAMEBUFFER, from);
+      g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, rb);
+      if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE) continue;
+      // a colour, a bit more on top of it, resolved, and halved on the way out: 0.5, 0.75 and 1.75 (or white, if that's as far as it goes)
+      g.disable(g.BLEND);
+      g.uniform4f(k, 0.25, 0.5, 1.5, 1);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      g.enable(g.BLEND);
+      g.blendFunc(g.ONE, g.ONE);
+      g.uniform4f(k, 0.25, 0.25, 0.25, 1);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      g.disable(g.BLEND);
+      const mid = tex(f, hdr ? g.HALF_FLOAT : g.UNSIGNED_BYTE);
+      g.bindFramebuffer(g.READ_FRAMEBUFFER, from);
+      g.bindFramebuffer(g.DRAW_FRAMEBUFFER, mid.f);
+      g.blitFramebuffer(0, 0, W, W, 0, 0, W, W, g.COLOR_BUFFER_BIT, g.NEAREST);
+      const out = tex(g.RGBA8, g.UNSIGNED_BYTE);
+      g.bindTexture(g.TEXTURE_2D, mid.x);
+      g.uniform4f(k, 0, 0, 0, 0);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      g.bindFramebuffer(g.FRAMEBUFFER, out.f);
+      g.readPixels(4, 4, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+      const want = [64, 96, hdr ? 223 : 128];
+      if (want.every((v, j) => Math.abs(px[j] - v) < 9)) best = i;
+      else console.warn('3D: paint', i, 'came back', px.join(' '));
+    }
+  } catch {
+    // (then it isn't one that can)
+  }
+  g.bindFramebuffer(g.FRAMEBUFFER, null);
+  g.bindRenderbuffer(g.RENDERBUFFER, null);
+  g.bindTexture(g.TEXTURE_2D, null);
+  g.bindBuffer(g.ARRAY_BUFFER, null);
+  g.useProgram(null);
+  for (const f of bin) f();
+  while (g.getError()) if (g.isContextLost()) break;
+  // (one that's lost its context says nothing's right: that isn't the phone's fault)
+  return g.isContextLost() ? 0 : best;
+}
+
 /** The depths a shadow map's made of, for whatever texture's bound. */
 function smTex(g: WebGL2RenderingContext, size: number, way: number) {
   g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT24, size, size, 0, g.DEPTH_COMPONENT, g.UNSIGNED_INT, null);
@@ -422,6 +524,8 @@ uniform vec3 uFog; uniform vec3 uTop; uniform vec3 uFogR; uniform float uShF; un
 uniform float uRef; uniform float uK; uniform float uFloor; uniform vec4 uFl; uniform float uGlow; uniform float uT; uniform float uQ;
 uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS;
 uniform vec4 uSpot[4]; uniform float uDark; uniform float uDisco; uniform vec4 uLow;
+uniform vec3 uNt; // what the night does to whatever's painted on back there
+uniform vec4 uSk; // which way the sun is and how strong, or (less than nothing) the moon and how many stars
 uniform vec4 uWx; uniform sampler2D uTrk; // snow lying about, snow on this floor, wet through, cloud over; where the snow's been run through
 #ifdef GL2
 #ifdef SMREAD
@@ -508,6 +612,7 @@ void main(){
   bool crowd = fl >= 10.0;
   bool skyF = fl > 1.5 && fl < 2.5;
   if (fl > 7.5 && fl < 8.5) col *= uGlow;
+  else if (fl > 8.5 && fl < 9.5) col *= uNt;
   else if (skyF) {
     vec3 d = normalize(vW - uEye);
     float h = clamp(d.y * 2.6 + 0.12, 0.0, 1.0);
@@ -521,6 +626,37 @@ void main(){
       float b = texture2D(uNz, p * 0.05 + vec2(uT * 0.0036, uT * 0.0014)).b * 0.62 + texture2D(uNz, p * 0.17 - uT * 0.0026).b * 0.38;
       col *= 1.0 + uWx.w * smoothstep(0.02, 0.3, d.y) * (0.45 - 1.15 * smoothstep(0.3, 0.72, b));
     }
+#ifndef CREW
+    if (uSk.w > 0.0) {
+      // it's coming up (or going down): it runs along the rooftops either side of itself, and burns the edges of the clouds
+      float s = dot(d, uSk.xyz);
+      float k = max(s, 0.0);
+      float low = 1.0 - smoothstep(-0.02, 0.5, d.y);
+      float w = uSk.w * (1.0 - uWx.w * 0.6);
+      col += uSun * w * (pow(k, 4.0) * 0.06 * low + pow(k, 26.0) * 0.1 * (0.55 + cl) + pow(k, 420.0) * 0.5);
+      col += uSun * uSk.w * (1.0 - uWx.w) * 5.0 * smoothstep(0.99885, 0.9992, s);
+    } else if (uSk.w < 0.0) {
+      float open = (1.0 - cl * 0.85) * max(0.0, 1.0 - uWx.w * 1.6);
+      // one to a square of sky, and most of the squares have nobody in
+      vec2 q = vec2(atan(d.z, d.x), asin(clamp(d.y, -1.0, 1.0))) * 45.996;
+      vec2 id = vec2(mod(floor(q.x), 289.0), floor(q.y));
+      vec3 h3 = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
+      float mag = h3.z * h3.z * h3.z;
+      float r = length(fract(q) - 0.2 - 0.6 * h3.xy) / (0.07 + 0.07 * mag);
+      float st = max(0.0, 1.0 - r * r) * step(fract(h3.x * 7.31 + h3.y * 3.7), -uSk.w * 0.62) * (0.14 + 1.5 * mag);
+      st *= 0.72 + 0.28 * sin(uT * (1.2 + 3.0 * h3.y) + h3.x * 40.0);
+      // and a moon, with most of its face lit
+      vec3 mr = normalize(vec3(-uSk.z, 0.0, uSk.x));
+      vec2 m = vec2(dot(d, mr), dot(d, cross(mr, uSk.xyz))) / 0.047;
+      float at = step(0.0, dot(d, uSk.xyz));
+      float disc = smoothstep(1.0, 0.93, length(m)) * at;
+      col += vec3(0.86, 0.92, 1.0) * st * open * smoothstep(0.02, 0.22, d.y) * (1.0 - disc);
+      float seas = smoothstep(0.36, 0.62, texture2D(uNz, m * 0.052 + 0.31).b * 0.7 + texture2D(uNz, m * 0.13 + 0.7).b * 0.3);
+      float lit = smoothstep(1.62, 0.78, length(m - vec2(-0.5, -0.34)));
+      col = mix(col, vec3(1.32, 1.24, 1.06) * mix(0.62, 1.0, seas) * (0.05 + lit), disc * open);
+      col += (uTop * 2.0 + vec3(0.1, 0.12, 0.2)) * (exp(-dot(m, m) * 0.12) * 0.55 + exp(-dot(m, m) * 0.012) * 0.16) * at * open;
+    }
+#endif
   } else if (fl < 0.5 || fl > 2.5) {
     vec3 n = nn;
     vec3 v = normalize(uEye - vW);
@@ -680,7 +816,7 @@ void main(){
     // real fog comes in banks, and they drift
     // and lies thickest along the ground
     if (hz > 0.005) hz *= (0.45 + 1.1 * texture2D(uNz, vW.xz * 0.0037 + vec2(uT * 0.009, uT * 0.004)).b) * mix(1.25, 0.6, smoothstep(1.0, 46.0, vW.y));
-    fg = max(fg, (1.0 - exp(-max(vD - 40.0, 0.0) * hz)) * (fl > 0.5 && fl < 1.5 ? (uFogR.z > 0.005 ? 0.8 : 0.0) : 1.0));
+    fg = max(fg, (1.0 - exp(-max(vD - 40.0, 0.0) * hz)) * ((fl > 0.5 && fl < 1.5) || (fl > 8.5 && fl < 9.5) ? (uFogR.z > 0.005 ? 0.8 : 0.0) : 1.0));
     col = mix(col, uFog, fg);
   }
   if (uRef > 0.5) {
@@ -815,6 +951,11 @@ export interface Light {
   wx?: [number, number, number, number];
   /** How much of the near haze gets between you and the men (1 all of it). */
   mist?: number;
+  /** What's up there: the way to the sun and how strong it is (1 all of it), or the way to the moon and, below nothing,
+   *  how many of the stars are out. */
+  sk?: [number, number, number, number];
+  /** What the night does to the far off painted things (BACK). */
+  nt?: V3;
   /** Lamp light dies out this quickly with height, down to this much of the key light (and the light map is squared:
    *  half grey is still 1x, but there's room at the dark end for a night). */
   low?: [number, number, number, number];
@@ -837,7 +978,7 @@ interface Tgt {
 
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a: number[] };
 
-const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv', 'uWx', 'uTrk'];
+const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv', 'uWx', 'uTrk', 'uSk', 'uNt'];
 
 const LMX = 200; // the light map covers this far each way from centre floor
 const LMY = 130;
@@ -1056,6 +1197,13 @@ export class GL3 {
     const gl = this.gl;
     const g2 = this.g2;
     if (g2 && !this.direct) {
+      if (paints < -1) paints = (globalThis as unknown as { __how?: number }).__how ?? tryPaint(g2);
+      if (paints > this.how) {
+        this.how = paints;
+        this.direct = paints > 2;
+        this.canvas.dataset.how = String(paints);
+        console.warn('3D: starting at', paints);
+      }
       if (shWay < -1) shWay = tryShadows(g2);
       this.canvas.dataset.sh = String(shWay);
     }
@@ -1451,6 +1599,8 @@ export class GL3 {
     gl.uniform3fv(u.uTop, li.top);
     gl.uniform3f(u.uFogR, li.fogR[0], li.fogR[1], li.fogR[2] * (pr === this.cmain ? li.mist ?? 1 : 1));
     gl.uniform4fv(u.uWx, li.wx || [0, 0, 0, 0]);
+    gl.uniform4fv(u.uSk, li.sk || [0, 0, 0, 0]);
+    gl.uniform3fv(u.uNt, li.nt || [1, 1, 1]);
     gl.uniform1i(u.uTrk, 7);
     gl.uniform4f(u.uFl, li.wet, li.shin, li.ks, li.bump);
     gl.uniform1f(u.uGlow, li.glow);

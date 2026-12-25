@@ -4,12 +4,12 @@ import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../
 import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, SNAP, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
-import { Arena, buildFloor } from './arenas';
+import { Arena, at as floorAt, buildFloor } from './arenas';
 import { View, damp } from './cine';
 import type { Boxer, Brawl } from './brawl';
 import { CALM, Fx } from './fx';
 import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
-import { SceneLight, lightFor, lightMap, studioLight } from './light';
+import { SceneLight, lightFor, lightMap, studioLight, tells } from './light';
 import { Litter, Storm, Tracks } from './sky3';
 import { gust } from '../weather';
 import { Fall, Motes, glow } from './motes3';
@@ -389,8 +389,11 @@ export class Scene3 {
     this.rules = ids;
     if (ids.includes('oil')) {
       this.slicks = spill(17, HL, HW);
-      Object.assign(this.li, { wet: Math.max(this.li.wet, 0.62), shin: 60, ks: 0.07 });
+      this.greasy();
     }
+  }
+  private greasy() {
+    Object.assign(this.li, { wet: Math.max(this.li.wet, 0.62), shin: 60, ks: 0.07 });
   }
   private soot: number[] = new Array(12).fill(-99);
   private scorch: { x: number; y: number; t: number; a: number }[] = [];
@@ -715,6 +718,13 @@ export class Scene3 {
         const i3 = g.vert(p(a0, 520), [0, 0, 0], -1, -1, top, SKY);
         g.tri(i0, i1, i2);
         g.tri(i0, i2, i3);
+        // and a lid on it, for whoever looks straight up
+        const at = (an: number): V3 => [Math.cos(an) * 820, 1000, Math.sin(an) * 820];
+        const j2 = g.vert(at(a1), [0, 0, 0], -1, -1, top, SKY);
+        const j3 = g.vert(at(a0), [0, 0, 0], -1, -1, top, SKY);
+        g.tri(i3, i2, j2);
+        g.tri(i3, j2, j3);
+        g.tri(j3, j2, g.vert([0, 1200, 0], [0, 0, 0], -1, -1, top, SKY));
       }
       const ap = mul(rgba(a.ground), 1.3);
       const ax = HL + 5;
@@ -1258,22 +1268,7 @@ export class Scene3 {
     cur = geos;
     if (rough.length) getSet().then(() => this.dressUp());
 
-    // shafts of light falling from the lamps
-    {
-      const hz = new Geo(1200, 3600);
-      const sh = this.li.shaft;
-      const mx = Math.max(sh[0], sh[1], sh[2], 0.001);
-      const lit: RGBA = [(sh[0] / mx) ** 0.4545, (sh[1] / mx) ** 0.4545, (sh[2] / mx) ** 0.4545, mx];
-      const none: RGBA = [lit[0], lit[1], lit[2], 0];
-      if (D !== 'tunnel' && D !== 'stands') {
-        for (const x of [-70, 0, 70]) for (const sd of [-1, 1]) hz.tube(G(x, sd * (HW + 17.5), 46), G(x * 0.9, sd * 14, 0), null, 1.6, 1.6, 22, 22, lit, 12, false, UNLIT, none);
-      } else if (D === 'stands') {
-        for (let x = -120; x <= 120; x += 40) for (const y of [-22, 22]) hz.tube(G(x, y, 47), G(x, y, 0), null, 1.2, 1.2, 15, 15, lit, 10, false, UNLIT, none);
-      } else {
-        for (let x = -200; x <= 200; x += 40) hz.tube(G(x, 0, 53), G(x, 0, 0), null, 6, 1, 26, 14, lit, 10, false, UNLIT, none);
-      }
-      this.hazeB = gl.batch(hz, null);
-    }
+    this.shafts(this.li);
     // the venue's name over the far end
     {
       const cv = document.createElement('canvas');
@@ -1307,6 +1302,67 @@ export class Scene3 {
 
     for (const g of geos) this.statics.push(gl.batch(g, null));
     for (const g of rough) this.plain.push(gl.batch(g, null));
+  }
+
+  /** Shafts of light falling from the lamps. */
+  private shafts(li: SceneLight) {
+    const { gl } = this;
+    const D = this.arena.backdrop;
+    const hz = new Geo(1200, 3600);
+    const sh = li.shaft;
+    const mx = Math.max(sh[0], sh[1], sh[2], 0.001);
+    const lit: RGBA = [(sh[0] / mx) ** 0.4545, (sh[1] / mx) ** 0.4545, (sh[2] / mx) ** 0.4545, mx];
+    const none: RGBA = [lit[0], lit[1], lit[2], 0];
+    if (D !== 'tunnel' && D !== 'stands') {
+      for (const x of [-70, 0, 70]) for (const sd of [-1, 1]) hz.tube(G(x, sd * (HW + 17.5), 46), G(x * 0.9, sd * 14, 0), null, 1.6, 1.6, 22, 22, lit, 12, false, UNLIT, none);
+    } else if (D === 'stands') {
+      for (let x = -120; x <= 120; x += 40) for (const y of [-22, 22]) hz.tube(G(x, y, 47), G(x, y, 0), null, 1.2, 1.2, 15, 15, lit, 10, false, UNLIT, none);
+    } else {
+      for (let x = -200; x <= 200; x += 40) hz.tube(G(x, 0, 53), G(x, 0, 0), null, 6, 1, 26, 14, lit, 10, false, UNLIT, none);
+    }
+    if (this.hazeB) gl.free(this.hazeB);
+    this.hazeB = gl.batch(hz, null);
+  }
+
+  private dusk: { from: number; to: number; m: HTMLCanvasElement[]; t: number; T: number; at: number; k: number } | null = null;
+  /** The clock goes round to `hr` over `T` seconds, and the light out there with it. (Over a whole game that's a few steps a
+   *  second, too small to see.) */
+  later(hr: number, T = 1.6) {
+    const a = this.arena;
+    if (a.hr === undefined || a.hr === hr || !tells(a.id)) return;
+    const was = this.dusk?.m[2] ?? lightMap(a);
+    const end = floorAt(a, hr);
+    const m = [was, lightMap(end), document.createElement('canvas')];
+    m[2].width = was.width;
+    m[2].height = was.height;
+    m[2].getContext('2d')!.drawImage(was, 0, 0);
+    this.dusk = { from: a.hr, to: hr, m, t: 0, T: Math.max(0.01, T), at: 0, k: 0 };
+    this.shafts(lightFor(end));
+  }
+  private sink(dt: number) {
+    const D = this.dusk!;
+    D.t = Math.min(D.T, D.t + dt);
+    const u = D.t / D.T;
+    const slow = D.T > 10;
+    if (slow && u < 1 && D.t - D.at < 0.25) return;
+    D.at = D.t;
+    const k = slow ? u : u * u * (3 - 2 * u);
+    this.arena = floorAt(this.arena, D.from + (D.to - D.from) * k);
+    const li = (this.li = lightFor(this.arena));
+    this.li0 = [li.con, li.sat];
+    if (this.sky0) this.sky0 = { sun: li.sun, sky: li.sky, fog: li.fog, top: li.top };
+    if (this.slicks.length) this.greasy();
+    // the lamps come up on the floor a step at a time
+    if (k - D.k > 0.07 || u >= 1) {
+      D.k = k;
+      const g = D.m[2].getContext('2d')!;
+      g.globalAlpha = 1;
+      g.drawImage(D.m[0], 0, 0);
+      g.globalAlpha = k;
+      g.drawImage(D.m[1], 0, 0);
+      this.gl.setLightMap(D.m[2]);
+    }
+    if (u >= 1) this.dusk = null;
   }
 
   /** Light on the ground, gone by its edge. */
@@ -1463,6 +1519,7 @@ export class Scene3 {
   private closing = false;
   /** Coming out of some other shot: nothing to ease from. */
   private recut = true;
+  private wasMode = -1;
   /** How far off centre to put the picture, in half screens: right and up. */
   off: [number, number] = [0, 0];
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
@@ -1530,6 +1587,14 @@ export class Scene3 {
         this.drift += dt;
         const T = this.drift;
         e = [-36 + Math.sin(T * 0.13) * 7, 24 + Math.sin(T * 0.09) * 3, -24 + Math.sin(T * 0.07) * 16];
+      } else if (this.wasMode >= 0 && this.wasMode !== 4) {
+        // they lined up while you were looking at something else: straight there, a step further back, and move in. (Flying
+        // down from the other net takes up all the time there is to get your thumb ready.)
+        snap = false;
+        this.eye = [-50, 34, -34];
+        this.look = [2, 0, -1];
+        this.eV = [30, -19, 21];
+        this.lV = [6, 0, 4];
       }
     } else if (replay) {
       // low and tight from the wing, swinging round as the play develops
@@ -1570,6 +1635,7 @@ export class Scene3 {
       c = [bx + (c[0] - bx) * k, 0, by + (c[2] - by) * k + this.slide];
     }
     if (mode > 1) this.recut = true;
+    this.wasMode = mode;
     if (this.cine) {
       e = this.cine.e;
       c = this.cine.c;
@@ -1784,6 +1850,8 @@ export class Scene3 {
   solo = false;
   /** Two captains toe to toe. */
   duo = false;
+  /** There's more to see behind him than him: keep it sharp. */
+  open = false;
   /** What the lens is sharp on, when it isn't the man himself. */
   focus: V3 | null = null;
   /** The cups, when they're stood out to be looked at. */
@@ -1893,8 +1961,18 @@ export class Scene3 {
     else this.bagB = this.gl.batch(g, null, true);
   }
 
+  /** LIGHTS OUT: one on the ball, a small one on you, and enough to find the nets by. */
+  private blackout(v: RView, ex: Extra) {
+    const b = v.ball;
+    const me = ex.ctrl >= 0 ? v.P[ex.ctrl] : null;
+    const live = v.s.phase === PH.GOAL && v.P[v.s.lastScorer];
+    const a = live ? v.P[v.s.lastScorer] : b;
+    this.li.dark = 0.955;
+    this.li.spots = [[a.x, a.y, 25, 1.15], [me ? me.x : 0, me ? me.y : 0, 10, me ? 0.5 : 0], [GOAL_X, 0, 17, 0.42], [-GOAL_X, 0, 17, 0.42]];
+  }
+
   /** What's been brought along for the party, and what the lights are doing. */
-  private dressing(top: Geo, v: RView, ex: Extra) {
+  private dressing(top: Geo, v: RView) {
     const t = v.t;
     const hype = this.fx.hype;
     const eye = this.eye;
@@ -1905,16 +1983,7 @@ export class Scene3 {
     const k1 = 2.3 + hype;
     li.r1c = [0.15 + c1[0] * k1, 0.15 + c1[1] * k1, 0.15 + c1[2] * k1];
     li.r2c = [0.15 + c2[0] * k1, 0.15 + c2[1] * k1, 0.15 + c2[2] * k1];
-    const dark = !!v.s.cfg?.house?.dark;
-    li.disco = (dark ? 0.32 : 1.35) + hype * 0.7;
-    li.dark = dark ? 0.955 : 0;
-    if (dark) {
-      const b = v.ball;
-      const me = ex.ctrl >= 0 ? v.P[ex.ctrl] : null;
-      const live = v.s.phase === PH.GOAL && v.P[v.s.lastScorer];
-      const a = live ? v.P[v.s.lastScorer] : b;
-      li.spots = [[a.x, a.y, 25, 1.15], [me ? me.x : 0, me ? me.y : 0, 10, me ? 0.5 : 0], [GOAL_X, 0, 17, 0.42], [-GOAL_X, 0, 17, 0.42]];
-    }
+    li.disco = (v.s.cfg?.house?.dark ? 0.32 : 1.35) + hype * 0.7;
     festoon(top, this.posts, t, hype, eye);
     const cols: [RGBA, RGBA][] = [[rgba(this.kits[0].c1), rgba(this.kits[0].c2)], [rgba(this.kits[1].c1), rgba(this.kits[1].c2)]];
     this.tubes.forEach((q, i) => {
@@ -3110,14 +3179,14 @@ export class Scene3 {
     const sw = o.sway;
     set(2, sw ? sw[0] : 0, sw ? sw[1] : 0, sw ? sw[2] : 0, o.rip ?? 0.01);
     set(3, o.alpha ?? 1, o.flash ?? 0, T.lid ?? 0, [0.72, 1.02, 0.88, 1.12][n % 4]);
-    set(4, id, team, row < 12 ? this.marks[row] : 0, 0);
+    set(4, id, team, row < 12 ? this.marks[row] : 0, gear?.glow ? 1 : 0);
     const m = o.mug;
     const beard = BEARDS[L.beard] || BEARDS[0];
     const cut = HAIRS[L.hair] || HAIRS[0];
     set(5, m ? m.open : 0, m ? m.blink : 0, m ? m.gx : 0, m ? m.gy : 0);
     set(6, beard.dark, cut.dark[0], cut.dark[1], m ? m.mad : 0.25);
     // (every third man chews a gumshield in his crew's colour; every ninth has lost a tooth)
-    set(7, L.paint, n % 3 === 0 ? (lum3(c2) > 0.55 ? 2 : 1) : n % 9 === 4 ? -1 : 0, top.pat ?? (L.eyes === 2 ? 1 : 0), top.id === 'lid' ? 0.45 : top.id === 'bucket' || top.id === 'straw' || top.id === 'binlid' || top.id === 'fedora' ? 0.5 : top.mesh ? 0.32 : 0);
+    set(7, L.paint, n % 3 === 0 ? (lum3(c2) > 0.55 ? 2 : 1) : n % 9 === 4 ? -1 : 0, top.pat ?? (L.eyes === 2 ? 1 : 0), top.id === 'lid' ? 0.45 : top.dark ?? (top.mesh ? 0.32 : 0));
   }
 
   /** Put his meshes on the list: body, stick, his head and whatever's on it. */
@@ -3646,6 +3715,7 @@ export class Scene3 {
   draw(v: RView, dt: number, ex: Extra) {
     const gl = this.gl;
     if (gl.lost) return;
+    if (this.dusk) this.sink(dt);
     const g = this.gDyn;
     g.reset();
     gl.crew?.clear();
@@ -3895,7 +3965,8 @@ export class Scene3 {
     // goal lights on top of the end glass: spin red after a goal
     const top = this.gTop;
     top.reset();
-    if (this.arena.party) this.dressing(top, v, ex);
+    if (this.arena.party) this.dressing(top, v);
+    if (v.s.cfg?.house?.dark) this.blackout(v, ex);
     this.bagDraw();
     this.cupDraw();
     const cs = this.cups;
@@ -4021,7 +4092,7 @@ export class Scene3 {
     // sharp on the man himself, even while he's still running to where the camera's looking
     const cn = this.cine;
     const at = cn?.at || this.focus || (v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look);
-    gl.dof = close ? { at: Math.max(cn ? 6 : this.mirror || this.brawl ? 4 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : this.brawl ? 11 : this.mirror ? 11 : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
+    gl.dof = close ? { at: Math.max(cn ? 6 : this.mirror || this.brawl ? 4 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : this.open ? 5 : this.brawl ? 11 : this.mirror ? 11 : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     for (const s of this.plain) gl.draw(s);

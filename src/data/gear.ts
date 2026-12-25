@@ -32,6 +32,8 @@ export const TRAILS: Trail[] = [
   { id: 'sunset', name: 'SUNSET', glow: '255,176,60', core: '255,240,200', to: '214,40,190' },
   { id: 'deep', name: 'DEEP SEA', glow: '60,255,226', core: '226,255,255', to: '30,50,255' },
   { id: 'aurora', name: 'AURORA', glow: '90,255,180', core: '236,255,250', spin: true, arc: [0.36, 0.8] },
+  { id: 'neon', name: 'NEON SIGN', glow: '255,56,190', core: '255,236,252', to: '36,226,255' },
+  { id: 'dawn', name: 'FIRST LIGHT', glow: '255,214,96', core: '255,252,226', to: '255,74,132' },
 ];
 
 export interface Head {
@@ -40,6 +42,8 @@ export interface Head {
   /** Plastic and mesh. Empty plastic = the crew's second colour. */
   hc: string;
   mesh: string;
+  /** Lit from inside. */
+  glow?: boolean;
 }
 
 export const HEADS: Head[] = [
@@ -54,6 +58,7 @@ export const HEADS: Head[] = [
   { id: 'grape', name: 'GRAPE', hc: '#6d35ff', mesh: '#ffd23e' },
   { id: 'hilite', name: 'HIGHLIGHTER', hc: '#f3ff3a', mesh: '#ff3fd0' },
   { id: 'steel', name: 'BRUSHED STEEL', hc: '#aab4c0', mesh: '#25282e' },
+  { id: 'glow', name: 'GLOW STICK', hc: '#3dff8e', mesh: '#d8ffe6', glow: true },
 ];
 
 /** The ball, whenever you're the one playing. `b` is the second colour and `pat` how the two go together. */
@@ -62,7 +67,7 @@ export interface Ball {
   name: string;
   a: string;
   b?: string;
-  pat?: 'band' | 'rib' | 'check' | 'swirl' | 'spots' | 'disco';
+  pat?: 'band' | 'rib' | 'check' | 'swirl' | 'spots' | 'disco' | 'moon';
   /** Lit from inside. */
   glow?: boolean;
 }
@@ -79,6 +84,7 @@ export const BALLS: Ball[] = [
   { id: 'lava', name: 'MOLTEN', a: '#240a04', b: '#ff5a10', pat: 'spots', glow: true },
   { id: 'star', name: 'STARDUST', a: '#22145c', b: '#a8f0ff', pat: 'spots', glow: true },
   { id: 'disco', name: 'MIRROR BALL', a: '#dfe6f2', b: '#8fb4ff', pat: 'disco', glow: true },
+  { id: 'moon', name: 'FULL MOON', a: '#fff3cf', b: '#c9b98c', pat: 'moon', glow: true },
 ];
 
 /** What goes off when your crew scores. */
@@ -96,6 +102,7 @@ export const BLASTS: Blast[] = [
   { id: 'blaze', name: 'INFERNO', d: 'Fire up through the floor all round it.' },
   { id: 'works', name: 'FIREWORKS', d: 'The full display, right over the end glass.' },
   { id: 'nova', name: 'SUPERNOVA', d: 'It all gets sucked in. Then it gets let go.' },
+  { id: 'stars', name: 'SHOOTING STARS', d: 'Make a wish. Then make eleven more.' },
 ];
 
 /** Helmet paint jobs, by their number in game/crew3.ts. */
@@ -117,8 +124,8 @@ export interface Gear {
   id: string;
   name: string;
   r: Rar;
-  /** Where it comes from. */
-  from: 'free' | 'bag' | 'pass' | 'party' | 'king' | 'ring';
+  /** Where it comes from. (`late`: left by the hours of WINNER STAYS, HOURS in run.ts says which by which.) */
+  from: 'free' | 'bag' | 'pass' | 'party' | 'king' | 'ring' | 'late';
 }
 
 export const KIND_NAME: Record<GearKind, string> = { cut: 'JERSEY', top: 'HEADWEAR', face: 'FACE', lid: 'HELMET PAINT', head: 'STICK', ball: 'BALL', trail: 'SHOT TRAIL', blast: 'GOAL BLAST' };
@@ -147,6 +154,8 @@ export const GEAR: Gear[] = [
   // one from each crew you've stood in for enough (THE RINGER), in the order of the crews
   ...g('top', 'ring', 2, TEAMS.slice(0, 7).map((_, i) => String(TOP.RING + i)), on),
   ...g('top', 'ring', 3, TEAMS.slice(7).map((_, i) => String(TOP.RING + 7 + i)), on),
+  ...g('top', 'late', 2, [TOP.NIGHTCAP, TOP.SOUWESTER, TOP.SLEEPMASK].map(String), on),
+  ...g('top', 'late', 3, [String(TOP.ROOSTER)], on),
   ...g('face', 'free', 0, ['e0', 'p1'], fn),
   ...g('face', 'bag', 1, ['e1', 'p2', 'p6'], fn),
   ...g('face', 'bag', 2, ['e2', 'p3', 'p5'], fn),
@@ -160,10 +169,12 @@ export const GEAR: Gear[] = [
   ...g('head', 'pass', 3, ['gold'], hn),
   ...g('head', 'bag', 1, ['cherry', 'grape'], hn),
   ...g('head', 'bag', 2, ['hilite', 'steel'], hn),
+  ...g('head', 'late', 2, ['glow'], hn),
   ...g('ball', 'free', 0, ['std'], bn),
   ...g('ball', 'bag', 1, ['cone', 'hivis', 'gum', 'pool'], bn),
   ...g('ball', 'bag', 2, ['melon', 'check', 'tiger'], bn),
   ...g('ball', 'bag', 3, ['lava', 'star', 'disco'], bn),
+  ...g('ball', 'late', 2, ['moon'], bn),
   ...g('trail', 'free', 0, ['std'], tn),
   ...g('trail', 'pass', 1, ['ember', 'frost', 'venom', 'smoke'], tn),
   ...g('trail', 'pass', 2, ['royal', 'gold'], tn),
@@ -171,10 +182,13 @@ export const GEAR: Gear[] = [
   ...g('trail', 'bag', 1, ['gum', 'mint'], tn),
   ...g('trail', 'bag', 2, ['sunset', 'deep'], tn),
   ...g('trail', 'bag', 3, ['aurora'], tn),
+  ...g('trail', 'late', 2, ['neon'], tn),
+  ...g('trail', 'late', 3, ['dawn'], tn),
   ...g('blast', 'free', 0, ['std'], xn),
   ...g('blast', 'bag', 1, ['paint'], xn),
   ...g('blast', 'bag', 2, ['cash', 'bolt', 'blaze'], xn),
   ...g('blast', 'bag', 3, ['works', 'nova'], xn),
+  ...g('blast', 'late', 3, ['stars'], xn),
 ];
 /** What a crew hands you once you're one of theirs. */
 export const ringTop = (crew: string) => TOP.RING + TEAMS.findIndex((t) => t.id === crew);

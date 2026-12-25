@@ -54,14 +54,14 @@ const mix = (...n: number[]) => {
 };
 const ids = (id: string) => [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) | 0;
 
-/** Out of a hat for this floor: 0..1 in, a sky out. It snows in the winter and thunders in the summer. */
-export function draw(arena: string, u: number, month = 9): Sky {
+/** Out of a hat for this floor: 0..1 in, a sky out. It snows in the winter and thunders in the summer. (`foul`: anything but dry.) */
+export function draw(arena: string, u: number, month = 9, foul = false): Sky {
   const o = ODDS[arena];
   if (!o) return 'clear';
   const cold = month === 11 || month < 2 ? 1 : month === 10 || month === 2 ? 0.35 : 0;
   const hot = month >= 5 && month <= 8 ? 1 : 0;
   const w = SKY_IDS.map((k) => {
-    const v = o[k] || 0;
+    const v = foul && k === 'clear' ? 0 : o[k] || 0;
     if (k === 'snow' && arena !== 'frost') return v ? v + cold * 3.2 : 0;
     if (k === 'storm') return v * (1 + hot * 0.8 - cold * 0.7);
     if (k === 'rain') return v * (1 - cold * 0.35);

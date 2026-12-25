@@ -2,6 +2,7 @@
 // one that goes anywhere), listens to what it says and does the things only a hand can do.
 //   [tour] shot NAME      take a picture        [tour] back      press the phone's BACK
 //   [tour] tap X Y NAME   touch the glass there [tour] done      that's the lot
+//   [tour] pic NAME ...   a picture of the page's own, a piece at a time
 (() => {
   const say = (...a) => console.log('[tour] ' + a.join(' '));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,6 +34,25 @@
     hold = false;
     await sleep(400);
   };
+  // (a phone that's too busy to be asked for one: what the page can see of itself, sent back a line at a time)
+  const pic = async (n, w = 520) => {
+    const url = await new Promise((ok) =>
+      requestAnimationFrame(() => {
+        // (this comes after the game's own turn, so what it's just drawn is still there)
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = Math.round((w * innerHeight) / innerWidth);
+        const g = c.getContext('2d');
+        for (const s of ['#game3d', '#game']) {
+          const v = $(s);
+          if (v && v.width && getComputedStyle(v).display !== 'none') g.drawImage(v, 0, 0, c.width, c.height);
+        }
+        ok(c.toDataURL('image/jpeg', 0.7).split(',')[1]);
+      }),
+    );
+    for (let i = 0; i < url.length; i += 2800) say('pic', n, url.slice(i, i + 2800));
+    say('pic', n, 'END');
+  };
   const where = () => {
     const o = [...document.querySelectorAll('.over')].pop();
     return (o ? 'CARD ' + (o.querySelector('h2') || o).textContent.slice(0, 24) + ' over ' : '') + ($('.scr') ? $('.scr').className : 'the game');
@@ -48,6 +68,9 @@
   let gap = 150;
   // (no graphics chip to speak of on a pretend Android: the plainest picture, and a lot less of it, or we're here all day)
   let slow = 1;
+  // (and its picture's been known to come out white: each way of doing it in turn, a page apiece)
+  const how = +(sessionStorage.getItem('how') || -1);
+  if (how >= 0) globalThis.__how = how;
   {
     const gl = document.createElement('canvas').getContext('webgl');
     const x = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -253,8 +276,130 @@
     return ext.join(' ') || 'no float extras';
   }
 
+  /** The same for the picture: does a colour drawn into something come back out of it? Right is `64 96 223`, or `64 96 128` in eight bits. */
+  function paint() {
+    const g = document.createElement('canvas').getContext('webgl2');
+    if (!g) return;
+    for (const n of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) g.getExtension(n);
+    const p = g.createProgram();
+    for (const [t, s] of [
+      [g.VERTEX_SHADER, 'layout(location=0) in vec2 a;out vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}'],
+      [g.FRAGMENT_SHADER, 'uniform sampler2D s;uniform vec4 k;in vec2 v;out vec4 c;void main(){c=k.a>0.?vec4(k.rgb,1.):vec4(texture(s,v*.5+.2).rgb*.5,1.);}'],
+    ]) {
+      const o = g.createShader(t);
+      g.shaderSource(o, '#version 300 es\nprecision highp float;\n' + s);
+      g.compileShader(o);
+      g.attachShader(p, o);
+    }
+    g.linkProgram(p);
+    g.useProgram(p);
+    const k = g.getUniformLocation(p, 'k');
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
+    g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+    g.enableVertexAttribArray(0);
+    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    const W = 64;
+    g.viewport(0, 0, W, W);
+    const tex = (f, t) => {
+      const x = g.createTexture();
+      g.bindTexture(g.TEXTURE_2D, x);
+      g.texImage2D(g.TEXTURE_2D, 0, f, W, W, 0, g.RGBA, t, null);
+      for (const q of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, q, g.LINEAR);
+      for (const q of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, q, g.CLAMP_TO_EDGE);
+      const fb = g.createFramebuffer();
+      g.bindFramebuffer(g.FRAMEBUFFER, fb);
+      g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, x, 0);
+      return { x, fb };
+    };
+    for (const [name, f, t] of [['16f', g.RGBA16F, g.HALF_FLOAT], ['8', g.RGBA8, g.UNSIGNED_BYTE]])
+      for (const n of [4, 0, -1])
+        for (const deep of [0, 1]) {
+          const from = n < 0 ? tex(f, t).fb : g.createFramebuffer();
+          g.bindFramebuffer(g.FRAMEBUFFER, from);
+          if (n >= 0) {
+            const rb = g.createRenderbuffer();
+            g.bindRenderbuffer(g.RENDERBUFFER, rb);
+            g.renderbufferStorageMultisample(g.RENDERBUFFER, n, f, W, W);
+            g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, rb);
+          }
+          if (deep) {
+            const rb = g.createRenderbuffer();
+            g.bindRenderbuffer(g.RENDERBUFFER, rb);
+            g.renderbufferStorageMultisample(g.RENDERBUFFER, Math.max(0, n), g.DEPTH24_STENCIL8, W, W);
+            g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_STENCIL_ATTACHMENT, g.RENDERBUFFER, rb);
+          }
+          const st = g.checkFramebufferStatus(g.FRAMEBUFFER);
+          g.disable(g.BLEND);
+          g.uniform4f(k, 0.25, 0.5, 1.5, 1);
+          g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+          g.enable(g.BLEND);
+          g.blendFunc(g.ONE, g.ONE);
+          g.uniform4f(k, 0.25, 0.25, 0.25, 1);
+          g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+          g.disable(g.BLEND);
+          const mid = tex(f, t);
+          g.bindFramebuffer(g.READ_FRAMEBUFFER, from);
+          g.bindFramebuffer(g.DRAW_FRAMEBUFFER, mid.fb);
+          g.blitFramebuffer(0, 0, W, W, 0, 0, W, W, g.COLOR_BUFFER_BIT, g.NEAREST);
+          const out = tex(g.RGBA8, g.UNSIGNED_BYTE);
+          g.bindTexture(g.TEXTURE_2D, mid.x);
+          g.uniform4f(k, 0, 0, 0, 0);
+          g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+          g.bindFramebuffer(g.FRAMEBUFFER, out.fb);
+          const px = new Uint8Array(4);
+          g.readPixels(20, 20, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+          const e = g.getError();
+          say('paint', name, n < 0 ? 'texture' : 'x' + n, deep ? 'with depth:' : 'alone:', [...px].slice(0, 3).join(' '), st === g.FRAMEBUFFER_COMPLETE ? '' : 'fb ' + st, e ? 'err ' + e : '');
+        }
+  }
+
+  /** A pretend Android's too slow to walk round: what its picture looks like done each way, then the front page and a game. */
+  async function plain() {
+    if (how < 0) localStorage.removeItem(KEY);
+    await until(() => $('.scr.title.up .tap'), 90000);
+    const d = $('#game3d').dataset;
+    say('title up after', Math.round(performance.now()), 'ms; asked for', how, 'got picture', d.how || 0, 'shadows', d.sh);
+    if (how < 0) {
+      await facts();
+      paint();
+      say('float:', shadows());
+    }
+    await sleep(6000);
+    await pic('title' + (how < 0 ? '' : how));
+    if (how < 3) {
+      sessionStorage.setItem('how', String(how < 0 ? 0 : how + 1));
+      if (how === 2) {
+        const mine = JSON.stringify({ seenIntro: true, made: true, news: 99, cash: 900, name: 'SAM', stats: { games: 12, wins: 8, losses: 4, goals: 40, hits: 80, streak: 2, best: 3 } });
+        localStorage.setItem(KEY, mine);
+        window.addEventListener('pagehide', () => localStorage.setItem(KEY, mine));
+      }
+      return void location.reload();
+    }
+    // (the last of them goes on to the front page and a game, to see it move)
+    $('.scr.title').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await until(() => $('.tiles') || $('.over'), 90000);
+    await sleep(4000);
+    for (let i = 0; i < 4 && $('.over'); i++) {
+      shown().filter((b) => b.closest('.over')).pop()?.click();
+      await sleep(2500);
+    }
+    say('at', where());
+    await pic('home');
+    say('home', await frames(6000), 'picture', d.how || 0, 'shadows', d.sh);
+    press('QUICK GAME');
+    await sleep(5000);
+    press('DROP THE BALL');
+    await until(() => !$('.scr') || $('.vwho'), 90000);
+    await until(() => !$('.vwho') && !$('.scr'), 90000);
+    await sleep(20000);
+    await pic('game');
+    say('game', await frames(8000));
+    say('done');
+  }
+
   /** Somebody who's never seen it before. */
   async function fresh() {
+    if (slow > 1) return plain();
     localStorage.removeItem(KEY);
     await until(() => $('.scr.title.up .tap'));
     say('title up after', Math.round(performance.now()), 'ms');

@@ -1,12 +1,17 @@
-// WINNER STAYS screens: the lobby and perk shelf, who's got next, the draft after a win, and the end of the line.
+// WINNER STAYS screens: the lobby and perk shelf, who's got next, the draft after a win, and the end of the line. (What
+// goes on when the king's beaten and it gets later is in night.ts.)
 import { PERK_ART, RAR_COL } from '../data/perkart';
 import { hasPic, perkPic } from './perkpic';
 import { TEAMS, capOf, overall, shortName, teamOverall } from '../data/teams';
-import { ARENAS } from '../game/arenas';
+import { ruleById } from '../party';
+import { ARENAS, type Arena, at } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { MatchResult } from '../game/match';
 import { lum } from '../game/render';
-import { Foe, MIXES, PERKS, Perk, RAR_NAME, Run, TWISTS, draftFor, foeFor, mixReady, mixesOf, nextOpen, otherHalf, perkById, redraw, runSquares, takePerk, winPay, wouldMix } from '../run';
+import {
+  AHEAD, DAWN, type Foe, HOURS, MIXES, PERKS, type Perk, RAR_NAME, ROUND, type Run, TWISTS, canBack, clockOf, deepest, draftFor, foeFor, hourOf, lightAt, minuteOf, mixReady, mixesOf, nextOpen,
+  otherHalf, perkById, reached, redraw, runSquares, takePerk, winPay, wouldMix,
+} from '../run';
 import { TRAITS } from '../sim/traits';
 import type { TeamDef } from '../sim/types';
 import { TRACK_PAY, backCost, dailyOpen, persist, runBack, runClose, runGame, runStart, runState, save, tapeMix } from '../store';
@@ -22,8 +27,11 @@ import { rateMoment } from './nudges';
 import { slapOn } from './stickers';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
+import { lateScreen, led, nightBar, nightLine } from './night';
+import { ruleIcon } from './party';
 import { soonPanel } from './opens';
 import { bubble, helloFrom, partingFrom, saysCard } from './says';
+import { outdoors, under } from '../weather';
 import { drawn, skyBadge } from './sky';
 import { cassette, onTape, tapeCount, tapeScreen } from './tape';
 
@@ -50,27 +58,50 @@ const rowOf = (perks: Record<string, number>, ids = Object.keys(perks)) => [...n
 
 export function runLine() {
   const R = save.run;
-  if (R?.cur && !R.cur.down) return `${R.cur.n} straight so far`;
-  return R?.best ? `best run: ${R.best} straight` : 'win, draft, repeat';
+  if (R?.cur && !R.cur.down) return `${R.cur.n} straight · it’s ${timeNow(R.cur)}`;
+  if (!R?.best) return 'win, draft, repeat';
+  const l = reached(R);
+  return R.nights ? `best ${R.best} · seen the sun up` : l ? `best ${R.best} · as late as ${HOURS[l].at}` : `best run: ${R.best} straight`;
+}
+
+/** What the clock says as the next game of a run starts. */
+const timeNow = (run: Run) => clockOf(minuteOf(lightAt(run, run.n + 1))).join(' ');
+/** Off they go: from sundown, or any hour they've got to (there's a perk or two to pick first). */
+function setOff(day = false, hr = 0) {
+  const c = runStart(day, hr);
+  sting(c.draft ? () => draftScreen(null) : nextUp);
 }
 
 const crewOf = (id: string) => TEAMS.find((t) => t.id === id)!;
 
 // ---------------------------------------------------------------- lobby
 
-export function runScreen() {
+export function runScreen(): void {
   const R = runState();
   const cur = R.cur;
   // closed the app between losing and deciding: the offer is still there
   if (cur?.down) return overScreen(null, foeFor(cur), 0);
+  // (or before they'd heard the birds)
+  if (cur?.dawn) return closeOut();
   if (cur?.draft) return draftScreen(null);
-  const nx = nextOpen(R.best);
+  const deep = deepest(R);
+  const nx = nextOpen(deep);
   const daily = dailyOpen();
-  standOn(save.crew, bestMan(), 'home', cur ? arenaFor(foeFor(cur)) : ARENAS[(R.runs + R.wins) % ARENAS.length], -0.02);
-  const start = (day = false) => {
-    runStart(day);
-    sting(nextUp);
+  const reach = reached(R);
+  let hr = Math.min(R.hr || 0, reach);
+  const sky = ARENAS.filter((a) => outdoors(a.id));
+  const stage = () => standOn(save.crew, bestMan(), 'home', cur ? arenaFor(foeFor(cur)) : at(sky[(R.runs + R.wins) % sky.length], hr), -0.02);
+  stage();
+  const go = btn('START A RUN ▶', () => setOff(false, hr), 'pri big', ' ');
+  let soon = 0;
+  const extra = (now = hr) => {
+    hr = now;
+    const n = AHEAD[hr];
+    const s = go.querySelector('small')!;
+    s.textContent = hr ? `WINS +${hr * 25}%  ·  ${n} PICK${n > 1 ? 'S' : ''} FIRST` : 'FROM THE START';
+    s.classList.toggle('off', !reach);
   };
+  extra();
   const el = scr(
     'live runs',
     topBar('WINNER STAYS', mainMenu, h('div', { class: 'grow' }), boardsBtn('run'), h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
@@ -83,10 +114,10 @@ export function runScreen() {
         h('div', { class: 'rbest' }, h('b', null, String(R.best)), h('div', null, h('small', null, 'BEST RUN'), h('span', null, R.best ? (R.best === 1 ? 'STRAIGHT WIN' : 'STRAIGHT WINS') : 'NOT PLAYED YET'))),
         R.runs < 2 ? h('p', { class: 'note' }, 'First to five. Win and you keep the floor and draft a perk. Lose and somebody else has next. Every fifth game is a king.') : null,
         cur
-          ? h('div', { class: 'rcur' }, h('b', null, `${cur.day ? 'DAILY RUN · ' : ''}${cur.n} STRAIGHT`), ladder(cur), h('div', { class: 'pks' }, rowOf(cur.perks, cur.order)))
+          ? h('div', { class: 'rcur' }, h('b', null, `${cur.day ? 'DAILY · ' : ''}${cur.n} STRAIGHT`, clockAt(cur, 'sm')), ladder(cur), h('div', { class: 'pks' }, rowOf(cur.perks, cur.order)))
           : h(
               'button',
-              { class: 'rday' + (daily ? '' : ' done'), onclick: () => (daily ? (audio.unlock(), audio.play('confirm'), start(true)) : audio.play('back')) },
+              { class: 'rday' + (daily ? '' : ' done'), onclick: () => (daily ? (audio.unlock(), audio.play('confirm'), setOff(true)) : audio.play('back')) },
               h('b', null, 'DAILY RUN'),
               h('span', null, daily ? 'The same run for everyone. One go.' : `Today: ${R.daily!.n} straight. New one tomorrow.`),
               R.dailyBest ? h('em', null, `BEST ${R.dailyBest}`) : null,
@@ -106,12 +137,12 @@ export function runScreen() {
       h(
         'div',
         { class: 'panel rshelf' },
-        h('h3', null, 'PERKS', h('em', null, `${PERKS.filter((p) => p.need <= R.best).length}/${PERKS.length}`)),
+        h('h3', null, 'PERKS', h('em', null, `${PERKS.filter((p) => p.need <= deep).length}/${PERKS.length}`)),
         h(
           'div',
           { class: 'shelf' },
           PERKS.map((p) => {
-            const open = p.need <= R.best;
+            const open = p.need <= deep;
             return h('button', { class: 'spk' + (open ? '' : ' lock'), 'aria-label': open ? p.name : 'Locked', onclick: () => perkCard(p, open) }, open ? perkIcon(p) : h('i', { class: 'pk lk' }, String(p.need)));
           }),
         ),
@@ -121,6 +152,15 @@ export function runScreen() {
     h(
       'div',
       { class: 'foot' },
+      // (once they've seen what a run is)
+      !cur && R.runs
+        ? nightBar(hr, reach, (k) => R.bests?.[k] || 0, (k) => {
+            extra(k);
+            // (let them spin it: the light catches up when they stop)
+            clearTimeout(soon);
+            soon = window.setTimeout(() => el.isConnected && stage(), 140);
+          })
+        : null,
       cur
         ? btn('DROP THE RUN', () =>
             modal('DROP IT?', [h('p', null, `${cur.n} straight, and that would be the end of it.`)], [
@@ -128,7 +168,7 @@ export function runScreen() {
               ['DROP IT', () => closeOut(), 'red'],
             ]), 'ghost')
         : null,
-      cur ? btn(`GAME ${cur.n + 1} ▶`, () => sting(nextUp), 'pri big') : btn('START A RUN ▶', () => start(), 'pri big'),
+      cur ? btn(`GAME ${cur.n + 1} ▶`, () => sting(nextUp), 'pri big') : go,
     ),
   );
   mount(el);
@@ -140,13 +180,16 @@ function tape() {
   tapeScreen(
     runScreen,
     (p) => perkIcon(p),
-    (m) => perkCard(m, m.need <= runState().best, true),
-    btn(cur ? `GAME ${cur.n + 1} ▶` : 'START A RUN ▶', () => {
-      if (!cur) runStart();
-      sting(nextUp);
-    }, 'pri'),
+    (m) => perkCard(m, m.need <= deepest(runState()), true),
+    btn(cur ? `GAME ${cur.n + 1} ▶` : 'START A RUN ▶', () => (cur ? sting(nextUp) : setOff(false, runState().hr)), 'pri'),
   );
 }
+
+/** What time it is in this run, on the wall. */
+const clockAt = (run: Run, cls = '') => {
+  const k = lightAt(run, run.n + 1);
+  return led(minuteOf(k), HOURS[hourOf(run)].c, cls).el;
+};
 
 /** The five games up to the next king: who they are, which ones are behind you and where you're stood. */
 function ladder(run: Run) {
@@ -164,7 +207,7 @@ function ladder(run: Run) {
         { class: 'rung' + at + (f.king ? ' king' : ''), style: `--c:${t.c1};--t:${lum(t.c1) > 0.62 ? '#111' : '#fff'}`, title: t.name },
         h('i', null, g <= run.n ? '✓' : f.king ? '♛' : String(g)),
         h('b', null, t.abbr),
-        f.twist ? h('em', { title: TWISTS[f.twist].name }) : null,
+        f.twist ? h('em', { title: TWISTS[f.twist].name }) : f.house ? h('em', { title: ruleById(f.house)!.name, style: `background:${ruleById(f.house)!.color}` }) : null,
       );
     }),
   );
@@ -194,9 +237,12 @@ function perkCard(p: Perk, open: boolean, off = false) {
 // ---------------------------------------------------------------- who's got next
 
 function arenaFor(f: Foe) {
-  const a = (f.king ? ARENAS.find((q) => q.id === STAGE_ARENA[TEAMS.findIndex((t) => t.id === f.team)]) : ARENAS[f.arena]) || ARENAS[0];
-  return drawn(a, f.sky);
+  let a = (f.arena < 0 ? ARENAS.find((q) => q.id === STAGE_ARENA[TEAMS.findIndex((t) => t.id === f.team)]) : ARENAS[f.arena]) || ARENAS[0];
+  // (from 3 AM everybody's outside: his own floor's got a roof on, so he's up on this one)
+  if (f.foul && !outdoors(a.id)) a = ROOF();
+  return at(f.last ? under(a, 'clear') : drawn(a, f.sky, f.foul), f.late);
 }
+const ROOF = () => ARENAS.find((a) => a.id === 'roof')!;
 
 /** The card before each game: them, what they carry, the house rule and what you carry. */
 export function nextUp() {
@@ -208,7 +254,8 @@ export function nextUp() {
   let best = 0;
   for (let k = 1; k < 5; k++) if (overall(t.roster[k]) > overall(t.roster[best])) best = k;
   const star = t.roster[best];
-  standOn(t, best, 'home', a, 0.25);
+  const rule = f.house ? ruleById(f.house) : undefined;
+  standOn(t, best, 'home', a, 0.25, { rule });
   const go = () => sting(() => begin({ kind: 'run', teams: [save.crew, t], arena: a, diff: f.diff, qLen: f.clock, street: true, three: f.twist === 'three', foe: f }), t.c1, t.c2);
   const theirs = rowOf(f.perks);
   const ours = teamOverall(save.crew);
@@ -230,10 +277,11 @@ export function nextUp() {
       'div',
       { class: 'ninfo' },
       ladder(run),
-      h('small', { class: 'ngame' }, f.king ? '♛ THE KING OF THE FLOOR' : `GAME ${f.game} · WHO'S GOT NEXT`),
+      h('small', { class: 'ngame' }, clockAt(run, 'sm'), f.last ? '♛ THE LAST KING' : f.second ? '♛ THE KING’S BROTHER' : f.king ? (f.hour ? `♛ THE KING OF ${HOURS[f.hour].at}` : '♛ THE KING OF THE FLOOR') : `GAME ${f.game} · WHO'S GOT NEXT`),
       h('h1', null, t.name.toUpperCase()),
       h('div', { class: 'nline' }, `${teamOverall(t)} OVR TO YOUR ${ours} · ${DIFFS[f.diff]} · ${a.name}`, skyBadge(a)),
       f.twist ? h('div', { class: 'ntwist' }, h('b', null, TWISTS[f.twist].name), TWISTS[f.twist].d) : null,
+      rule ? h('div', { class: 'ntwist rule', style: `--nc:${rule.color}` }, ruleIcon(rule), h('span', null, h('b', null, rule.name), rule.d)) : null,
       theirs.length ? h('div', { class: 'nperks' }, h('small', null, 'THEY CARRY'), h('div', { class: 'pks named' }, Object.keys(f.perks).map((id) => h('span', { class: 'ptap', onclick: () => perkCard(perkById(id)!, true) }, perkIcon(perkById(id)!, '', f.perks[id]), perkById(id)!.name)))) : null,
       // (nobody's told them how this goes till they've won one)
       run.order.length || R.wins
@@ -243,48 +291,67 @@ export function nextUp() {
         'div',
         { class: 'nfoot' },
         btn('◀', runScreen, 'ghost'),
-        h('span', { class: 'npay' }, `WIN PAYS +$${winPay(f.game)}`, soon ? h('span', { class: 'nmix' }, halves(soon), onTape(soon.id) ? ` = ${soon.name}` : ' = NEW MIX') : null),
+        h('span', { class: 'npay' }, `WIN PAYS +$${winPay(run, f.game)}`, f.game % ROUND === 0 ? h('span', { class: 'nnext', style: `--lc:${f.last ? '#ffd23a' : HOURS[f.hour + 1].c}` }, f.last ? 'AND IT’S MORNING' : `AND IT’S ${HOURS[f.hour + 1].at}`) : soon ? h('span', { class: 'nmix' }, halves(soon), onTape(soon.id) ? ` = ${soon.name}` : ' = NEW MIX') : null),
         btn(`PLAY · FIRST TO ${f.first}`, go, 'pri big'),
       ),
     ),
   );
   mount(el);
   audio.play(f.king ? 'bighit' : 'boards', { vol: 0.6 });
-  if (f.king) audio.say('Here comes the king.', true);
+  if (f.king) audio.say(f.last ? 'This is it. The last king.' : f.second ? 'The king’s brother is on the door.' : 'Here comes the king.', true);
 }
 
 // ---------------------------------------------------------------- after a game
 
+/** Whoever did the damage. */
+const topOf = (r: MatchResult) => [0, 1, 2, 3, 4].reduce((x, y) => (r.stats[y].g * 3 + r.stats[y].a > r.stats[x].g * 3 + r.stats[x].a ? y : x), 0);
+/** Somewhere you can see the sky from. */
+const outside = (a: Arena, f: Foe) => (!outdoors(a.id) ? under(ROOF(), 'clear') : f.foul ? a : under(a, 'clear'));
+
 export function runResult(r: MatchResult, f: Foe) {
-  const { res, pay } = runGame(r, f, arenaFor(f).wx);
+  const { res, pay, late } = runGame(r, f, arenaFor(f).wx);
   if (!r.quit) gamePlayed();
   postBoards();
-  audio.play(res === 'on' ? 'win' : 'lose');
-  if (res === 'on') rateMoment({ won: true, streak: f.game, big: f.game % 5 === 0 });
-  if (res === 'on') draftScreen({ r, f, got: pay.total, win: pay.lines[0]?.[1] ?? 0, bag: pay.bag?.got });
+  const up = res === 'on' || res === 'dawn';
+  audio.play(up ? 'win' : 'lose');
+  // (not over the top of the clock going round)
+  if (up) setTimeout(() => rateMoment({ won: true, streak: f.game, big: f.game % 5 === 0 }), late ? 9000 : 0);
+  const won = { r, f, got: pay.total, win: pay.lines[0]?.[1] ?? 0, bag: pay.bag?.got };
+  if (late) {
+    const run = runState().cur!;
+    const t = crewOf(f.team).name.toUpperCase();
+    lateScreen({
+      late, man: topOf(r), arena: outside(arenaFor(f), f), from: f.hour, reach: reached(runState()), n: run.n,
+      head: `${res === 'dawn' ? 'THE LAST KING IS DEAD' : 'THE KING IS DEAD'} · ${t} ${r.score[0]}–${r.score[1]}`,
+      go: () => sting(res === 'dawn' ? closeOut : () => draftScreen(won), HOURS[Math.min(DAWN, late.hour)].c),
+    });
+  } else if (res === 'on') draftScreen(won);
   else if (res === 'saved') {
     nextUp();
     modal('LUCKY PENNY', [h('p', null, `${r.score[0]}–${r.score[1]}. That should have been the end of it. The penny is gone, and you keep the floor.`)], [['RUN IT BACK', () => {}, 'pri']]);
   } else if (r.quit) closeOut();
   else overScreen(r, f, pay.total);
-  slapOn(1500);
+  slapOn(late?.first ? 6200 : late ? 4600 : 1500);
   const mark = pay.me?.marks.slice(-1)[0];
-  if (mark && !r.quit) setTimeout(() => toast(`${mark.g} CAREER GOAL${mark.g > 1 ? 'S' : ''} · ${mark.name} · +$${mark.cash}`), 900);
+  if (mark && !r.quit) setTimeout(() => toast(`${mark.g} CAREER GOAL${mark.g > 1 ? 'S' : ''} · ${mark.name} · +$${mark.cash}`), late ? 5400 : 900);
 }
 
 function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; bag?: boolean } | null) {
   const R = runState();
   const run = R.cur!;
   // whoever did the damage, doing his thing on the floor they've just been run off
-  const top = won ? [0, 1, 2, 3, 4].reduce((x, y) => (won.r.stats[y].g * 3 + won.r.stats[y].a > won.r.stats[x].g * 3 + won.r.stats[x].a ? y : x), 0) : bestMan();
-  standOn(save.crew, top, won ? 'win' : 'home', arenaFor(won?.f ?? foeFor(run)), 0);
+  const top = won ? topOf(won.r) : bestMan();
+  // (they've just had the time told them: that's what it is out there now)
+  const floor = arenaFor(won?.f ?? foeFor(run));
+  standOn(save.crew, top, won ? 'win' : 'home', at(floor, lightAt(run, run.n + 1)), 0);
   const box = h('div', { class: 'cards' });
   const foot = h('div', { class: 'foot' });
   let locked = false;
   const draw = () => {
-    const o = draftFor(run, R.best);
+    const o = draftFor(run, deepest(R));
     if (!o.length) {
       run.draft = false;
+      run.ahead = 0;
       persist();
       return nextUp();
     }
@@ -315,7 +382,16 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
                 setTimeout(() => audio.play('cash'), 260);
                 slapOn(1700);
               }
-              setTimeout(() => sting(nextUp, RAR_COL[p.rar]), paid ? 1500 : 560);
+              // (walked on late: there's more than one to take)
+              if (run.draft)
+                setTimeout(() => {
+                  if (!box.isConnected) return;
+                  locked = false;
+                  box.classList.remove('done');
+                  head();
+                  draw();
+                }, paid ? 1500 : 560);
+              else setTimeout(() => sting(nextUp, RAR_COL[p.rar]), paid ? 1500 : 560);
             },
           },
           perkArt(p, crewOf(won?.f.team ?? foeFor(run).team)),
@@ -343,13 +419,18 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
     );
   };
   const n = run.n;
+  const early = !won && !n;
+  const nth = h('h1');
+  const head = () => (nth.textContent = `PICK ${AHEAD[run.hr || 0] - (run.ahead || 1) + 1} OF ${AHEAD[run.hr || 0]}`);
+  head();
   const el = scr(
     'live draft',
     h(
       'div',
       { class: 'dhead' },
-      h('div', { class: 'dn' }, h('b', null, String(n)), h('small', null, 'STRAIGHT')),
-      h('div', { class: 'grow' }, h('h1', null, won?.f.king ? 'THE KING IS DEAD' : n === 1 ? 'YOU KEEP THE FLOOR' : n % 5 === 4 ? 'THE KING IS NEXT' : pickWord(n)), h('p', null, won ? `Beat ${crewOf(won.f.team).name} ${won.r.score[0]}–${won.r.score[1]}${won.r.ot ? ' on the next goal' : ''}. ` : '', 'Take one.')),
+      early ? clockAt(run, 'dr') : h('div', { class: 'dn' }, h('b', null, String(n)), h('small', null, 'STRAIGHT')),
+      early ? h('div', { class: 'grow' }, nth, h('p', null, 'Nobody walks on this late with nothing.')) :
+      h('div', { class: 'grow' }, h('h1', null, won?.f.second ? 'ONE BROTHER DOWN' : won?.f.king ? `IT’S ${HOURS[hourOf(run)].at}` : n === 1 ? 'YOU KEEP THE FLOOR' : n % 5 === 4 ? 'THE KING IS NEXT' : pickWord(n)), h('p', null, won ? `Beat ${crewOf(won.f.team).name} ${won.r.score[0]}–${won.r.score[1]}${won.r.ot ? ' on the next goal' : ''}. ` : '', 'Take one.')),
       gains(() => draftScreen(won), won?.bag, true),
       won ? h('div', { class: 'dgot' }, `+$${won.got}`, won.got > won.win ? h('small', null, `WIN $${won.win} · BONUSES $${won.got - won.win}`) : null) : null,
     ),
@@ -441,13 +522,13 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
   const note = r && noteOn(r, 240);
   const el: HTMLElement = scr(
     'live rover',
-    h('div', { class: 'ohead' }, h('small', null, r ? `${t.name.toUpperCase()} TAKE THE FLOOR ${r.score[1]}–${r.score[0]}${got ? ` · +$${got}` : ''}` : 'YOU LOST THE FLOOR'), h('h1', null, run.n ? `${run.n} STRAIGHT` : 'NEXT!')),
+    h('div', { class: 'ohead' }, h('small', null, r ? `${t.name.toUpperCase()} TAKE THE FLOOR ${r.score[1]}–${r.score[0]}${got ? ` · +$${got}` : ''}` : 'YOU LOST THE FLOOR'), clockAt(run, 'sm'), h('h1', null, run.n ? `${run.n} STRAIGHT` : 'NEXT!')),
     h(
       'div',
       { class: 'body obody' },
       r && saysCard(t, partingFrom(t, r.score[0] - r.score[1])),
-      run.back
-        ? h('p', { class: 'note' }, 'You already bought back in once this run.')
+      !canBack(run)
+        ? h('p', { class: 'note' }, run.back ? 'You already bought back in once this run.' : 'The sun’s up. Nobody’s getting back in line now.')
         : h(
             'div',
             { class: 'oback' },
@@ -470,35 +551,39 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
       coachPanel(note, () => (him(), mount(el))),
       h('div', { class: 'pks big' }, rowOf(run.perks, run.order)),
     ),
-    h('div', { class: 'foot' }, btn('CALL IT', () => closeOut(), run.back ? 'pri' : 'ghost')),
+    h('div', { class: 'foot' }, btn('CALL IT', () => closeOut(), canBack(run) ? 'ghost' : 'pri')),
   );
   mount(el);
 }
 
 /** The end of the line: how far, what it opened up, and straight into another one. */
-function closeOut() {
+function closeOut(): void {
   const c = runClose();
   if (!c) return runScreen();
   const { run, was, opened } = c;
+  const R = runState();
   const nb = run.n > was;
-  const nx = nextOpen(Math.max(was, run.n));
+  const nx = nextOpen(deepest(R));
+  const hr = Math.min(R.hr || 0, reached(R));
+  const time = timeNow(run);
   const sq = runSquares(run);
   const made = [...new Set(run.order)].filter((id) => perkById(id)?.mix).map((id) => perkById(id)!.name);
-  const share = () => brag(`Concrete Lax · ${run.day ? `Daily Run ${run.day}` : 'Winner Stays'}: ${run.n} straight\n${sq}${made.length ? `\nMixed: ${made.join(', ')}` : ''}\nThink you can hold the floor longer?`);
+  const share = () => brag(`Concrete Lax · ${run.day ? `Daily Run ${run.day}` : 'Winner Stays'}: ${run.dawn ? `held the floor till the sun came up. ${run.n} straight` : hourOf(run) ? `${run.n} straight, held the floor till ${time}` : `${run.n} straight`}\n${sq}${made.length ? `\nMixed: ${made.join(', ')}` : ''}\nThink you can hold the floor longer?`);
   const count = h('b', null, '0');
-  const him = () => standOn(save.crew, bestMan(), nb ? 'win' : 'loss', arenaFor(foeFor(run)), 0.02);
+  const him = () => standOn(save.crew, bestMan(), nb || run.dawn ? 'win' : 'loss', run.dawn ? at(under(ROOF(), 'clear'), 9) : arenaFor(foeFor(run)), 0.02);
   him();
   const short = was - run.n;
   const el: HTMLElement = scr(
-    'live rend' + (nb ? ' best' : ''),
+    'live rend' + (nb || run.dawn ? ' best' : ''),
     h(
       'div',
       { class: 'eleft' },
-      h('small', null, run.day ? 'DAILY RUN' : 'WINNER STAYS'),
+      h('small', null, run.dawn ? 'ALL NIGHT LONG' : `${run.day ? 'DAILY · ' : ''}OUT AT ${time}`),
       h('div', { class: 'enum' }, count, h('span', null, 'STRAIGHT')),
       nb ? h('div', { class: 'enb' }, 'NEW BEST') : h('div', { class: 'enb' + (short < 3 ? ' near' : ' dim') }, short === 0 ? 'LEVEL WITH YOUR BEST' : short < 3 ? `${short === 1 ? 'ONE' : 'TWO'} SHORT OF YOUR BEST` : `BEST ${was}`),
+      nightLine(hourOf(run), Math.max(run.hr || 0, hourOf(run)), undefined, 'end'),
       h('div', { class: 'esq' }, sq),
-      h('div', { class: 'emeta' }, `${run.gf} for · ${run.ga} against · $${run.cash} made`),
+      h('div', { class: 'emeta' }, `${run.gf} for · ${run.ga} against · $${run.cash.toLocaleString('en-US')} made`),
       gains(() => (him(), mount(el))),
       reelCard(() => (him(), mount(el))),
     ),
@@ -507,6 +592,7 @@ function closeOut() {
       { class: 'eright' },
       h('div', { class: 'elist' }, h('h3', null, 'THE BUILD'),
       h('div', { class: 'pks named' }, run.order.length ? [...new Set(run.order)].filter((id) => run.perks[id]).map((id) => h('span', null, perkIcon(perkById(id)!, '', run.perks[id]), perkById(id)!.name)) : h('span', { class: 'dim' }, 'No perks this time.')),
+      run.late && run.late <= DAWN ? h('div', { class: 'enight', style: `--lc:${HOURS[run.late].c}` }, h('b', null, `YOU CAN START AT ${HOURS[run.late].at} NOW`), h('span', null, `Wins pay ${run.late * 25}% more, and you pick ${AHEAD[run.late] > 1 ? `${AHEAD[run.late]} perks` : 'a perk'} before you play.`)) : null,
       opened.length
         ? h('div', { class: 'enew' }, h('h3', null, opened.length > 1 ? 'NEW PERKS IN THE DRAFT' : 'NEW PERK IN THE DRAFT'), opened.map((p) => h('div', { class: 'enp', style: `--rc:${RAR_COL[p.rar]}` }, perkIcon(p), h('div', null, h('b', null, p.name), h('span', null, p.d)))))
         : nx
@@ -518,10 +604,7 @@ function closeOut() {
         { class: 'foot' },
         btn('MAIN MENU', () => between('run', mainMenu), 'ghost'),
         run.n ? btn('SHARE', share, 'ghost') : null,
-        btn('NEW RUN ▶', () => between('run', () => {
-          runStart();
-          sting(nextUp);
-        }), 'pri'),
+        btn('NEW RUN ▶', () => between('run', () => setOff(false, hr)), 'pri', hr ? `FROM ${HOURS[hr].at}` : ''),
       ),
     ),
   );

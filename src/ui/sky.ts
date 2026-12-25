@@ -13,7 +13,7 @@ export const tonight = (a: Arena): Arena => (dry() || !outdoors(a.id) ? a : unde
 /** A floor in weather that's settled by a seed: a cup's rounds, an online game (both of you see the same). */
 export const seeded = (a: Arena, seed: number, n: number): Arena => (outdoors(a.id) ? under(a, skyOf(a.id, seed, n, month())) : a);
 /** The same, off a number from 0 to 1 (who's next in a run comes with one). */
-export const drawn = (a: Arena, u: number): Arena => (dry() || !outdoors(a.id) ? a : under(a, draw(a.id, u, month())));
+export const drawn = (a: Arena, u: number, foul = false): Arena => ((dry() && !foul) || !outdoors(a.id) ? a : under(a, draw(a.id, u, month(), foul)));
 
 /** How long till it turns. */
 export function turnsIn(): string {

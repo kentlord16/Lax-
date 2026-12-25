@@ -4,7 +4,7 @@
 // x along the floor, y across it, z up. The game camera looks up +x, so the corners behind that net get the best of it.
 import { HL, HW } from '../sim/types';
 import type { Arena } from './arenas';
-import { Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, M4, METAL, RGBA, UNLIT, V3, mul, rgba } from './gl3';
+import { BACK, Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, M4, METAL, RGBA, UNLIT, V3, mul, rgba } from './gl3';
 import { SkinMesh, loadModels } from './models';
 import * as Art from './setart';
 import { Cell, Foot, GX, GY, Rnd, UV } from './setart';
@@ -279,7 +279,7 @@ class Dresser {
     this.card(cell, x, y, z, w, h, it.f + turn, o);
   }
   /** A box with a picture on each side that can be seen from the floor. `end` for the short sides. */
-  block(cell: string, x: number, y: number, z: number, lx: number, ly: number, h: number, f = 0, tint: RGBA = [1, 1, 1, 1], flag = UNLIT, end = cell, roof = 0.5) {
+  block(cell: string, x: number, y: number, z: number, lx: number, ly: number, h: number, f = 0, tint: RGBA = [1, 1, 1, 1], flag = BACK, end = cell, roof = 0.5) {
     for (const [k, n, w, c] of [[0, lx / 2, ly, end], [1, ly / 2, lx, cell], [2, lx / 2, ly, end], [3, ly / 2, lx, cell]] as [number, number, number, string][]) {
       const d = f + (k * PI) / 2;
       const px = x + Math.cos(d) * n;
@@ -291,7 +291,7 @@ class Dresser {
       const c = Math.cos(f);
       const s = Math.sin(f);
       const P = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => G(x + (i * lx * c - j * ly * s) / 2, y + (i * lx * s + j * ly * c) / 2, z + h));
-      this.g.quad(P[0], P[1], P[2], P[3], flag === UNLIT ? mul(rgba(this.tar), roof * 2) : mul(tint, roof), flag, undefined, [0, 1, 0]);
+      this.g.quad(P[0], P[1], P[2], P[3], flag === BACK ? mul(rgba(this.tar), roof * 2) : mul(tint, roof), flag, undefined, [0, 1, 0]);
     }
   }
   box(x: number, y: number, z0: number, z1: number, hx: number, hy: number, col: string, flag = LIT) {
@@ -496,7 +496,7 @@ const PLANS: Record<string, Plan> = {
     const west = (a: number) => Math.cos(a) > 0.955;
     d.city(22, 520, 760, ['t0', 't1', 't2'], 150, 420, 0, night, { gap: west, wide: 1.7 });
     d.city(18, 330, 430, ['t0', 't2'], 60, 130, 0, night, { gap: west, wide: 1.3 });
-    if (!d.a.wx || d.a.wx === 'clear' || d.a.wx === 'wind') {
+    if ((!d.a.wx || d.a.wx === 'clear' || d.a.wx === 'wind') && d.a.hr === undefined) {
       d.g.ball([1130, 290, -40], 66, d.lamp('#ffb457', d.a.party ? 1.4 : 3.4), 20, 14, GLOW);
       d.flare([1120, -40, 290], 420, '#ff9a3c', d.a.party ? 0.35 : 0.9);
     }
@@ -631,7 +631,7 @@ const PLANS: Record<string, Plan> = {
     for (const [n, rx, ry, w, h, k] of [[22, 330, 250, 104, 40, 0.92], [16, 236, 176, 104, 33, 1]] as number[][])
       for (let i = 0; i < n; i++) {
         const a = ((i + 0.3 + R() * 0.3) / n) * PI * 2;
-        d.card(i % 2 ? 'f0' : 'f1', Math.cos(a) * rx, Math.sin(a) * ry, -1.5, w * (0.9 + R() * 0.2), h * (0.85 + R() * 0.35), a + PI, { tint: mul(dusk, k) });
+        d.card(i % 2 ? 'f0' : 'f1', Math.cos(a) * rx, Math.sin(a) * ry, -1.5, w * (0.9 + R() * 0.2), h * (0.85 + R() * 0.35), a + PI, { tint: mul(dusk, k), flag: BACK });
       }
     // hills
     for (const [r, h0, h1, col, seg] of [[1040, 120, 330, '#9fb8cc', 34], [700, 46, 150, '#c2d4e0', 40]] as [number, number, number, string, number][]) {
@@ -905,7 +905,8 @@ let owner: GL3 | null = null;
 export function dress(gl: GL3, a: Arena, pack: Pack, R: Rnd, glow: number, q: number): Stage | null {
   const plan = PLANS[a.id];
   if (!plan) return null;
-  const key = `${a.id}|${a.party ? 1 : 0}|${q}`;
+  // (what time it is comes out of the light: only the lot has a sun of its own to put away)
+  const key = `${a.id}|${a.party ? 'p' : a.hr === undefined ? '' : 'h'}|${q}`;
   if (wings && owner === gl && wings.gen === gl.gen && wings.key === key) {
     const s = wings;
     wings = null;

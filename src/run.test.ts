@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MIXES, PENNY_BACK, PERKS, Run, SIDE, bankGame, cfgForRun, daySeed, draftFor, foeFor, mixReady, mixesOf, modsFor, newRun, newlyOpen, otherHalf, perkById, redraw, runSquares, takePerk, wouldMix } from './run';
+import { gearOf } from './data/gear';
+import { ruleById } from './party';
+import { AHEAD, DAWN, HOURS, HOUSE, MIXES, MORNING, PENNY_BACK, PERKS, ROUND, Run, canBack, deepest, hourAt, hourOf, kingAt, reached, winPay, SIDE, bankGame, cfgForRun, daySeed, draftFor, foeFor, mixReady, mixesOf, modsFor, newRun, newlyOpen, otherHalf, perkById, redraw, runSquares, takePerk, wouldMix } from './run';
+import { ARENAS } from './game/arenas';
 import { NOMODS } from './sim/mods';
 import { TEAMS, starterCrew } from './data/teams';
 import { createState, step } from './sim/sim';
@@ -20,15 +23,17 @@ describe('winner stays', () => {
       }
     }
   });
-  it('gets harder: difficulty never drops and kings turn up every fifth game', () => {
+  it('gets harder: every king is better than the last, and the best of his round', () => {
     let d = 0;
-    for (let n = 0; n < 20; n++) {
-      const f = foeFor(at(n));
-      expect(f.diff).toBeGreaterThanOrEqual(d);
-      d = f.diff;
-      expect(f.king).toBe((n + 1) % 5 === 0);
+    for (let n = 0; n < 30; n += ROUND) {
+      const five = [0, 1, 2, 3, 4].map((k) => foeFor(at(n + k)));
+      expect(five.map((f) => f.king)).toEqual([false, false, false, false, true]);
+      expect(Math.max(...five.map((f) => f.lv))).toBe(five[4].lv);
+      expect(five[4].lv).toBeGreaterThan(d);
+      d = five[4].lv;
     }
-    expect(d).toBe(3);
+    expect(foeFor(at(0)).diff).toBe(0);
+    expect(foeFor(at(24)).diff).toBe(3);
   });
   it('drafts three different perks and respects what is unlocked and maxed', () => {
     for (let s = 1; s < 60; s++) {
@@ -75,6 +80,119 @@ describe('winner stays', () => {
   it('gives everyone the same daily', () => {
     expect(daySeed('2026-12-22')).toBe(daySeed('2026-12-22'));
     expect(daySeed('2026-12-22')).not.toBe(daySeed('2026-12-23'));
+  });
+});
+
+describe('the night', () => {
+  const from = (hr: number, n = 0, seed = 5): Run => ({ ...newRun(seed, undefined, hr), n });
+  it('is an hour later every time a king goes down, and never later than sunrise', () => {
+    expect(HOURS.length).toBe(DAWN + 1);
+    expect(AHEAD.length).toBe(HOURS.length);
+    const r = newRun(9);
+    expect(hourOf(r)).toBe(0);
+    for (let g = 1; g <= 50; g++) expect(hourAt(r, g)).toBe(Math.min(DAWN, Math.floor((g - 1) / 5)));
+    expect(hourOf(from(3))).toBe(3);
+    expect(hourOf(from(3, 5))).toBe(4);
+    expect(hourOf(from(8, 4))).toBe(DAWN);
+  });
+  it('each rule goes on top of the ones before it', () => {
+    for (let hr = 0; hr <= DAWN; hr++)
+      for (let s = 1; s < 30; s++) {
+        const five = [0, 1, 2, 3, 4].map((n) => foeFor(from(hr, n, s)));
+        for (const f of five) {
+          expect(f.hour).toBe(hr);
+          // midnight: nobody comes with nothing
+          if (hr >= 2) expect(Object.keys(f.perks).length).toBeGreaterThan(0);
+          // 1 AM: their floor, their rules (never the king's)
+          if (f.king) expect(f.house || f.twist).toBeFalsy();
+          else if (hr >= 3) expect(!!f.house !== !!f.twist).toBe(true);
+          else expect(f.house).toBeUndefined();
+          if (f.house) expect(HOUSE.includes(f.house) && !!ruleById(f.house)).toBe(true);
+          // 2 AM: every king's got a mix
+          expect(Object.keys(f.perks).some((id) => perkById(id)!.mix)).toBe(f.king && hr >= 4);
+          // 3 AM: nobody plays indoors but the kings
+          expect(!!f.foul).toBe(hr >= 5 && !f.last);
+          expect(!!f.last).toBe(hr === DAWN && f.game === 5);
+          if (f.last) expect(ARENAS[f.arena].id).toBe('roof');
+          if (hr >= 5 && !f.king) expect([0, 1, 2, 4]).toContain(f.arena);
+          const c = cfgForRun(from(hr, f.game - 1, s), f);
+          expect(c.mods!.map((m) => m.rise)).toEqual(hr >= 6 ? [1, 1] : [0, 0]);
+        }
+        // 5 AM: his brother's on before him
+        expect(five.filter((f) => f.king).length).toBe(hr >= 7 ? 2 : 1);
+        expect(!!five[3].second).toBe(hr >= 7);
+        expect(five[4].second).toBeUndefined();
+      }
+  });
+  it('nothing out of the hat twice till it has all been', () => {
+    const r = from(3, 0, 12);
+    const seen: string[] = [];
+    for (let g = 1; g <= 23; g++) {
+      if (kingAt(r, g)) continue;
+      const f = foeFor({ ...r, n: g - 1 });
+      seen.push(f.house || f.twist);
+    }
+    expect(seen.length).toBeGreaterThan(14);
+    expect(new Set(seen.slice(0, 14)).size).toBeGreaterThan(12);
+  });
+  it('walk on late and you pick a few before you start, and they are not the same three', () => {
+    for (let hr = 1; hr <= DAWN; hr++) {
+      const r = newRun(31, undefined, hr);
+      const seen = new Set<string>();
+      let k = 0;
+      while (r.draft) {
+        const o = draftFor(r, 99);
+        expect(o.length).toBe(3);
+        seen.add(o.map((p) => p.id).join());
+        takePerk(r, o[0].id);
+        expect(++k).toBeLessThan(9);
+      }
+      expect(k).toBe(AHEAD[hr]);
+      expect(seen.size).toBe(k);
+      expect(r.n).toBe(0);
+    }
+    expect(newRun(31).draft).toBeUndefined();
+  });
+  it('pays more the later it is, and most of all for a king', () => {
+    expect(winPay({}, 1)).toBe(20);
+    expect(winPay({}, 5)).toBe(120);
+    for (let hr = 1; hr <= DAWN; hr++) for (const g of [1, 3, 5]) expect(winPay({ hr }, g)).toBeGreaterThan(winPay({ hr: hr - 1 }, g));
+  });
+  it('no way back at sunrise; beat that king and it is morning', () => {
+    const r = from(8, 3);
+    r.log = [[5, 1], [5, 1], [5, 3]];
+    r.perks = { penny: 1 };
+    expect(canBack(r)).toBe(false);
+    for (let s = 1; s < 60; s++) expect(draftFor({ ...from(8, 1, s) }, 99).some((p) => p.id === 'penny')).toBe(false);
+    expect(bankGame({ ...r, log: [], perks: { penny: 1 } }, 1, 5)).toBe('down');
+    expect(bankGame(r, 5, 1)).toBe('on');
+    expect(bankGame(r, 5, 4)).toBe('dawn');
+    expect(r.dawn).toBe(true);
+    expect(r.draft).not.toBe(true);
+    expect(runSquares(r).endsWith('👑🌅')).toBe(true);
+    // the long way round
+    const all = newRun(4);
+    for (let g = 1; g < 45; g++) {
+      expect(bankGame(all, 5, 0)).toBe('on');
+      takePerk(all, 'legs');
+    }
+    expect(bankGame(all, 5, 0)).toBe('dawn');
+  });
+  it('knows how far somebody got before there were hours, and counts an hour as good as the five games', () => {
+    expect(reached({ best: 0 })).toBe(0);
+    expect(reached({ best: 12 })).toBe(2);
+    expect(reached({ best: 99 })).toBe(DAWN);
+    expect(reached({ best: 3, late: 4 })).toBe(4);
+    expect(deepest({ best: 7 })).toBe(7);
+    expect(deepest({ best: 5, late: 3 })).toBe(15);
+  });
+  it('there is something lying about for the first to get to each of them', () => {
+    const l = [...HOURS.slice(1).map((h) => h.gear!), MORNING.gear];
+    expect(new Set(l).size).toBe(l.length);
+    for (const w of l) {
+      const [k, id] = w.split(':');
+      expect(gearOf(k as never, id)?.from, w).toBe('late');
+    }
   });
 });
 
@@ -134,13 +252,14 @@ describe('mixes', () => {
     expect(bankGame(r, 0, 5)).toBe('saved');
     expect(bankGame(r, 0, 5)).toBe('down');
   });
-  it('kings have one of their own from the second of them on', () => {
+  it('from 2 AM the kings have one of their own', () => {
     for (let s = 1; s < 40; s++) {
       const has = (n: number) => Object.keys(foeFor(at(n, s)).perks).filter((id) => perkById(id)!.mix);
       expect(has(4)).toEqual([]);
-      expect(has(9).length).toBe(1);
-      expect(perkById(has(9)[0])!.cpu).toBe(true);
-      expect(has(10)).toEqual([]);
+      expect(has(19)).toEqual([]);
+      expect(has(24).length).toBe(1);
+      expect(perkById(has(24)[0])!.cpu).toBe(true);
+      expect(has(25)).toEqual([]);
     }
   });
 });
@@ -175,6 +294,27 @@ describe('perks on the floor', () => {
     expect(s.grit).toEqual([1, 0]);
     expect(s.gold).toBe(true);
     expect(play({}, {}, 'heat').grit).toEqual([1, 1]);
+  });
+  it('NOBODY LIES DOWN: go two up and the other lot have a full meter, either way round', () => {
+    let went = 0;
+    for (let k = 0; k < 6; k++) {
+      const s = play({});
+      s.seed = 300 + k;
+      s.cfg.first = 999;
+      s.cfg.qLen = s.clock = 300;
+      s.cfg.mods!.forEach((m) => (m.rise = 1));
+      for (let i = 0; i < 60 * 240 && s.phase !== PH.FINAL; i++) {
+        const on = [s.gritT[0] > 0, s.gritT[1] > 0];
+        step(s, [noInput(), noInput()]);
+        for (const e of s.ev) {
+          if (e.k === 'gritReady' && e.s === 'rise') went++;
+          if (e.k !== 'goal') continue;
+          const down = s.score[0] < s.score[1] ? 0 : 1;
+          if (e.t === 1 - down && s.score[1 - down] - s.score[down] > 1 && !on[down]) expect(s.grit[down]).toBeGreaterThanOrEqual(1);
+        }
+      }
+    }
+    expect(went).toBeGreaterThan(6);
   });
   it('BRICKED UP stops two sure goals and no more', () => {
     // (it comes to about one a game, and some nights he's never beaten: enough of them for luck not to matter)

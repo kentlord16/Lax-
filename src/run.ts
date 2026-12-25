@@ -1,6 +1,8 @@
 // WINNER STAYS: hold the floor. Short pick-up games against tougher and tougher crews; after every win you draft one
-// of three perks, and the first loss ends the run. Pure: the store keeps the run, the UI draws it.
+// of three perks, and the first loss ends the run. Beat a king and it's an hour later, all the way to sunrise. Pure: the
+// store keeps the run, the UI draws it.
 import { TEAMS } from './data/teams';
+import { ruleById } from './party';
 import { Mods, foldMods } from './sim/mods';
 import { cfgForDifficulty } from './sim/sim';
 import type { Cfg } from './sim/types';
@@ -101,9 +103,9 @@ export const wouldMix = (perks: Record<string, number>, id: string) => (perks[id
 /** The ones you've got both halves of and haven't made. */
 export const mixReady = (perks: Record<string, number>) => MIXES.filter((m) => !perks[m.id] && m.mix!.every((id) => perks[id]));
 
-/** What a set of perks adds up to on the floor. */
-export function modsFor(perks: Record<string, number>): Mods {
-  const l: Partial<Mods>[] = [];
+/** What a set of perks adds up to on the floor (`x`: and whatever the house has to say about it). */
+export function modsFor(perks: Record<string, number>, x?: Partial<Mods>): Mods {
+  const l: Partial<Mods>[] = x ? [x] : [];
   for (const id in perks) {
     const p = perkById(id);
     if (p?.m) for (let i = 0; i < perks[id]; i++) l.push(p.m);
@@ -122,8 +124,73 @@ export const TWISTS: Record<Exclude<Twist, ''>, { name: string; d: string }> = {
   rough: { name: 'NO MERCY', d: 'Every clean hit is a big one. Both ways.' },
 };
 
+// ---------------------------------------------------------------- the night
+
+export interface Hour {
+  /** What the clock says, and what they call the rule that comes in with it. */
+  at: string;
+  name: string;
+  d: string;
+  /** Shouted when it gets there. */
+  say: string;
+  /** The colour of the light by then. */
+  c: string;
+  /** What's lying about for the first to get here: a kind and an id out of data/gear.ts, and some cash. */
+  gear?: string;
+  cash: number;
+}
+/** It's SUNDOWN when a run starts, and every king you beat makes it an hour later. Each hour's rule goes on top of the ones before
+ *  it, and any hour you've got to is one you can start from. */
+export const HOURS: Hour[] = [
+  { at: 'SUNDOWN', name: 'PICK-UP RULES', d: 'First to five. Win and stay on.', say: '', c: '#ff9a3c', cash: 0 },
+  { at: '10 PM', name: 'THE SERIOUS ONES', d: 'The kids have gone home. Every crew’s better from here on.', say: 'Ten o’clock! The kids have gone home!', c: '#ff4f86', gear: 'head:glow', cash: 50 },
+  { at: 'MIDNIGHT', name: 'EVERYBODY CARRIES', d: 'Every crew turns up with one more perk.', say: 'Midnight! Everybody’s carrying something!', c: '#a873ff', gear: 'ball:moon', cash: 75 },
+  { at: '1 AM', name: 'THEIR RULES', d: 'Every crew but the king brings a house rule.', say: 'One in the morning! Their floor, their rules!', c: '#5f8cff', gear: 'trail:neon', cash: 100 },
+  { at: '2 AM', name: 'HEAVY CROWNS', d: 'Every king’s got a mix of his own.', say: 'Two in the morning! The crowns get heavy!', c: '#2fc4ff', gear: 'top:18', cash: 125 },
+  { at: '3 AM', name: 'FOUL WEATHER', d: 'Everybody’s outside, and it never lets up.', say: 'Three in the morning, and look at the weather!', c: '#46dcc8', gear: 'top:19', cash: 150 },
+  { at: '4 AM', name: 'NOBODY LIES DOWN', d: 'Go two up and the other crew’s GRIT is full. Both ways.', say: 'Four in the morning! Nobody lies down!', c: '#9be15d', gear: 'top:20', cash: 200 },
+  { at: '5 AM', name: 'TWO KINGS', d: 'The king’s brother is on the door. Beat him first.', say: 'Five in the morning! And there’s two of them!', c: '#ff8fc8', gear: 'blast:stars', cash: 250 },
+  { at: 'SUNRISE', name: 'LAST ONES STANDING', d: 'No pennies, no way back. Beat this king and you held it all night.', say: 'The sun’s coming up! Last ones standing!', c: '#ffd23a', gear: 'trail:dawn', cash: 300 },
+];
+/** The last of them. */
+export const DAWN = HOURS.length - 1;
+/** And what's waiting on the other side of it. */
+export const MORNING = { gear: 'top:21', cash: 1000 };
+/** Games between kings. */
+export const ROUND = 5;
+/** What time it is by game `g` (the first is 1), and right now. */
+export const hourAt = (r: Pick<Run, 'hr'>, g: number) => Math.min(DAWN, (r.hr || 0) + Math.floor((g - 1) / ROUND));
+export const hourOf = (r: Pick<Run, 'hr' | 'n'>) => hourAt(r, r.n + 1);
+/** Walk on late and everybody's already got something: how many you get to pick before the first game. */
+export const AHEAD = [0, 1, 2, 2, 3, 3, 4, 4, 5];
+/** The latest it's ever been. (Runs from before there were hours all started at sundown.) */
+export const reached = (R: Pick<RunSave, 'late' | 'best'>) => Math.max(R.late || 0, Math.min(DAWN, Math.floor(R.best / ROUND)));
+/** How good a run you're good for, as the draft sees it: an hour's as good as the five games it takes. */
+export const deepest = (R: Pick<RunSave, 'late' | 'best'>) => Math.max(R.best, reached(R) * ROUND);
+/** How far through the night game `g` is: HOURS, and a fifth of the way to the next one for every game since the king. */
+export const lightAt = (r: Pick<Run, 'hr'>, g: number) => hourAt(r, g) + ((g - 1) % ROUND) / ROUND;
+/** What a clock says at each of the HOURS and in the morning, in minutes past noon. */
+const WHEN = [540, 600, 720, 780, 840, 900, 960, 1020, 1080, 1140];
+/** The same for any time in between. */
+export const minuteOf = (hr: number) => {
+  const h = Math.min(DAWN, Math.floor(hr + 1e-6));
+  return Math.round(WHEN[h] + (WHEN[h + 1] - WHEN[h]) * Math.min(1, hr - h));
+};
+/** Minutes past noon, the way a clock puts it. */
+export const clockOf = (min: number): [string, string] => [`${((Math.floor(min / 60) + 11) % 12) + 1}:${String(min % 60).padStart(2, '0')}`, min >= 720 ? 'AM' : 'PM'];
+/** Is this one a king? From 5 AM his brother's on before him. */
+export const kingAt = (r: Pick<Run, 'hr'>, g: number) => g % ROUND === 0 || (g % ROUND === ROUND - 1 && hourAt(r, g) >= 7);
+
 export interface Run {
   seed: number;
+  /** What time it was when it started (HOURS), and picks still to make before the first game. */
+  hr?: number;
+  ahead?: number;
+  /** The sun's up: they held it all night. */
+  dawn?: boolean;
+  /** How far they'd ever got (`deepest`) when this one started, and an hour they've just seen for the first time. */
+  was?: number;
+  late?: number;
   /** Set for the DAILY RUN: everyone gets the same crews and the same drafts that day. */
   day?: string;
   /** Games won. */
@@ -152,6 +219,11 @@ export interface Run {
 export interface RunSave {
   cur?: Run;
   best: number;
+  /** The latest it's ever been, the hour they last started at, the best from each hour, and how many mornings they've seen. */
+  late?: number;
+  hr?: number;
+  bests?: number[];
+  nights?: number;
   runs: number;
   /** Total games won across every run. */
   wins: number;
@@ -191,8 +263,9 @@ export function daySeed(day: string) {
   return h;
 }
 
-export function newRun(seed: number, day?: string): Run {
-  return { seed: seed >>> 0, day, n: 0, perks: {}, order: [], redraws: 1, spun: 0, gf: 0, ga: 0, cash: 0, log: [] };
+export function newRun(seed: number, day?: string, hr = 0): Run {
+  const ahead = AHEAD[hr];
+  return { seed: seed >>> 0, day, n: 0, perks: {}, order: [], redraws: 1, spun: 0, gf: 0, ga: 0, cash: 0, log: [], ...(hr ? { hr, ahead, draft: true } : {}) };
 }
 
 export interface Foe {
@@ -200,11 +273,23 @@ export interface Foe {
   game: number;
   team: string;
   arena: number;
+  /** How good they are: the nearest of the four there's a name for, and exactly. */
   diff: number;
-  /** Every fifth crew is a king: tougher, with better perks, and beating him pays. */
+  lv: number;
+  /** What time it is (HOURS), and how far on from that by now. */
+  hour: number;
+  late: number;
+  /** Every fifth crew is a king: tougher, with better perks, and beating him pays. (`second`: his brother, the game before.) */
   king: boolean;
+  second?: boolean;
   perks: Record<string, number>;
   twist: Twist;
+  /** Whoever's floor it is, it's their rules: one of BLOCK PARTY's (its id). */
+  house?: string;
+  /** Not a dry night left. */
+  foul?: boolean;
+  /** The king at sunrise: up on the roof, and it's stopped raining. */
+  last?: boolean;
   /** First to. */
   first: number;
   clock: number;
@@ -214,16 +299,39 @@ export interface Foe {
   sky: number;
 }
 
-const DIFF = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2];
+/** How good they are game by game: up through each round to the king, and a breather after him. (10 PM's half a level is on top.) */
+const LV = [0, 0, 1, 1, 1, 0.9, 1, 1.25, 1.5, 1.75, 1.6, 1.75, 2, 2.1, 2.4, 2.2, 2.3, 2.4, 2.5, 2.75];
+const lvOf = (e: number) => (e <= LV.length ? LV[e - 1] : 2.6 + (e - LV.length) * 0.04 + (e % ROUND === 0 ? 0.2 : 0));
+/** Start later and the crews that are out have been at it a while: this many games further on for every hour. */
+const LATE_G = 0.45;
 const ARENAS_N = 6;
+/** The four with no roof on. */
+const OUT = [0, 1, 2, 4];
+const TW: Twist[] = ['three', 'gold', 'race', 'long', 'heat', 'rough'];
+/** The house rules that go with everything else in a run. */
+export const HOUSE = ['moon', 'bump', 'oil', 'beach', 'giants', 'dark', 'tiny', 'potato', 'pinball', 'coffee', 'cannon', 'butter', 'heads'];
+/** From 1 AM there's something on every night: out of a hat, and nothing twice till it's all been. */
+function rulesOf(r: Run, g: number): string {
+  const all = [...HOUSE, ...TW] as string[];
+  const R = rng(hash(r.seed, 97));
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(R() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  return all[g % all.length];
+}
 
 /** Who's got next. The same run always meets the same crews. */
 export function foeFor(r: Run): Foe {
   const g = r.n + 1;
   const R = rng(hash(r.seed, g, 11));
-  const king = g % 5 === 0;
+  const H = hourAt(r, g);
+  const king = kingAt(r, g);
+  const second = king && g % ROUND !== 0;
+  const last = H === DAWN && king && !second;
+  const e = g + Math.round((r.hr || 0) * LATE_G);
   // up the ladder of crews, with a little shuffle; kings come from the top end
-  const base = king ? Math.min(9, 4 + g / 2.5) : Math.min(9, (g - 1) * 0.75);
+  const base = king ? Math.min(9, 4 + e / 2.5) : Math.min(9, (e - 1) * 0.75);
   let i = Math.round(base + (R() - 0.5) * 2.4);
   i = Math.max(0, Math.min(TEAMS.length - 1, i));
   // never the same crew twice running
@@ -231,46 +339,55 @@ export function foeFor(r: Run): Foe {
   if (i === prev) i = i > 0 ? i - 1 : 1;
   const pool = PERKS.filter((p) => p.cpu);
   const perks: Record<string, number> = {};
-  let k = g < 3 ? 0 : Math.floor((g - 1) / 3) + (king ? 1 : 0);
+  let k = (e < 3 ? 0 : Math.floor((e - 1) / 3) + (king ? 1 : 0)) + (H >= 2 ? 1 : 0);
   k = Math.min(k, 9);
   for (let t = 0; k > 0 && t < 80; t++) {
     const p = pool[Math.floor(R() * pool.length)];
-    if (p.rar === 2 && !(king && g >= 10)) continue;
-    if (p.rar === 1 && g < 5) continue;
+    if (p.rar === 2 && !(king && e >= 10)) continue;
+    if (p.rar === 1 && e < 5) continue;
     if ((perks[p.id] || 0) >= p.max) continue;
     perks[p.id] = (perks[p.id] || 0) + 1;
     k--;
   }
-  // from the second king on, he's got one of his own
-  if (king && g >= 10) {
+  // from 2 AM he's got one of his own
+  if (king && H >= 4) {
     const m = MIXES.filter((p) => p.cpu);
     perks[m[hash(r.seed, g, 41) % m.length].id] = 1;
   }
-  const T: Twist[] = ['three', 'gold', 'race', 'long', 'heat', 'rough'];
-  const twist: Twist = g > 2 && !king && R() < 0.42 ? T[Math.floor(R() * T.length)] : '';
+  const rule = king ? '' : H >= 3 ? rulesOf(r, g) : g > 2 && R() < 0.42 ? TW[Math.floor(R() * TW.length)] : '';
+  const twist = (TW as string[]).includes(rule) ? (rule as Twist) : '';
+  const lv = lvOf(e) + (H >= 1 ? 0.5 : 0);
   return {
     game: g,
     team: TEAMS[i].id,
-    arena: king ? -1 : hash(r.seed, g, 5) % ARENAS_N,
-    diff: DIFF[g - 1] ?? 3,
+    arena: last ? 4 : king ? -1 : H >= 5 ? OUT[hash(r.seed, g, 5) % OUT.length] : hash(r.seed, g, 5) % ARENAS_N,
+    diff: Math.max(0, Math.min(3, Math.round(lv))),
+    lv,
+    hour: H,
+    late: lightAt(r, g),
     king,
+    ...(second ? { second } : {}),
     perks,
     twist,
+    ...(rule && !twist ? { house: rule } : {}),
+    ...(last ? { last } : H >= 5 ? { foul: true } : {}),
     first: twist === 'race' ? 3 : twist === 'long' ? 7 : 5,
     clock: twist === 'race' ? 60 : twist === 'long' ? 110 : 80,
-    extra: Math.max(0, g - 11) * 0.012,
+    extra: Math.max(0, lv - 3) * 0.1,
     sky: (hash(r.seed, g, 23) >>> 0) / 4294967296,
   };
 }
 
 /** The game itself: pick-up rules, both sides' perks and tonight's house rule. */
 export function cfgForRun(r: Run, f: Foe): Cfg {
-  const c = cfgForDifficulty(f.diff, f.clock, true);
+  const c = cfgForDifficulty(Math.min(3, f.lv), f.clock, true);
   // (a run's about how hard you can press your luck: nobody gets a hand up in one)
   c.heart = false;
   c.first = f.first;
-  const mine = modsFor(r.perks);
-  const them = modsFor(f.perks);
+  const house = f.house ? ruleById(f.house) : undefined;
+  const [mine, them] = [r.perks, f.perks].map((p, t) => modsFor(p, house?.mods?.[t]));
+  if (house) c.house = { ...house.house };
+  if (f.hour >= 6) mine.rise = them.rise = 1;
   if (f.twist === 'three') c.three = true;
   if (f.twist === 'gold') c.goldStart = true;
   if (f.twist === 'heat') mine.hot = them.hot = 1;
@@ -295,9 +412,10 @@ export const pool = (best: number) => PERKS.filter((p) => p.need <= best);
 /** Three to choose from. A king's floor always offers a legendary; the odds of rares climb as the run goes on. Carry two that go
  *  together and the one in the middle is what they make. */
 export function draftFor(r: Run, best: number): Perk[] {
-  const R = rng(hash(r.seed, r.n, 77, r.spun * 131));
-  const open = (r.day ? PERKS : pool(best)).filter((p) => (r.perks[p.id] || 0) < p.max);
-  const king = r.n > 0 && r.n % 5 === 0;
+  const R = rng(hash(r.seed, r.n, 77 + (r.ahead || 0) * 997, r.spun * 131));
+  // (a penny's no good to anybody at sunrise)
+  const open = (r.day ? PERKS : pool(best)).filter((p) => (r.perks[p.id] || 0) < p.max && !(p.id === 'penny' && hourOf(r) === DAWN));
+  const king = r.n > 0 && kingAt(r, r.n);
   const out: Perk[] = [];
   // one of them by weight
   const pick = (c: Perk[], w: (p: Perk) => number) => {
@@ -333,7 +451,9 @@ export function draftFor(r: Run, best: number): Perk[] {
 export function takePerk(r: Run, id: string) {
   r.perks[id] = (r.perks[id] || 0) + 1;
   r.order.push(id);
-  r.draft = false;
+  // (walk on late and there's more than one to pick before you start)
+  if (r.ahead) r.ahead--;
+  r.draft = !!r.ahead;
   r.spun = 0;
 }
 
@@ -346,25 +466,32 @@ export function redraw(r: Run, free = false): boolean {
   return true;
 }
 
-/** What winning game `g` pays. Kings pay triple. */
-export const winPay = (g: number) => (15 + g * 5) * (g % 5 === 0 ? 3 : 1);
+/** What winning game `g` pays. Kings pay triple (his brother double), and the later it is the more it's worth. */
+export const winPay = (r: Pick<Run, 'hr'>, g: number) => Math.round(((15 + g * 5) * (g % ROUND === 0 ? 3 : kingAt(r, g) ? 2 : 1) * (1 + 0.25 * hourAt(r, g))) / 5) * 5;
 
-/** Bank a finished game. 'on': keep going, 'saved': a LUCKY PENNY took the loss, 'down': that's the run unless they buy back in. */
-export function bankGame(r: Run, us: number, them: number): 'on' | 'saved' | 'down' {
+/** Bank a finished game. 'on': keep going, 'saved': a LUCKY PENNY took the loss, 'down': that's the run unless they buy back in,
+ *  'dawn': that was the king at sunrise, and there's nobody left to play. */
+export function bankGame(r: Run, us: number, them: number): 'on' | 'saved' | 'down' | 'dawn' {
+  const last = hourOf(r) === DAWN;
   r.gf += us;
   r.ga += them;
   r.log.push([us, them]);
   if (us > them) {
     r.n++;
+    if (last && r.n % ROUND === 0) {
+      r.dawn = true;
+      r.draft = false;
+      return 'dawn';
+    }
     r.draft = true;
-    if (r.n % 5 === 0) r.redraws++;
+    if (r.n % ROUND === 0) r.redraws++;
     if (r.perks.badpenny && !r.perks.penny && (r.owed = (r.owed || 0) + 1) >= PENNY_BACK) {
       r.perks.penny = 1;
       r.owed = 0;
     }
     return 'on';
   }
-  if (r.perks.penny) {
+  if (r.perks.penny && !last) {
     delete r.perks.penny;
     r.owed = 0;
     return 'saved';
@@ -375,18 +502,22 @@ export function bankGame(r: Run, us: number, them: number): 'on' | 'saved' | 'do
 
 /** Perks a new best just opened up. */
 export const newlyOpen = (was: number, now: number) => PERKS.filter((p) => p.need > was && p.need <= now);
+/** Can they still talk their way back into this one? */
+export const canBack = (r: Run) => !r.back && hourOf(r) < DAWN;
 
 /** The next perk a longer run would open. */
 export const nextOpen = (best: number) => PERKS.filter((p) => p.need > best).sort((a, b) => a.need - b.need)[0];
 
-/** The line of squares for the group chat: a crown for each king, a block for each win, a red one where it ended. */
+/** The line of squares for the group chat: a crown for each king, a block for each win, a red one where it ended (or the sun). */
 export function runSquares(r: Run): string {
   let g = 0;
-  return r.log
-    .map(([a, b]) => {
-      if (a <= b) return '🟥';
-      g++;
-      return g % 5 === 0 ? '👑' : a - b >= 3 ? '🟩' : '🟨';
-    })
-    .join('');
+  return (
+    r.log
+      .map(([a, b]) => {
+        if (a <= b) return '🟥';
+        g++;
+        return kingAt(r, g) ? '👑' : a - b >= 3 ? '🟩' : '🟨';
+      })
+      .join('') + (r.dawn ? '🌅' : '')
+  );
 }

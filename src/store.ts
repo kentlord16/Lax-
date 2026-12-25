@@ -12,7 +12,7 @@ import { type Place, placeOf } from './links';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, holderOf, myTie, newCup, recordMine } from './cup';
-import { Foe, MIXES, Perk, Run, RunSave, SIDE, bankGame, daySeed, newRun, newRunSave, newlyOpen, winPay } from './run';
+import { DAWN, Foe, HOURS, MIXES, MORNING, Perk, Run, RunSave, SIDE, bankGame, canBack, daySeed, deepest, hourOf, newRun, newRunSave, newlyOpen, reached, winPay } from './run';
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { faceId, fixLook, putOn, rollLook } from './data/looks';
@@ -927,7 +927,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     const po = save.league && myPlayoff(save.league);
     lines.push([won ? (po ? 'PLAYOFF WIN' : 'LEAGUE WIN') : po ? 'PLAYOFF GAME' : r.ot ? 'SUDDEN DEATH POINT' : 'LEAGUE GAME', won ? 70 + diff * 40 : 25]);
   }
-  else if (x.run) lines.push([won ? (x.run % 5 === 0 ? 'BEAT THE KING' : `WIN #${x.run}`) : 'TOUGH LOSS', won ? winPay(x.run) : 10]);
+  else if (x.run) lines.push([won ? (x.run % 5 === 0 ? 'BEAT THE KING' : `WIN #${x.run}`) : 'TOUGH LOSS', won ? winPay(save.run?.cur ?? {}, x.run) : 10]);
   else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
   else if (x.party) lines.push([won ? 'BLOCK PARTY WIN' : 'BLOCK PARTY', won ? 45 + diff * 25 : 15]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
@@ -1361,18 +1361,57 @@ export function takeLevel(p: PlayerDef, c: Pick) {
 
 // ---------------------------------------------------------------- winner stays
 
-export const runState = (): RunSave => (save.run ||= newRunSave());
+export function runState(): RunSave {
+  const R = (save.run ||= newRunSave());
+  if (R.late === undefined) {
+    // (from before there were hours: whoever's been that far has been there, and it's all still lying about)
+    R.late = reached(R);
+    for (let h = 1; h <= R.late; h++) leftBy(HOURS[h].gear!);
+  }
+  return R;
+}
 
-/** Start a run: a fresh one, or today's daily (one go a day, the same for everyone). */
-export function runStart(daily = false): Run {
+/** Start a run: a fresh one from any hour you've got to, or today's daily (one go a day, the same for everyone). */
+export function runStart(daily = false, hr = 0): Run {
   const R = runState();
   const day = today();
   if (daily) {
     R.daily = { day, n: 0, done: false };
     R.cur = newRun(daySeed(day), day);
-  } else R.cur = newRun((Math.random() * 2 ** 31) | 0);
+  } else R.cur = newRun((Math.random() * 2 ** 31) | 0, undefined, (R.hr = Math.max(0, Math.min(reached(R), hr))));
+  R.cur.was = deepest(R);
   persist();
   return R.cur;
+}
+
+/** Something somebody's left behind them ('trail:neon'): yours now, unless you had it. */
+function leftBy(what: string): Gear | undefined {
+  const [k, id] = what.split(':');
+  const g = gearOf(k as GearKind, id);
+  if (!g || owns(g)) return;
+  shelf(g.k).push(key(g));
+  (save.fresh ||= []).push(what);
+  return g;
+}
+
+/** It's an hour later. */
+export interface Late {
+  /** Which (HOURS), or one past the last of them: morning. */
+  hour: number;
+  /** Never been here before: what was lying about, and what it's worth. */
+  first: boolean;
+  gear?: Gear;
+  cash: number;
+}
+function anHourOn(R: RunSave, hour: number): Late {
+  const dawn = hour > DAWN;
+  const first = dawn ? !R.nights : hour > reached(R);
+  if (dawn) R.nights = (R.nights || 0) + 1;
+  else R.late = Math.max(R.late || 0, hour);
+  if (!first) return { hour, first, cash: 0 };
+  const X = dawn ? MORNING : HOURS[hour];
+  save.cash += X.cash;
+  return { hour, first, gear: leftBy(X.gear!), cash: X.cash };
 }
 
 export const dailyOpen = () => runState().daily?.day !== today();
@@ -1385,8 +1424,10 @@ export function runGame(r: MatchResult, foe: Foe, sky?: Sky) {
   cur.cash += pay.total;
   if (!r.quit) met(foe.team, TEAMS.find((t) => t.id === foe.team)?.name || '', r.winner === 0, r.score[0] - r.score[1]);
   // walking off mid-game is a loss
+  const at = hourOf(cur);
   const res = bankGame(cur, r.winner === 0 && !r.quit ? Math.max(r.score[0], r.score[1] + 1) : Math.min(r.score[0], r.score[1]), r.winner === 0 && !r.quit ? r.score[1] : Math.max(r.score[1], r.score[0] + 1));
-  if (res === 'on') {
+  let late: Late | undefined;
+  if (res === 'on' || res === 'dawn') {
     R.wins++;
     if (cur.n >= 5) award('run5');
     if (cur.n >= 10) award('run10');
@@ -1394,9 +1435,15 @@ export function runGame(r: MatchResult, foe: Foe, sky?: Sky) {
       R.daily.n = cur.n;
       R.dailyBest = Math.max(R.dailyBest || 0, cur.n);
     }
+    const now = res === 'dawn' ? DAWN + 1 : hourOf(cur);
+    if (now > at) {
+      late = anHourOn(R, now);
+      cur.cash += late.cash;
+      cur.late = late.first ? now : undefined;
+    }
   }
   persist();
-  return { res, pay };
+  return { res, pay, late };
 }
 
 /** What a mix nobody's heard before is worth. */
@@ -1416,7 +1463,7 @@ export function tapeMix(id: string): number {
 /** Buy back into a run that just ended (once a run). */
 export function runBack(cost = 0): boolean {
   const cur = save.run?.cur;
-  if (!cur || !cur.down || cur.back || save.cash < cost) return false;
+  if (!cur || !cur.down || !canBack(cur) || save.cash < cost) return false;
   save.cash -= cost;
   cur.back = true;
   cur.down = false;
@@ -1424,7 +1471,7 @@ export function runBack(cost = 0): boolean {
   return true;
 }
 /** What it costs: more, the deeper you are. */
-export const backCost = (r: Run) => 40 + r.n * 20;
+export const backCost = (r: Run) => 40 + r.n * 20 + (r.hr || 0) * 15;
 
 /** Close the book on a run: the new best, and the perks it opened up. */
 export function runClose(): { run: Run; was: number; opened: Perk[] } | null {
@@ -1432,12 +1479,15 @@ export function runClose(): { run: Run; was: number; opened: Perk[] } | null {
   const run = R.cur;
   if (!run) return null;
   const was = R.best;
+  const deep = run.was ?? was;
   R.best = Math.max(R.best, run.n);
+  const hr = run.hr || 0;
+  (R.bests ||= [])[hr] = Math.max(R.bests[hr] || 0, run.n);
   R.runs++;
   if (run.day && R.daily) R.daily.done = true;
   delete R.cur;
   persist();
-  return { run, was, opened: newlyOpen(was, R.best) };
+  return { run, was, opened: newlyOpen(deep, deepest(R)) };
 }
 
 // ---------------------------------------------------------------- league, daily

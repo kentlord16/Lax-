@@ -1578,6 +1578,11 @@ function goal(s: S, t: number, pid: number) {
   addGrit(s, t, 0.12 + M.encore);
   if (M.encore) perk(s, t, 'encore', pid);
   addGrit(s, 1 - t, 0.07);
+  // four in the morning: two behind, and they've had enough
+  if (mod(s, 1 - t).rise && !tieBreak && s.score[t] - s.score[1 - t] > 1 && s.gritT[1 - t] <= 0 && s.grit[1 - t] < 1) {
+    s.grit[1 - t] = 1;
+    ev(s, { k: 'gritReady', t: 1 - t, s: 'rise' });
+  }
   // the end of a style chain: the more kinds of move that built it, the more it fills the meter
   if (b.air && b.from === pid && !tieBreak) addGrit(s, t, 0.08);
   const links = tieBreak ? 0 : styLinks(s.sty[t]);

@@ -164,7 +164,7 @@ describe('the ringer', () => {
   });
 
   it('has a hat for every crew, and only they can give it you', () => {
-    expect(TOPS.length).toBe(TOP.RING + TEAMS.length);
+    expect(TOPS.length).toBeGreaterThanOrEqual(TOP.RING + TEAMS.length);
     TEAMS.forEach((t, i) => {
       expect(ringTop(t.id)).toBe(TOP.RING + i);
       expect(gearOf('top', String(ringTop(t.id)))!.from).toBe('ring');

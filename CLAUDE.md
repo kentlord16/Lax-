@@ -183,6 +183,13 @@ thing worth doing is playing ten games on a real device and adjusting.
   (you keep the two). `draftFor` leans towards the other half of what you've got. Every perk's in at least one; a new one needs its
   number in `Mods`, its rule in `sim.ts`, a picture in `perkpic.ts`, an icon in `perkart.ts` and a place on the tape (`ui/tape.ts`,
   `save.run.tape`). Sixteen now, eight a side; the first side has to be there for somebody on his first run.
+- **After hours** (`HOURS` in `run.ts`): a run starts at sundown and it's an hour later every time a king goes down, nine of them to
+  sunrise, then morning. An hour is a row: name, rule, colour, what's left lying about (`from: 'late'` in `data/gear.ts`), cash. The
+  rules are each a line or two where they bite: harder crews and spare perks in `foeFor`, a house rule out of BLOCK PARTY's hat
+  (`rulesOf`), kings with a mix, `foul` skies, `Mods.rise`, the king's brother, no way back. `reached(R)` is as late as they've been;
+  they can start from any hour up to that with `AHEAD` perks picked first. `lightAt` is what time a game's played (a fifth of an
+  hour each), `minuteOf` / `clockOf` what the clock says. `ui/night.ts` is the clock, the line from sundown to sunrise and the screen
+  when it gets later. Balance: a beginner beats the first king from sundown about half the time and from sunrise next to never.
 - **Rapid Fire**: `src/rapid.ts` lays out sixty seconds of chances from a seed and keeps the score; `cfg.rapid` lets it tell men what to
   do for a moment. Camera mode 7. Today's sixty is the same for everybody; `?rf=` is a friend's. With `open` there's no clock and
   nothing to win: that's shooting around (`ui/wait.ts`), what you do while somebody's being found for you online.
@@ -257,6 +264,10 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - `src/game/light.ts` holds a rig per arena: key light, two coloured back lights, sky/ground fill, fog, exposure, grade,
   bloom, wetness, and what each kind of weather does to it. Keep the key near white: coloured keys make the kits hard to tell
   apart; put the colour in `r1c` / `r2c`.
+- What time it is: `at(arena, hr)` in arenas.ts is that floor at that hour of the night (0 sundown to 9 the morning after, and
+  anything in between); `rigFor` works out the light and `Scene3.later(hr, seconds)` moves it there with a game going on. The sun,
+  the moon and the stars are in the sky's shader (`sk`), and what's painted far off is flagged `BACK` so it dims with the light
+  (`nt`): nothing else in the sets knows what time it is.
 - Vertices are 14 floats (`FL` in gl3.ts: position, normal, uv, colour, material flag, occlusion). Materials are the
   constants LIT / UNLIT / SHINY / METAL / SKIN / CLOTH...; the players' per-zone table is `MAT` in crew3.ts.
   Prop occlusion comes from the pack (`tools/blender/ao.py`); the players' is baked into their map.
@@ -266,6 +277,7 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   shrinks the shadow map. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
 - Some phones say they can draw into a float target and then show you white. `GL3.check` looks at the first few pictures, and if there's
   nothing in them steps down (`how`: plain 8-bit targets, then no antialiasing, then straight onto the glass) and starts again.
+  `tryPaint` asks the same question before the first of them, with a tiny one of its own. (`__how` = 0 to 3 starts it on one.)
 - Some get the shadow map's own comparing wrong (every pretend iPhone: all of the floor comes out in shadow). `tryShadows` tries it on a
   tiny one before the shaders are made: `shWay` 0 the chip compares, 1 we read the depths and do it (`SMREAD`), -1 no map at all, and
   `Scene3.smear` paints the men a soft one each. `#game3d`'s `data-how` and `data-sh` say what a phone ended up with.

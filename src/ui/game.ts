@@ -5,10 +5,10 @@ import { cupScreen } from './cup';
 import { CUP_LEVELS, ROUND_NAMES } from '../cup';
 import { Moment, judge, needText } from '../clutch';
 import { clutchResult, clutchScreen } from './clutch';
-import { Foe, TWISTS, cfgForRun, perkById } from '../run';
+import { type Foe, HOURS, ROUND, TWISTS, cfgForRun, clockOf, minuteOf, perkById } from '../run';
 import { runResult } from './run';
 import { partyResult, partyScreen } from './party';
-import { Night, cfgForParty } from '../party';
+import { type Night, type Rule, cfgForParty, ruleById } from '../party';
 import type { Coach } from '../moves';
 import { School } from '../school';
 import { Dares } from '../dares';
@@ -327,14 +327,16 @@ function strapped(a: TeamDef, b?: TeamDef): { lvl: number; on: number } | undefi
   return a.id === id ? { lvl: div, on: capOf(a) } : b?.id === id ? { lvl: div, on: 6 + capOf(b) } : undefined;
 }
 /** One of a crew, close up on a floor: what the home screen and the results stand on. */
-function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; belt?: { lvl: number; on: number } } = {}, foe?: TeamDef, set?: Moment) {
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; belt?: { lvl: number; on: number }; rule?: Rule; back?: boolean } = {}, foe?: TeamDef, set?: Moment) {
   stopMatch();
   const cfg = defaultCfg();
   if (night) cfg.house = { ...night.big.house, ...night.small.house };
   cfg.human = [false, false];
   if (set?.three) cfg.three = true;
-  const { belt, ...hero } = x;
-  cur = new Match({ canvas, belt, stage: set?.stage, teams: [t, foe ?? TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...hero }, party: night && [night.big, night.small] });
+  const { belt, rule, ...hero } = x;
+  // (he's the one on the other end of it: whatever it does to them, it's done to him)
+  if (rule) cfg.house = { ...rule.house, ...(rule.house.size ? { size: [rule.house.size[1], rule.house.size[0]] } : {}) };
+  cur = new Match({ canvas, belt, stage: set?.stage, teams: [t, foe ?? TEAMS[Math.floor(Math.random() * TEAMS.length)]], arena, cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast, celly: save.celly, head: save.head, trail: save.trail, ball: save.ball, blast: save.blast, hero: { id: idx, mood, left: night ? (innerWidth / innerHeight > 2 ? -0.1 : -0.04) : undefined, ...hero }, party: night && [night.big, night.small], rules: rule && [rule] });
   heroKey = key;
   isDemo = true;
   cur.start();
@@ -383,11 +385,15 @@ export const heroJolt = (shake: number, flash: number) => {
   cur.fx.flashColor = '#fff';
   cur.fx.flash = Math.max(cur.fx.flash, flash);
 };
-/** Anybody from any crew, on any floor: who you're about to meet, or how a run ended. */
-export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number) {
+let heroHr: number | undefined;
+/** Anybody from any crew, on any floor: who you're about to meet, or how a run ended (and under whose rule). The same man on
+ *  the same floor at another time of night, and the light goes round to it over `T` seconds. */
+export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number, x: { rule?: Rule; T?: number; back?: boolean } = {}) {
   const belt = strapped(t);
-  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, arena.wx, left, belt]);
-  if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left, belt });
+  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, arena.wx, arena.hr === undefined, left, belt, x.rule?.id, x.back]);
+  if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left, belt, rule: x.rule, back: x.back });
+  else if (arena.hr !== undefined && arena.hr !== heroHr) cur.r.gl?.later(arena.hr, x.T);
+  heroHr = arena.hr;
 }
 
 /** A clutch moment, held still the second before it starts. */
@@ -613,6 +619,8 @@ export function begin(spec: Spec) {
     stage: spec.moment?.stage,
     run: spec.foe ? runCard(spec.foe) : undefined,
     party: spec.night ? [spec.night.big, spec.night.small] : undefined,
+    rules: spec.foe?.house ? [ruleById(spec.foe.house)!] : undefined,
+    until: spec.foe ? spec.foe.late + 1 / ROUND : undefined,
     // bets from the stands, once somebody knows their way round
     dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe || spec.night || spec.ring ? 2 : 4, spec.foe || spec.night ? 14 : spec.ring ? 34 : 22),
     mouth: spec.online || spec.moment || !talks(spec.teams[1].id) || !st.chirp ? undefined : { m: new Mouth(spec.teams[1].id, save.stats.games, Math.random, spec.foe || spec.night ? 3 : 6), who: mouthOf(spec.teams[1]) },
@@ -624,7 +632,7 @@ export function begin(spec: Spec) {
     card: spec.ring ? [`FOR ${/^the /i.test(spec.ring.crew.name) ? '' : 'THE '}${spec.ring.crew.name.toUpperCase()}`, wants(spec.ring).slice(0, 2).join('  ·  ')] : spec.po && save.league ? (spec.po === 'final' ? ['THE FINAL', `THE ${DIVS[save.league.div]} BELT IS ON THE LINE`] : ['SEMIFINAL', 'WIN OR GO HOME']) : cfg.one !== undefined && (save.ones || 0) < 3 ? ['JUST YOU', 'EVERYTHING YOU DO COUNTS TOWARD YOUR GRADE'] : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
     ...mine(),
-    fights: st.fights && !spec.night,
+    fights: st.fights && !spec.night && !spec.foe?.house,
     onPause: () => pauseMenu(m, spec),
     onEnd: (r) => postGame(r, spec),
   });
@@ -696,7 +704,7 @@ function runCard(f: Foe) {
   return {
     mine: row(cur.perks, cur.order),
     theirs: row(f.perks, Object.keys(f.perks)),
-    title: f.king ? 'THE KING' : f.twist ? TWISTS[f.twist].name : `GAME ${f.game}`,
+    title: f.last ? 'THE LAST KING' : f.second ? 'THE KING’S BROTHER' : f.king ? (f.hour ? `KING OF ${HOURS[f.hour].at}` : 'THE KING') : f.twist ? TWISTS[f.twist].name : `GAME ${f.game}  ·  ${clockOf(minuteOf(f.late)).join(' ')}`,
     sub: `FIRST TO ${['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'][f.first]}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`,
   };
 }

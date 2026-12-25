@@ -122,12 +122,16 @@ export interface MatchOpts {
   run?: { mine: Badge[]; theirs: Badge[]; title: string; sub: string };
   /** Whoever does the talking for them, and which of them he is. */
   mouth?: { m: Mouth; who: number };
-  /** BLOCK PARTY: tonight's two rules. */
+  /** BLOCK PARTY: tonight's two rules. (`rules`: somebody's own, in a run.) */
   party?: Rule[];
+  rules?: Rule[];
+  /** What time it'll be by the end of this one (the floor knows what time it is now). */
+  until?: number;
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
   /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold. `left` stands him that much of the screen's
-   *  width left of the middle; `solo` puts the lights down on everything else. */
-  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet };
+   *  width left of the middle; `solo` puts the lights down on everything else; `back` has him stood the other way round, with
+   *  the sky behind him. */
+  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; back?: boolean };
   /** The ball you play with and what goes off when you score (data/gear). */
   ball?: string;
   blast?: string;
@@ -218,6 +222,8 @@ export class Match {
   private lastShot = '';
   /** Somebody's three down and has had enough: which side, and by how many. Said at the next draw. */
   private dig: [number, number] | null = null;
+  /** Four in the morning: whose GRIT has just been filled for them. Said once everybody's lined up again, like digging in. */
+  private risen = -1;
   /** There's a ring round one of theirs right now (so it's only pointed out once). */
   private ringed = false;
   private told = false;
@@ -235,6 +241,7 @@ export class Match {
   private coach = false;
   private ctlA = 1;
   private replayAt = -1;
+  private goalAt = -9;
   private goalIdx = 0;
   /** Play of the game: the best goal's frames, kept to show after the final horn (local games only). */
   private potg: { f: Frame[]; at: number; sc: number; p: number; n: number; line: string } | null = null;
@@ -290,7 +297,7 @@ export class Match {
   private had: [number, number] = [0, 0];
   /** Is this one of tonight's rules? */
   private has(id: string) {
-    return !!this.o.party?.some((r) => r.id === id);
+    return !!(this.o.party ?? this.o.rules)?.some((r) => r.id === id);
   }
   private verdict: Verdict | null = null;
   /** JUST YOU: how he's getting on, and where he's wanted (eased, so it doesn't hop about). */
@@ -342,11 +349,18 @@ export class Match {
     const w = o.arena.wx && SKIES[o.arena.wx];
     if (w?.pay && !o.run && !o.party && !o.tips && !o.stage && !o.rapid && !o.school && o.mode !== 'demo') this.r.foCard = [skyName(o.arena), w.d.toUpperCase()];
     if (o.card) this.r.foCard = o.card;
-    if (o.party) {
-      this.r.rules = o.party;
-      this.r.gl?.setRules(o.party.map((q) => q.id));
-      this.r.badges = [o.party.map((q) => ({ id: q.id, name: q.name, n: 1, rar: 1, at: -9, col: q.color })), []];
-      this.r.foCard = ['BLOCK PARTY', `FIRST TO ${o.cfg.first}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`];
+    const rules = o.party ?? o.rules;
+    if (rules) this.r.gl?.setRules(rules.map((q) => q.id));
+    if (rules && !o.hero) {
+      this.r.rules = rules;
+      const tags = rules.map((q) => ({ id: q.id, name: q.name, n: 1, rar: 1 as const, at: -9, col: q.color }));
+      if (o.party) {
+        this.r.badges = [tags, []];
+        this.r.foCard = ['BLOCK PARTY', `FIRST TO ${o.cfg.first}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`];
+      } else {
+        this.r.badges?.[1].unshift(...tags);
+        this.r.ruleHead = 'THEIR FLOOR, THEIR RULES';
+      }
     }
     this.r.trail = o.mode === 'demo' && !o.hero ? TRAILS[0] : trailById(o.trail);
     if (this.r.gl && (o.mode !== 'demo' || o.hero)) this.r.gl.ball = ballById(o.ball);
@@ -356,6 +370,7 @@ export class Match {
     if (this.r.gl) {
       this.r.gl.solo = !!o.hero?.solo;
       this.r.gl.duo = o.hero?.duo !== undefined;
+      this.r.gl.open = !!o.hero?.back;
     }
     if (o.hero?.cups) {
       const q = o.hero.cups;
@@ -382,7 +397,9 @@ export class Match {
     };
     this.ctl.onTap = () => {
       this.liftSkip();
-      if (this.replay && this.replay.t > (this.potgOn ? 0.6 : 0.35)) this.endReplay();
+      if (this.replay) {
+        if (this.replay.t > (this.potgOn ? 0.6 : 0.35)) this.endReplay();
+      } else if (this.me >= 0 && this.s.phase === PH.GOAL && this.t - this.goalAt > 1.7) this.getOn();
     };
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -411,6 +428,8 @@ export class Match {
       this.o.audio.weather(this.o.arena.wx || '');
       const w = this.o.arena.wx && SKIES[this.o.arena.wx];
       if (w?.say && this.r.foCard) setTimeout(() => !this.done && !this.paused && this.o.audio.say(w.say), 700);
+      // (a run game takes about this long, one with another)
+      if (this.o.until !== undefined) this.r.gl?.later(this.o.until, 105);
       const st = this.r.gl?.storm;
       if (st)
         st.boom = (far) => {
@@ -795,14 +814,16 @@ export class Match {
       back.forEach((k, n) => (at[k] = [-10 - n * 3, DUO + 1.8 + n * 5.4, -0.25]));
       [0, 1, 2, 3, 4].filter((k) => k !== duo).slice(0, 2).forEach((k, n) => (at[6 + k] = [-10 - n * 3, -DUO - 1.8 - n * 5.4, 0.25]));
     } else if (id >= 0 && !this.o.hero?.cups) {
-      at[back[0]] = [-13, -9, 0.5];
-      at[back[1]] = [-15, 8, 0.1];
+      // (stood with the sky behind them, there's writing down the other side)
+      const sky = this.o.hero?.back;
+      at[back[0]] = sky ? [-13, 9.5, 0.1] : [-13, -9, 0.5];
+      at[back[1]] = sky ? [-19, 15.5, 0.3] : [-15, 8, 0.1];
     }
     for (const p of s.P) {
       const a = at[p.id];
       p.vx = p.vy = 0;
       if (a) {
-        [p.x, p.y, p.face] = a;
+        [p.x, p.y, p.face] = this.o.hero?.back ? [-a[0], -a[1], a[2] + Math.PI] : a;
         p.st = PS.FREE;
         p.box = 0;
       } else {
@@ -817,8 +838,8 @@ export class Match {
     else {
       s.ball.mode = BM.DEAD;
       // everybody watches the ball: leave it out past the lens
-      s.ball.x = 60;
-      s.ball.y = 26;
+      s.ball.x = this.o.hero?.back ? -60 : 60;
+      s.ball.y = this.o.hero?.back ? -26 : 26;
       s.ball.z = -6;
     }
     if (mood === 'loss') for (const p of s.P) p.stam = 0.1;
@@ -967,17 +988,18 @@ export class Match {
     if (!gl) return;
     // tall screens stand further back; wide ones put him right of the menu
     const wide = Math.min(2.3, Math.max(1.2, this.r.W / this.r.H));
-    const a = 0.42 + Math.sin(this.t * 0.22) * 0.16;
+    const sky = !!this.o.hero!.back;
+    const a = sky ? Math.PI + 0.1 + Math.sin(this.t * 0.22) * 0.05 : 0.42 + Math.sin(this.t * 0.22) * 0.16;
     const back = this.o.hero!.far ?? 0;
     const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5 + back;
     const sx = Math.sin(a);
     const cx = Math.cos(a);
     const L = this.o.hero!.left;
     const off = L !== undefined ? L * (this.r.W / this.r.H) * 0.65 * d : this.o.hero!.off ?? 0.55;
-    const e: V3 = [p.x + cx * d + sx * off, 3.9 + Math.sin(this.t * 0.13) * 0.4, p.y + sx * d - cx * off];
+    const e: V3 = [p.x + cx * d + sx * off, (sky ? 1.9 : 3.9) + Math.sin(this.t * 0.13) * (sky ? 0.15 : 0.4), p.y + sx * d - cx * off];
     // (dressing him up: he stands a little lower, clear of the title)
     // (stood further back, there's something along the bottom to keep his feet out of)
-    const c: V3 = [p.x + sx * off, back ? 2.9 : this.o.hero!.solo || q ? 4.8 : 4.2, p.y - cx * off];
+    const c: V3 = [p.x + sx * off, sky ? 5.5 : back ? 2.9 : this.o.hero!.solo || q ? 4.8 : 4.2, p.y - cx * off];
     if (gl.float) {
       gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
       gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;
@@ -1388,7 +1410,14 @@ export class Match {
     if (this.potgOn) {
       this.potgOn = false;
       this.finish({});
-    }
+    } else this.getOn();
+  }
+  /** Seen enough of that goal: line them up again. (Not online, where there's somebody else watching.) */
+  private getOn() {
+    if (this.s.phase !== PH.GOAL || this.o.mode === 'host' || this.o.mode === 'guest' || this.o.school || this.o.stage) return;
+    if (this.clipPend) this.keepClip();
+    this.replayAt = -1;
+    this.s.pt = Math.min(this.s.pt, 0.02);
   }
 
   private frame(now: number) {
@@ -2089,6 +2118,18 @@ export class Match {
     if (!o || !this.r.foe) return;
     const s = this.s;
     if (this.r.foSay && s.phase !== PH.FACEOFF) this.r.foSay = null;
+    if (this.risen >= 0 && s.phase === PH.FACEOFF && !this.replay) {
+      const t = this.risen;
+      this.risen = -1;
+      this.dig = null;
+      if (this.me >= 0) {
+        this.r.foSay = t === 0 ? ['NOBODY LIES DOWN', `TWO DOWN, AND YOUR GRIT IS FULL. ${this.ctl.touchUsed ? 'TAP IT' : 'PRESS E'}`, '#9be15d'] : [`${this.o.teams[1].name} AREN’T LYING DOWN`.toUpperCase(), 'TWO UP, SO THEIR GRIT IS FULL. WATCH YOURSELF', '#ff6a5a'];
+        this.o.audio.play(t === 0 ? 'ready' : 'grit', { vol: t === 0 ? 1 : 0.6 });
+        this.o.audio.say(t === 0 ? 'Get up! Get up! Nobody lies down!' : 'They’re getting up! Watch yourself!', true);
+        if (t === 0 && this.o.vibrate !== false) this.o.audio.buzz([30, 40, 30]);
+        this.fx.roar(t, 0.8);
+      }
+    }
     if (this.dig && s.phase === PH.FACEOFF && !this.replay) {
       // well behind, and not having it: say so once everybody's lined up again
       const [t, by] = this.dig;
@@ -2504,6 +2545,7 @@ export class Match {
           const t = e.t!;
           const kit = kits[t];
           const gx = dirOf(t) * GOAL_X;
+          this.goalAt = this.t;
           sfx('net');
           sfx('horn', 0.9);
           sfx('cheer', t === 0 || this.me < 0 ? 1 : 0.45);
@@ -2593,7 +2635,7 @@ export class Match {
                 at: this.t + 2.25,
                 pic: this.t + 1.5,
                 idx: this.frames.length,
-                c: { set: { cfg: o.cfg, teams: o.teams, arena: o.arena, party: o.party, celly: o.celly, trail: o.trail, head: o.head, ball: o.ball, blast: o.blast }, p: e.p, a: e.p2 ?? -1, num: this.num(e.p), name: this.nm(e.p), head, tags, score: [s.score[0], s.score[1]], pts, when, sc, air: / air|oop/.test(e.s || ''), grit: s.gritT[0] > 0, gold: !!e.s?.includes('gold') },
+                c: { set: { cfg: o.cfg, teams: o.teams, arena: o.arena, party: o.party ?? o.rules, celly: o.celly, trail: o.trail, head: o.head, ball: o.ball, blast: o.blast }, p: e.p, a: e.p2 ?? -1, num: this.num(e.p), name: this.nm(e.p), head, tags, score: [s.score[0], s.score[1]], pts, when, sc, air: / air|oop/.test(e.s || ''), grit: s.gritT[0] > 0, gold: !!e.s?.includes('gold') },
               };
             }
           }
@@ -2864,7 +2906,8 @@ export class Match {
           }
           break;
         case 'faceoffSet':
-          if (this.o.party && s.tick < 90 && this.me >= 0) setTimeout(() => !this.done && say(this.o.party!.map((q) => q.say).join(' '), true), 450);
+          const tonight = this.o.party ?? this.o.rules;
+          if (tonight && s.tick < 90 && this.me >= 0) setTimeout(() => !this.done && say(tonight.map((q) => q.say).join(' '), true), 450);
           // pick-up rules: one away from it
           if (s.cfg.first && s.q === 4 && !this.gp && this.me >= 0) {
             const gp = [0, 1].filter((k) => s.score[k] >= s.cfg.first! - (s.cfg.house?.gold ? 2 : 1));
@@ -3097,9 +3140,13 @@ export class Match {
           if (this.me >= 0 && p) fx.pop(p.x, p.y, e.s === 'fwd' ? (e.t === 0 ? 'CLAMP AND GO!' : 'HE WALKED THROUGH') : e.s === 'back' ? (e.t === 0 ? 'DRAWN BACK' : 'LOST IT') : e.t === 0 ? 'WON IT!' : 'LOST IT', e.t === 0 ? '#2bd65b' : '#ff4a3a', 1);
           break;
         case 'gritReady':
+          if (e.s === 'rise') {
+            this.risen = e.t!;
+            break;
+          }
           if (e.t === 0 && this.me >= 0) {
             sfx('ready');
-            fx.banner('GRIT IS FULL', (this.ctl.touchUsed ? 'TAP THE FLAME TO GO OFF' : 'PRESS E TO GO OFF') + '  ·  OR SAVE IT FOR A RAMPAGE', '#ff7a1a', '#ffe14a', false, 1.8);
+            fx.banner('GRIT IS FULL', (this.ctl.touchUsed ? 'TAP GRIT TO GO OFF' : 'PRESS E TO GO OFF') + '  ·  OR SAVE IT FOR A RAMPAGE', '#ff7a1a', '#ffe14a', false, 1.8);
           }
           break;
         case 'rageReady':

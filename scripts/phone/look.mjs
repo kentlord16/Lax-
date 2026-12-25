@@ -68,6 +68,7 @@ const phone = {
 }[what];
 
 let n = 0;
+const pics = {};
 let rest = '';
 let over = false;
 let drops = 0;
@@ -98,8 +99,17 @@ const hear = (b) => {
     }
     // (some of them put quotes round it, or say where it came from after)
     const say = m[1].replace(/"?, source: .*$/, '').replace(/"$/, '');
-    note(say);
     const [k, ...a] = say.split(' ');
+    if (k === 'pic') {
+      // (one of the page's own: it comes in pieces)
+      if (a[1] !== 'END') pics[a[0]] = (pics[a[0]] || '') + (a[1] || '');
+      else {
+        note(`pic ${a[0]}`);
+        writeFileSync(join(out, `${String(++n).padStart(2, '0')}-${a[0]}.jpg`), Buffer.from(pics[a[0]] || '', 'base64'));
+      }
+      continue;
+    }
+    note(say);
     if (k === 'shot') phone.shot(join(out, `${String(++n).padStart(2, '0')}-${a[0]}.png`));
     else if (k === 'back') phone.back();
     else if (k === 'link') phone.link(a[0]);

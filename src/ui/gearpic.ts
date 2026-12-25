@@ -46,6 +46,11 @@ const BLAST_ART: Record<string, [string, string, boolean][]> = {
     ['M24 16l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', '#ffffff', true],
     ['M4 24h5M39 24h5', '#a8dcff', false],
   ],
+  stars: [
+    ['M22 27L6 42M17 20L7 28M30 33L20 43', '#8fd6ff', false],
+    ['M31 5l3.600 9.400 9.900.6-7.700 6.400 2.500 9.600-8.300-5.400-8.300 5.400 2.500-9.600-7.700-6.400 9.900-.6z', '#fff1b8', true],
+    ['M9 12a1.300 1.300 0 1 0 .1 0zM42 38a1.300 1.300 0 1 0 .1 0z', '#ffb8e6', true],
+  ],
 };
 
 export function blastPic(id: string): HTMLElement {

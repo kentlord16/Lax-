@@ -319,6 +319,10 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
       float r = length(vec2(p.x + 0.055, p.z * 1.12)), k = (r + max(0.0, p.y - 0.15) * 0.9) * 19.0, a = q.x * 26.0, w = fwidth(k) + fwidth(a);
       float up = step(0.5, fract(a + 0.5 * mod(floor(k), 2.0))), s = abs(fract(k) - 0.5) * 2.0;
       c *= mix(0.92, (0.72 + 0.34 * up) * (1.05 - 0.45 * s * s), clamp(1.6 - w * 1.4, 0.0, 1.0)) * (0.9 + 0.2 * texture(uNz, vec2(q.x * 3.0, r * 2.0)).b);
+    } else if (d == 7) {
+      // his own bedtime: stripes round it, from the brim to the bobble
+      float v = q.y * 8.4;
+      c = mix(c, pal(${C.WEAR2}), mix(aa((abs(fract(v) - 0.5) - 0.2) / 8.4), 0.4, smoothstep(0.4, 1.0, fwidth(v))));
     }
   }
   if (z == ${C.WEAR2} && D.z > 4.5 && D.z < 5.5) {
@@ -475,7 +479,10 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
     vec2 e = abs(fract(g) - 0.5);
     float w = max(fwidth(g.x), fwidth(g.y));
     if (w < 0.55 && min(e.x, e.y) > 0.13 + w * 0.35) discard;
+    if (kit(4).w > 0.5) c.rgb = mix(c.rgb, pal(${C.HEAD}), 0.5) * 0.9;
   }
+  // a stick with something in it: snapped, shaken and on
+  else if (z == ${C.HEAD} && kit(4).w > 0.5) { c.rgb *= 2.3 / uGlow; fl = 8.0; }
   float cav = 1.0;
   if (abs(vTg.w) > 0.5) {
     vec3 m = texture(uMap, vMU).rgb;

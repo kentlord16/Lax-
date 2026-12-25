@@ -30,6 +30,9 @@ export interface Arena {
   stage: number; // circuit stage that unlocks it (0 = from the start)
   /** What it's doing out there tonight (see weather.ts). Nothing: the way the place usually looks. */
   wx?: Sky;
+  /** What time it is, if anybody's counting (run.ts HOURS: 0 sundown .. 8 sunrise, 9 the morning after, and anywhere in
+   *  between). Nothing: the light it's known for. */
+  hr?: number;
   /** BLOCK PARTY's on: after dark, mirror ball, tube men, the lot. */
   party?: boolean;
 }
@@ -66,6 +69,13 @@ export const ARENAS: Arena[] = [
     tint: 'rgba(255,200,120,0.08)', crowd: 1, backdrop: 'stands', surface: 'turf', logo: 'EST. 1931', tags: ['ORIGINALS', 'THE BARN', 'HOME ICE'], dust: 'rgba(230,210,170,0.4)', stage: 8,
   },
 ];
+
+/** That floor at that time of night: the lamps come on, and by five they're thinking about going off again. */
+export function at(a: Arena, hr: number): Arena {
+  const own = arenaById(a.id);
+  const up = hr > 7 ? Math.max(0, 1 - (hr - 7) * 0.6) : 1;
+  return { ...a, hr, dark: Math.max(own.dark * up, 0.34 * Math.min(1, hr * 1.6) * up), sky: hr > 0.6 && hr < 7 ? ['#241436', '#07060e'] : own.sky };
+}
 
 export const arenaById = (id: string) => ARENAS.find((a) => a.id === id) || ARENAS[0];
 
