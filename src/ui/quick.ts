@@ -8,6 +8,7 @@ import { isOpen } from '../opens';
 import { persist, save } from '../store';
 import { SKIES, type Sky, canBe, skyAt, skyName, under } from '../weather';
 import { btn, cut, cycler, h, ico, scr, mount, toast, topBar } from './dom';
+import { LEVEL_SAYS, levelFor } from '../flow';
 import { DIFFS, duoStage, play, topMan } from './game';
 import { allTeams, arenaUnlocked, mainMenu } from './menus';
 import { tonight, turnsIn } from './sky';
@@ -142,7 +143,7 @@ export function playSetup(there?: Arena) {
   }, 'wide');
   const dc = cycler('DIFFICULTY', DIFFS, L.diff, (i) => {
     L.diff = i;
-    say(['They give you room.', 'A proper game.', 'They read your passes and finish their hits.', 'No soft touch. Ever.'][i]);
+    say(LEVEL_SAYS[i] + (levelFor(save.form, i) > i + 0.2 ? ' You keep winning, so they turn up sharper now.' : ''));
     pays();
   });
   const rc = cycler('RULES', RULES.map((r) => r[0]), L.so ? 3 : L.three ? 2 : L.street ? 1 : 0, (i) => {

@@ -34,7 +34,8 @@ import { SKIES, skyName, under } from '../weather';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { CUT, DIVS, beltOf, champOf, myPlayoff, ordinal, rankOf, standings } from '../league';
-import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, guestGone, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle, sixTonight } from '../store';
+import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, guestGone, levelBeat, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle, sixTonight } from '../store';
+import { FIRST_PAY, LEVELS, LEVEL_SAYS, levelFor, outgrown } from '../flow';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
 import { beltPic } from './belt';
@@ -58,7 +59,7 @@ import { gradePanel, stampOf } from './gradeui';
 import { type RingNight, chore, ringResult, ringerScreen, wants } from './ringer';
 
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
-export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
+export const DIFFS = LEVELS;
 
 export interface Spec {
   kind: 'quick' | 'circuit' | 'online' | 'league' | 'clutch' | 'cup' | 'run' | 'party' | 'ring';
@@ -576,7 +577,8 @@ export function begin(spec: Spec) {
     cfg.street = !!spec.street;
   } else if (spec.foe) cfg = cfgForRun(save.run!.cur!, spec.foe);
   else if (spec.night) cfg = cfgForParty(spec.night, spec.diff);
-  else cfg = cfgForDifficulty(spec.hard ?? spec.diff, spec.qLen, spec.street || !!spec.three);
+  // (a quick game gets harder as you get better at it, unless there's money on it or somebody's score to beat)
+  else cfg = cfgForDifficulty(spec.hard ?? (spec.kind === 'quick' && !spec.bet && !spec.challenge && !spec.moment ? levelFor(save.form, spec.diff) : spec.diff), spec.qLen, spec.street || !!spec.three);
   // no soft touch when there's money down, on Legend (the last blocks aside), or in a run everybody plays the same
   if (!spec.online && !spec.foe && !spec.moment && !spec.bet && !spec.challenge && !spec.ring && (spec.diff < 3 || spec.hard !== undefined)) ease(cfg, save.skid || 0);
   // (a clutch moment's meant to be as hard as it is)
@@ -925,6 +927,20 @@ function postGame(r: MatchResult, spec: Spec) {
   const note = noteOn(r, (spec.qLen || 90) * 4);
   // one more game is the first thing to hand when there's nothing waiting to be collected
   const again = (spec.kind === 'quick' && !spec.warm) || (spec.kind === 'circuit' && !won);
+  // and when it's got too easy, one more game a level up (they're told why the first time; after that it's only a button)
+  const plain = spec.kind === 'quick' && again && !spec.shootout && !ch;
+  const up = plain && won && outgrown(save.form, spec.diff);
+  const upFirst = up && !save.form!.told;
+  if (upFirst) {
+    save.form!.told = true;
+    persist();
+  }
+  const down = plain && !won && spec.diff > 0 && (save.skid || 0) >= 3;
+  const atLevel = (d: number) => () => {
+    save.last.diff = d;
+    persist();
+    play({ ...spec, diff: d, bet: 0 }, true);
+  };
   const mode = po ? `LEAGUE ${po === 'final' ? 'FINAL' : 'SEMI'}` : spec.kind === 'league' ? 'LEAGUE' : spec.raid ? 'TURF WAR' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
   const el: HTMLElement = scr(
     'result' + (won ? ' won' : ' lost'),
@@ -950,6 +966,7 @@ function postGame(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'rr' },
+          upFirst ? levelPanel(spec.diff + 1) : null,
           spec.kind === 'online' || r.forfeit ? null : saysCard(b, partingFrom(b, mine), won ? '' : 'up'),
           soonPanel(),
           pay.league ? leaguePanel(pay.league) : null,
@@ -1027,14 +1044,25 @@ function postGame(r: MatchResult, spec: Spec) {
         between('results', () => sting(mainMenu));
       }, 'ghost'),
       r.forfeit ? null : chLink ? btn(ch ? 'SEND IT BACK' : 'CHALLENGE A FRIEND', () => brag(bragLine(r, spec) + ` Beat ${fmtM(mine)}:`, chLink), 'ghost') : btn('SHARE', () => brag(bragLine(r, spec)), 'ghost'),
-      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : again ? btn(spec.kind === 'circuit' ? 'CIRCUIT' : 'NEW GAME', brk(next)) : btn('RUN IT BACK', brk(() => play(spec, true))),
-      again ? btn(won ? 'RUN IT BACK ▶' : 'REMATCH ▶', brk(() => play(spec, true)), 'pri') : btn(first ? 'PICK YOUR RECRUIT' : (po === 'semi' && won) || (pay.league?.seed ?? 9) < CUT ? 'THE PLAYOFFS ▶' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
+      spec.online ? btn('REMATCH', () => (spec.online!.p2p ? rematchDirect(spec.bet || 0) : rematch(spec.online!.opp, spec.bet || 0)), 'rematch') : spec.kind === 'league' || spec.kind === 'cup' ? null : upFirst ? btn('RUN IT BACK', brk(() => play(spec, true))) : up ? btn(`STEP UP TO ${DIFFS[spec.diff + 1]}`, brk(atLevel(spec.diff + 1)), 'stepbtn') : down ? btn(`TRY IT ON ${DIFFS[spec.diff - 1]}`, brk(atLevel(spec.diff - 1))) : again ? btn(spec.kind === 'circuit' ? 'CIRCUIT' : 'NEW GAME', brk(next)) : btn('RUN IT BACK', brk(() => play(spec, true))),
+      upFirst ? btn(`STEP UP TO ${DIFFS[spec.diff + 1]} ▶`, brk(atLevel(spec.diff + 1)), 'pri') : again ? btn(won ? 'RUN IT BACK ▶' : 'REMATCH ▶', brk(() => play(spec, true)), 'pri') : btn(first ? 'PICK YOUR RECRUIT' : (po === 'semi' && won) || (pay.league?.seed ?? 9) < CUT ? 'THE PLAYOFFS ▶' : 'CONTINUE', spec.online ? next : brk(next), 'pri'),
     ),
   );
   mount(el);
   audio.play(won ? 'win' : 'lose');
   if (pay.total > 0) setTimeout(() => audio.play('cash'), 900);
   slapOn();
+}
+
+/** Too good for where they are: what the next one up's like, and what it pays. */
+function levelPanel(d: number) {
+  const first = levelBeat() < d ? `, and your first one $${FIRST_PAY[d]} on top` : '';
+  return h(
+    'div',
+    { class: 'panel stepup' },
+    h('h3', null, `TOO GOOD FOR ${DIFFS[d - 1]}`),
+    h('div', { class: 'steprow' }, h('div', { class: 'stepbars' }, [0, 1, 2, 3].map((i) => h('i', { class: i < d ? 'on' : i === d ? 'next' : '' }))), h('p', null, h('b', null, DIFFS[d]), ` ${LEVEL_SAYS[d]} Every win pays $40 more${first}.`)),
+  );
 }
 
 /** One line to send the group chat. */

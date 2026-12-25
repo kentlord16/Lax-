@@ -114,8 +114,8 @@ thing worth doing is playing ten games on a real device and adjusting.
    Face-off reaction is not latency-compensated for the guest. Phone-to-phone (`p2p.ts`) is the default
    when no server is set; see ONLINE.md. Quick match only finds people searching at the same time.
    Fights and dares are solo only.
-4. **Native wrappers.** Capacitor config is here but the `android/` and `ios/` projects are not generated. STORE.md has
-   the checklist, and the plugins the game already knows how to use.
+4. **The phone apps** build and run on pretend phones (see "Inside an app" below); nobody's held one yet. Play Games has no plugin that
+   goes with the rest, so on Android there are no friends' scores.
 5. **Line changes / fatigue / goalie pull**, delayed penalties, majors.
 6. **Man-down defence** is just man-to-man minus one.
 7. **Teams swap ends** each quarter (they don't, to keep "you attack right" simple).
@@ -164,6 +164,8 @@ thing worth doing is playing ten games on a real device and adjusting.
   on the cards. He remembers how it's gone (`save.rivals`: `w`, `l`, `k` meetings, `m` last margin, `r` on the trot).
 - **Going easy**: `save.skid` (losses in a row) feeds `ease()` in sim.ts: about a goal and a half a game at the very most.
   Never with a bet on, on Legend, in runs, challenges or online.
+- **Getting harder**: `src/flow.ts`. `save.form` is how far they've outgrown the level they play quick games at; `levelFor` adds up to
+  half a level for it, and at 1 the results screen says STEP UP. `save.beat`: the hardest level beaten (each pays once).
 - **After a goal**: `mobScorer` (sim) runs the crew in on the net side; `Fx.flare` smoke goes up on the wall behind him as the goal
   camera will frame it; `Match.potg*` scores each goal and replays the best after the horn. **Final horn**: `finalTick` in `PH.FINAL`.
 - **Haptics**: everything goes through `thump()` in `src/game/haptics.ts` (Capacitor plugin if present, else `vibrate`).
@@ -219,6 +221,19 @@ thing worth doing is playing ten games on a real device and adjusting.
 - Native `el.replaceChildren(null)` prints the word null: filter first.
 - `styles.css` is long and flat. Check a class or keyframe name isn't taken before you add it (`.top` is the bar at the top of every
   screen, for one).
+
+## Inside an app
+
+- `npm run android` / `npm run ios`: `scripts/phone.mjs` makes the project (Capacitor 8) and dresses it with what's in `scripts/phone/`.
+  `android/` and `ios/` are never committed: change the script. `.github/workflows/phone.yml` builds both on GitHub, sends `tour.js` round
+  the game on an emulator and two simulators and keeps the pictures (`gh api repos/<repo>/actions/artifacts/<id>/zip`).
+- `src/shell.ts` is the only thing that talks to plugins, and it does it through the global `Capacitor.Plugins`: nothing from Capacitor is
+  bundled with the web game. `native()` and `platform()` say where we are.
+- Links sent from inside an app have to point at the web (`site()`), never at `location`. No service worker there, and no "install me".
+- BACK (`ui/back.ts`: Android's button, the browser's, Esc) presses whatever the way out on the screen is. A new card or screen needs one
+  it can find: a `topBar`, or a button that starts with one of the words in `OUT`.
+- An Android's keyboard comes up over the game: `ui/typing.ts` lifts the field clear.
+- `share.ts` sends things, `admob.ts` has the app's ads (behind the same functions in `ads.ts`).
 
 ## Tablets
 

@@ -19,7 +19,7 @@ loud, and a little mean.
 - **Block Party**: two daft house rules a night (moon boots, a beach ball, enormous heads...), the same for everyone
 - **Quick Game** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
   rules, **3 ON 3** (three runners a side, gold balls worth two) or a **SHOOTOUT** (penalty shots in turn,
-  five each, then sudden death)
+  five each, then sudden death). Keep winning and they turn up sharper; keep winning easily and you're told to step up
 - **League**: a weekly table with promotion, matchday side bets and a REP ladder, and playoffs for a title belt: the top
   four go through, and the winner's captain wears it into the next week, till somebody takes it off him
 - **Street Cup**: an eight-crew knockout at four levels. Three wins lifts it. A game level at the horn
@@ -124,22 +124,37 @@ Everything is synthesised by default. To drop in recordings, see [AUDIO.md](AUDI
 
 ## Phone builds (App Store / Play Store)
 
-The web build wraps cleanly with Capacitor:
+The game's a web page; [Capacitor](https://capacitorjs.com) puts an app round it.
+
+**With no computer at all**: on GitHub, *Actions* → *Phone builds* → *Run workflow*. It builds both apps, has a look round each on
+a pretend phone (the pictures are kept with the run), and leaves an APK you can put on an Android phone. Tick *Put the Android one on
+the Releases page* and there's a link to open on the phone: tap the file, let it install, play. It's called "Concrete Lax (test)",
+lives next to the real one, and a newer one goes in over it without losing your save.
+
+**On your own computer**:
 
 ```bash
-npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
-npm i @capacitor/haptics @capacitor/local-notifications @capacitor/preferences @capacitor-community/in-app-review
-npm run build
-npx cap add android      # and/or: npx cap add ios   (iOS needs a Mac with Xcode)
-npx cap sync
-npx cap open android
+npm install
+npm run android      # makes android/ and opens it: needs Android Studio
+npm run ios          # makes ios/ and opens it: needs a Mac with Xcode 26
 ```
 
-Lock the app to landscape in the native project (Android: `android:screenOrientation="sensorLandscape"`
-on the activity in `AndroidManifest.xml`; iOS: tick only the two landscape orientations in Xcode).
-Tablets, Game Center and Play Games each need a line or two more: see [STORE.md](STORE.md).
+`scripts/phone.mjs` makes the two projects and dresses them: sideways only, full screen, the icon, the launch picture, what the
+stores ask to be told. Neither folder is kept in the repo, so change things there (or in `scripts/phone/`) rather than in what it
+makes; run it again and it brings them up to date.
 
-Listing copy, icon, screenshots, the preview film and a pre-submission checklist are in [STORE.md](STORE.md).
+**Ready for the stores**: the same *Phone builds* run makes the file Google Play wants, and sends the iPhone one to TestFlight, once the
+repo has the keys (*Settings → Secrets and variables → Actions*):
+
+| Where | Name | What |
+|---|---|---|
+| secret | `ANDROID_KEYSTORE_B64` | your upload key, made once with `keytool -genkeypair -v -keystore lax.keystore -alias lax -keyalg RSA -keysize 2048 -validity 10000`, then `base64 -w0 lax.keystore`. Keep the file somewhere safe as well |
+| secret | `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | what you answered to that |
+| variable | `APPLE_TEAM_ID` | ten letters and numbers, on your Apple developer account's membership page |
+| secret | `APPLE_KEY_ID`, `APPLE_ISSUER_ID`, `APPLE_KEY_P8` | an App Store Connect API key (*Users and Access → Integrations*, role: App Manager): its id, the issuer's id, and everything in the `.p8` file |
+
+Listing copy, icon, screenshots, the preview film and a pre-submission checklist are in [STORE.md](STORE.md); ads are in
+[ADS.md](ADS.md).
 
 ## Where things are
 
@@ -154,7 +169,8 @@ src/*.ts      the rules of each mode, pure and tested: run, rapid, turf (the Cir
 src/ads.ts    ad placements (see ADS.md)
 tools/blender/  the Blender scripts that make everything in public/models
 server/       online lobby + relay (Node, ws)
-scripts/      balance tools (CPU v CPU stats, scripted-human v CPU, runs, rapid fire), store screenshots, the store film
+scripts/      balance tools (CPU v CPU stats, scripted-human v CPU, runs, rapid fire), store screenshots, the store film, the phone
+              projects (phone.mjs)
 store/        App Store icon and screenshots (see STORE.md)
 ```
 

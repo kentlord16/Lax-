@@ -27,6 +27,7 @@ import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
 import { site } from './shell';
+import { FIRST_PAY, type Form, LEVELS, formAfter } from './flow';
 import { ROUGH, SKIES, SKY_IDS, type Sky, skyPay } from './weather';
 import type { Trait } from './sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
@@ -110,6 +111,10 @@ export interface Save {
   trophies?: Record<string, number>;
   /** Losses in a row against the computer: it goes a little easier until you get one back. */
   skid?: number;
+  /** The other way about: how far you've outgrown the level you play your quick games at (flow.ts). */
+  form?: Form;
+  /** The hardest level you've beaten somebody on. */
+  beat?: number;
   /** Best ever in one game: goals, one player's goals, hits, saves, winning margin. */
   pb?: Record<PbKey, number>;
   /** A win streak a loss just broke (n games), saveable until another game is played (g = games then). */
@@ -867,6 +872,9 @@ function leagueLines(lines: [string, number][], r: MatchResult): LeagueGain | un
   return g;
 }
 
+/** The hardest level they've won a quick game on. (Somebody who was here before anybody was counting: whatever they last played at.) */
+export const levelBeat = () => save.beat ?? (save.stats.wins > 5 ? save.last.diff : 0);
+
 /** Bank a finished game: cash, stats, bounties, ladder, league, bets and rivalries. */
 export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = false, stage = 0, x: SettleX = {}): Payout {
   const won = r.winner === 0;
@@ -933,6 +941,14 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     if (kind === 'online') st.onL++;
   }
   if (kind !== 'online' && !x.party) save.skid = won ? 0 : (save.skid || 0) + 1;
+  if (kind === 'quick' && !x.run && !x.party && !x.so && !x.cup) {
+    save.form = formAfter(save.form, diff, r.score[0] - r.score[1]);
+    if (won) {
+      const was = levelBeat();
+      if (diff > was) lines.push([`FIRST WIN ON ${LEVELS[diff]}`, FIRST_PAY[diff]]);
+      save.beat = Math.max(was, diff);
+    }
+  }
   // runs are first to five, shootouts are pocket games and a party's a party: none is a fair fight for a full game's marks
   const pbs = x.so || x.run || x.party ? [] : records(r);
   refreshBounties();

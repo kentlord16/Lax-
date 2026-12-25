@@ -45,7 +45,30 @@ Open the game with `?adtest` on the URL (or run `npm run dev`): a stand-in "YOUR
 plays in place of each ad (5 s for rewarded, 3 s between games), so the whole flow can be checked.
 With a real client id, `?adtest` also turns on Google's test ads (`data-adbreak-test`).
 
-## Phone apps (later)
+## Phone apps
 
-In the Capacitor builds, the same three calls (`rewarded`, `between`, `bannerSlot`) are the place to
-plug AdMob (`@capacitor-community/admob`): keep the caps in `between`, swap the provider underneath.
+The web's ads aren't allowed inside an app, so there it's AdMob (`src/admob.ts`), in the same places and by the same rules. Until it's set
+up the apps have no ads, no offers and no ad code.
+
+1. Make an AdMob account and add two apps to it, one for Android and one for iPhone. In each, two ad units: a **rewarded** one and an
+   **interstitial**.
+2. In the repo: **Settings → Secrets and variables → Actions → Variables**, add these (the app's id has a `~` in it, a unit's has a `/`):
+
+   | | Android | iPhone |
+   |---|---|---|
+   | the app | `ADMOB_APP_ANDROID` | `ADMOB_APP_IOS` |
+   | rewarded | `ADMOB_REWARDED_ANDROID` | `ADMOB_REWARDED_IOS` |
+   | between games | `ADMOB_BETWEEN_ANDROID` | `ADMOB_BETWEEN_IOS` |
+
+3. In AdMob, *Privacy & messaging*: make the consent message for Europe and, if you like, the American states. The game shows it, then
+   Apple's tracking question, once and not before somebody's played a couple of games. Whoever has a right to change their mind gets
+   an AD CHOICES button in Settings.
+4. Run *Phone builds* again. While you're trying it out, use
+   [Google's test ids](https://developers.google.com/admob/android/test-ads), never your own ads: they close accounts for that.
+5. Change `public/privacy.html` and the stores' privacy forms: AdMob collects things, and they have to say so.
+
+Building it yourself, the same three go in as `ADMOB_APP`, `VITE_ADMOB_REWARDED` and `VITE_ADMOB_BETWEEN`:
+`ADMOB_APP=ca-app-pub-…~… VITE_ADMOB_REWARDED=ca-app-pub-…/… npm run android`.
+
+The plugin (`@capacitor-community/admob`) is held at 8.2.0 on purpose: from 8.3 on it brings along a package of somebody else's that has
+nothing to do with ads. Look at what that is before moving on from it.

@@ -10,6 +10,7 @@ Everything a listing needs that can be made from this repo, and what still needs
 | `store/shot-1.jpg` ... `shot-8.jpg` | Screenshots, 2796 x 1290 (6.7 and 6.9 inch iPhones, landscape), in the order they go up. Made by `scripts/store-shots.cjs` |
 | `store/pad-1.jpg` ... `pad-8.jpg` | The same eight at 2752 x 2064 for a 13 inch iPad (Apple wants these if the app runs on iPads) |
 | `store/play-1024x500.jpg` | Google Play's banner (their "feature graphic") |
+| `store/splash-2732.png` | What an iPhone shows while the game's getting up. Made by `scripts/store-splash.cjs` |
 | the film | The app preview: 28.75 seconds, 1920 x 886, 30 frames a second, with sound. It isn't kept here (about 35 MB): `scripts/trailer.cjs` makes it from the running game |
 
 Re-make the pictures and the film whenever the look changes: old screenshots are a common reason for rejection.
@@ -76,22 +77,21 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 
 ## Before submitting (needs a person)
 
-1. **Apple Developer account**, a Mac with Xcode, then the steps in README "Phone builds". Add these before
-   `npx cap sync`. Each one is used as soon as it's there and skipped if it isn't:
+1. **The accounts**: an Apple Developer account (yearly) and a Google Play one (once). The apps themselves are made by the *Phone builds*
+   run on GitHub: README "Phone builds" says how, and which keys to give it so that it can hand them in. These are in them already:
 
-   ```bash
-   npm i @capacitor/haptics @capacitor/local-notifications @capacitor/preferences @capacitor-community/in-app-review
-   ```
-
-   | Plugin | What it switches on |
+   | Plugin | What it does here |
    |---|---|
+   | `app` | the phone's BACK button: `src/ui/back.ts` |
    | `haptics` | the buzz in the hand (iPhones ignore the web's vibrate call): `src/game/haptics.ts` |
+   | `share`, `filesystem` | the phone's own way of sending things, clips and pictures included: `src/share.ts` |
    | `local-notifications` | "the drop's in" and "your streak's on the line": one a day at most, never at night, and only after they've said yes in the game. What gets sent and when: `src/nudge.ts` |
    | `preferences` | a copy of the save where the phone's own backup picks it up: `src/keep.ts` |
+   | `splash-screen` | the launch picture stays up till the title's there |
    | `in-app-review` | the phone's five stars, asked for after a good win and rarely: `src/rate.ts` |
-   | Game Center / Play Games | friends' scores, and the stickers as achievements: see "Friends' scores" below |
-2. **Ads in the app** need AdMob rather than the web ads: see the end of ADS.md. That also means the App
-   Tracking Transparency prompt and an honest App Privacy form.
+   | `game-center` | friends' scores, and the stickers as achievements: see "Friends' scores" below |
+2. **Ads in the app** need AdMob rather than the web ads: see the end of ADS.md. That also means an honest App Privacy form (the
+   tracking question and the consent form are asked by the game).
 3. **Privacy policy URL**: required, ads or not. There's a draft at `public/privacy.html`, which goes up with the
    site (`.../Lax-/privacy.html`). It describes what the code does today. Read it through before you use it, and
    change it if you add AdMob, analytics or a server of your own.
@@ -101,19 +101,7 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 5. **Play it on real phones**, an old one included. Frame rate has only been checked in a software renderer;
    the game steps its own picture quality down when it runs slow.
 6. **Name check**: search the store and trademarks for "Concrete Lax" first.
-7. **Tablets**: everything's drawn bigger on them (`src/fit.ts`), by way of the page's viewport tag. An iPad goes by it because of
-   `preferredContentMode` in `capacitor.config.ts`. An Android tablet needs telling, in `MainActivity.java`:
-
-   ```java
-   @Override
-   public void onCreate(Bundle savedInstanceState) {
-     super.onCreate(savedInstanceState);
-     getBridge().getWebView().getSettings().setUseWideViewPort(true);
-     getBridge().getWebView().getSettings().setLoadWithOverviewMode(true);
-   }
-   ```
-
-   Without it nothing breaks: the menus just come out phone-sized.
+7. **Tablets**: everything's drawn bigger on them (`src/fit.ts`), by way of the page's viewport tag. Both projects are set up to go by it.
 
 ## Friends' scores (Game Center and Play Games)
 
@@ -135,10 +123,10 @@ of your players live. The stickers, all forty-seven, are achievements called `st
 the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (990 of the 1,000 allowed, so that's
 the lot).
 
-**iPhone**: `npm i @bavrk/capacitor-game-center` (MIT; iOS 15 and up; as of December 2026 it's small and new, so read it through first,
-and it wants Capacitor 7 or 8: put `@8` after every `@capacitor/...` you install until it's caught up with 9). Then:
+**iPhone**: `@bavrk/capacitor-game-center` is in the app already (MIT, small and new, so it was read through first; it's what keeps us on
+Capacitor 8 until it's caught up with 9), and so is the entitlement. What's left:
 
-1. In Xcode, the App target, *Signing & Capabilities*, add **Game Center**.
+1. On developer.apple.com, the app's identifier: tick *Game Center* (sending it to TestFlight with the keys does this by itself).
 2. In App Store Connect, the app's *Game Center* page: make the scoreboards and achievements above. The ids can't be changed once
    they're live.
 3. On the version you're about to send in, tick *Game Center* and add them to it, or they won't be there.
