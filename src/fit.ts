@@ -15,6 +15,28 @@ export const blown = () => (times > 1 && document.documentElement.clientWidth ==
 /** Dots on the glass to one of the page's own, for a canvas: as sharp as the screen is, up to `cap` before it's blown up. */
 export const dense = (cap = 2) => Math.min(window.devicePixelRatio || 1, cap) * blown();
 
+/** How far in from each side the camera and the round corners come, right now (the page's own measure of it: styles.css). */
+export function edges(): { l: number; r: number } {
+  const cs = getComputedStyle(document.documentElement);
+  const n = (k: string) => Math.max(0, parseFloat(cs.getPropertyValue(k)) || 0);
+  return { l: n('--sal'), r: n('--sar') };
+}
+
+/** An iPhone doesn't know that till a moment after it's started, and says nothing when it does: everything that's laid out by
+ *  hand hears about it as if the window had changed size. */
+export function watchEdges() {
+  if (typeof ResizeObserver === 'undefined') return;
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:0;right:0;top:0;height:0;box-sizing:border-box;padding:0 var(--sar) 0 var(--sal);visibility:hidden;pointer-events:none';
+  document.body.appendChild(el);
+  let was = '';
+  new ResizeObserver(() => {
+    const now = getComputedStyle(el).padding;
+    if (was && now !== was) window.dispatchEvent(new Event('resize'));
+    was = now;
+  }).observe(el);
+}
+
 /** Keep the tag right, now and whenever it's turned round or its window changes size. */
 export function fitScreen() {
   const m = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');

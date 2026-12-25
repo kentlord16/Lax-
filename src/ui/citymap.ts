@@ -51,6 +51,7 @@ export interface MapGo {
   at?: number;
 }
 
+let keys: ((e: KeyboardEvent) => void) | undefined;
 export function circuitScreen(o: MapGo = {}) {
   const c = cityStage(looks(o.took ?? save.circuit));
   if (c) cityMap(c, o);
@@ -223,6 +224,9 @@ function cityMap(c: City, o: MapGo) {
     else if (e.key === 'Enter') (card.querySelector('.cgo') as HTMLElement | null)?.click();
     else if (e.key === 'Escape') sel >= 0 ? go(-1) : mainMenu();
   };
+  // (one at a time: what's listening holds on to the whole screen, and on a phone no key ever comes to tell it to go)
+  if (keys) window.removeEventListener('keydown', keys);
+  keys = key;
   window.addEventListener('keydown', key);
 
   // ---- it changes hands

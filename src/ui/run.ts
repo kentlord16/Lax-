@@ -192,7 +192,10 @@ export function nextUp() {
       h('div', { class: 'nline' }, `${teamOverall(t)} OVR TO YOUR ${ours} · ${DIFFS[f.diff]} · ${a.name}`, skyBadge(a)),
       f.twist ? h('div', { class: 'ntwist' }, h('b', null, TWISTS[f.twist].name), TWISTS[f.twist].d) : null,
       theirs.length ? h('div', { class: 'nperks' }, h('small', null, 'THEY CARRY'), h('div', { class: 'pks named' }, Object.keys(f.perks).map((id) => h('span', null, perkIcon(perkById(id)!, '', f.perks[id]), perkById(id)!.name)))) : null,
-      h('div', { class: 'nperks you' }, h('small', null, 'YOU CARRY'), h('div', { class: 'pks' }, run.order.length ? rowOf(run.perks, run.order) : h('span', { class: 'dim' }, 'Nothing yet. Win this one and take your pick.'))),
+      // (nobody's told them how this goes till they've won one)
+      run.order.length || R.wins
+        ? h('div', { class: 'nperks you' }, h('small', null, 'YOU CARRY'), h('div', { class: 'pks' }, run.order.length ? rowOf(run.perks, run.order) : h('span', { class: 'dim' }, 'Nothing yet. Win this one and take your pick.')))
+        : h('div', { class: 'nperks you' }, h('small', null, 'THE RULE'), h('div', { class: 'pks' }, h('span', { class: 'nrule' }, 'Win: keep the floor, pick a perk. Lose: you’re off.'))),
       h(
         'div',
         { class: 'nfoot' },

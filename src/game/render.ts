@@ -3,7 +3,7 @@ import { RIP_T } from './stance';
 import { TRAILS, Trail } from '../data/gear';
 import { crownOf } from '../data/looks';
 import { shortName } from '../data/teams';
-import { dense } from '../fit';
+import { dense, edges } from '../fit';
 import { LEAP_MAX, leapU, leapZ } from '../sim/air';
 import { heart } from '../sim/heart';
 import { RATTLED, ppState } from '../sim/sim';
@@ -266,6 +266,8 @@ export class Renderer {
   padR = 0; // extra world feet the camera may show past the right end, so thumbs don't cover the net
   gl: Scene3 | null = null; // the 3D view, when WebGL is there
   lefty = false;
+  /** How far in the camera and the corners of this phone come. */
+  inn = { l: 0, r: 0 };
   touch = false;
   /** WINNER STAYS: each side's perks as badges; `at` is when it last did something. */
   badges: [Badge[], Badge[]] | null = null;
@@ -419,6 +421,7 @@ export class Renderer {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.ui = hudScale(w, h);
+    this.inn = edges();
     if (this.gl) {
       this.gl.gl.resize(w, h, this.fine() * this.glk);
       this.gl.W = w;
@@ -1671,7 +1674,7 @@ export class Renderer {
       g.font = `${Math.round(11 * this.ui)}px ${FONT}`;
       g.textAlign = 'right';
       g.fillStyle = 'rgba(255,255,255,0.7)';
-      g.fillText('TAP TO SKIP', W - 16 * this.ui, H - bar / 2);
+      g.fillText('TAP TO SKIP', W - this.inn.r - 16 * this.ui, H - bar / 2);
     }
   }
 
@@ -2059,7 +2062,7 @@ export class Renderer {
     const h = (won ? 26 : 21) * ui;
     const pop = won ? 1 + Math.max(0, 1 - age * 3.4) * 0.35 : 1;
     g.globalAlpha = e;
-    g.translate(this.lefty ? 58 * ui + w / 2 : this.W - 58 * ui - w / 2, (30 * e - 14) * ui + h / 2);
+    g.translate(this.lefty ? this.inn.l + 58 * ui + w / 2 : this.W - this.inn.r - 58 * ui - w / 2, (30 * e - 14) * ui + h / 2);
     g.scale(pop, pop);
     g.transform(1, 0, -0.14, 1, 0, 0);
     g.fillStyle = won ? '#ffe14a' : at.k === 'lost' ? 'rgba(120,28,22,0.92)' : 'rgba(12,13,16,0.86)';
@@ -2115,8 +2118,8 @@ export class Renderer {
     if (at.k === 'lost') k = 1 - age * 2;
     const e = 1 - (1 - k) * (1 - k);
     const y = (this.badges ? 46 : 12) * ui + (this.badges && this.badges[0].length > 5 ? 22 * ui : 0);
-    const x0 = 64 * ui;
-    const x = this.lefty ? this.W - x0 - w * 1 + (1 - e) * (w + 80 * ui) : x0 - (1 - e) * (w + 80 * ui);
+    const x0 = 64 * ui + (this.lefty ? this.inn.r : this.inn.l);
+    const x = this.lefty ? this.W - x0 - w * 1 + (1 - e) * (w + x0 + 16 * ui) : x0 - (1 - e) * (w + x0 + 16 * ui);
     const won = at.k === 'won';
     const pop = at.k === 'up' || won ? Math.max(0, 1 - age * 3) : 0;
     g.save();
@@ -2176,8 +2179,9 @@ export class Renderer {
     const sd = this.lefty ? -1 : 1;
     const rows = this.badges ? Math.ceil(this.badges[1].length / 5) : 0;
     const top = 48 * ui + Math.max(0, rows - 1) * 22 * ui;
-    const edge = sd > 0 ? this.W - 9 * ui : 9 * ui;
-    const mx = edge - (sd > 0 ? M : 0) + sd * (1 - inn) * (M + 20 * ui);
+    const nook = sd > 0 ? this.inn.r : this.inn.l;
+    const edge = sd > 0 ? this.W - nook - 9 * ui : nook + 9 * ui;
+    const mx = edge - (sd > 0 ? M : 0) + sd * (1 - inn) * (M + nook + 20 * ui);
     g.save();
     g.globalAlpha = out;
     // his picture, in his colours, nodding along while he talks
@@ -2343,13 +2347,13 @@ export class Renderer {
     const R = 9.5 * ui;
     const gap = 22 * ui;
     // room between the map (or the pause button) and the scoreboard
-    const room = this.W / 2 - 37 * ui - 92 * ui - 66 * ui;
+    const room = this.W / 2 - Math.max(this.inn.l, this.inn.r) - 37 * ui - 92 * ui - 66 * ui;
     const per = Math.max(3, Math.floor(room / gap));
     for (let t = 0; t < 2; t++) {
       const left = (t === 0) !== this.lefty;
       this.badges[t].forEach((b, i) => {
         const row = Math.floor(i / per);
-        const cx = left ? 70 * ui + (i % per) * gap : this.W - 62 * ui - (i % per) * gap;
+        const cx = left ? this.inn.l + 70 * ui + (i % per) * gap : this.W - this.inn.r - 62 * ui - (i % per) * gap;
         const cy = 18 * ui + row * gap;
         const age = v.t - b.at;
         const hit = age >= 0 && age < 1.2 ? 1 - age / 1.2 : 0;
@@ -2447,7 +2451,7 @@ export class Renderer {
     if (k < 0.02) return;
     const w = 42 * ui;
     const h = w / 0.425;
-    const x = this.lefty ? this.W - w - 12 * ui : 12 * ui;
+    const x = this.lefty ? this.W - this.inn.r - w - 12 * ui : this.inn.l + 12 * ui;
     const y = 10 * ui;
     g.globalAlpha = 0.6 * k;
     g.fillStyle = '#0c0d10';
@@ -2540,7 +2544,7 @@ export class Renderer {
     const mh = mw * (GOAL_H / (GOAL_HALF * 2));
     const pw = mw + 20 * ui;
     const phh = mh + 52 * ui;
-    const px = this.lefty ? 52 * ui : W - pw - 52 * ui;
+    const px = this.lefty ? this.inn.l + 52 * ui : W - this.inn.r - pw - 52 * ui;
     const py = Math.max(8 * ui, H - 198 * ui - phh);
     g.fillStyle = 'rgba(12,13,16,0.9)';
     g.beginPath();
@@ -2962,7 +2966,7 @@ export class Renderer {
   private gradeChip(v: RView) {
     if (!this.grade || v.replay) return;
     const w = 42 * this.ui;
-    this.grade.draw(this.ctx, this.lefty ? this.W - w - 12 * this.ui : 12 * this.ui, (this.gl ? 115 : 10) * this.ui, this.ui, v.t, v.dt, this.lefty, 1 - (v.calm || 0));
+    this.grade.draw(this.ctx, this.lefty ? this.W - this.inn.r - w - 12 * this.ui : this.inn.l + 12 * this.ui, (this.gl ? 115 : 10) * this.ui, this.ui, v.t, v.dt, this.lefty, 1 - (v.calm || 0));
   }
 
   /** JUST YOU: a tag on the man who's yours (it says so when he changes, then it's only the arrow), and CUT! over the spot. */

@@ -14128,3 +14128,14 @@ button.plate:active {
 .foot .stepbtn {
   color: var(--y);
 }
+
+/* the first line of a run says how a run goes */
+.nrule {
+  color: #fff;
+  font-size: 13.5px;
+}
+/* a word at the top of the draft goes between the headline and the bag, not over them */
+.draft ~ .toast {
+  padding: 5px 11px;
+  font-size: 12.5px;
+}

@@ -32,8 +32,38 @@
     say('BACK from', from, '->', where());
   };
   const point = (type, id, x, y) => $('#game').dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 }));
+  // (a pretend phone draws everything the hard way: left to itself the game keeps it so busy that nothing else gets a turn, the
+  // picture taking least of all. So it's a few frames a second, but for when they're being counted)
+  let gap = 150;
+  {
+    const raf = window.requestAnimationFrame.bind(window);
+    const q = new Map();
+    let id = 0;
+    let last = 0;
+    let on = false;
+    const turn = () =>
+      raf((t) => {
+        if (gap && t - last < gap) return void setTimeout(turn, gap - (t - last));
+        last = t;
+        on = false;
+        const l = [...q.values()];
+        q.clear();
+        for (const f of l) f(t);
+      });
+    window.requestAnimationFrame = (f) => {
+      q.set(++id, f);
+      if (!on) {
+        on = true;
+        turn();
+      }
+      return id;
+    };
+    window.cancelAnimationFrame = (k) => void q.delete(k);
+  }
   const frames = (ms) =>
     new Promise((ok) => {
+      const was0 = gap;
+      gap = 0;
       const t0 = performance.now();
       let n = 0;
       let worst = 0;
@@ -43,7 +73,10 @@
         worst = Math.max(worst, t - was);
         was = t;
         if (performance.now() - t0 < ms) requestAnimationFrame(f);
-        else ok(`${((n * 1000) / (performance.now() - t0)).toFixed(1)} a second, slowest ${worst.toFixed(0)} ms`);
+        else {
+          gap = was0;
+          ok(`${((n * 1000) / (performance.now() - t0)).toFixed(1)} a second, slowest ${worst.toFixed(0)} ms`);
+        }
       };
       requestAnimationFrame(f);
     });
@@ -86,6 +119,7 @@
         sound: typeof AudioEncoder === 'undefined' ? 'none' : await can(AudioEncoder, { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 16e4 }),
         films: typeof MediaRecorder === 'undefined' ? 'none' : ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm'].filter((t) => MediaRecorder.isTypeSupported(t)),
         font: document.fonts.check('20px Anton'),
+        turned: screen.orientation ? screen.orientation.type : '',
       }),
     );
   }
@@ -139,7 +173,7 @@
     say('at', where());
     say('home', await frames(4000));
     await shot('home');
-    for (const t of ['RAPID FIRE', 'CREW', 'ONLINE']) {
+    for (const t of ['RAPID FIRE', 'MY CREW', 'ONLINE']) {
       if (press(t)) {
         await sleep(3500);
         await shot(t.toLowerCase().replace(' ', '-'));
@@ -154,7 +188,8 @@
     press('DROP THE BALL');
     await until(() => !$('.scr') || $('.vwho'));
     await until(() => !$('.vwho') && !$('.scr'));
-    await sleep(6000);
+    gap = 60;
+    await sleep(9000);
     const [W, H] = [innerWidth, innerHeight];
     point('pointerdown', 1, W * 0.2, H * 0.72);
     for (let i = 0; i < 12; i++) {

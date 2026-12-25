@@ -1,6 +1,7 @@
 // Touch (floating stick + contextual buttons), keyboard and gamepad.
 import { thump } from './haptics';
 import { Input, SNAP, noInput } from '../sim/types';
+import { edges } from '../fit';
 import { FONT } from './render';
 
 interface Btn {
@@ -96,8 +97,7 @@ export class Controls {
     this.W = W;
     this.H = H;
     this.ui = ui;
-    const sr = Math.max(0, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sar')) || 0);
-    const sl = Math.max(0, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sal')) || 0);
+    const { l: sl, r: sr } = edges();
     this.inset = (this.lefty ? sl : sr) + 6 * ui;
     const keep = (id: Btn['id']) => this.btns.find((b) => b.id === id)?.down ?? false;
     this.btns = [

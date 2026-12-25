@@ -100,6 +100,9 @@ jobs:
           name: pictures-android
           path: pictures
           if-no-files-found: ignore
+      - name: The same pictures, small, in the log
+        if: always()
+        run: bash scripts/phone/show.sh pictures/android
       - if: failure()
         run: tail -60 "$RUNNER_TEMP/emulator.log" || true
 
@@ -152,7 +155,7 @@ jobs:
             name=$([[ $kind == iPhone* ]] && echo iphone || echo ipad)
             echo "== $name $id"
             xcrun simctl boot "$id"
-            xcrun simctl bootstatus "$id" -b
+            xcrun simctl bootstatus "$id" -b | tail -1
             xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
             node scripts/phone/look.mjs ios "pictures/$name" || true
             xcrun simctl shutdown "$id"
@@ -163,6 +166,9 @@ jobs:
           name: pictures-iphone
           path: pictures
           if-no-files-found: ignore
+      - name: The same pictures, small, in the log
+        if: always()
+        run: for f in pictures/*; do bash scripts/phone/show.sh "$f"; done
 
   release:
     if: inputs.release

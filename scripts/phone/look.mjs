@@ -23,7 +23,7 @@ if (out === 'pack') {
 
 mkdirSync(out, { recursive: true });
 const APP = what === 'ios' ? 'app.concretelax' : 'app.concretelax.test';
-const run = (cmd, ...a) => execFileSync(cmd, a, { maxBuffer: 1 << 27, timeout: 60000 });
+const run = (cmd, ...a) => execFileSync(cmd, a, { maxBuffer: 1 << 27, timeout: 120000 });
 const quiet = (cmd, ...a) => {
   try {
     return run(cmd, ...a);
@@ -76,7 +76,7 @@ const end = (why) => {
 const late = setTimeout(() => {
   phone.shot(join(out, '99-stuck.png'));
   end('RAN OUT OF TIME');
-}, 9 * 60e3);
+}, 12 * 60e3);
 late.unref();
 const hear = (b) => {
   const lines = (rest + b).split(/\r?\n/);

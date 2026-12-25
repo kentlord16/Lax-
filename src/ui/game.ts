@@ -564,6 +564,8 @@ export function play(spec: Spec, again = false) {
 }
 
 export function begin(spec: Spec) {
+  // (whoever was stood on the floor while they made up their minds: straight from his card, nobody else has sent him off)
+  stopMatch();
   mount(null);
   const st = save.settings;
   if (spec.bet) spec.bet = placeBet(spec.bet);

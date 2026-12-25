@@ -14,7 +14,7 @@ import { rescue, save, takeLinkParam } from './store';
 import { setGfx } from './game/render';
 import './ui/install';
 import { initAds } from './ads';
-import { fitScreen } from './fit';
+import { fitScreen, watchEdges } from './fit';
 import { native, splashDown } from './shell';
 import { trapBack } from './ui/back';
 import { mindTyping } from './ui/typing';
@@ -37,18 +37,7 @@ void getCrowd();
 void getSet();
 initAds();
 
-// Safe-area insets as plain numbers for the canvas-drawn controls.
-function insets() {
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;left:0;top:0;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);visibility:hidden';
-  document.body.appendChild(probe);
-  const cs = getComputedStyle(probe);
-  document.documentElement.style.setProperty('--sal', cs.paddingLeft);
-  document.documentElement.style.setProperty('--sar', cs.paddingRight);
-  probe.remove();
-}
-insets();
-window.addEventListener('resize', insets);
+watchEdges();
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
