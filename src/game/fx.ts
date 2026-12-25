@@ -81,6 +81,12 @@ export class Fx {
   rattle = 0; // glass / fence shake
   net: [number, number] = [0, 0]; // net ripple per end (index 0 = -x goal)
   shootT: number[] = new Array(12).fill(0);
+  /** And what's left of a pass (and which way it went), a catch, a pick-up and a pump fake. */
+  passT: number[] = new Array(12).fill(0);
+  passA: number[] = new Array(12).fill(0);
+  catchT: number[] = new Array(12).fill(0);
+  scoopT: number[] = new Array(12).fill(0);
+  fakeT: number[] = new Array(12).fill(0);
   /** The last shot was thrown behind the back (picks the wind-up). */
   btb: boolean[] = new Array(12).fill(false);
   hitT: number[] = new Array(12).fill(0);
@@ -271,6 +277,10 @@ export class Fx {
     this.net[1] = Math.max(0, this.net[1] - dt * 1.4);
     for (let i = 0; i < 12; i++) {
       if (this.shootT[i] > 0) this.shootT[i] -= dt;
+      if (this.passT[i] > 0) this.passT[i] -= dt;
+      if (this.catchT[i] > 0) this.catchT[i] -= dt;
+      if (this.scoopT[i] > 0) this.scoopT[i] -= dt;
+      if (this.fakeT[i] > 0) this.fakeT[i] -= dt;
       if (this.hitT[i] > 0) this.hitT[i] -= dt;
     }
     if (this.parts.length > 620) this.parts.splice(0, this.parts.length - 620);

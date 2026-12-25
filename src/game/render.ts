@@ -1,4 +1,5 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
+import { RIP_T } from './stance';
 import { TRAILS, Trail } from '../data/gear';
 import { crownOf } from '../data/looks';
 import { shortName } from '../data/teams';
@@ -55,6 +56,13 @@ export interface RP {
   sh?: number;
   bb?: boolean;
   ht?: number;
+  /** Same for a pass (and which way it went, on the floor), a catch, a pick-up and a pump fake; and which shot it is (RIP). */
+  pa?: number;
+  pw?: number;
+  cg?: number;
+  sp?: number;
+  fk?: number;
+  sk?: number;
 }
 export interface RB {
   x: number;
@@ -64,6 +72,8 @@ export interface RB {
   mode: number;
   hot: boolean;
   fromTeam?: number;
+  /** Who a pass is on its way to. */
+  tgt?: number;
 }
 
 export interface Kit {
@@ -968,7 +978,7 @@ export class Renderer {
       dx = 0.25;
       dy = -1;
     } else if (shoot > 0) {
-      const k = 1 - shoot / 0.28;
+      const k = Math.min(1, (RIP_T - shoot) / 0.28);
       dx = fx * (0.2 + k);
       dy = -0.9 + k * 1.3;
     } else if (p.charge > 0) {

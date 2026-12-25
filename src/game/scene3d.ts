@@ -15,6 +15,7 @@ import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick
 import { paintBall } from './gearfx';
 import { BAG_LOOK, BagShow } from './bagshow';
 import { CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, cupCols } from './cupshow';
+import { CATCH_T, FAKE_T, PASS_T, RIP_T, SCOOP_T, Stance, cradle, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, shield, soft, swat, windUp } from './stance';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
@@ -160,6 +161,8 @@ function stride(f: number, A: number, st: number, high: number): V3 {
   // standing on the toe (or the heel) lifts the ankle
   return [x, up + (th > 0 ? 0.55 * Math.sin(th) + 0.41 * (Math.cos(th) - 1) : 0.25 * Math.sin(-th)), th];
 }
+/** What he'd be doing with himself anyway, as a right-handed stance. */
+const st0 = (B: V3, d: V3, h: number, crouch: number): Stance => handed({ B, d, tw: 0, lean: 0.05, crouch, step: 0, sway: 0, kick: 0, free: null }, h);
 /** Two-bone reach: where the middle joint goes between a and b. */
 function ik(a: V3, b: V3, l1: number, l2: number, bend: V3): V3 {
   const dd = sub(b, a);
@@ -200,6 +203,9 @@ interface Pose {
   /** Turning about his hips instead of his feet (off the floor, or flat on it after), and how far his legs trail. */
   piv: number;
   fly: number;
+  /** Chest over to one side, and the back leg up behind him, 0..1. */
+  sw: number;
+  kick: number;
 }
 
 export interface Extra {
@@ -329,6 +335,16 @@ export class Scene3 {
   private lV: V3 = [0, 0, 0];
   private look: V3 = [0, 0, 0];
   private def = 0;
+  /** Which shot each man's hitting (RIP), how many he's had, and whether he's in the middle of one. */
+  rip: number[] = new Array(12).fill(0);
+  private rips: number[] = new Array(12).fill(0);
+  private wound: boolean[] = new Array(12).fill(false);
+  /** Which side of him the ball's being kept (-1 the hand he carries it in, 1 pulled across), and how much he's shielding it. */
+  private hide: { side: number; k: number }[] = [];
+  /** Where the head of each stick's been in the last moment of a swing, and how hard a swing it is. */
+  private arcs: { p: V3; t: number; k: number }[][] = [];
+  /** Checks thrown, to have them take turns at jabbing and slapping. */
+  private swats: { n: number; on: boolean }[] = [];
   private gph: number[] = [];
   /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
   private downAt: number[] = [];
@@ -372,7 +388,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0, sw: 0, kick: 0 });
     this.li = lightFor(arena);
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
@@ -1757,7 +1773,10 @@ export class Scene3 {
     // the stride: longer and with less time on the ground the faster he goes; how quickly he turns his feet over
     // comes from his ground speed, so a planted foot stays planted
     const pace = Math.max(0, Math.min(1, (sp - 3) / 19));
-    const gA = 0.5 + 0.92 * pace;
+    // which way he's going against the way he faces: feet step along that line (back-pedals and shuffles too)
+    const along = moving ? (Math.cos(p.face) * p.vx + Math.sin(p.face) * p.vy) / sp : 1;
+    const across = moving ? (-Math.sin(p.face) * p.vx + Math.cos(p.face) * p.vy) / sp : 0;
+    const gA = (0.5 + 0.92 * pace) * (1 - 0.42 * Math.abs(across) - 0.2 * Math.max(0, -along));
     const gT = 0.6 - 0.24 * pace;
     let ph = this.gph[p.id] || 0;
     if (moving) {
@@ -1791,9 +1810,19 @@ export class Scene3 {
     }
 
     // ---- pose targets (local feet: x forward, y up, z to the player's right)
-    const defend = s.poss >= 0 && s.poss !== p.team && !p.gk;
-    let crouch = p.gk ? 0.4 : defend ? 0.22 : moving ? 0.12 : 0;
-    let lean = moving ? Math.min(0.55, sp * 0.02) : 0.05;
+    const vb = v.ball;
+    const holds = v.replay ? (vb.owner >= 0 && v.P[vb.owner] ? v.P[vb.owner].team : vb.fromTeam ?? -1) : s.poss;
+    const defend = holds >= 0 && holds !== p.team && !p.gk;
+    // out over his feet the faster he goes, hips back when he's going the other way
+    const runL = moving ? Math.min(0.8, 0.08 + sp * 0.029) * (0.3 + 0.7 * Math.max(0, along)) : 0;
+    let crouch = p.gk ? 0.4 : defend ? 0.22 : moving ? 0.16 + 0.06 * pace : 0;
+    let lean = p.gk ? (moving ? Math.min(0.4, sp * 0.02) : 0.05) : moving ? runL : 0.05;
+    let sway = 0;
+    let kick = 0;
+    let quick = false;
+    // a pose out of stance.ts, and how much of the lean of his run goes on top of it
+    let Z: Stance | null = null;
+    let zl = 1;
     let tilt = 0;
     let tw = 0;
     let kn = 0;
@@ -1805,6 +1834,19 @@ export class Scene3 {
     let d: V3 = [0.25, 0.8, 0.65 * h];
     const shoot = p.sh ?? this.fx.shootT[p.id];
     const btb = p.bb ?? this.fx.btb[p.id];
+    const pass = p.pa ?? this.fx.passT[p.id];
+    const cycle = Math.cos(ph * Math.PI * 2);
+    // where somebody or something is, seen from him: how far ahead, how far to his right
+    const from = (x: number, y: number): [number, number] => {
+      const dx = x - p.x;
+      const dy = y - p.y;
+      return [Math.cos(p.face) * dx + Math.sin(p.face) * dy, -Math.sin(p.face) * dx + Math.cos(p.face) * dy];
+    };
+    const firing = shoot > 0 || (p.charge > 0 && has);
+    if (firing && !this.wound[p.id]) this.rip[p.id] = p.sk ?? ripFor(p.id, this.rips[p.id]++, sp);
+    this.wound[p.id] = firing;
+    const rip = p.sk ?? this.rip[p.id];
+    let hop = 0;
     let saveSide = 0;
     let wideSave = 0;
     // how high his hips are when he's in the air, and whether his legs are out behind him
@@ -1896,12 +1938,12 @@ export class Scene3 {
       if (has) {
         B = [0.72, 5.3, 0.12 * h];
         d = [-0.5, 0.72, 0.78 * h];
-        tw = 0.5 * h;
+        tw = -0.5 * h;
       } else if (shoot > 0) {
-        const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
+        const k = Math.max(0, Math.min(1, (RIP_T - shoot) / 0.2));
         B = mix([0.72, 5.3, 0.12 * h], [1.15, 5.1, -0.1 * h], k);
         d = mix([-0.5, 0.72, 0.78 * h], [0.85, 0.55, -0.35 * h], k);
-        tw = 0.5 * h * (1 - 2 * k);
+        tw = -0.5 * h * (1 - 2 * k);
       } else {
         // nothing in it: reaching for the one on its way, or for the floor
         B = [0.85, 5.5, 0.1 * h];
@@ -1980,32 +2022,27 @@ export class Scene3 {
       }
     } else if (shoot > 0 && btb) {
       // behind the back: hands whip round behind the hip, the head of the stick snaps back past the far shoulder
-      const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
+      const k = Math.max(0, Math.min(1, (RIP_T - shoot) / 0.28));
       d = mix([0.55, 0.75, 0.45 * h], [-1, 0.05, -0.45 * h], k);
       B = mix([0.3, 4.6, 0.6 * h], [-0.55, 4.3, 0.25 * h], k);
       tw = -0.6 * h * (1 - 2 * k);
       lean = 0.15;
     } else if (shoot > 0) {
-      const k = Math.max(0, Math.min(1, 1 - shoot / 0.28));
-      d = mix([-0.75, 0.6, 0.55 * h], [1, -0.2, -0.35 * h], k);
-      B = [0.7, 4.75, 0];
-      tw = 0.7 * h * (1 - 2 * k);
-      lean = 0.5;
-      step = 0.75;
-      crouch = 0.2;
+      const t = RIP_T - shoot;
+      Z = letFly(rip, t);
+      hop = hopAt(rip, t);
+      zl = 0.35;
+      quick = true;
     } else if (p.charge > 0 && has) {
-      const k = Math.min(1, p.charge);
-      B = [0.1, 4.9, 0.2 * h];
-      d = [-0.75, 0.55 + 0.1 * k, 0.55 * h];
-      tw = 0.7 * h * k;
-      crouch = 0.25;
-      step = 0.3 + 0.35 * k;
+      Z = windUp(rip, p.charge, cradle(0, pace));
+      zl = 0.6;
     } else if (p.st === PS.CHECK) {
-      const k = Math.sin(Math.min(1, Math.max(0, (0.3 - p.stT) / 0.3)) * Math.PI);
-      B = [0.6 + 1.3 * k, 4.0, -0.2 * h];
-      d = [1, 0.05, 0.2 * h];
-      lean = 0.5;
-      step = 0.5;
+      const w = (this.swats[p.id] ??= { n: p.id, on: false });
+      if (!w.on) w.n++;
+      w.on = true;
+      Z = swat(w.n % 2 === 0, Math.max(0, (0.3 - p.stT) / 0.3));
+      zl = 0.4;
+      quick = true;
     } else if (lay) {
       if (!(this.layAt[p.id] >= 0) || this.layAt[p.id] > v.t) this.layAt[p.id] = v.t;
       const e = v.t - this.layAt[p.id];
@@ -2015,15 +2052,49 @@ export class Scene3 {
       crouch = 0.1;
       lean = 0;
     } else if (p.st === PS.HIT) {
-      B = [1.1, 4.5, -0.7];
-      d = [0, 0.05, 1];
-      lean = 0.8;
-      crouch = 0.3;
-      step = 0.7;
+      Z = drive(Math.max(0, (0.34 - p.stT) / 0.34));
+      zl = 0.3;
+      quick = true;
+    } else if (p.st === PS.STAGGER && !p.gk) {
+      const [f, r] = from(p.x + p.vx, p.y + p.vy);
+      const m = 1 / Math.max(9, sp);
+      Z = reel(f * m, r * m * h, Math.min(1, p.stT / 0.3), v.t + p.id);
+      zl = 0;
+    } else if (has && !p.gk) {
+      // rocking it as he goes, in time with his feet; tucked in tight through a dodge
+      const c = moving ? cycle : Math.sin(v.t * 6.5 + p.id);
+      Z = p.st === PS.DODGE ? { ...cradle(0, pace), B: [0.42, 3.55, 0.05], d: [-0.12, 1, 0.16], crouch: 0.36, lean: 0.3 } : cradle(c, pace);
+      const G0 = (this.hide[p.id] ??= { side: -1, k: 0 });
+      let near = 9;
+      let nx = 0;
+      let nz = 0;
+      for (const q of v.P) {
+        if (q.team === p.team || q.gk || q.st === PS.DOWN || q.st === PS.BOX) continue;
+        const [x, z] = from(q.x, q.y);
+        const far = Math.hypot(x, z) + (x < -2 ? 1.2 : 0);
+        if (far < near) [near, nx, nz] = [far, x, z];
+      }
+      const to = p.st === PS.FREE ? Math.max(0, Math.min(1, (6.6 - near) / 2.2)) : 0;
+      G0.k += (to - G0.k) * Math.min(1, dt * 8);
+      // (he doesn't change his mind about which side for every step the man takes)
+      if (Math.abs(nz) > 0.9 || G0.k < 0.1) G0.side = nz * h > 0 ? 1 : -1;
+      if (G0.k > 0.01) Z = shield(Math.atan2(nz * h, nx), G0.side, c, G0.k, Z);
+      const sold = p.fk ?? this.fx.fakeT[p.id];
+      const got = p.cg ?? this.fx.catchT[p.id];
+      const dug = p.sp ?? this.fx.scoopT[p.id];
+      if (sold > 0) {
+        Z = pumpFake(rip, FAKE_T - sold, Z);
+        quick = true;
+      } else if (dug > 0) Z = dugOut(SCOOP_T - dug, Z);
+      else if (got > 0) Z = soft(CATCH_T - got, Z);
     } else if (has) {
       const cr = Math.sin(v.t * 11 + p.id) * 0.3;
       B = [0.55, 3.65, -0.1 * h];
       d = [0.15 + cr * 0.2, 1, 0.45 * h + cr * 0.25];
+    } else if (pass > 0 && !p.gk) {
+      Z = dish(PASS_T - pass, Math.atan2(Math.sin((p.pw ?? this.fx.passA[p.id]) - p.face), Math.cos((p.pw ?? this.fx.passA[p.id]) - p.face)) * h);
+      zl = 0.6;
+      quick = true;
     } else if (p.gk && p.st === PS.SAVE && s.du && s.du.rd && !v.replay) {
       // he's gone: down and across, before it's even left the stick
       saveSide = Math.sign(s.du.rd) * (Math.cos(p.face) > 0 ? 1 : -1) * Math.min(1, Math.abs(s.du.rd) * 1.2);
@@ -2050,8 +2121,10 @@ export class Scene3 {
       // a shot out past his pads: all the way over after it
       wideSave = Math.max(0, Math.min(1, (Math.abs(lz) - 1.7) / 1.6)) * (1 - low * 0.6);
     } else if (p.gk) {
-      B = [0.5, 3.1, 0.8 * h];
-      d = [0.2, 1, 0.15 * h];
+      const c = vb.owner >= 0 && v.P[vb.owner] ? v.P[vb.owner] : null;
+      const far = Math.hypot((c ?? vb).x - p.x, (c ?? vb).y - p.y);
+      Z = keeper(far, c && c.team !== p.team && c.charge > 0 ? Math.min(1, c.charge * 1.6) : 0, v.t, p.id);
+      zl = 0.4;
     } else if (p.set) {
       // setting a pick: feet wide, stick across his chest, braced for it
       B = [0.42, 4.3, -0.55 * h];
@@ -2059,9 +2132,25 @@ export class Scene3 {
       crouch = 0.34;
       lean = 0.1;
       step = 0.35;
+    } else if (p.st === PS.FREE && vb.mode === BM.PASS && vb.tgt === p.id) {
+      // it's on its way to him
+      const [x, z] = from(vb.x, vb.y);
+      Z = reachFor(Math.atan2(z, x) * h, Math.hypot(x, z), vb.z);
+      zl = 0.7;
+    } else if (p.st === PS.FREE && vb.mode === BM.LOOSE && vb.z < 3 && Math.hypot(vb.x - p.x, vb.y - p.y) < 7.5) {
+      const [x, z] = from(vb.x, vb.y);
+      const base = moving ? st0(B, d, h, crouch) : ready(v.t, p.id);
+      // (behind him, or somebody else's: he only gets down for one he's going to reach)
+      Z = x > -0.5 ? digFor(x, z * h, (7.5 - Math.hypot(x, z)) / 4, base) : base;
+      zl = 0.5;
     } else if (defend) {
-      B = [0.45, 3.6, -0.4 * h];
-      d = [1, 0.25, 0.45 * h];
+      const c = vb.owner >= 0 && v.P[vb.owner] ? v.P[vb.owner] : vb;
+      Z = guard(Math.hypot(c.x - p.x, c.y - p.y), v.t, p.id);
+      zl = 0.55;
+      // beaten, and chasing: he runs
+      const k = Math.max(0, Math.min(1, (sp - 17) / 5)) * Math.max(0, along) * Math.max(0, Math.min(1, (Math.hypot(c.x - p.x, c.y - p.y) - 9) / 6));
+      if (k > 0) Z = pump(cycle, k, Z);
+      if (!moving && s.phase !== PH.PLAY && !v.replay) Z = loaf(v.t, p.id);
     } else if (this.open3(p, s, v)) {
       // nobody near him and he knows it: stick up for a target, other hand waving for it
       const w = Math.sin(v.t * 10 + p.id);
@@ -2069,7 +2158,24 @@ export class Scene3 {
       d = [0.16, 1, 0.12 * h];
       free = [0.75, 7.15 + 0.12 * w, (-0.85 + 0.3 * w) * h];
       lean = Math.min(lean, 0.12);
+    } else if (p.st === PS.FREE && moving) {
+      const k = Math.max(0, Math.min(1, (sp - 13) / 5)) * Math.max(0, along);
+      Z = pump(cycle, k, st0(B, d, h, crouch));
+    } else if (p.st === PS.FREE) Z = s.phase === PH.PLAY || s.phase === PH.FACEOFF || v.replay ? ready(v.t, p.id) : loaf(v.t, p.id);
+    if (p.st !== PS.CHECK && this.swats[p.id]) this.swats[p.id].on = false;
+    if (Z) {
+      Z = handed(Z, h);
+      B = Z.B;
+      d = Z.d;
+      free = Z.free;
+      crouch = Z.crouch + (moving ? 0.05 * pace : 0);
+      lean = Z.lean + runL * zl;
+      tw = Z.tw;
+      step = Z.step;
+      sway = Z.sway;
+      kick = Z.kick;
     }
+    if (hop > 0) trail = Math.max(trail, hop * 0.3);
     if (!moving && !has && !p.gk && !foC && !celeb && p.st === PS.FREE && shoot <= 0 && p.stam < 0.3 && (s.phase === PH.PLAY || s.phase === PH.WHISTLE)) {
       // gassed: hands on the knees, sucking wind, stick hanging
       const br = Math.sin(v.t * 5.5 + p.id) * 0.05;
@@ -2077,6 +2183,8 @@ export class Scene3 {
       d = [0.55, -0.75, 0.35 * h];
       crouch = 0.5;
       lean = 0.78 + br;
+      free = null;
+      sway = tw = kick = 0;
     }
     // it went in, or it's all over, and not for them
     let nod = 0;
@@ -2084,6 +2192,10 @@ export class Scene3 {
       const by = v.P[s.lastScorer];
       const sunk = s.phase === PH.FINAL ? s.winner === 1 - p.team : s.phase === PH.GOAL && !!by && by.team !== p.team && s.pt < (s.cfg.first ? 2.7 : 3.5);
       const way = (p.id + s.score[0] + s.score[1]) % 3;
+      if (sunk) {
+        free = null;
+        sway = tw = kick = 0;
+      }
       if (sunk && p.gk) {
         B = [0.75, 2.75, 0.55 * h];
         d = [0.6, -0.8, 0.2 * h];
@@ -2122,17 +2234,17 @@ export class Scene3 {
       B = [0.3, 3.05, 0.95 * h];
       d = [0.42, -0.85, 0.3 * h];
       free = [0.15, 2.95, -1.0 * h];
-      crouch = lean = nod = 0;
+      crouch = lean = nod = sway = kick = tw = 0;
     }
-    if (moving && !has && !p.gk && !foC && p.st === PS.FREE && shoot <= 0) {
+    if (moving && !has && !p.gk && !foC && p.st === PS.FREE && shoot <= 0 && !(pass > 0) && !free) {
       // carry rhythm: hands and stick ride the stride instead of hanging still
       const amp = Math.min(1, sp / 18);
-      const c = Math.cos(ph * Math.PI * 2);
+      const c = cycle;
       B = [B[0] + 0.1 * amp * Math.abs(c), B[1] + 0.12 * amp * Math.abs(Math.sin(ph * Math.PI * 2)), B[2] + 0.2 * amp * c];
       d = [d[0], d[1], d[2] + 0.12 * amp * c];
     }
-    if (moving) tw -= Math.cos(ph * Math.PI * 2) * (p.gk ? 0.08 : 0.2) * (0.4 + 0.6 * pace);
-    if (p.st === PS.STAGGER) {
+    if (moving) tw -= cycle * (p.gk ? 0.08 : 0.2) * (0.4 + 0.6 * pace);
+    if (p.st === PS.STAGGER && p.gk) {
       tw = Math.sin(v.t * 22) * 0.5;
       lean = -0.3;
     }
@@ -2167,8 +2279,11 @@ export class Scene3 {
     if (!lay) P.ls = 0;
     const rollT = lay ? P.ls * (Math.PI / 2 - 0.12) : saveSide ? saveSide * (0.38 + 0.55 * wideSave) : Math.max(-0.36, Math.min(0.36, turn * sp * 0.004 + (free3 ? pushS * 0.0042 : 0)));
     P.roll += (rollT - P.roll) * Math.min(1, dt * (lay ? 15 : saveSide ? 14 : 8));
-    const k = P.init ? Math.min(1, dt * 16) : 1;
+    // (a shot, a pass or a check is over before he'd have eased into it)
+    const k = P.init ? Math.min(1, dt * (quick ? 38 : 16)) : 1;
     P.init = true;
+    P.sw += (sway - P.sw) * Math.min(1, dt * 12 + (dt > 0 ? 0 : 1));
+    P.kick += (kick - P.kick) * Math.min(1, dt * (kick > P.kick ? 16 : 8) + (dt > 0 ? 0 : 1));
     P.b = mix(P.b, B, k);
     P.free += ((free ? 1 : 0) - P.free) * k;
     if (free) this.freeAt[p.id] = free;
@@ -2240,7 +2355,7 @@ export class Scene3 {
       const y = l[0] * st + y0 * ct;
       return [x * cf - z0 * sf, y, x * sf + z0 * cf];
     };
-    const off: V3 = [0, jump + Math.abs(st) * 0.5 + sideLift, 0];
+    const off: V3 = [0, jump + hop + Math.abs(st) * 0.5 + sideLift, 0];
     const W = (l: V3): V3 => {
       const q = Wd(l);
       return [p.x + q[0] * S + off[0], q[1] * S + off[1], p.y + q[2] * S + off[2]];
@@ -2266,20 +2381,17 @@ export class Scene3 {
     }
     const shift = moving || p.gk ? 0 : 0.05 * Math.sin(v.t * 0.8 + p.id * 1.7) * (1 - knee);
     const side: V3 = [Math.sin(tw), 0, Math.cos(tw)];
-    const C: V3 = [lean, hipY + 2.12 - Math.abs(lean) * 0.25, shift * 1.3];
+    const C: V3 = [lean, hipY + Math.sqrt(Math.max(1.6, 4.5 - lean * lean - P.sw * P.sw)), shift * 1.3 + P.sw];
     const legs: Joints['legs'] = [];
     const toes: V3[] = [];
-    // which way he's going against the way he faces: feet step along that line (back-pedals and shuffles too)
-    const along = moving ? (Math.cos(p.face) * p.vx + Math.sin(p.face) * p.vy) / sp : 1;
-    const across = moving ? (-Math.sin(p.face) * p.vx + Math.cos(p.face) * p.vy) / sp : 0;
     const hips = moving ? 0.17 * (0.4 + 0.6 * pace) * Math.cos(TAU * ph) * along : 0;
     const base = cr3 ? 0.41 : 0.3;
     for (const sg of [-1, 1]) {
-      const wide = p.gk ? 0.95 : moving ? 0.34 + 0.12 * (1 - pace) + 0.2 * Math.abs(across) : 0.5 + crouch * 0.35;
+      const wide = p.gk ? 0.95 : moving ? 0.32 + 0.12 * (1 - pace) + 0.42 * Math.abs(across) + crouch * 0.25 : 0.5 + crouch * 0.6;
       let foot: V3 = [moving || p.gk ? 0 : -sg * h * Math.max(step, 0.12 * (1 + crouch)) + step * 0.15, base, sg * wide];
       let th = 0;
       if (moving) {
-        const q = stride((ph + (sg > 0 ? 0 : 0.5)) % 1, gA * (1 - 0.35 * Math.abs(across)), gT, (0.25 + 1.0 * pace) * (p.gk ? 0.6 : 1));
+        const q = stride((ph + (sg > 0 ? 0 : 0.5)) % 1, gA, gT, (0.25 + 1.0 * pace) * (p.gk ? 0.6 : 1));
         th = q[2] * along;
         foot = [q[0] * along, base + q[1], sg * wide + q[0] * across];
       }
@@ -2294,6 +2406,11 @@ export class Scene3 {
         foot = mix(foot, kf, knee);
         bend = mix(bend, p.gk ? [0.8, -1, -sg * 0.45] : flat ? [0.6, -1, sg * 0.1] : [0.7, 1, 0], knee);
         toe = norm(mix(toe, flat ? [-0.42, -0.4, 0] : [0.84, -0.54, 0], knee));
+      }
+      if (P.kick > 0.01 && sg === h) {
+        // the follow-through brings his back foot up off the floor behind him
+        foot = mix(foot, [-1.35, 1.15, sg * 0.4], P.kick);
+        toe = norm(mix(toe, [-0.1, -0.8, 0], P.kick));
       }
       if (Math.abs(P.fly) > 0.01) {
         // off the floor: legs trailing out behind him, one kicked up; or thrown out in front when he's been hit
@@ -2316,12 +2433,19 @@ export class Scene3 {
       const by = v.ball.y - p.y;
       const lx = Math.cos(p.face) * bx + Math.sin(p.face) * by;
       const lz = -Math.sin(p.face) * bx + Math.cos(p.face) * by;
-      const want = down || celeb || has ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
+      let want = down || celeb ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
+      if (has) {
+        // eyes up: the net when he's facing it, a look over his shoulder when he isn't
+        const [gx, gz] = from(p.team === 0 ? GOAL_X : -GOAL_X, 0);
+        const a = Math.atan2(gz, gx);
+        want = this.mirror || p.gk || down || celeb ? 0 : Math.max(-0.8, Math.min(0.8, a)) * (Math.abs(a) > 1.9 ? Math.max(0, Math.sin(v.t * 1.7 + p.id)) : 0.8);
+      }
       P.hy += (want * (1 - nod) - P.hy) * Math.min(1, dt * 6);
       P.nod += (nod - P.nod) * Math.min(1, dt * 4);
     }
-    const neck: V3 = [C[0] + 0.05, C[1] + 0.1, 0];
-    const head: V3 = [C[0] + 0.14 + lean * 0.25 + P.nod * 0.44, C[1] + 0.8 - P.nod * 0.16 + (moving ? 0 : Math.sin(v.t * 2.3 + p.id) * 0.03), 0];
+    const neck: V3 = [C[0] + 0.05, C[1] + 0.1, C[2]];
+    // he keeps his head up and level however far over the rest of him goes
+    const head: V3 = [C[0] + 0.14 + lean * 0.2 + P.nod * 0.44, C[1] + 0.8 - P.nod * 0.16 + (moving ? 0 : Math.sin(v.t * 2.3 + p.id) * 0.03), C[2] * 0.9];
     // stick, then the arms out to it
     const b0 = P.b.slice() as V3;
     b0[1] += hipY - 3.05 + crouch * 0.4;
@@ -2387,6 +2511,15 @@ export class Scene3 {
       this.rigid(g, this.mdl!.m.prop_cup, [mid[0], mid[1] - (1.22 - this.up * 0.24) * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, O, cupCols(this.cupLvl, kit.c1), -1, CUP_MAT);
     }
     this.pocket[p.id] = W(add(add(hb, sc(dn, hl * 0.6)), sc(Zf, cr3 ? -0.12 : 0)));
+    {
+      // the head of it leaves a streak in the air when he really lets go
+      const a = (this.arcs[p.id] ??= []);
+      const k = quick && !lift ? (shoot > RIP_T - 0.2 ? 1 : p.st === PS.CHECK ? 0.55 : pass > PASS_T - 0.12 ? 0.35 : 0) : 0;
+      if (a.length && (v.t - a[a.length - 1].t > 0.12 || v.t < a[a.length - 1].t)) a.length = 0;
+      if (dt > 0 && (k || a.length)) a.push({ p: W(add(hb, sc(dn, hl * 0.7))), t: v.t, k });
+      while (a.length && v.t - a[0].t > 0.17) a.shift();
+      if (a.length && !a.some((q) => q.k)) a.length = 0;
+    }
     const hot = !!s.P?.[p.id]?.hot;
     if (cr3) {
       // the cloth: pulled back by his speed, swinging on past when he stops or turns
@@ -3097,6 +3230,7 @@ export class Scene3 {
     this.sat = { open: act.open ?? 0.35, blink: 0, gx: Math.max(-0.34, Math.min(0.34, Math.sin(0.15 - p.face) * 0.8)), gy: 0, mad: act.mad ?? 0.7 };
     if (act.look) [v.ball.x, v.ball.y, v.ball.z] = act.look;
     // let him settle into it (he eases from one thing to the next), then the picture
+    p.sk ??= 0;
     this.pose[p.id].init = false;
     this.celAt[p.id] = v.t - 0.6;
     this.styles = { [p.id]: act.glee ?? 0 } as unknown as number[];
@@ -3746,6 +3880,32 @@ export class Scene3 {
       }
 
     this.tail(M, v);
+    for (const p of v.P) {
+      const a = this.arcs[p.id];
+      if (!a || a.length < 3 || p.st === PS.BOX) continue;
+      const fire = v.s.gritT?.[p.team] > 0;
+      const tl = p.team === 0 ? this.trail : TRAILS[0];
+      const c: V3 = fire ? [3, 0.8, 0.12] : a[0].k > 0.9 ? mix3(glow(tl.glow, 2), [1.5, 1.6, 1.8], 0.5) : [0.8, 0.9, 1];
+      // a smooth line through where it's been, thin at the old end
+      const at = (i: number, u: number): V3 => {
+        const [p0, p1, p2, p3] = [a[Math.max(0, i - 1)].p, a[i].p, a[i + 1].p, a[Math.min(a.length - 1, i + 2)].p];
+        const e = (j: number) => 0.5 * (2 * p1[j] + (p2[j] - p0[j]) * u + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * u * u + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * u * u * u);
+        return [e(0), e(1), e(2)];
+      };
+      const m = a.length - 1;
+      let q0 = a[0].p;
+      for (let i = 0; i < m; i++) {
+        const k = Math.max(a[i].k, a[i + 1].k);
+        if (len(sub(a[i + 1].p, a[i].p)) > 9) break;
+        for (let j = 1; j <= 3; j++) {
+          const u0 = (i + (j - 1) / 3) / m;
+          const u1 = (i + j / 3) / m;
+          const q1 = at(i, j / 3);
+          M.tail(q0, q1, 0.12 + 0.5 * u0, 0.12 + 0.5 * u1, u0, u1, c, c, 1.6 * k, 0.75 * k);
+          q0 = q1;
+        }
+      }
+    }
 
     for (const p of L) {
       const a = Math.min(1, p.life / p.max);

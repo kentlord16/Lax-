@@ -55,7 +55,11 @@ export function tween(f: Frame[], pos: number): Frame {
     df = Math.atan2(Math.sin(df), Math.cos(df));
     m.face = p.face + df * k;
     if (q.st === p.st) m.stT = p.stT + (q.stT - p.stT) * k;
-    if (p.sh && q.sh && q.sh < p.sh) m.sh = p.sh + (q.sh - p.sh) * k;
+    for (const w of ['sh', 'pa', 'cg', 'sp', 'fk'] as const) {
+      const a0 = p[w];
+      const b0 = q[w];
+      if (a0 && b0 !== undefined && b0 < a0) m[w] = a0 + (b0 - a0) * k;
+    }
     if (p.fl && q.fl) m.fl = [p.fl[0] + (q.fl[0] - p.fl[0]) * k, p.fl[1] + (q.fl[1] - p.fl[1]) * k, p.fl[2], p.fl[3]];
     return m;
   });

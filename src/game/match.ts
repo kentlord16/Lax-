@@ -31,6 +31,7 @@ import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './
 import { Controls, Labels, type Pad } from './input';
 import { RapidHud } from './rapidhud';
 import { Badge, FONT, RB, RP, RView, Renderer, SAVER, portrait } from './render';
+import { CATCH_T, FAKE_T, PASS_T, RIP_T, SCOOP_T } from './stance';
 import { RAR_COL } from '../data/perkart';
 
 export interface NetLink {
@@ -446,8 +447,8 @@ export class Match {
     const s = this.s;
     const b = s.ball;
     this.frames.push({
-      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, set: p.set, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]) })),
-      ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot, fromTeam: b.fromTeam },
+      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, set: p.set, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]), pa: Math.max(0, this.fx.passT[p.id]), pw: this.fx.passA[p.id], cg: Math.max(0, this.fx.catchT[p.id]), sp: Math.max(0, this.fx.scoopT[p.id]), fk: Math.max(0, this.fx.fakeT[p.id]), sk: this.r.gl?.rip[p.id] })),
+      ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot, fromTeam: b.fromTeam, tgt: b.tgt },
     });
     if (this.frames.length > 200) {
       this.frames.shift();
@@ -2093,6 +2094,11 @@ export class Match {
       }
       switch (e.k) {
         case 'pass':
+          if (p) {
+            const to = s.P[e.p2 ?? -1];
+            fx.passT[p.id] = PASS_T;
+            fx.passA[p.id] = to ? Math.atan2(to.y - p.y, to.x - p.x) : p.face;
+          }
           if (e.v) {
             // floated over a man in the lane: softer release, a little air under it
             sfx('pass', 0.6);
@@ -2102,15 +2108,20 @@ export class Match {
           break;
         case 'fake':
           sfx('whiff', 0.8);
-          if (p) fx.pop(p.x, p.y, 'PUMP FAKE!', '#3cf0ff', 0.85);
+          if (p) {
+            fx.fakeT[p.id] = FAKE_T;
+            fx.pop(p.x, p.y, 'PUMP FAKE!', '#3cf0ff', 0.85);
+          }
           buzz(10);
           break;
         case 'catch':
           sfx('catch');
+          if (p) fx.catchT[p.id] = CATCH_T;
           if (p && p.team === 0 && this.me >= 0) buzz(12);
           break;
         case 'pickup':
           sfx('scoop');
+          if (p) fx.scoopT[p.id] = SCOOP_T;
           if (p && p.team === 0 && this.me >= 0) buzz(15);
           break;
         case 'leap':
@@ -2157,7 +2168,8 @@ export class Match {
           this.lastShot = e.s || '';
           sfx('shot', 0.6 + Math.min(1, e.v || 0) * 0.5);
           if (p) {
-            fx.shootT[p.id] = 0.28;
+            fx.shootT[p.id] = RIP_T;
+            fx.passT[p.id] = fx.fakeT[p.id] = 0;
             fx.btb[p.id] = !!e.s?.includes('btb');
             if (fx.btb[p.id]) {
               word(p.x, p.y, 'BEHIND THE BACK!', '#ffe14a', 0.95, 7.6);

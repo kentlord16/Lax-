@@ -45,12 +45,12 @@ const ACTS = {
   cradle: { hand: -1, ...RUN, face: -0.95, ball: true, ph: 0.55, to: [-0.1, 0] },
   cut: { hand: -1, ...RUN, face: -0.5, ball: true, ph: 0.08, roll: -0.34, cam: [3.95, 15.6, -0.8], to: [-0.16, 0.02] },
   wind: { hand: 1, face: -0.85, ball: true, p: { charge: 1 }, cam: [4.5, 12.8, -1.4], to: [-0.12, -0.04], mad: 1 },
-  shoot: { hand: -1, face: 0.5, p: { sh: 0.05 }, cam: [4.3, 13.4, -1.2], to: [-0.18, 0], open: 0.9, mad: 1 },
+  shoot: { hand: -1, face: -0.5, p: { sh: 0.4 }, cam: [4.3, 13.2, -1.2], to: [-0.3, 0], open: 0.9, mad: 1 },
   hit: { face: 0.55, run: 16, ph: 0.6, p: { st: PS.HIT, stT: 0.2 }, cam: [4.1, 12.6, -1.6], to: [-0.12, -0.04], open: 1, mad: 1 },
-  check: { hand: -1, face: 0.7, p: { st: PS.CHECK, stT: 0.15 }, cam: [4.1, 13.4, -0.6], to: [-0.16, 0], open: 0.6, mad: 1 },
+  check: { hand: -1, face: -0.6, p: { st: PS.CHECK, stT: 0.12 }, cam: [4.2, 13.2, -0.8], to: [-0.28, 0], open: 0.6, mad: 1 },
   save: { face: 0.12, p: { st: PS.SAVE, stT: 0.3 }, look: [30, 2.6, 4.4], cam: [3.7, 17, -0.6], open: 0.7, mad: 1 },
   brick: { face: 0, cam: [4.2, 13.5, -2], mad: 1, open: 0.15 },
-  scoop: { face: 0.6, draw: true, cam: [2.75, 14, 0.8], to: [-0.12, 0.02], mad: 0.9 },
+  scoop: { hand: -1, face: -0.55, ball: true, p: { sp: 0.35 }, cam: [3.1, 14.8, 0.4], to: [-0.24, 0], mad: 0.9 },
   dive: { hand: -1, face: -0.95, ball: true, p: { st: PS.LEAP, stT: 0.36, air: 1 }, cam: [6.2, 13.2, -5.5], to: [-0.12, 0.5], open: 1, mad: 0.8 },
   mean: { face: 0.34, cam: [5.35, 9.4, -1.9], mad: 1, open: 0.05 },
   hot: { face: 0.34, cam: [4.8, 11.6, -2.6], mad: 1, open: 0.9 },
@@ -304,7 +304,7 @@ const PICS: Record<string, Pic> = {
     },
   },
   ropes: {
-    act: { ...ACTS.shoot, face: 0.3, to: [-0.24, 0] }, who: 'stk', c: ['#7dffc0', '#03443c'],
+    act: { ...ACTS.shoot, face: -0.95, p: { sh: 0.4, sk: 1 }, to: [-0.4, 0] }, who: 'stk', c: ['#7dffc0', '#03443c'],
     back: (g) => {
       for (let i = 0; i < 7; i++) {
         g.fillStyle = A('#eafff5', 0.75 - i * 0.09);
