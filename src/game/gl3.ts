@@ -505,16 +505,25 @@ void main(){
       vec3 ev = mix(uFog * 1.2 + uGnd * 0.4, uTop * 1.3 + uSky * 0.25, clamp(r.y * 1.6, 0.0, 1.0));
       float sp = 0.0;
       if (uFloor > 0.5) {
-        // lamps in the floor: a broad sheen, and a tighter streak where it's wet (long toward the eye)
+        // lamps in the floor: a broad sheen, and where it's wet a streak, narrow and long toward the eye
         vec3 rs = normalize(vec3(r.x, r.y * 0.6, r.z));
+        vec2 rh = normalize(r.xz + 1e-4);
         for (int i = 0; i < 6; i++) {
           vec3 ld = normalize(uLamp[i] - vW);
           float a = max(dot(rs, normalize(vec3(ld.x, ld.y * 0.6, ld.z))), 0.0);
-          sp += pow(a, uFl.y) * 0.5 + wet * pow(a, 90.0) * 3.0;
+          sp += pow(a, uFl.y) * 0.5 * (1.0 - 0.8 * wet);
+          if (wet > 0.02) sp += wet * pow(a, 60.0) * pow(max(dot(rh, normalize(ld.xz + 1e-4)), 0.0), 420.0) * 4.0;
         }
         ev += (uFog * 3.0 + uSky * 0.5) * wet * (uLow.w > 0.0 ? 0.12 : 1.0);
       } else for (int i = 0; i < 6; i++) sp += pow(max(dot(r, normalize(uLamp[i] - vW)), 0.0), 240.0) * 14.0;
-      col += F * env * ao * (ev + uLampC * sp);
+      vec3 lamp = F * env * ao * uLampC * sp;
+      if (uFloor > 0.5) {
+        // seen from down by the boards it would drown the floor it's lying on: bright, and no brighter
+        float m = max(lamp.r, max(lamp.g, lamp.b));
+        float q = max(m - 0.26, 0.0);
+        lamp *= (min(m, 0.26) + q / (1.0 + q * 2.6)) / max(m, 1e-4);
+      }
+      col += F * env * ao * ev + lamp;
     }
     if (uDark > 0.0) {
       // the lights are out: what a spot falls on, and an edge of colour on everyone else

@@ -4614,6 +4614,7 @@ input.codein {
 .scr.rover {
   align-items: flex-end;
   justify-content: center;
+  justify-content: safe center;
   gap: 8px;
   background:
     linear-gradient(270deg, rgba(10, 11, 14, 0.93) 0%, rgba(10, 11, 14, 0.8) 40%, transparent 66%),
@@ -11933,7 +11934,7 @@ button.plate:active {
   display: block;
   font: 400 10.5px/1.2 var(--head);
   letter-spacing: 0.8px;
-  color: var(--c1, #333);
+  color: var(--ink, #333);
 }
 @keyframes sayin {
   from {
@@ -12263,5 +12264,55 @@ button.plate:active {
   .bs .cchip {
     font-size: 13px;
     padding: 3px 8px;
+  }
+}
+
+/* held upright: as big as the glass allows */
+@media (orientation: portrait) and (min-width: 600px) {
+  #rotate b {
+    font-size: 7.4vw;
+  }
+  #rotate span {
+    font-size: 3vw;
+  }
+  #rotate div::before {
+    font-size: 15vw;
+  }
+}
+@media (max-width: 720px) {
+  .optx .foot {
+    gap: 4px;
+  }
+  .optx .foot .btn {
+    padding-inline: 15px;
+  }
+}
+
+/* lost the floor, on a phone: he says his bit from down by your man's feet, and there's room for the rest */
+@media (max-height: 460px) {
+  .rover .saysc {
+    position: absolute;
+    left: calc(14px + var(--sal));
+    bottom: calc(12px + var(--sab));
+    max-width: 36%;
+  }
+}
+
+/* somebody's gone up a level, on a tablet: the choice is the size of the choice */
+@media (min-width: 1000px) and (min-height: 600px) {
+  .lvcards {
+    gap: 18px;
+  }
+  .lvcard {
+    padding-block: 22px;
+  }
+  .lvcard h3 {
+    font-size: 30px;
+  }
+  .lvcard p {
+    font-size: 16px;
+  }
+  .lvask {
+    font-size: 30px;
   }
 }
