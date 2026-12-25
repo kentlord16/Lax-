@@ -1,6 +1,6 @@
 import { lift } from './heart';
 import { clutchOn, isPerfect } from './traits';
-import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, P, PH, PR, PS, S, SNAP, dirOf } from './types';
+import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_HALF, GOAL_X, HL, HW, LIFT, LIFT_REACH, P, PH, PR, PS, S, SNAP, dirOf } from './types';
 
 export function rnd(s: S): number {
   s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
@@ -190,6 +190,18 @@ export function shotWide(s: S, p: P, charge: number, d: number): number {
   if (isPerfect(p, charge)) w = thumbed(s, p) ? w * 0.3 : w - 0.05;
   if (s.gritT[p.team] > 0) w -= s.rage[p.team] > 0 ? 0.1 : 0.06;
   return w;
+}
+
+/** Whoever's got a stick up under this man's just as he catches it or lets it go, if anybody has: a CHECK from a person's own
+ *  thumb, thrown at the last moment and from near enough. */
+export function lifter(s: S, p: P): P | null {
+  const t = 1 - p.team;
+  if (!s.cfg.human[t] || s.ps || s.so) return null;
+  const q = s.P[s.ctrl[t]];
+  if (!q || q.gk || q.st !== PS.CHECK || 0.3 - q.stT > LIFT + 0.02 || dist(p, q) > LIFT_REACH + (s.cfg.mods?.[t].reach ?? 0)) return null;
+  // off his feet, gone by him, or on a RAMPAGE: nobody's lifting that
+  if (p.gk || p.st === PS.LEAP || p.st === PS.DODGE || p.gho > 0 || (s.rage[p.team] > 0 && s.gritT[p.team] > 0)) return null;
+  return q;
 }
 
 /** The one thing most wrong with a look right now, so it can be put right: too far out, no angle, a man on him, bodies in the

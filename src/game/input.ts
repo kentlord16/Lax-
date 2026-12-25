@@ -47,6 +47,8 @@ export class Controls {
   hot = { b: false, c: false };
   /** Seconds till a pass lands on your man where he could hit it first time (-1 none): a ring closes on SHOOT. */
   snap = -1;
+  /** And it's one of theirs about to let go: his ring's the colour of the one on the floor. */
+  foe = false;
   private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
   onPause: () => void = () => {};
   onTap: () => void = () => {};
@@ -541,7 +543,7 @@ export class Controls {
         if (main && this.snap >= 0) {
           const now = this.snap < SNAP;
           g.save();
-          g.strokeStyle = now ? '#2bff7a' : `rgba(60,240,255,${Math.min(0.9, (1.2 - Math.min(1.2, this.snap)) * 2)})`;
+          g.strokeStyle = now ? '#2bff7a' : `rgba(${this.foe ? '255,106,58' : '60,240,255'},${Math.min(0.9, (1.2 - Math.min(1.2, this.snap)) * 2)})`;
           g.lineWidth = (now ? 6 : 4) * ui;
           g.beginPath();
           g.arc(b.x, b.y, rr + (3 + Math.min(1.2, this.snap) * 58) * ui, 0, Math.PI * 2);

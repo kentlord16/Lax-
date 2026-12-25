@@ -83,6 +83,8 @@ export const PASS_T = 0.34;
 export const CATCH_T = 0.26;
 export const SCOOP_T = 0.36;
 export const FAKE_T = 0.38;
+export const LIFT_T = 0.46;
+export const ROB_T = 0.62;
 
 /** Which way he shoots this one: legs under him he has the lot, flat out it's over the top or off one foot. */
 export function ripFor(id: number, n: number, sp: number): number {
@@ -300,6 +302,28 @@ export function swat(slap: boolean, u: number): Stance {
     ]);
   const k = Math.sin(clamp(u, 0, 1) * Math.PI);
   return st([0.55 + 1.35 * k, 3.95, -0.22], [1, 0.05, 0.18], { tw: 0.2 + 0.6 * k, lean: 0.36 + 0.4 * k, crouch: 0.34, step: 0.3 + 0.55 * k, kick: 0.25 * k });
+}
+
+/** Up under another man's stick, from down by the shins to over his head. u 0..1. */
+export function uplift(u: number): Stance {
+  return along(u, [
+    [0, st([1.0, 3.0, -0.1], [0.96, -0.3, 0.02], { tw: 0.1, lean: 0.62, crouch: 0.46, step: 0.8 })],
+    [0.22, st([1.25, 4.5, -0.05], [0.82, 0.56, 0], { tw: 0.25, lean: 0.34, crouch: 0.16, step: 0.75, kick: 0.15 })],
+    [0.45, st([0.85, 6.1, 0.05], [0.22, 0.97, 0.05], { tw: 0.3, lean: -0.08, crouch: 0, step: 0.5, kick: 0.35 })],
+    [0.72, st([0.8, 5.9, 0.05], [0.18, 0.98, 0.1], { tw: 0.25, lean: 0, crouch: 0.04, step: 0.45, kick: 0.15 })],
+    [1, st([0.6, 4.3, 0.1], [0.4, 0.9, 0.18], { tw: 0.05, lean: 0.2, crouch: 0.18, step: 0.35 })],
+  ]);
+}
+
+/** He's let go and there's nothing in it: stick knocked up over his shoulder, other hand off it, watching the ball go. u 0..1. */
+export function robbed(u: number, t: number): Stance {
+  const w = Math.sin(t * 13) * 0.12;
+  return along(u, [
+    [0, st([0.5, 5.0, 0.4], [0.2, 0.96, 0.2], { tw: -0.3, lean: 0.15, crouch: 0.2, step: 0.5 })],
+    [0.2, st([-0.05, 6.5, 0.75], [-0.66, 0.72, 0.24], { tw: -0.55, lean: -0.36, crouch: 0.12, step: 0.45, free: [0.7, 6.2, -1.25] })],
+    [0.6, st([0.05, 6.3 + w, 0.8], [-0.5, 0.82, 0.3], { tw: -0.4, lean: -0.3, crouch: 0.1, step: 0.35, free: [0.6, 5.9 - w, -1.35] })],
+    [1, st([0.5, 4.3, 0.5], [0.25, 0.92, 0.3], { tw: -0.1, lean: 0.1, crouch: 0.2, step: 0.3 })],
+  ]);
 }
 
 /**

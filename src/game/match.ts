@@ -13,7 +13,7 @@ import type { Rapid } from '../rapid';
 import type { DareNews, Dares } from '../dares';
 import { Grade, type GradeNews, type Mark } from '../grade';
 import { Feats, noFeats } from '../trophies';
-import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, SNAP, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
+import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, LIFT, LIFT_REACH, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, SNAP, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { ballTeam, bestAim, blockLane, lone, lookWhy, partySpot, pickAt, sharp, shotProb, shotWide, shotWorth, snapWin, steered } from '../sim/util';
 import { Arena } from './arenas';
@@ -34,7 +34,7 @@ import { Controls, Labels, type Pad } from './input';
 import { RapidHud } from './rapidhud';
 import { GradeHud } from './gradehud';
 import { Badge, FONT, RB, RP, RView, Renderer, SAVER, portrait } from './render';
-import { CATCH_T, FAKE_T, PASS_T, RIP_T, SCOOP_T } from './stance';
+import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T } from './stance';
 import { RAR_COL } from '../data/perkart';
 
 export interface NetLink {
@@ -214,6 +214,8 @@ export class Match {
   private lastShot = '';
   /** Somebody's three down and has had enough: which side, and by how many. Said at the next draw. */
   private dig: [number, number] | null = null;
+  /** There's a ring round one of theirs right now (so it's only pointed out once). */
+  private ringed = false;
   private told = false;
   /** Penalty shot under way: the shooter (from the events, so the online guest knows too). */
   private psOn = -1;
@@ -514,7 +516,7 @@ export class Match {
     const s = this.s;
     const b = s.ball;
     this.frames.push({
-      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, set: p.set, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]), pa: Math.max(0, this.fx.passT[p.id]), pw: this.fx.passA[p.id], cg: Math.max(0, this.fx.catchT[p.id]), sp: Math.max(0, this.fx.scoopT[p.id]), fk: Math.max(0, this.fx.fakeT[p.id]), sk: this.r.gl?.rip[p.id] })),
+      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, set: p.set, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]), pa: Math.max(0, this.fx.passT[p.id]), pw: this.fx.passA[p.id], cg: Math.max(0, this.fx.catchT[p.id]), sp: Math.max(0, this.fx.scoopT[p.id]), fk: Math.max(0, this.fx.fakeT[p.id]), lf: this.fx.liftT[p.id], sk: this.r.gl?.rip[p.id] })),
       ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot, fromTeam: b.fromTeam, tgt: b.tgt },
     });
     if (this.frames.length > 200) {
@@ -1932,9 +1934,26 @@ export class Match {
     }
     const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ...this.wanted(dt) };
     if (this.orbit) this.flyRound(v, dt);
-    v.snap = this.replay ? -1 : this.landing();
-    if (v.snap >= 0 && v.snap < SNAP && this.ctl.snap >= SNAP) this.ctl.tick();
-    this.ctl.snap = v.snap;
+    {
+      // the moment to hit it: a pass landing on your man, or one of theirs about to let go within reach of him
+      const L = this.replay ? null : this.winding();
+      v.snap = L ? L.t : this.replay ? -1 : this.landing();
+      v.snapOn = L ? L.on : s.ctrl[0];
+      v.foe = L ? (L.near ? 2 : 1) : 0;
+      const on = v.foe === 1 ? -1 : v.snap;
+      if (on >= 0 && on < SNAP && this.ctl.snap >= SNAP) this.ctl.tick();
+      this.ctl.snap = on;
+      this.ctl.foe = !!L;
+      if (L && !this.ringed && L.t > 0.5) {
+        this.ringed = true;
+        if (!this.hint && !this.quiet && !this.o.school && !this.did.lift && !this.hintSeen.has('lift')) {
+          this.hintSeen.add('lift');
+          this.hint = 'RING ROUND HIS FEET? HIT CHECK AS IT GOES GREEN: UP GOES HIS STICK';
+          this.hintT = 4.5;
+        }
+      }
+      if (!L) this.ringed = false;
+    }
     {
       const li = this.lastIn;
       v.aim = Number.isFinite(li.ay) ? li.ay! : Math.abs(li.my) > 0.3 ? li.my : NaN;
@@ -2198,6 +2217,30 @@ export class Match {
     return Math.max(0, d - 2.6) / v;
   }
 
+  /** One of theirs winding up, or about to catch one in range, with your man near enough to do something about it: who, how long
+   *  (on the same clock as `landing`), and whether he's within reach yet. Only the CPU: a person's thumb gives nothing away. */
+  private winding(): { t: number; on: number; near: boolean } | null {
+    const s = this.s;
+    const b = s.ball;
+    if (this.me < 0 || s.phase !== PH.PLAY || s.cfg.human[1] || this.o.mode === 'guest' || this.fight || this.big() || s.ps || s.so || (this.o.school && !this.o.school.rings)) return null;
+    const c = s.P[s.ctrl[0]];
+    if (!c || c.gk || (c.st !== PS.FREE && c.st !== PS.CHECK)) return null;
+    let o: (typeof s.P)[0] | null = null;
+    let left = 0;
+    if (b.mode === BM.HELD && b.owner >= 6) {
+      o = s.P[b.owner];
+      if (o.charge <= 0 || o.aiCharge <= 0 || o.st !== PS.FREE) return null;
+      left = ((o.aiCharge - o.charge) * 0.8) / (s.cfg.mods?.[1].charge ?? 1);
+    } else if (b.mode === BM.PASS && b.fromTeam === 1 && b.tgt >= 6) {
+      o = s.P[b.tgt];
+      if (Math.hypot(o.x + GOAL_X, o.y) > 45) return null;
+      left = b.eta - b.life;
+    }
+    if (!o || o.gk || (s.rage[1] > 0 && s.gritT[1] > 0)) return null;
+    const d = Math.hypot(c.x - o.x, c.y - o.y);
+    return d > 13 ? null : { t: (Math.max(0, left) * SNAP) / LIFT, on: o.id, near: d < LIFT_REACH + (s.cfg.mods?.[0].reach ?? 0) };
+  }
+
   private labels(): Labels {
     const L = this.names();
     const on = this.o.school?.on;
@@ -2234,7 +2277,7 @@ export class Match {
     // (JUST YOU: there's nobody to switch to. Ask for the man with it, or for a hand with him)
     const o = s.ball.owner >= 6 ? s.P[s.ball.owner] : null;
     const a = !you ? 'SWITCH' : o && !o.gk ? (o.id === c.mark ? 'HELP!' : 'MINE!') : this.lab?.a === 'HELP!' ? 'HELP!' : 'MINE!';
-    return (this.lab = { a, b: 'CHECK', c: c && blockLane(s, c) ? 'BLOCK' : 'HIT' });
+    return (this.lab = { a, b: this.ctl.snap >= 0 && this.ctl.snap < SNAP ? 'NOW!' : 'CHECK', c: c && blockLane(s, c) ? 'BLOCK' : 'HIT' });
   }
 
   // ---------------------------------------------------------------- events
@@ -2460,6 +2503,7 @@ export class Match {
             if (e.s?.includes('btb')) ft.btbg++;
             if (e.s?.includes(' air')) ft.airg = (ft.airg || 0) + 1;
             if (e.s?.includes('oop')) ft.oop = (ft.oop || 0) + 1;
+            if (this.lastShot.includes(' snap')) ft.snapg = (ft.snapg || 0) + 1;
             if (e.s?.includes('gold')) ft.goldg++;
             if (e.s?.includes('rage')) ft.rgoal = (ft.rgoal || 0) + 1;
           }
@@ -2660,6 +2704,28 @@ export class Match {
             fx.hype = Math.min(1, fx.hype + 0.3);
             sfx('ooh', 0.8);
             if (e.t === 1 && this.me >= 0) say(pick(['He is rattled!', 'Keep firing!', 'The goalie is shaken!']));
+          }
+          break;
+        case 'lift':
+          sfx('strip');
+          sfx('rip', 0.7);
+          sfx('ooh', 0.8);
+          if (e.t === 0) this.feats.lift = (this.feats.lift || 0) + 1;
+          fx.liftT[e.p!] = LIFT_T;
+          fx.liftT[e.p2!] = -ROB_T;
+          fx.shootT[e.p2!] = fx.fakeT[e.p2!] = fx.catchT[e.p2!] = 0;
+          word(e.x!, e.y!, 'LIFTED!', e.t === 0 || this.me < 0 ? '#8dffb0' : '#ff4a3a', 1.15, 10.5);
+          fx.impact(e.x!, e.y!, false, [kits[e.t!].c1, '#ffffff', '#ffe14a']);
+          fx.kick(0.45);
+          fx.hype = Math.min(1, fx.hype + 0.3);
+          if (this.me >= 0) {
+            this.freeze = Math.max(this.freeze, 0.07);
+            fx.zoomKick = Math.max(fx.zoomKick, 0.5);
+            if (this.slow <= 0) {
+              this.slow = 0.24;
+              this.slowK = 0.45;
+            }
+            buzz(e.t === 0 ? [12, 20, 34] : 40);
           }
           break;
         case 'strip':

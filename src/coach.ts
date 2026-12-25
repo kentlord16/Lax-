@@ -44,6 +44,8 @@ const RULES: Record<string, Rule> = {
     me.ta < 3 && score[1] >= 4 && (did.strip || 0) < 2 ? { k: 0.62, head: me.ta ? `YOU TOOK IT OFF THEM ${me.ta === 1 ? 'ONCE' : 'TWICE'}` : 'YOU NEVER TOOK IT OFF THEM', say: 'Get to his stick side and poke it loose.' } : null,
   hit: ({ ts: [me], score, did }) => (me.hits < 4 && score[1] >= 4 && !did.hit ? { k: 0.56, head: 'TOO EASY ON THEM', say: 'Put one of them on the floor. It fills your GRIT, too.' } : null),
   read: ({ score, did }) => (score[1] >= 6 && !did.read ? { k: 0.44 + score[1] * 0.015, head: `THEY PUT ${score[1]} PAST YOU`, say: 'You can steal one a game yourself: guess where he’s going.' } : null),
+  lift: ({ ts: [, them], score, did }) =>
+    score[1] >= 5 && them.shots >= 9 && !did.lift ? { k: 0.5 + score[1] * 0.01, head: `${score[1]} WENT IN`, say: 'Watch for the ring round his feet. CHECK as it goes green and he never gets it away.' } : null,
   lay: ({ ts: [, them], did }) => (them.shots >= 13 && !did.layout ? { k: 0.48, head: `THEY GOT ${them.shots} SHOTS AWAY`, say: 'Get in the lane and go down in front of one.' } : null),
   grit: ({ did, secs }) => (secs > 150 && !did.grit ? { k: 0.66, head: 'YOU NEVER WENT OFF', say: 'That button lights up when it’s full. Press it, and everything’s harder for them.' } : null),
   oop: ({ won, did, score }) => (won && score[0] - score[1] >= 4 && !did.oop ? { k: 0.4, head: 'TIME TO SHOW OFF', say: 'Throw one over the crease for somebody to dive on to.' } : null),

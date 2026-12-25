@@ -37,6 +37,8 @@ import {
   STY,
   styLinks,
   SHOT_CLOCK,
+  LIFT,
+  LIFT_REACH,
   SNAP_LATE,
   TStat,
   TeamDef,
@@ -59,8 +61,10 @@ import {
   shotWide,
   shotWorth,
   snapWin,
+  thumbed,
   inCrease,
   laneOpen,
+  lifter,
   lone,
   partySpot,
   nearestMate,
@@ -430,13 +434,42 @@ export function setOwner(s: S, pid: number) {
     p.planT = 0;
     take(s, t, pid);
   }
-  // defence: hop to the man nearest the ball if ours is well out of the play
-  const o = 1 - t;
-  if (s.cfg.human[o] && s.cfg.autoSwitch && lone(s, o) < 0) {
-    const cur = s.P[s.ctrl[o]];
-    const near = nearestMate(s, o, p.x, p.y);
-    if (near && near !== cur && (!able(cur) || dist(cur, p) > dist(near, p) + 14)) s.ctrl[o] = near.id;
-  }
+  hop(s, 1 - t, p);
+}
+
+/** Defending: over to the man nearest the ball (or where it's going) if ours is well out of the play. */
+function hop(s: S, t: number, at: { x: number; y: number }) {
+  if (!s.cfg.human[t] || !s.cfg.autoSwitch || lone(s, t) >= 0) return;
+  const cur = s.P[s.ctrl[t]];
+  const near = nearestMate(s, t, at.x, at.y);
+  if (near && near !== cur && (!able(cur) || dist(cur, at) > dist(near, at) + 14)) s.ctrl[t] = near.id;
+}
+
+/** Stick on stick at the last moment: it's up in the air behind him, and he's stood there holding nothing. */
+function liftStick(s: S, c: P, v: P) {
+  const b = s.ball;
+  c.resolved = true;
+  c.face = Math.atan2(v.y - c.y, v.x - c.x);
+  b.x = v.x;
+  b.y = v.y;
+  b.z = 6;
+  v.charge = v.aiCharge = v.qsT = 0;
+  v.qs = false;
+  v.st = PS.STAGGER;
+  v.stT = 0.55;
+  // back over his shoulder, up the floor
+  const an = (dirOf(c.team) > 0 ? 0 : Math.PI) + (rnd(s) - 0.5) * 1.6;
+  const sp = 11 + rnd(s) * 8;
+  makeLoose(s, Math.cos(an) * sp, Math.sin(an) * sp, 13 + rnd(s) * 4);
+  b.noPick = v.id;
+  b.noPickT = 0.8;
+  b.lastTouch = c.id;
+  defTouch(s);
+  s.stats[c.id].ta++;
+  s.ts[c.team].ta++;
+  addGrit(s, c.team, 0.12);
+  ev(s, { k: 'lift', p: c.id, p2: v.id, t: c.team, x: v.x, y: v.y });
+  style(s, c.team, STY.TAKE, c.id);
 }
 
 function makeLoose(s: S, vx: number, vy: number, vz: number) {
@@ -610,6 +643,8 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   if (lone(s, p.team) === p.id && !tgt.gk) tgt.qs = true;
   if (!tgt.gk) take(s, p.team, tgt.id);
   ev(s, { k: 'pass', p: p.id, p2: tgt.id, v: lob ? 1 : 0 });
+  // one going in to a man who might shoot: whoever's defending gets over there with it, not once it's too late
+  if (dirOf(p.team) * ax > 40) hop(s, 1 - p.team, { x: ax, y: ay });
 }
 
 /** True when a defender stands in the middle third of the lane from p to (ax, ay), where a lob clears him. */
@@ -688,6 +723,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   const air = p.st === PS.LEAP;
   const b = s.ball;
   if (b.owner !== p.id) return;
+  const up = lifter(s, p);
+  if (up) return liftStick(s, up, p);
   const t = p.team;
   const dir = dirOf(t);
   const gx = dir * GOAL_X;
@@ -1221,6 +1258,14 @@ function resolveCheck(s: S, c: P) {
   const b = s.ball;
   const M = mod(s, c.team);
   c.resolved = true;
+  if (thumbed(s, c)) {
+    // a man about to let go, or about to catch it: this one's going up under his stick, not at it (`lifter` sees to the rest)
+    const v = b.owner >= 0 ? s.P[b.owner] : b.mode === BM.PASS ? s.P[b.tgt] : null;
+    if (v && v.team !== c.team && dist(c, v) < LIFT_REACH + M.reach) {
+      const left = b.owner < 0 ? b.eta - b.life : v.charge > 0 && v.aiCharge > 0 ? ((v.aiCharge - v.charge) * 0.8) / mod(s, v.team).charge : 9;
+      if (left < LIFT - 0.1) return;
+    }
+  }
   if (b.owner >= 0 && s.P[b.owner].team !== c.team) {
     const v = s.P[b.owner];
     const d = dist(c, v);
@@ -1751,6 +1796,8 @@ function ballTick(s: S) {
         if (dist(o, b) < reach) {
           const pc = o.st === PS.STAGGER ? 0.5 : 0.985;
           if (rnd(s) < pc) {
+            const up = lifter(s, o);
+            if (up) return liftStick(s, up, o);
             const wasQs = o.qs;
             const qsT = o.qsT;
             ev(s, { k: 'catch', p: o.id });

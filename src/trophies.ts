@@ -16,6 +16,8 @@ export interface Feats {
   airg?: number; // goals scored in mid-air
   oop?: number; // alley-oop goals
   read?: number; // shots you read on your own goalie
+  snapg?: number; // goals off a SNAP
+  lift?: number; // sticks lifted as he shot
 }
 
 export const noFeats = (): Feats => ({ psg: 0, btbg: 0, goldg: 0, lay: 0, grit: 0, down: 0, wall: 0, rgoal: 0 });
@@ -64,6 +66,8 @@ export const TROPHIES: Trophy[] = [
   { id: 'air3', name: 'FREQUENT FLYER', text: 'Score three goals in mid-air in one game', cash: 200, test: (c) => (c.f.airg || 0) >= 3 },
   { id: 'oop', name: 'ALLEY-OOP', text: 'Catch a pass in mid-air and bury it', cash: 150, test: (c) => (c.f.oop || 0) >= 1 },
   { id: 'robber', name: 'HIGHWAY ROBBERY', text: 'Read three shooters on your own goalie in one game', cash: 120, test: (c) => (c.f.read || 0) >= 3 },
+  { id: 'snap', name: 'RIGHT ON TIME', text: 'Score three with a SNAP in one game', cash: 150, test: (c) => (c.f.snapg || 0) >= 3 },
+  { id: 'lift', name: 'STICK-UP', text: 'Lift three sticks in one game, just as they shoot', cash: 120, test: (c) => (c.f.lift || 0) >= 3 },
   { id: 'gold', name: 'GOLD RUSH', text: 'Score three gold balls in one 3 ON 3 game', cash: 120, test: (c) => c.three && c.f.goldg >= 3 },
   { id: 'block', name: 'SELL OUT', text: 'Block two shots laid out in one game', cash: 80, test: (c) => c.f.lay >= 2 },
   { id: 'grit', name: 'GRITTY', text: 'Go off on GRIT three times in one game', cash: 80, test: (c) => c.f.grit >= 3 },

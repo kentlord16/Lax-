@@ -15,6 +15,9 @@ export const AIM_REACH = 0.88;
 export const SNAP = 0.24;
 /** …and this long after it's landed, for a thumb that's a hair late. */
 export const SNAP_LATE = 0.1;
+/** The other end of it: CHECK thrown inside this many seconds of a man catching it or letting it go, from this near, LIFTS his stick. */
+export const LIFT = 0.22;
+export const LIFT_REACH = 5.6;
 /** Shot height on the goal line for an aim of -1 (low) .. 1 (high). */
 export const aimHeight = (az: number) => 0.6 + ((Math.max(-1, Math.min(1, az)) + 1) / 2) * (GOAL_H - 1.3);
 export const GOAL_DEPTH = 3.6;

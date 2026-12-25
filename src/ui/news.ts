@@ -16,7 +16,7 @@ import { whoScreen } from './you';
 const GO: Record<NewsItem['go'], () => void> = {
   rapid: () => sting(rapidScreen, '#ff4a3a'),
   you: () => whoScreen(mainMenu, false),
-  book: () => playbook(),
+  book: () => playbook('snap'),
   league: () => visit('league'),
   ring: () => visit('ring'),
   quick: () => playSetup(roughest(ARENAS.filter(arenaUnlocked)) || undefined),

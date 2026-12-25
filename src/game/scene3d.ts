@@ -17,7 +17,7 @@ import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick
 import { paintBall } from './gearfx';
 import { BAG_LOOK, BagShow } from './bagshow';
 import { BELT_GRIP, BELT_K, BELT_MAT, CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, beltCols, cupCols, getBelt, peekBelt, prizeLook } from './cupshow';
-import { CATCH_T, FAKE_T, PASS_T, RIP_T, SCOOP_T, Stance, cradle, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, shield, soft, swat, windUp } from './stance';
+import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T, Stance, cradle, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, robbed, shield, soft, swat, uplift, windUp } from './stance';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
@@ -220,8 +220,11 @@ export interface Extra {
   /** JUST YOU: where he's wanted, and the man he's to stay with (-1 none). */
   spot?: { x: number; y: number; a: number; cut: boolean };
   mark?: number;
-  /** A pass on its way to your man in shooting range: seconds till it lands (-1 none). */
+  /** Something about to happen that's yours if you hit it on time: seconds till it does (-1 none), round whose feet, and whether
+   *  he's one of theirs (1: get closer, 2: near enough). */
   snap?: number;
+  snapOn?: number;
+  foe?: number;
 }
 
 /** Shot clocks: on the end glass rail, this far either side of the middle, faces this far proud of the wall. */
@@ -2057,6 +2060,7 @@ export class Scene3 {
     let d: V3 = [0.25, 0.8, 0.65 * h];
     const shoot = p.sh ?? this.fx.shootT[p.id];
     const btb = p.bb ?? this.fx.btb[p.id];
+    const lifted = p.lf ?? this.fx.liftT[p.id];
     const pass = p.pa ?? this.fx.passT[p.id];
     const cycle = Math.cos(ph * Math.PI * 2);
     // where somebody or something is, seen from him: how far ahead, how far to his right
@@ -2257,6 +2261,15 @@ export class Scene3 {
       Z = letFly(rip, t);
       hop = hopAt(rip, t);
       zl = 0.35;
+      quick = true;
+    } else if (lifted > 0 && p.st !== PS.DOWN && p.st !== PS.HIT) {
+      // up under his stick
+      Z = uplift((LIFT_T - lifted) / LIFT_T);
+      zl = 0;
+      quick = true;
+    } else if (lifted < 0 && p.st !== PS.DOWN && !has) {
+      Z = robbed((ROB_T + lifted) / ROB_T, v.t + p.id);
+      zl = 0;
       quick = true;
     } else if (p.charge > 0 && has) {
       Z = windUp(rip, p.charge, cradle(0, pace));
@@ -3747,14 +3760,14 @@ export class Scene3 {
       const p = v.P[ex.passTo];
       this.ring(r, p.x, p.y, 2.3, 2.8, rgba('#3cf0ff', 0.9));
     }
-    if ((ex.snap ?? -1) >= 0 && ex.ctrl >= 0) {
-      // a pass on the way: a ring closes on him, and the moment to hit it is when it gets there
-      const p = v.P[ex.ctrl];
-      const now = ex.snap! < SNAP;
+    if ((ex.snap ?? -1) >= 0 && (ex.snapOn ?? -1) >= 0) {
+      // a pass on the way (or one of theirs winding up): a ring closes on him, and the moment to hit it is when it gets there
+      const p = v.P[ex.snapOn!];
+      const now = ex.snap! < SNAP && ex.foe !== 1;
       const R = 2.1 + Math.min(1.2, ex.snap!) * 9;
-      const a = Math.min(1, (1.2 - Math.min(1.2, ex.snap!)) * 4);
+      const a = Math.min(1, (1.2 - Math.min(1.2, ex.snap!)) * 4) * (ex.foe === 1 ? 0.6 : 1);
       this.ring(r, p.x, p.y, 1.75, now ? 2.35 : 2, rgba(now ? '#8dffb0' : '#ffffff', now ? 0.95 : 0.5 * a));
-      this.ring(r, p.x, p.y, R, R + (now ? 0.75 : 0.5), rgba(now ? '#2bff7a' : '#3cf0ff', (now ? 1 : 0.85) * a));
+      this.ring(r, p.x, p.y, R, R + (now ? 0.75 : 0.5), rgba(now ? '#2bff7a' : ex.foe ? '#ff6a3a' : '#3cf0ff', (now ? 1 : 0.85) * a));
     }
     const mk = (ex.mark ?? -1) >= 0 ? v.P[ex.mark!] : null;
     if (mk && mk.id !== bo) {

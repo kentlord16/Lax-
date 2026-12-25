@@ -36,6 +36,12 @@ describe('trophy case', () => {
     expect(newTrophies(c, {}).map((t) => t.id)).not.toContain('gold');
     expect(newTrophies({ ...c, three: true }, {}).map((t) => t.id)).toContain('gold');
   });
+  it('good timing at either end gets a sticker', () => {
+    const got = (f: object) => newTrophies({ ...base(), f: { ...noFeats(), ...f } }, {}).map((t) => t.id);
+    expect(got({ snapg: 2, lift: 2 })).toEqual([]);
+    expect(got({ snapg: 3 })).toEqual(['snap']);
+    expect(got({ lift: 3 })).toEqual(['lift']);
+  });
   it('career marks show progress and land at the line', () => {
     const t = TROPHIES.find((x) => x.id === 'goals100')!;
     expect(t.prog!({ games: 0, goals: 40, best: 0, onW: 0 })).toEqual([40, 100]);

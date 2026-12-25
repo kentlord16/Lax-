@@ -23,6 +23,7 @@ const RULES = {
   goal: ['GOAL', 12],
   assist: ['ASSIST', 9],
   steal: ['TOOK IT OFF HIM', 6],
+  lift: ['LIFTED HIS STICK', 7],
   read: ['PICKED IT OFF', 6],
   block: ['BLOCKED IT', 6],
   flat: ['FLATTENED HIM', 4.5],
@@ -164,6 +165,9 @@ export class Grade {
             let_go = true;
             this.fed = { to: e.p2!, t: this.t };
           }
+          break;
+        case 'lift':
+          if (mine) this.mark('lift');
           break;
         case 'call':
           if (mine) this.asked = this.t;

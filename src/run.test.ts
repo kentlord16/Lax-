@@ -110,8 +110,9 @@ describe('perks on the floor', () => {
     expect(play({}, {}, 'heat').grit).toEqual([1, 1]);
   });
   it('BRICKED UP stops two sure goals and no more', () => {
+    // (it comes to about one a game, and some nights he's never beaten: enough of them for luck not to matter)
     let n = 0;
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 14; k++) {
       const s = play({ bricked: 1 }, { heater: 3 });
       s.seed = 100 + k;
       s.cfg.lvl = [0, 3];
@@ -125,7 +126,7 @@ describe('perks on the floor', () => {
       expect(m).toBeLessThanOrEqual(2);
       n += m;
     }
-    expect(n).toBeGreaterThan(5);
+    expect(n).toBeGreaterThan(8);
   });
   it('perks make a side better', () => {
     const margin = (a: Record<string, number>, b: Record<string, number>) => {

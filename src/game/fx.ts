@@ -87,6 +87,8 @@ export class Fx {
   catchT: number[] = new Array(12).fill(0);
   scoopT: number[] = new Array(12).fill(0);
   fakeT: number[] = new Array(12).fill(0);
+  /** Lifting a man's stick (+ and counting down), or having his own lifted (- and counting up). */
+  liftT: number[] = new Array(12).fill(0);
   /** The last shot was thrown behind the back (picks the wind-up). */
   btb: boolean[] = new Array(12).fill(false);
   hitT: number[] = new Array(12).fill(0);
@@ -281,6 +283,8 @@ export class Fx {
       if (this.catchT[i] > 0) this.catchT[i] -= dt;
       if (this.scoopT[i] > 0) this.scoopT[i] -= dt;
       if (this.fakeT[i] > 0) this.fakeT[i] -= dt;
+      if (this.liftT[i] > 0) this.liftT[i] = Math.max(0, this.liftT[i] - dt);
+      else if (this.liftT[i] < 0) this.liftT[i] = Math.min(0, this.liftT[i] + dt);
       if (this.hitT[i] > 0) this.hitT[i] -= dt;
     }
     if (this.parts.length > 620) this.parts.splice(0, this.parts.length - 620);

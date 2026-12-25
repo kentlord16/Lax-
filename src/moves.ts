@@ -5,7 +5,7 @@ import { TEAMS } from './data/teams';
 import { type Card, type Key, type Teacher, layOut } from './school';
 import { awayFrom, leapOk, leapU } from './sim/air';
 import { cfgForDifficulty, createState, setupFaceoff, step } from './sim/sim';
-import { BM, DT, type Ev, HW, type Input, type Intent, type P, PH, PS, RAGE_AT, type S, SNAP, type TeamDef, noInput } from './sim/types';
+import { BM, DT, type Ev, HW, type Input, type Intent, LIFT, LIFT_REACH, type P, PH, PS, RAGE_AT, type S, SNAP, type TeamDef, noInput } from './sim/types';
 import { blockLane } from './sim/util';
 
 const ME = 0;
@@ -488,6 +488,43 @@ export const MOVES: Move[] = [
       for (const e of evs) {
         if (e.k === 'strip' && e.p === ME) return 'PICKED HIS POCKET';
         if (e.k === 'shot' && e.t === 1) return '!He got it off. Swing while he winds up.';
+      }
+      return s.P[ME].x > -30 ? '!Get to him.' : null;
+    },
+  },
+  {
+    id: 'lift',
+    cat: 1,
+    title: 'LIFT HIS STICK',
+    why: 'He lets go, and there is nothing in it.',
+    say: ['Get right up to him. CHECK as the ring round him goes green.', 'Get right up to him. Press K as the ring round him goes green.'],
+    key: 'b',
+    on: 'b',
+    men: { [ME]: [-70, 10, -0.6], [MAN]: [-52, -6, PI], 5: ours },
+    ball: MAN,
+    think: (c, s, p, it) => {
+      if (p.id !== MAN || s.ball.owner !== MAN) return;
+      p.aiCharge = c.t < 1.15 ? 0 : 0.98;
+      if (c.t < 1.15) it.mx = -0.25;
+      else if (p.charge < 0.98) it.charge = true;
+      else {
+        it.shoot = true;
+        it.aimY = -0.8;
+      }
+    },
+    thumb: (_c, s, i) => {
+      const me = s.P[ME];
+      const m = s.P[MAN];
+      if (s.ball.owner !== MAN) return;
+      if (far(me, m) > 4) go(i, me, m.x - 1, m.y + 1, 0.9);
+      i.b = m.charge > 0.98 - ((LIFT * 0.6) / 0.8) && far(me, m) < LIFT_REACH;
+    },
+    slow: (_c, s) => s.P[MAN].charge > 0.3 && far(s.P[ME], s.P[MAN]) < 9,
+    see: (_c, s, evs) => {
+      for (const e of evs) {
+        if (e.k === 'lift' && e.p === ME) return 'NOTHING IN IT';
+        if (e.k === 'strip' && e.p === ME) return '!That works too, but he saw it coming. Wait for green.';
+        if (e.k === 'shot' && e.t === 1) return '!Too late. CHECK as it goes green.';
       }
       return s.P[ME].x > -30 ? '!Get to him.' : null;
     },

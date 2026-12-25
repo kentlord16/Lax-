@@ -65,6 +65,8 @@ export interface RP {
   cg?: number;
   sp?: number;
   fk?: number;
+  /** Lifting a stick, or having it lifted (`FX.liftT`). */
+  lf?: number;
   sk?: number;
 }
 export interface RB {
@@ -108,8 +110,11 @@ export interface RView {
   odds?: number; // chance this look goes in if the release is clean
   /** The main thing wrong with it, if there is one. */
   why?: 'far' | 'angle' | 'man' | 'lane' | 'goalie' | '';
-  /** Seconds till a pass lands on your man's stick, -1 for none. */
+  /** Seconds till a pass lands on your man's stick, -1 for none; whose feet the ring goes round; and when it's one of theirs about to
+   *  let go, 1 for not near enough to him yet and 2 for within reach. */
   snap?: number;
+  snapOn?: number;
+  foe?: number;
   mode?: number; // 3D camera: 0 attacking, 1 defending
   brk?: boolean; // someone is in alone: the camera leans in
   /** How fast the game is running against the clock on the wall (slow motion is under 1). */
@@ -3271,6 +3276,8 @@ export class Renderer {
       spot: v.spot,
       mark: v.mark,
       snap: v.snap,
+      snapOn: v.snapOn,
+      foe: v.foe,
     });
     g.clearRect(0, 0, this.W, this.H);
     // the air is drawn in the scene itself where the device can; otherwise it's painted on top here

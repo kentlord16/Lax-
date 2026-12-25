@@ -87,6 +87,63 @@ describe('one-timers', () => {
   });
 });
 
+/** One of theirs winding up from in close with your man right on him, and CHECK hit with `left` seconds of it to go. */
+function guarded(seed: number, left: number, near = 3, f: (s: ReturnType<typeof alone>) => void = () => {}) {
+  const s = alone(seed, -60);
+  const v = s.P[8];
+  const c = s.P[2];
+  [v.x, v.y, v.face] = [-66, 5, Math.PI];
+  setOwner(s, 8);
+  s.ctrl[0] = 2;
+  v.charge = 0.3;
+  v.aiCharge = 0.95;
+  f(s);
+  const said: string[] = [];
+  for (let k = 0; k < 60; k++) {
+    // (nobody else gets involved)
+    for (const p of s.P) if (p !== v && p !== c && !p.gk) [p.x, p.y, p.vx, p.vy] = [40 + p.slot * 3, p.team ? 20 : -20, 0, 0];
+    [c.x, c.y, c.vx, c.vy] = [v.x + near, v.y + near * 0.6, 0, 0];
+    const to = (v.aiCharge - v.charge) * 0.8;
+    step(s, [{ ...noInput(), b: s.ball.owner === 8 && v.charge > 0 && to <= left && to > left - 0.05 }, noInput()]);
+    for (const e of s.ev) if (['lift', 'shot', 'strip', 'check'].includes(e.k)) said.push(e.k);
+    if (said.includes('shot') || said.includes('lift')) break;
+  }
+  return { s, said };
+}
+
+describe('the lift', () => {
+  it('a CHECK as he lets go puts a stick under his: no shot, and it’s up for grabs', () => {
+    for (let i = 0; i < 12; i++) {
+      const { s, said } = guarded(60 + i, 0.05 + (i % 4) * 0.045);
+      expect(said, `${0.05 + (i % 4) * 0.045} s to go`).toEqual(['lift']);
+      expect(s.ball.mode).toBe(BM.LOOSE);
+      expect(s.P[8].st).toBe(PS.STAGGER);
+      expect(s.ball.noPick).toBe(8);
+    }
+  });
+  it('too soon is only a check, and from too far away it’s nothing', () => {
+    for (let i = 0; i < 12; i++) {
+      expect(guarded(60 + i, 0.42).said).not.toContain('lift');
+      expect(guarded(60 + i, 0.12, 7).said).not.toContain('lift');
+    }
+  });
+  it('nobody lifts one of a crew on a RAMPAGE', () => {
+    for (let i = 0; i < 6; i++) expect(guarded(60 + i, 0.12, 3, (s) => ([s.rage[1], s.gritT[1]] = [1, 5])).said).not.toContain('lift');
+  });
+  it('the CPU never does it to you', () => {
+    let lifts = 0;
+    for (let i = 0; i < 4; i++) {
+      const s = createState(cfgForDifficulty(3, 45, true), [starterCrew(3), TEAMS[8]], 70 + i);
+      for (let k = 0; k < 9000 && s.phase !== PH.FINAL; k++) {
+        const c = s.P[s.ctrl[0]];
+        step(s, [{ ...noInput(), mx: 0.8, my: Math.sin(k / 40), b: s.ball.owner === c.id && k % 50 < 38 }, noInput()]);
+        lifts += s.ev.filter((e) => e.k === 'lift' && e.t === 1).length;
+      }
+    }
+    expect(lifts).toBe(0);
+  });
+});
+
 describe('what’s wrong with a look', () => {
   const why = (f: (s: ReturnType<typeof alone>) => void, x = 74, ty = 0.8) => {
     const s = alone(9, x);
