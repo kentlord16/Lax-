@@ -1528,7 +1528,8 @@ export class Renderer {
       const a = k > 0.75 ? (1 - k) / 0.25 : 1;
       g.save();
       const q = this.pt(p.x, p.y, p.z);
-      g.translate(q[0], q[1]);
+      // stood on top of whoever it's about, name and all, and drifting up: never printed across him
+      g.translate(q[0], Math.max(q[1] - (11 * p.size + 15 + 9 * k) * this.ui, 74 * this.ui));
       g.rotate(p.rot);
       g.scale(sc, sc);
       g.globalAlpha = a;

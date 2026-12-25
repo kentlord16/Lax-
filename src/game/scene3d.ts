@@ -1445,6 +1445,14 @@ export class Scene3 {
   star = -1;
   /** The goal camera framed for a clip: how high it looks, how high it stands and how far off it starts. */
   shot: { at: number; eye: number; far: number } | null = null;
+  /** In open play: where the ball is, and everybody and everything that has to stay in the picture round it ([x, y, height]).
+   *  The lens closes in as far as they'll let it. No points and it stays as near as it's got. */
+  keep: { x: number; y: number; pts: number[][] | null } | null = null;
+  private near = 1;
+  private slide = 0;
+  private closing = false;
+  /** Coming out of some other shot: nothing to ease from. */
+  private recut = true;
   /** How far off centre to put the picture, in half screens: right and up. */
   off: [number, number] = [0, 0];
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
@@ -1525,16 +1533,33 @@ export class Scene3 {
       // lean in a little while the shooter winds up
       this.pushS += (this.push - this.pushS) * Math.min(1, dt * 4);
       const x = Math.max(-HL + 6, Math.min(HL - 10, tx));
-      // and close in a touch as the play gets down to their net
-      const near = Math.max(0, Math.min(1, (x - 48) / 30)) * (1 - this.def);
-      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.1 + near * near * (3 - 2 * near) * 0.08));
+      const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.1));
       const back = (62 + 6 * this.def) * zf;
       // deep in our own end the camera sits out over the end boards (their near faces are culled)
       const ex = Math.max(-HL - 32, x - back);
       const lost = ex - (x - back);
       e = [ex, 41 * zf + lost * 0.6, ty * 0.5];
       c = [x + 14 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
+      const q = this.keep;
+      if (q?.pts) {
+        const [want, side] = this.snug(e, c, Math.min(1, Math.max(0.76, 0.7 * this.zoom)));
+        const now = snap || this.recut;
+        this.recut = false;
+        this.slide += (side - this.slide) * (now ? 1 : 1 - Math.exp(-dt * 2));
+        // back out as soon as somebody's about to be lost; in again only when there's something to be had by it
+        const out = want > this.near;
+        this.closing = !out && (this.closing ? this.near - want > 0.012 : this.near - want > 0.07);
+        if (now) this.near = want;
+        else if (out || this.closing) this.near += (want - this.near) * (1 - Math.exp(-dt * (out ? 2.8 : 1.25)));
+      }
+      // the same shot, smaller, round the ball: he stays where he was on the glass and it all gets bigger
+      const k = this.near;
+      const bx = q ? q.x : tx;
+      const by = q ? q.y : ty;
+      e = [bx + (e[0] - bx) * k, e[1] * k, by + (e[2] - by) * k + this.slide];
+      c = [bx + (c[0] - bx) * k, 0, by + (c[2] - by) * k + this.slide];
     }
+    if (mode > 1) this.recut = true;
     if (this.cine) {
       e = this.cine.e;
       c = this.cine.c;
@@ -1565,6 +1590,46 @@ export class Scene3 {
     const [ox, oy] = this.off;
     if (ox || oy) for (let i = 0; i < 4; i++) (proj[i * 4] += ox * proj[i * 4 + 3]), (proj[i * 4 + 1] += oy * proj[i * 4 + 3]);
     this.vp = mmul(proj, lookAt(ey, this.look, [0, 1, 0]));
+  }
+
+  /** How much nearer to the ball this shot could be taken from (1 not at all, down to `lo`) with everything in `keep` still in
+   *  it, and how many feet to one side to stand to get them all in. The lens points the same way whichever it does, so each
+   *  edge of the glass gives a straight answer. */
+  private snug(e: V3, c: V3, lo: number): [number, number] {
+    const q = this.keep!;
+    const F = norm(sub(c, e));
+    const R = norm(cross(F, [0, 1, 0]));
+    const U = cross(R, F);
+    const E: V3 = [e[0] - q.x, e[1], e[2] - q.y];
+    const gy = 1 / Math.tan(FOV / 2);
+    const gx = (gy * this.H) / this.W;
+    const bf = -dot(E, F);
+    const br = dot(E, R) * gx;
+    const bu = dot(E, U) * gy;
+    let k = lo;
+    // left and right: how far over it has to stand (at least, and at most) goes up and down in a straight line with how near
+    // it is. [at least: base, slope, margin; at most: the same]. The ball's man first, out from under either thumb
+    const S: number[][] = [[0, -br - 0.56 * bf, 0.56, 0, -br + 0.64 * bf, 0.64]];
+    for (const p of q.pts!) {
+      const P: V3 = [p[0] - q.x, p[2], p[1] - q.y];
+      const af = dot(P, F);
+      const ar = dot(P, R) * gx;
+      const au = dot(P, U) * gy;
+      const edge = (a: number, b: number, m: number) => (a - m * af) / Math.max(1e-3, m * bf + b);
+      k = Math.max(k, edge(au, bu, 0.78), edge(-au, -bu, 0.88));
+      S.push([ar - 0.92 * af, -br - 0.92 * bf, 0.92, ar + 0.92 * af, -br + 0.92 * bf, 0.92]);
+    }
+    for (const a of S) for (const b of S) k = Math.max(k, (a[0] - b[3]) / (bf * (a[2] + b[5])));
+    k = Math.min(1, k);
+    let least = -1e9;
+    let most = 1e9;
+    for (const a of S) {
+      least = Math.max(least, a[0] + k * a[1]);
+      most = Math.min(most, a[3] + k * a[4]);
+    }
+    // no more to the side than it has to be; and if they won't all go in, the ball's man will
+    const to = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, 0));
+    return [k, Math.max(k * S[0][1], Math.min(k * S[0][4], to)) / gx];
   }
 
   /** The goal camera's heading round the scorer, t seconds into its swing. */

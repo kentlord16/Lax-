@@ -1698,6 +1698,24 @@ export class Match {
     pv.ok = true;
   }
 
+  /** Who you've got to be able to see: whoever's up with the ball or ahead of it on the side that has it, the net they're
+   *  after once they're near it, and the man you're on. */
+  private inShot(P: RP[], ball: RB) {
+    const s = this.s;
+    const bt = ballTeam(s);
+    const dir = bt === 1 ? -1 : 1;
+    const pts: number[][] = [];
+    for (const p of P) {
+      if (p.gk || p.st === PS.BOX || p.id === s.ball.owner) continue;
+      const d = Math.hypot(p.x - ball.x, p.y - ball.y);
+      const mine = this.me >= 0 && p.id === s.ctrl[0] && d < 45;
+      if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -5 && d < 58)) continue;
+      pts.push([p.x, p.y, 0], [p.x, p.y, 7]);
+    }
+    if (bt >= 0 && ball.x * dir > 25) pts.push([GOAL_X * dir, 4, 6], [GOAL_X * dir, -4, 6], [GOAL_X * dir, 0, 0]);
+    return pts;
+  }
+
   private render(dt: number) {
     const s = this.s;
     const r = this.r;
@@ -1725,6 +1743,15 @@ export class Match {
       const q = tween(this.replay.f, this.replay.pos);
       P = q.P;
       ball = q.ball;
+    }
+    let passTo = -1;
+    if (this.me >= 0 && !this.replay && !s.ps?.live && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
+      // the sim keeps a sticky target each tick; fall back to a fresh pick before its first tick
+      if (s.ptg[0] >= 0) passTo = s.ptg[0];
+      else {
+        const tg = passTarget(s, s.P[s.ctrl[0]], this.lastIn.mx, this.lastIn.my);
+        if (tg) passTo = tg.id;
+      }
     }
     // camera
     let tx = ball.x;
@@ -1794,6 +1821,7 @@ export class Match {
       const m = P[on!] as RP | undefined;
       r.gl.cine = q ? this.cine.go(q.cam, ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt) : null;
     }
+    if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
     r.follow(tx, ty, dt, false, mode, focus);
     if (this.flarePend && this.t >= this.flarePend.at) {
       // light them on the wall behind the scorer as the goal camera sees him, or the end wall in flat view
@@ -1815,15 +1843,6 @@ export class Match {
         const pts = [-14, 14].map((o) => (onEnd ? { x: cx, y: Math.max(-HW + 4, Math.min(HW - 4, cy + o)) } : { x: Math.max(-HL + 8, Math.min(HL - 8, cx + o)), y: cy }));
         this.fx.flare(pts, fp.cols);
       } else this.fx.flare([{ x: fp.end * (HL - 1), y: -17 }, { x: fp.end * (HL - 1), y: 17 }], fp.cols);
-    }
-    let passTo = -1;
-    if (this.me >= 0 && !this.replay && !s.ps?.live && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
-      // the sim keeps a sticky target each tick; fall back to a fresh pick before its first tick
-      if (s.ptg[0] >= 0) passTo = s.ptg[0];
-      else {
-        const tg = passTarget(s, s.P[s.ctrl[0]], this.lastIn.mx, this.lastIn.my);
-        if (tg) passTo = tg.id;
-      }
     }
     const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam };
     if (this.orbit) this.flyRound(v, dt);
