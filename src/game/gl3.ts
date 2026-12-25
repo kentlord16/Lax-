@@ -357,6 +357,8 @@ const PAINTS3: [boolean, boolean][] = [
   [false, false],
 ];
 let paints = -2;
+/** Which of its pictures get looked at, to see there's something in them. */
+const LOOKS = [4, 14, 45, 150, 600];
 /** Does what's drawn there come back the colour it went in? The first of those that does, or 3: none of them, straight onto the glass.
  *  (There are phones that say they can, and then it's all white.) */
 function tryPaint(g: WebGL2RenderingContext): number {
@@ -1140,9 +1142,10 @@ export class GL3 {
   }
 
   /** The first few pictures: is there anything in them? There are phones that say they can do all this, and then it's all one
-   *  colour. (Looked at once, and that's the last of it: asking for a picture back holds everything up.) */
+   *  colour, or it is by the time they've drawn a few dozen of them. (Looked at a handful of times, and that's the last of it:
+   *  asking for a picture back holds everything up.) */
   private check() {
-    if (this.seen < 0 || (++this.seen !== 4 && this.seen !== 14)) return;
+    if (this.seen < 0 || !LOOKS.includes(++this.seen)) return;
     const g = this.g2!;
     const row = new Uint8Array(this.W * 4);
     // (edges, that is: grain and darker corners go over the top of anything)
@@ -1153,7 +1156,8 @@ export class GL3 {
       for (let i = 16; i < row.length; i += 16) if (Math.abs(v(i) - v(i - 16)) > 27) edges++;
     }
     if (edges > 7) {
-      this.seen = -1;
+      this.blank = 0;
+      if (this.seen === LOOKS[LOOKS.length - 1]) this.seen = -1;
       this.canvas.dataset.how = String(this.how);
     } else if (++this.blank > 1) this.worse();
   }

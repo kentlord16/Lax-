@@ -353,29 +353,68 @@
         }
   }
 
-  /** A pretend Android's too slow to walk round: what its picture looks like done each way, then the front page and a game. */
+  /** What's in the picture before the last thing's done to it, what that's been told to do, and what comes out. */
+  const watch = () => {
+    const P = WebGL2RenderingContext.prototype;
+    const draw = P.drawArrays;
+    let n = 0;
+    P.drawArrays = function (m, a, c) {
+      const g = this;
+      const on = g.canvas.id === 'game3d' && c === 3 && !g.getParameter(g.FRAMEBUFFER_BINDING) && [3, 8, 16, 30, 50].includes(++n);
+      if (!on) return draw.call(g, m, a, c);
+      const W = g.drawingBufferWidth;
+      const H = g.drawingBufferHeight;
+      const at = [[0.1, 0.9], [0.5, 0.5], [0.3, 0.3], [0.8, 0.1]].map(([x, y]) => [Math.floor(x * W), Math.floor(y * H)]);
+      const p = g.getParameter(g.CURRENT_PROGRAM);
+      const u = (k) => {
+        const l = g.getUniformLocation(p, k);
+        const v = l && g.getUniform(p, l);
+        return v === null ? '-' : typeof v === 'number' ? +v.toFixed(3) : [...v].map((q) => +q.toFixed(3)).join(',');
+      };
+      const told = ['uBl', 'uDof', 'uExp', 'uLift', 'uGain', 'uCS', 'uFlash', 'uT'].map((k) => k + ' ' + u(k)).join('  ');
+      const fb = g.createFramebuffer();
+      g.bindFramebuffer(g.FRAMEBUFFER, fb);
+      g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0);
+      const fl = g.getFramebufferAttachmentParameter(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === g.FLOAT;
+      const was = at.map(([x, y]) => {
+        const q = fl ? new Float32Array(4) : new Uint8Array(4);
+        g.readPixels(x, y, 1, 1, g.RGBA, fl ? g.FLOAT : g.UNSIGNED_BYTE, q);
+        return [...q].slice(0, 3).map((v) => +(fl ? v : v / 255).toFixed(3)).join(',');
+      });
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+      g.deleteFramebuffer(fb);
+      const e = g.getError();
+      draw.call(g, m, a, c);
+      const is = at.map(([x, y]) => {
+        const q = new Uint8Array(4);
+        g.readPixels(x, y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, q);
+        return [...q].slice(0, 3).join(',');
+      });
+      say('last', n, 'in', was.join(' | '), 'out', is.join(' | '), 'told', told, e ? 'err ' + e : '');
+    };
+  };
+  if (slow > 1) watch();
+
+  /** A pretend Android's too slow to walk round: what its picture looks like early on and later, then the front page and a game. */
   async function plain() {
     if (how < 0) localStorage.removeItem(KEY);
     await until(() => $('.scr.title.up .tap'), 90000);
     const d = $('#game3d').dataset;
     say('title up after', Math.round(performance.now()), 'ms; asked for', how, 'got picture', d.how || 0, 'shadows', d.sh);
     if (how < 0) {
+      await pic('title');
       await facts();
       paint();
-      say('float:', shadows());
-    }
-    await sleep(6000);
-    await pic('title' + (how < 0 ? '' : how));
-    if (how < 3) {
-      sessionStorage.setItem('how', String(how < 0 ? 0 : how + 1));
-      if (how === 2) {
-        const mine = JSON.stringify({ seenIntro: true, made: true, news: 99, cash: 900, name: 'SAM', stats: { games: 12, wins: 8, losses: 4, goals: 40, hits: 80, streak: 2, best: 3 } });
-        localStorage.setItem(KEY, mine);
-        window.addEventListener('pagehide', () => localStorage.setItem(KEY, mine));
-      }
+      await sleep(20000);
+      await pic('title-later');
+      say('picture', d.how || 0);
+      const mine = JSON.stringify({ seenIntro: true, made: true, news: 99, cash: 900, name: 'SAM', stats: { games: 12, wins: 8, losses: 4, goals: 40, hits: 80, streak: 2, best: 3 } });
+      localStorage.setItem(KEY, mine);
+      window.addEventListener('pagehide', () => localStorage.setItem(KEY, mine));
+      sessionStorage.setItem('how', '0');
       return void location.reload();
     }
-    // (the last of them goes on to the front page and a game, to see it move)
+    // (and again as somebody who's played before: on to the front page and a game, to see it move)
     $('.scr.title').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await until(() => $('.tiles') || $('.over'), 90000);
     await sleep(4000);
