@@ -2,6 +2,8 @@
 // your shots leave behind them, what goes off when you score, and what the scorer does about it.
 import { CELLYS, cellyById } from '../data/cellys';
 import { GEAR, Gear, GearKind, KINDS, KIND_NAME, blastById } from '../data/gear';
+import { TOP } from '../data/looks';
+import { TEAMS } from '../data/teams';
 import { audio } from '../game/audio';
 import { PARTY_CUTS } from '../party';
 import { REWARDS } from '../pass';
@@ -30,6 +32,10 @@ let tab: Tab = 'cut';
 export function whence(g: Gear): [string, string] {
   if (g.from === 'pass') return [`TIER ${REWARDS.findIndex((r) => r.k === g.k && 'id' in r && r.id === g.id) + 1}`, 'Comes with the Street Pass this month.'];
   if (g.from === 'party') return [`${PARTY_CUTS.find((c) => String(c.cut) === g.id)?.n ?? ''} PARTY WINS`, `BLOCK PARTY wins, all told. You have ${save.party?.wins ?? 0}.`];
+  if (g.from === 'ring') {
+    const t = TEAMS[+g.id - TOP.RING];
+    return ['THE RINGER', `${t.name} give you theirs once you’re a REGULAR.`];
+  }
   if (g.from === 'king') return ['BEAT THE KINGS', 'Take the Rooftop Kings’ block on the map and the crown is yours.'];
   return ['GEAR BAG', 'Turns up in gear bags: your 1st, 4th and 8th win of the day.'];
 }

@@ -294,6 +294,8 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   if (s.gritT[p.team] > 0) q += 0.22;
   if (s.gritT[1 - p.team] > 0) q -= 0.05;
   q += s.cfg.shotBias[p.team];
+  // nobody's legs last for ever: the longer overtime goes on, the more goes in
+  if (s.q > 4) q += 0.06 * Math.min(3, s.q - 4);
   const M = s.cfg.mods;
   if (M) q += M[p.team].acc - M[1 - p.team].gk;
   q *= 0.22 + 0.78 * angF;

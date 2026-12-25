@@ -3044,6 +3044,15 @@ export class Scene3 {
     pal(Z.WEAR2, top.id === 'lid' || top.id === 'bare' ? '#17181c' : top.id === 'crown' ? GOLD : trim);
     pal(Z.LENS, top.id === 'crown' && L.eyes !== 1 ? kit.c1 : '#0b0c10');
     if (top.id === 'crown') pal(Z.CAGE, '#f4bd32');
+    if (top.own) {
+      const o1 = top.own;
+      const own = (z: number, v?: string) => v && pal(z, v === 'c1' ? kit.c1 : v === 'c2' ? kit.c2 : v);
+      own(Z.WEAR1, o1.cloth);
+      own(Z.WEAR2, o1.trim);
+      own(Z.HELM, o1.shell);
+      own(Z.CAGE, o1.metal);
+      own(Z.PAD, o1.pad);
+    }
     // everybody's twig is his own: silver, black or team shaft, white or dark mesh
     const gk = gkTile;
     const gear = team === 0 && !gk && this.head.hc ? this.head : null;
@@ -3075,7 +3084,7 @@ export class Scene3 {
     set(5, m ? m.open : 0, m ? m.blink : 0, m ? m.gx : 0, m ? m.gy : 0);
     set(6, beard.dark, cut.dark[0], cut.dark[1], m ? m.mad : 0.25);
     // (every third man chews a gumshield in his crew's colour; every ninth has lost a tooth)
-    set(7, L.paint, n % 3 === 0 ? (lum3(c2) > 0.55 ? 2 : 1) : n % 9 === 4 ? -1 : 0, top.pat ?? (L.eyes === 2 ? 1 : 0), top.id === 'lid' ? 0.45 : top.id === 'bucket' ? 0.5 : top.mesh ? 0.32 : 0);
+    set(7, L.paint, n % 3 === 0 ? (lum3(c2) > 0.55 ? 2 : 1) : n % 9 === 4 ? -1 : 0, top.pat ?? (L.eyes === 2 ? 1 : 0), top.id === 'lid' ? 0.45 : top.id === 'bucket' || top.id === 'straw' || top.id === 'binlid' || top.id === 'fedora' ? 0.5 : top.mesh ? 0.32 : 0);
   }
 
   /** Put his meshes on the list: body, stick, his head and whatever's on it. */

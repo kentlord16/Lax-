@@ -16,7 +16,7 @@ import type { Card } from '../school';
 import type { RapidHud } from './rapidhud';
 import type { GradeHud } from './gradehud';
 import type { Dare, Dares } from '../dares';
-import type { Job } from '../turf';
+import type { Chore } from './match';
 import { GL3, sharedGL } from './gl3';
 import { getCrew, peekCrew } from './crew3';
 import { getModels, peekModels } from './models';
@@ -265,7 +265,7 @@ export class Renderer {
   dares: Dares | null = null;
   dareAt: { t: number; k: 'new' | 'up' | 'won' | 'lost'; d: Dare } | null = null;
   /** The block's third star, when it last moved. */
-  jobAt: { t: number; k: 'up' | 'won' | 'lost'; n: number; j: Job } | null = null;
+  jobAt: { t: number; k: 'up' | 'won' | 'lost'; n: number; j: Chore } | null = null;
   /** School: no scoreboard, map or clocks; the lesson card instead. */
   lesson: Card | null = null;
   /** RAPID FIRE: its own points and its own clock. */
@@ -2026,7 +2026,7 @@ export class Renderer {
     const j = at.j;
     const won = at.k === 'won';
     const e = 1 - (1 - Math.min(1, age * 5, (life - age) * 5)) ** 2;
-    const txt = won ? j.text : at.k === 'lost' ? `${j.need ? `${at.n} ${j.tag}` : j.tag}: STAR GONE` : j.need ? `${j.tag}  ${at.n}/${j.need}` : j.tag;
+    const txt = won ? j.text : j.swing ? `${j.tag}  ${at.n > 0 ? '+' : ''}${at.n}` : at.k === 'lost' ? `${j.need ? `${at.n} ${j.tag}` : j.tag}: STAR GONE` : j.need ? `${j.tag}  ${at.n}/${j.need}` : j.tag;
     g.save();
     g.font = `${Math.round((won ? 15 : 13) * ui)}px ${FONT}`;
     const w = g.measureText(txt).width + 44 * ui;
@@ -2043,7 +2043,7 @@ export class Renderer {
     g.fillStyle = won ? '#14151a' : at.k === 'lost' ? '#ffb3a5' : '#fff';
     g.fillText(txt, 10 * ui, 1 * ui);
     // the star itself, filling up as it goes
-    const f = won ? 1 : j.hold ? 0 : j.need ? Math.min(1, at.n / j.need) : 0;
+    const f = won || (j.swing && at.n >= j.need) ? 1 : j.hold || j.swing ? 0 : j.need ? Math.min(1, at.n / j.need) : 0;
     const sx = -w / 2 + 14 * ui;
     const r = (won ? 9 : 7) * ui;
     const star = () => {

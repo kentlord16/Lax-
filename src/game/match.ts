@@ -12,7 +12,6 @@ import type { Teacher } from '../school';
 import type { Rapid } from '../rapid';
 import type { DareNews, Dares } from '../dares';
 import { Grade, type GradeNews, type Mark } from '../grade';
-import { JOBS } from '../turf';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
@@ -70,6 +69,21 @@ export interface MatchResult {
   grade?: { at: number; v: number; up: [Mark, number][]; down: [Mark, number][] };
 }
 
+/** A job for the night, how it reads, and how far along it is. */
+export interface Chore {
+  text: string;
+  /** Short enough for the glass. */
+  tag: string;
+  need: number;
+  /** Kept to, not got to: only settled at the horn. */
+  hold?: boolean;
+  /** Up and down all night, and settled at the horn as well. */
+  swing?: boolean;
+  /** It's been done before tonight. */
+  had?: boolean;
+  n: (s: S, x: Feats) => number;
+}
+
 export interface MatchOpts {
   canvas: HTMLCanvasElement;
   teams: [TeamDef, TeamDef];
@@ -121,8 +135,10 @@ export interface MatchOpts {
   dares?: Dares;
   /** Which of them is you, and how many career goals he'd had before tonight. */
   you?: { i: number; g: number };
-  /** THE CIRCUIT: whose block, and whether its third star's already yours. */
-  job?: { i: number; had: boolean };
+  /** Something to get done besides winning: a block's third star, or what a captain who rang you wants. */
+  job?: Chore;
+  /** THE RINGER: the letter he wants to see, as a place in LETTERS. */
+  want?: number;
   /** A lesson instead of a game: the first-minute drills, or a page of the Playbook. */
   school?: Teacher;
   /** RAPID FIRE instead of a game: a minute of chances, and what there is to beat. */
@@ -307,7 +323,7 @@ export class Match {
     this.r.tips = !!o.tips;
     if (o.cfg.one !== undefined && this.me === 0) {
       this.grade = new Grade(o.cfg.one, o.cfg.qLen * 4);
-      this.r.grade = new GradeHud(this.grade);
+      this.r.grade = new GradeHud(this.grade, o.want);
     }
     this.r.dares = o.dares || null;
     if (o.run) {
@@ -1092,29 +1108,28 @@ export class Match {
 
   /** For the pause menu: the third star, and how far along it is. */
   get job(): { text: string; at: string; done: boolean } | null {
-    if (!this.o.job) return null;
-    const j = JOBS[this.o.job.i];
-    const n = Math.max(0, this.jobN);
-    const done = this.o.job.had || (!j.hold && n >= j.need);
-    return { text: j.text, at: done ? 'DONE' : j.hold ? (n > j.need ? 'GONE' : j.need ? `${n} SO FAR` : 'STILL ON') : `${n}/${j.need}`, done };
+    const j = this.o.job;
+    if (!j) return null;
+    const n = this.jobN ?? 0;
+    const done = !!j.had || (!j.hold && !j.swing && n >= j.need);
+    return { text: j.text, at: done ? 'DONE' : j.swing ? (n > 0 ? `+${n}` : `${n}`) : j.hold ? (n > j.need ? 'GONE' : j.need ? `${n} SO FAR` : 'STILL ON') : `${n}/${j.need}`, done };
   }
-  /** The block's third star: where it's got to, whenever that moves. */
-  private jobN = -1;
+  /** That job: where it's got to, whenever it moves. */
+  private jobN: number | null = null;
   private jobbed() {
-    const { i, had } = this.o.job!;
-    const j = JOBS[i];
-    const s = this.s;
-    const n = j.n({ score: [s.score[0], s.score[1]], won: false, hits: s.ts[0].hits, ta: s.ts[0].ta, top: Math.max(0, ...s.stats.slice(0, 6).map((p) => p.g)), x: this.feats });
+    const j = this.o.job!;
+    const n = j.n(this.s, this.feats);
     const was = this.jobN;
     if (n === was) return;
     this.jobN = n;
-    if (had || (was < 0 && n === 0)) return;
+    if (j.had || (was === null && n === 0)) return;
     const r = this.r;
     const at = (k: 'up' | 'won' | 'lost') => (r.jobAt = { t: this.t, k, n, j });
-    if (j.hold) {
-      if (was > j.need) return;
+    if (j.swing) at('up');
+    else if (j.hold) {
+      if ((was ?? 0) > j.need) return;
       at(n > j.need ? 'lost' : 'up');
-    } else if (was >= j.need) return;
+    } else if ((was ?? 0) >= j.need) return;
     else if (n >= j.need) {
       at('won');
       this.o.audio.play('grit', { vol: 0.8, rate: 1.25 });

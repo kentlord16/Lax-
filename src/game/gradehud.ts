@@ -12,7 +12,14 @@ export class GradeHud {
   private turned = -9;
   private way = 0;
 
-  constructor(readonly g: Grade) {}
+  /** When it first got as far as somebody wanted it to. */
+  private met = -1;
+
+  /** `want`: the letter somebody's told you they want to see, as a place in LETTERS. */
+  constructor(
+    readonly g: Grade,
+    private readonly want = -1,
+  ) {}
 
   add(n: GradeNews, t: number) {
     if (n.turn) {
@@ -23,6 +30,42 @@ export class GradeHud {
     if (!text) return;
     this.rows.unshift({ text, up: n.n > 0, t });
     if (this.rows.length > 3) this.rows.pop();
+  }
+
+  /** What he wants, under it: it goes green when you're there (and back again if you slip). */
+  private wants(c: CanvasRenderingContext2D, x: number, y: number, ui: number, t: number, k: number, ok: boolean) {
+    if (!ok) this.met = -1;
+    else if (this.met < 0) this.met = t;
+    const pop = ok ? Math.max(0, 1 - (t - this.met) * 2.4) ** 2 : 0;
+    const L = LETTERS[this.want].replace('-', '–');
+    c.save();
+    c.globalAlpha = k;
+    c.translate(x, y);
+    c.scale(1 + pop * 0.5, 1 + pop * 0.5);
+    c.font = `${Math.round(9.5 * ui)}px ${FONT}`;
+    const text = ok ? L : `WANTS ${L}`;
+    const tw = c.measureText(text).width;
+    const w = tw + (ok ? 21 : 10) * ui;
+    const h = 14 * ui;
+    c.fillStyle = ok ? '#2bd65b' : 'rgba(12,13,16,0.74)';
+    c.beginPath();
+    c.roundRect(-w / 2, -h / 2, w, h, 4 * ui);
+    c.fill();
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillStyle = ok ? '#06270f' : '#e8eaef';
+    c.fillText(text, -w / 2 + 5 * ui, 0.6 * ui);
+    if (ok) {
+      c.strokeStyle = '#06270f';
+      c.lineWidth = 1.8 * ui;
+      c.beginPath();
+      const q = w / 2 - 9 * ui;
+      c.moveTo(q - 3.2 * ui, 0);
+      c.lineTo(q - 0.8 * ui, 2.6 * ui);
+      c.lineTo(q + 3.8 * ui, -3 * ui);
+      c.stroke();
+    }
+    c.restore();
   }
 
   /** `x`, `y`: its top corner, on the side the map's on. `flip`: that's the right. */
@@ -100,5 +143,6 @@ export class GradeHud {
     c.fillStyle = col;
     c.fillRect(-bw / 2, h / 2 - 9 * ui, bw * this.bar, 3.5 * ui);
     c.restore();
+    if (this.want >= 0) this.wants(c, x + w / 2, y + h + 10 * ui, ui, t, k, at >= this.want);
   }
 }

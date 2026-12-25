@@ -36,7 +36,7 @@ with `W=960 H=540` in front.
 **Subtitle** (30 max): Street sports with no brakes
 
 **Promotional text** (170 max; can be changed any time without a new version): Win and you keep the floor. Lose and somebody
-else has next. New today: real weather on every floor, and ten captains who won't shut up about it.
+else has next. New: be one man, get graded on every play, and pick up when another crew calls.
 
 **Keywords** (100 max): `lacrosse,lax,street,arcade,sports,hockey,goal,crew,pickup,league,shootout,3v3,offline,draft,indoor`
 (the words in the name and subtitle count already, so there's no need to spend these on them)
@@ -57,6 +57,9 @@ else has next. New today: real weather on every floor, and ten captains who won'
 >
 > TAKE THE CITY. Ten crews on ten blocks, from a chain-link lot to a neon rooftop. Beat them on their own floor, take the
 > block and one of their men with you, and hold on to it when they come back for it.
+>
+> YOUR PHONE'S RINGING. A crew's a man short tonight and they want you. Wear their colours, run just your own man, and earn a
+> grade. Turn up enough and they'll give you their hat and lend you their captain.
 >
 > LEAVE YOUR FEET. Dive over the crease, finish an alley-oop, sit a man down with a dodge, put one behind your back. String
 > moves together, build GRIT and turn it loose. Eighteen moves in the Playbook, each one shown live and then it's your go.
@@ -128,8 +131,9 @@ Winner Stays and the stickers. In a browser, or without the plugin, none of that
 | `rep` | REP | never |
 
 All five are whole numbers, the biggest on top. For the daily two pick a recurring one, a day long, starting at midnight where most
-of your players live. The stickers, all forty-one, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
-the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (855 of the 1,000 allowed).
+of your players live. The stickers, all forty-five, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
+the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (950 of the 1,000 allowed, so there's
+room for one or two more).
 
 **iPhone**: `npm i @bavrk/capacitor-game-center` (MIT; iOS 15 and up; as of December 2026 it's small and new, so read it through first,
 and it wants Capacitor 7 or 8: put `@8` after every `@capacitor/...` you install until it's caught up with 9). Then:

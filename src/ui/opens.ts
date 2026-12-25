@@ -13,13 +13,14 @@ import { partyScreen } from './party';
 import { passScreen } from './pass';
 import { perkPic } from './perkpic';
 import { rapidScreen } from './rapid';
+import { ringerScreen } from './ringer';
 
 const GO: Record<OpenId, () => void> = {
   circuit: () => sting(() => circuitScreen(), '#2f7dff'),
   rapid: () => sting(rapidScreen, '#ff4a3a'),
   pass: () => passScreen(mainMenu),
   league: () => leagueScreen(),
-  ring: () => mainMenu(),
+  ring: () => sting(ringerScreen, '#38d6ff'),
   clutch: () => clutchScreen(),
   party: () => partyScreen(),
   cup: () => cupScreen(),

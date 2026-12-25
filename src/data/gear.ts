@@ -3,6 +3,7 @@
 // Pass and BLOCK PARTY; nothing here is ever for sale.
 import { CUT_NAMES } from '../game/crew3';
 import { EYEWEAR, PAINTS, TOP, TOPS } from './looks';
+import { TEAMS } from './teams';
 
 export interface Trail {
   id: string;
@@ -117,7 +118,7 @@ export interface Gear {
   name: string;
   r: Rar;
   /** Where it comes from. */
-  from: 'free' | 'bag' | 'pass' | 'party' | 'king';
+  from: 'free' | 'bag' | 'pass' | 'party' | 'king' | 'ring';
 }
 
 export const KIND_NAME: Record<GearKind, string> = { cut: 'JERSEY', top: 'HEADWEAR', face: 'FACE', lid: 'HELMET PAINT', head: 'STICK', ball: 'BALL', trail: 'SHOT TRAIL', blast: 'GOAL BLAST' };
@@ -143,6 +144,9 @@ export const GEAR: Gear[] = [
   ...g('top', 'bag', 1, [TOP.BEANIE, TOP.RAG].map(String), on),
   ...g('top', 'bag', 2, [String(TOP.BUCKET)], on),
   ...g('top', 'king', 3, [String(TOP.CROWN)], on),
+  // one from each crew you've stood in for enough (THE RINGER), in the order of the crews
+  ...g('top', 'ring', 2, TEAMS.slice(0, 7).map((_, i) => String(TOP.RING + i)), on),
+  ...g('top', 'ring', 3, TEAMS.slice(7).map((_, i) => String(TOP.RING + 7 + i)), on),
   ...g('face', 'free', 0, ['e0', 'p1'], fn),
   ...g('face', 'bag', 1, ['e1', 'p2', 'p6'], fn),
   ...g('face', 'bag', 2, ['e2', 'p3', 'p5'], fn),
@@ -172,4 +176,6 @@ export const GEAR: Gear[] = [
   ...g('blast', 'bag', 2, ['cash', 'bolt', 'blaze'], xn),
   ...g('blast', 'bag', 3, ['works', 'nova'], xn),
 ];
+/** What a crew hands you once you're one of theirs. */
+export const ringTop = (crew: string) => TOP.RING + TEAMS.findIndex((t) => t.id === crew);
 export const gearOf = (k: GearKind, id: string) => GEAR.find((x) => x.k === k && x.id === id);

@@ -749,7 +749,7 @@ def pack(work, out):
     import gzip, io
     meta = {'order': BONES, 'bones': rest_bones(skater.joints()), 'bonesGk': rest_bones(skater.joints(True)), 'meshes': [], 'maps': []}
     blob, pics = b'', b''
-    for kind in ('sk', 'gk', 'x', 'h0', 'h1', 'h2', 'h3'):
+    for kind in ('sk', 'gk', 'x', 'h0', 'h1', 'h2', 'h3', 'h4'):
         if not os.path.exists(f'{work}/mesh_{kind}.npz'): continue
         d = np.load(f'{work}/mesh_{kind}.npz')
         for k in [q[:-2] for q in d.files if q.endswith('_v')]:

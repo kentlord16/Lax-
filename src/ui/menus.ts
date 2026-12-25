@@ -38,6 +38,7 @@ import { applySettings, goFull, settingsScreen } from './settings';
 import { newsCard, newsDue } from './news';
 import { LOOK_PAY, OPENS, type Open, type OpenId, dueOpen, isOpen, nextOpen, unseen } from '../opens';
 import { openCard, shutCard, visit } from './opens';
+import { phone } from './ringer';
 import { faceOf, helloFrom } from './says';
 import { roughest } from './sky';
 import { SKIES, skyName } from '../weather';
@@ -132,6 +133,7 @@ export function mainMenu(floor?: Arena) {
   const row = h('div', { class: 'tiles' });
   const pass = h('div', { class: 'slot' });
   const party = h('div', { class: 'slot' });
+  const ring = h('div', { class: 'hring' });
   const has = (id: OpenId) => isOpen(save.modes, id);
   /** Everything that's open, and the one that's next. `just` has only now arrived. */
   const fill = (just?: OpenId) => {
@@ -168,6 +170,8 @@ export function mainMenu(floor?: Arena) {
     row.replaceChildren(...els);
     pass.replaceChildren(...(has('pass') ? [passStrip(() => visit('pass'))] : []));
     party.replaceChildren(...(has('party') ? [partyCard(() => visit('party'))] : []));
+    ring.replaceChildren(...(has('ring') ? [phone(() => visit('ring'), unseen(save.modes, 'ring'))] : []));
+    if (just === 'ring') ring.firstElementChild?.classList.add('just');
     if (just === 'pass') pass.firstElementChild?.classList.add('just');
     if (just === 'party') party.firstElementChild?.classList.add('just');
   };
@@ -220,6 +224,7 @@ export function mainMenu(floor?: Arena) {
           save.league?.belt === 'mine' ? h('small', { class: 'hbelt' }, `HAS THE ${DIVS[beltOf(save.league).div]} BELT`) : null,
           h('small', null, save.made ? `${overall(star)} OVR · ${careerOf(star).g} GOAL${careerOf(star).g === 1 ? '' : 'S'}` : 'IS THIS YOU? ✎'),
         ),
+        ring,
       ),
       h(
         'div',

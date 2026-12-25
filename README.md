@@ -14,6 +14,8 @@ loud, and a little mean.
 - **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block
   and one of their men with you; three stars to win on every block, a cut of the takings every day, and a crew
   that wants theirs back every night
+- **The Ringer**: your phone rings. A crew's a man short and wants you for the night: their colours, just you, and three stars to
+  earn. Do right by them and they'll give you their hat, then lend you their captain, then never forget it
 - **Block Party**: two daft house rules a night (moon boots, a beach ball, enormous heads...), the same for everyone
 - **Quick Game** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
   rules, **3 ON 3** (three runners a side, gold balls worth two) or a **SHOOTOUT** (penalty shots in turn,
@@ -26,7 +28,10 @@ loud, and a little mean.
   a penalty shot to win it, killing a 5-on-3...), three stars each for how you pull them off
 
 They don't all shout at once: somebody new gets a run, a quick game, his crew and his friends, and the rest opens up one
-at a time over the first eight games.
+at a time over the first nine games.
+
+**The whole crew, or just you**: run all five the way you'd expect, or be your own captain and nobody else. Get open, call for it, do
+your bit at the other end, and watch your grade move with everything you do.
 
 **Getting into it**
 
@@ -38,7 +43,7 @@ at a time over the first eight games.
 - **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
   dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
 - **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass**, **The Drop** every four hours,
-  forty-one **stickers** to earn. All of it by playing: nothing's for sale
+  forty-five **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
 - **Your goals as videos**: pick one, pick how it's cut, send it
 
 **On the floor**
@@ -139,10 +144,10 @@ Listing copy, icon, screenshots, the preview film and a pre-submission checklist
 src/sim/      the game itself: pure state + step(), no DOM. Rules, physics, CPU brains.
 src/game/     presentation: WebGL and canvas renderers, effects, synth audio, input, match loop, clips, netcode
 src/ui/       menus (plain DOM), one screen a file
-src/data/     the ten crews, looks, gear, celebrations, stickers
+src/data/     the ten crews, what they text you, looks, gear, celebrations, stickers
 src/store.ts  save data and everything that pays
-src/*.ts      the rules of each mode, pure and tested: run, rapid, turf (the Circuit), party, league, cup, clutch, pass, drop,
-              bag, level, career, dares, trophies, moves (the Playbook), coach, school, weather, talk, opens...
+src/*.ts      the rules of each mode, pure and tested: run, rapid, turf (the Circuit), ringer, party, league, cup, clutch, pass,
+              drop, bag, level, career, grade, dares, trophies, moves (the Playbook), coach, school, weather, talk, opens...
 src/ads.ts    ad placements (see ADS.md)
 tools/blender/  the Blender scripts that make everything in public/models
 server/       online lobby + relay (Node, ws)

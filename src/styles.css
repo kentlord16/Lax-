@@ -1796,6 +1796,7 @@ input[type='color'] {
   animation: fade 0.3s 0.4s backwards;
 }
 .versus .stakes span.bet {
+  margin: 0;
   background: var(--g);
   color: #06140a;
 }
@@ -7693,9 +7694,21 @@ video.reel {
 }
 
 .pjob {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0 22px;
   margin: 8px 0 0;
   padding-top: 6px;
   border-top: 2px solid var(--line);
+}
+/* (a short screen: the score goes up beside the heading) */
+@media (max-height: 460px) {
+  .modal .pcard {
+    margin: -38px 0 8px;
+  }
+  .modal .pcard .pscore {
+    margin-bottom: 4px;
+  }
 }
 .pjob b {
   margin-left: auto;
@@ -12567,9 +12580,9 @@ button.plate:active {
 .versus .vwho {
   position: absolute;
   z-index: 4;
-  left: calc(16px + var(--sal));
-  top: calc(9px + var(--sat));
-  transform: skewX(-10deg);
+  left: 50%;
+  top: 50.5%;
+  transform: translateX(-50%) skewX(-10deg);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -12577,6 +12590,10 @@ button.plate:active {
   background: rgba(8, 9, 12, 0.9);
   border-left: 4px solid var(--y);
   animation: fade 0.3s 0.5s backwards;
+}
+/* (it goes under the VS, which makes room for it) */
+.versus.who .mid {
+  top: 33%;
 }
 .vwho small {
   font-family: var(--head);
@@ -12692,12 +12709,6 @@ button.plate:active {
   .grstamp .grl {
     font-size: 50px;
   }
-  .vwho small {
-    display: none;
-  }
-  .versus .vwho {
-    padding-left: 6px;
-  }
   .vwho .seg button {
     padding: 0 9px;
     font-size: 12.5px;
@@ -12711,6 +12722,1018 @@ button.plate:active {
     padding: 10px 24px 13px;
   }
   .grwhy > div > div {
+    font-size: 14px;
+  }
+}
+
+/* ------------------------------------------------ THE RINGER: your phone, who's on it, and how much they trust you */
+.scr.live.rgx {
+  background:
+    linear-gradient(90deg, rgba(9, 10, 13, 0.9) 0%, rgba(9, 10, 13, 0.6) 30%, transparent 44%, transparent 60%, rgba(9, 10, 13, 0.8) 100%),
+    linear-gradient(180deg, rgba(9, 10, 13, 0.6) 0%, transparent 24%, transparent 58%, rgba(9, 10, 13, 0.92) 100%);
+}
+.rgbk {
+  display: flex;
+  gap: 13px;
+  margin-left: auto;
+  font-family: var(--head);
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  color: #a4a9b4;
+}
+.rgbk b {
+  font-weight: 400;
+  font-size: 17px;
+  color: #fff;
+  margin-right: 5px;
+}
+.rgbk + .cash {
+  margin-left: 14px;
+}
+.rgmid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(250px, 37%) 1fr minmax(212px, 28%);
+  gap: 12px;
+}
+.rgphone {
+  position: relative;
+  align-self: center;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #0b0c10;
+  border: 3px solid #2d3038;
+  border-radius: 20px;
+  padding: 4px 7px 7px;
+  box-shadow:
+    0 0 0 2px #07080a,
+    9px 10px 0 rgba(0, 0, 0, 0.45);
+  animation: rgphone 0.42s cubic-bezier(0.2, 1.1, 0.4, 1) backwards;
+}
+@keyframes rgphone {
+  from {
+    opacity: 0;
+    transform: translateY(40px) rotate(-4deg);
+  }
+}
+.rgbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 17px;
+  padding: 0 7px;
+  font: 600 10.5px/1 system-ui, sans-serif;
+  color: #dfe2e9;
+}
+.rgbar .notch {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 58px;
+  height: 11px;
+  margin-left: -29px;
+  border-radius: 8px;
+  background: #1d1f26;
+}
+.rgbar .sig {
+  margin-left: auto;
+  width: 13px;
+  height: 9px;
+  background: linear-gradient(90deg, #dfe2e9 0 2px, transparent 0 4px, #dfe2e9 0 6px, transparent 0 8px, #dfe2e9 0 10px, transparent 0);
+  clip-path: polygon(0 70%, 16% 70%, 16% 100%, 0 100%, 0 70%, 30% 40%, 46% 40%, 46% 100%, 30% 100%, 30% 40%, 62% 0, 78% 0, 78% 100%, 62% 100%, 62% 0);
+}
+.rgbar .bat {
+  width: 17px;
+  height: 9px;
+  border: 1.5px solid #dfe2e9;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--g) 62%, transparent 0) content-box;
+  padding: 1px;
+}
+.rglist {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rglist::-webkit-scrollbar {
+  display: none;
+}
+.rgcall {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 9px 6px 7px;
+  border: 0;
+  border-radius: 12px;
+  background: #1a1c22;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s;
+}
+.rgcall.on {
+  align-items: flex-start;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--c1) 78%, #14151a), color-mix(in srgb, var(--c1) 34%, #14151a));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c1) 60%, #fff);
+}
+.rgcall .rgface {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--c1);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+.rgcall.on .rgface {
+  width: 52px;
+  height: 52px;
+  animation: rgring 1.5s ease-out infinite;
+}
+@keyframes rgring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(43, 214, 91, 0.85);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 13px rgba(43, 214, 91, 0);
+  }
+}
+.rgcall small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--head);
+  font-size: 11.5px;
+  letter-spacing: 0.6px;
+  color: #c3c7d1;
+}
+.rgcall.on small {
+  color: #fff;
+  font-size: 12.5px;
+}
+.rgcall small em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 9.5px;
+  padding: 1px 5px 0;
+  color: #06270f;
+  background: var(--g);
+  border-radius: 3px;
+}
+.rgcall p {
+  margin: 1px 0 0;
+  font: 600 12px/1.25 system-ui, sans-serif;
+  color: #dfe2e9;
+}
+.rgcall:not(.on) p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  color: #9a9ea8;
+}
+.rgcall.on p {
+  width: fit-content;
+  margin-top: 4px;
+  padding: 4px 9px 5px;
+  border-radius: 3px 12px 12px 12px;
+  background: #fff;
+  color: #14151a;
+  animation: rgmsg 0.24s backwards;
+}
+.rgcall.on p.ask {
+  border-radius: 12px;
+  animation-delay: 0.22s;
+}
+@keyframes rgmsg {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.94);
+  }
+}
+.rgswap {
+  flex: none;
+  margin-top: 6px;
+}
+.rgswap:empty {
+  display: none;
+}
+.rgswap .btn {
+  width: 100%;
+  min-height: 30px;
+  padding: 3px 10px;
+  margin: 0;
+  font-size: 12.5px;
+  border-radius: 10px;
+  transform: none;
+}
+.rgswap .btn > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transform: none;
+}
+.rgswap .btn small {
+  margin: 0;
+}
+.rgside {
+  align-self: center;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 1.9vh, 16px);
+  padding: 7px 12px 10px;
+  background: rgba(13, 14, 18, 0.86);
+  border-left: 5px solid var(--c1);
+}
+.rgside::-webkit-scrollbar {
+  display: none;
+}
+.rghead small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  font-family: var(--head);
+  font-size: 11px;
+  letter-spacing: 0.9px;
+  color: #a4a9b4;
+}
+.rghead h2 {
+  margin: 1px 0 0;
+  font: italic 400 clamp(21px, 7.4vh, 40px) / 1 var(--head);
+}
+.rghead h2.long {
+  font-size: clamp(18px, 6vh, 33px);
+}
+.rgrank {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-family: var(--head);
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  color: #a4a9b4;
+}
+.rgrank b {
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--y);
+}
+.rgrank b.up {
+  animation: pop 0.5s;
+}
+.rgtrust .bar {
+  height: 7px;
+  margin: 3px 0 0;
+}
+.rgtrust .bar i {
+  background: linear-gradient(90deg, var(--c1), color-mix(in srgb, var(--c1) 45%, #fff));
+  transition: width 0.5s cubic-bezier(0.3, 0.8, 0.4, 1);
+}
+.rgnext {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+.rgnext:empty {
+  display: none;
+}
+.rgnext .gkit {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.rgnext small,
+.rgnext b {
+  font-family: var(--head);
+  font-weight: 400;
+  letter-spacing: 0.4px;
+}
+.rgnext small {
+  flex: none;
+  font-size: 11px;
+  color: #a4a9b4;
+}
+.rgnext b {
+  font-size: 12px;
+  line-height: 1.15;
+}
+.rgasks > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 0 3px;
+  font-family: var(--head);
+  font-size: 12.5px;
+  line-height: 1.1;
+  letter-spacing: 0.2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.rgasks span {
+  flex: 1;
+}
+.rgasks b {
+  font-weight: 400;
+  color: var(--g);
+}
+.rgst {
+  flex: none;
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+.rgst svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #ffcf33;
+}
+.rgside .btn.big {
+  flex: none;
+  width: 100%;
+  margin: 0;
+}
+.rgside .btn.big > span {
+  display: block;
+  line-height: 1.05;
+}
+.rgside .btn.big small {
+  display: block;
+  margin: 2px 0 0;
+}
+.rgsay {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #c9ccd8;
+}
+.rgsteps > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 0;
+  opacity: 0.5;
+}
+.rgsteps > .on,
+.rgsteps > .next {
+  opacity: 1;
+}
+.rgsteps i {
+  flex: none;
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font: 400 11px/1 var(--head);
+  background: #2a2d35;
+}
+.rgsteps .on i {
+  color: #06270f;
+  background: var(--g);
+}
+.rgsteps .next i {
+  color: #14151a;
+  background: var(--y);
+}
+.rgsteps b,
+.rgsteps small {
+  display: block;
+  font-family: var(--head);
+  font-weight: 400;
+}
+.rgsteps b {
+  font-size: 13px;
+  line-height: 1.1;
+}
+.rgsteps small {
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: #a4a9b4;
+}
+.rgfav {
+  display: grid;
+  gap: 7px;
+}
+.rgfav .row {
+  display: flex;
+  gap: 7px;
+}
+.rgfav .btn {
+  margin: 0;
+  flex: 1;
+}
+/* everybody who's got your number, and everybody who hasn't yet */
+.rgbook {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+  width: min(100%, 700px);
+  margin: 7px auto 0;
+}
+.rgman {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.rgman .rgmug,
+.rgman .rgq {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--c1);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+}
+.rgman .rgq {
+  display: grid;
+  place-items: center;
+  font: italic 400 18px/1 var(--head);
+  color: #5a5f6b;
+  background: #14161b;
+  border-color: #2a2d35;
+}
+.rgman.on .rgmug,
+.rgman.on .rgq {
+  border-color: var(--y);
+  transform: translateY(-3px);
+}
+.rgman > span {
+  display: flex;
+  gap: 2px;
+}
+.rgman > span i {
+  width: 7px;
+  height: 4px;
+  transform: skewX(-18deg);
+  background: rgba(255, 255, 255, 0.2);
+}
+.rgman > span i.on {
+  background: var(--y);
+}
+.rgman.shut > span {
+  visibility: hidden;
+}
+.rgman.owes::after,
+.rgman.in::after {
+  content: '!';
+  position: absolute;
+  right: calc(50% - 23px);
+  top: -4px;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font: 400 11px/1 var(--head);
+  color: #06270f;
+  background: var(--g);
+}
+.rgman.in::after {
+  content: '✔';
+  font-size: 9px;
+}
+/* the phone on the home screen */
+.hring {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  top: 7%;
+}
+.hphone {
+  position: relative;
+  width: 86px;
+  height: 142px;
+  padding: 4px;
+  border: 0;
+  border-radius: 17px;
+  background: #0b0c10;
+  box-shadow:
+    0 0 0 2px #31343d,
+    7px 8px 0 rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+  transform: rotate(7deg);
+}
+.hphone.just {
+  animation: modeland 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+.hpin {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 11px 4px 6px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: linear-gradient(175deg, color-mix(in srgb, var(--c1) 70%, #101116), #101116 82%);
+}
+.hpin::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 26px;
+  height: 4px;
+  margin-left: -13px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.hphone small,
+.hphone b,
+.hphone em {
+  max-width: 100%;
+  font-family: var(--head);
+  font-weight: 400;
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hphone small {
+  font-size: 8.5px;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.82);
+}
+.hphone .hpface {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 4px 0 3px;
+  border-radius: 50%;
+  background: var(--c1);
+  border: 2px solid #fff;
+}
+.hphone b {
+  font-size: 13px;
+  line-height: 1.1;
+}
+.hphone em {
+  font-size: 8.5px;
+  letter-spacing: 0.3px;
+  color: #b9bdc7;
+}
+.hpgo {
+  margin-top: auto;
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #1fb84b;
+}
+.hpgo .ic {
+  width: 17px;
+  height: 17px;
+}
+.hphone .pip {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%) skewX(-10deg);
+  padding: 2px 7px 1px;
+  font: 400 10px/1.2 var(--head);
+  font-style: normal;
+  white-space: nowrap;
+  color: #14151a;
+  background: var(--o);
+}
+.hphone .pip.new {
+  background: var(--y);
+}
+.hphone.ringing {
+  animation: hpring 2.6s ease-in-out infinite;
+}
+@keyframes hpring {
+  0%,
+  46%,
+  100% {
+    transform: rotate(7deg);
+  }
+  4%,
+  12%,
+  20%,
+  28%,
+  36% {
+    transform: rotate(3.5deg) translateX(-1.5px);
+  }
+  8%,
+  16%,
+  24%,
+  32%,
+  40% {
+    transform: rotate(10.5deg) translateX(1.5px);
+  }
+}
+.hphone.ringing .hpgo {
+  animation: rgring 1.3s ease-out infinite;
+}
+.hphone.ringing .hpgo .ic {
+  animation: nudge2 0.32s ease-in-out infinite alternate;
+}
+@keyframes nudge2 {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+/* how it went: three stars, one after another */
+.rgstars {
+  display: flex;
+  gap: 5px;
+  width: 100%;
+  max-width: 330px;
+}
+.rgstars > div {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 4px 6px;
+  text-align: center;
+  background: rgba(12, 13, 17, 0.72);
+}
+.rgstars .rgst {
+  width: clamp(38px, 14vh, 74px);
+  height: clamp(38px, 14vh, 74px);
+}
+.rgstars .rgst svg {
+  fill: rgba(255, 255, 255, 0.13);
+}
+.rgstars .got.in .rgst svg {
+  fill: #ffcf33;
+  filter: drop-shadow(0 0 9px rgba(255, 190, 40, 0.75));
+}
+.rgstars .got.in .rgst {
+  animation: rgstar 0.42s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+@keyframes rgstar {
+  from {
+    opacity: 0;
+    transform: scale(3) rotate(-50deg);
+  }
+}
+.rgstars .no.in .rgst {
+  animation: rgno 0.4s;
+}
+@keyframes rgno {
+  25%,
+  75% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+.rgstars span {
+  font-family: var(--head);
+  font-size: 10.5px;
+  line-height: 1.15;
+  letter-spacing: 0.3px;
+  color: #a4a9b4;
+}
+.rgstars .got.in span {
+  color: #fff;
+}
+.rgsays.rave .saypic,
+.rgsays.fine .saypic {
+  border-color: var(--g);
+}
+.rgsays.bad .saypic {
+  border-color: var(--r);
+}
+.rgtp h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.rgtp h3 em {
+  font-style: normal;
+  color: var(--g);
+}
+.rgtp h3 em.dn {
+  color: var(--r);
+}
+.rgtp h3 em.nil {
+  color: #a4a9b4;
+}
+.rgnew > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 0;
+}
+.rgnew .rgmug {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--c1);
+  border: 2px solid #fff;
+}
+.rgnew b,
+.rgnew small {
+  display: block;
+}
+.rgnew b {
+  font: 400 14px/1.1 var(--head);
+}
+.rgnew small {
+  font-size: 11px;
+  color: #a4a9b4;
+}
+/* he trusts you that much more */
+.over.rgup {
+  overflow: hidden;
+  background: radial-gradient(circle at 36% 50%, color-mix(in srgb, var(--c1) 82%, #000) 0%, rgba(8, 9, 12, 0.96) 72%);
+}
+.rgup .rays {
+  position: absolute;
+  left: 36%;
+  top: 50%;
+  width: 200vmax;
+  height: 200vmax;
+  margin: -100vmax 0 0 -100vmax;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.075) 0 9deg, transparent 9deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 8%, transparent 44%);
+  mask-image: radial-gradient(circle, #000 8%, transparent 44%);
+  animation: spin 40s linear infinite;
+}
+.rgcard {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 4vw, 60px);
+  max-width: min(94%, 1000px);
+}
+.rgpic {
+  flex: none;
+  width: clamp(170px, 56vh, 420px);
+  height: clamp(170px, 56vh, 420px);
+  animation: rgpic 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+@keyframes rgpic {
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-8deg);
+  }
+}
+.rgpic canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.rgpic .rgbig {
+  border-radius: 50%;
+  background: var(--c1);
+  border: 5px solid #fff;
+}
+.rgtx {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(6px, 2.4vh, 18px);
+}
+.rgtx > small {
+  font: 400 clamp(13px, 4vh, 22px) / 1 var(--head);
+  letter-spacing: 1.4px;
+  color: #e6e8ee;
+}
+.rgtx h2 {
+  margin: 0;
+  font: italic 400 clamp(38px, 15vh, 104px) / 0.95 var(--head);
+  color: var(--y);
+  text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
+  animation: rgstar 0.36s 0.1s backwards;
+}
+.rgtx .bub {
+  font-size: clamp(14px, 4.4vh, 24px);
+}
+.rgtx p {
+  margin: 0;
+  font: 400 clamp(16px, 5.4vh, 30px) / 1.1 var(--head);
+  color: var(--g);
+}
+.rgtx p b {
+  font-weight: 400;
+}
+.rgtx .foot {
+  margin-top: 4px;
+}
+.versus .stakes span.lent {
+  color: #06270f;
+  background: var(--g);
+}
+@media (max-width: 760px) {
+  .rgmid {
+    grid-template-columns: minmax(214px, 37%) 1fr minmax(190px, 30%);
+    gap: 8px;
+  }
+  .rgcall.on .rgface {
+    width: 40px;
+    height: 40px;
+  }
+  .rgcall .rgface {
+    width: 32px;
+    height: 32px;
+  }
+  .rgcall p {
+    font-size: 11.5px;
+  }
+  .rgside {
+    padding: 7px 9px 9px;
+  }
+  .rgasks > div {
+    font-size: 11.5px;
+    padding: 3px 0 2px;
+  }
+  .rgman .rgmug,
+  .rgman .rgq {
+    width: 34px;
+    height: 34px;
+  }
+  .hphone {
+    width: 74px;
+    height: 124px;
+  }
+  .hphone .hpface {
+    width: 36px;
+    height: 36px;
+    margin: 2px 0;
+  }
+  .hphone b {
+    font-size: 11.5px;
+  }
+  .hpgo {
+    width: 25px;
+    height: 25px;
+  }
+  .hring {
+    right: -4px;
+    top: 4%;
+  }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .rgmid {
+    grid-template-columns: minmax(330px, 34%) 1fr minmax(280px, 27%);
+  }
+  .rgphone {
+    padding: 7px 11px 11px;
+    border-radius: 28px;
+  }
+  .rgbar {
+    height: 24px;
+    font-size: 13px;
+  }
+  .rglist {
+    gap: 9px;
+  }
+  .rgcall {
+    padding: 11px 13px 11px 11px;
+    border-radius: 17px;
+  }
+  .rgcall .rgface {
+    width: 58px;
+    height: 58px;
+  }
+  .rgcall.on .rgface {
+    width: 78px;
+    height: 78px;
+  }
+  .rgcall small,
+  .rgcall.on small {
+    font-size: 16px;
+  }
+  .rgcall small em {
+    font-size: 11.5px;
+  }
+  .rgcall p {
+    font-size: 15px;
+  }
+  .rgswap .btn {
+    min-height: 42px;
+    font-size: 15px;
+  }
+  .rgside {
+    padding: 16px 18px 18px;
+  }
+  .rghead small,
+  .rgrank,
+  .rgnext small {
+    font-size: 13px;
+  }
+  .rgrank b {
+    font-size: 19px;
+  }
+  .rgnext b {
+    font-size: 16px;
+  }
+  .rgnext .gkit {
+    width: 56px;
+    height: 56px;
+  }
+  .rgasks > div {
+    font-size: 17px;
+    padding: 9px 0 8px;
+  }
+  .rgst {
+    width: 21px;
+    height: 21px;
+  }
+  .rgsay {
+    font-size: 15px;
+  }
+  .rgsteps i {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+  .rgsteps b {
+    font-size: 17px;
+  }
+  .rgsteps small {
+    font-size: 13px;
+  }
+  .rgbook {
+    width: min(100%, 900px);
+    margin-top: 12px;
+  }
+  .rgman .rgmug,
+  .rgman .rgq {
+    width: 62px;
+    height: 62px;
+  }
+  .rgman > span i {
+    width: 11px;
+    height: 5px;
+  }
+  .rgbk {
+    font-size: 14px;
+  }
+  .rgbk b {
+    font-size: 22px;
+  }
+  .hphone {
+    width: 138px;
+    height: 228px;
+    border-radius: 25px;
+  }
+  .hpin {
+    border-radius: 20px;
+    padding: 18px 7px 10px;
+  }
+  .hphone small,
+  .hphone em {
+    font-size: 12.5px;
+  }
+  .hphone b {
+    font-size: 20px;
+  }
+  .hphone .hpface {
+    width: 74px;
+    height: 74px;
+    margin: 7px 0 5px;
+  }
+  .hpgo {
+    width: 44px;
+    height: 44px;
+  }
+  .hpgo .ic {
+    width: 25px;
+    height: 25px;
+  }
+  .hphone .pip {
+    font-size: 13px;
+  }
+  .rgstars {
+    max-width: 480px;
+  }
+  .rgstars span {
     font-size: 14px;
   }
 }

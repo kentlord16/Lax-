@@ -719,8 +719,11 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   const read = du && du.rd && Math.abs(ty) > 0.4 ? (du.rd === Math.sign(ty) ? 1 : -1) : 0;
   s.du = null;
   const base = air ? leapProb(s, p, ty, leapU(p)) + (qs ? 0.13 : 0) : shotProb(s, p, charge, ty, qs);
-  const pg = (read > 0 ? base * 0.16 : read < 0 ? Math.max(base, 0.45) + 0.12 : guess + base) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0);
   const perfect = !air && isPerfect(p, charge);
+  // let go of it dead on from in close and it ought to go in: that's what the green's for
+  const green = perfect && !qs ? 0.14 * clamp((27 - d) / 11, 0, 1) : 0;
+  // (one man's got fewer looks coming to him than five have, so they count for more)
+  const pg = (read > 0 ? base * 0.16 : read < 0 ? Math.max(base, 0.45) + 0.12 : guess + base + green) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0) + (s.cfg.one === p.id ? 0.06 : 0);
   const no = nearestOpp(s, p, t);
   let wide = 0.1 + (d - 15) * 0.006 + (charge > 1 ? (charge - 1) * 1.3 : 0) - (p.a.sht - 70) * 0.003 + (no.d < 3.5 ? 0.06 : 0);
   if (perfect) wide -= 0.05;

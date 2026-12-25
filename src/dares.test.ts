@@ -45,4 +45,33 @@ describe('dares', () => {
     expect(won).toBeGreaterThan(1);
     expect(lost).toBeGreaterThan(1);
   });
+
+  it('running just your own man, only what he does counts', () => {
+    const cfg = cfgForDifficulty(1, 60, true);
+    cfg.one = 2;
+    const s = createState(cfg, [TEAMS[3], TEAMS[2]], 4);
+    const d = new Dares(4, 22, mulberry(4));
+    const get = (id: string) => DARES.find((x) => x.id === id)!;
+    d.shot = 'perfect,qs';
+    d.fake = 3;
+    const goal = (p: number, p2 = -1) => ({ k: 'goal', t: 0, p, p2, s: 'air,oop' }) as Parameters<(typeof DARES)[0]['hit']>[0];
+    for (const id of ['green', 'qs', 'fake', 'air']) {
+      expect(get(id).hit(goal(2), s, d), id).toBe(1);
+      expect(get(id).hit(goal(3, 2), s, d), id).toBe(0);
+    }
+    for (const id of ['feed', 'oop']) {
+      expect(get(id).hit(goal(2, 1), s, d), id).toBe(1);
+      expect(get(id).hit(goal(1, 2), s, d), id).toBe(1);
+      expect(get(id).hit(goal(1, 3), s, d), id).toBe(0);
+    }
+    const hit = (p: number) => ({ k: 'hit', p }) as Parameters<(typeof DARES)[0]['hit']>[0];
+    expect(get('hits').hit(hit(2), s, d)).toBe(1);
+    expect(get('hits').hit(hit(3), s, d)).toBe(0);
+    expect(get('hits').hit(hit(8), s, d)).toBe(0);
+    // the goalie's his own man, so nobody dares you to be him
+    expect(get('rob').when!(s, d)).toBe(false);
+    cfg.one = undefined;
+    expect(get('rob').when!(s, d)).toBe(true);
+    expect(get('hits').hit(hit(3), s, d)).toBe(1);
+  });
 });

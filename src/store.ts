@@ -1,9 +1,11 @@
 // Everything that persists between sessions lives in one localStorage blob.
 import { CELLYS, cellyById } from './data/cellys';
 import { Bag, DayWins, countWin, rollBag, toNextBag } from './bag';
-import { GEAR, Gear, GearKind, gearOf } from './data/gear';
+import { GEAR, Gear, GearKind, gearOf, ringTop } from './data/gear';
 import { Mark, Night, addGrade, addNight, careerOf, marksPassed, usual } from './career';
 import { LETTERS, gradeAt, gradePay, gradeXp } from './grade';
+import { type Call, RANKS, RING_Q, type RingGain, type RingSave, askMet, bankCall, fillCalls, guestTeam, newRing, owesNow, stepCash, viewOf } from './ringer';
+import { mouthOf } from './talk';
 import { Pick, addXp, train, xpFrom } from './level';
 import { LOOK_PAY, type Modes, type OpenId, isOpen, openUp, unseen } from './opens';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
@@ -169,6 +171,9 @@ export interface Save {
   /** JUST YOU: only ever run your own man, and how many games that's been so far. */
   one?: boolean;
   ones?: number;
+  /** THE RINGER: who's ringing, and how far they trust you. And whose captain is turning out for you next game. */
+  ring?: RingSave;
+  guest?: string;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -542,6 +547,17 @@ export interface SettleX {
   skyAsked?: boolean;
   /** It was somebody else's crew they ran: nothing in anybody's book. */
   other?: boolean;
+  /** One of theirs stood in for one of yours: whose place it was. */
+  guest?: number;
+}
+
+/** Won in the rough stuff: extra on whatever's first on the sheet, unless they asked for it. Gives back one they'd not won in. */
+function skyLines(lines: [string, number][], won: boolean, sky?: Sky, asked?: boolean): Sky | undefined {
+  const rough = won && sky && SKIES[sky].pay > 0 ? sky : undefined;
+  if (rough && !asked) lines.push([SKIES[rough].won, skyPay(lines[0][1], rough)]);
+  const fresh = rough && !(save.skies || []).includes(rough) ? rough : undefined;
+  if (fresh) (save.skies ||= []).push(fresh);
+  return fresh;
 }
 
 /** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
@@ -887,10 +903,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
   else if (x.party) lines.push([won ? 'BLOCK PARTY WIN' : 'BLOCK PARTY', won ? 45 + diff * 25 : 15]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
-  const rough = won && x.sky && SKIES[x.sky].pay > 0 ? x.sky : undefined;
-  if (rough && !x.skyAsked) lines.push([SKIES[rough].won, skyPay(lines[0][1], rough)]);
-  const newSky = rough && !(save.skies || []).includes(rough) ? rough : undefined;
-  if (newSky) (save.skies ||= []).push(newSky);
+  const newSky = skyLines(lines, won, x.sky, x.skyAsked);
   const league = kind === 'league' ? leagueLines(lines, r) : undefined;
   if (x.cup) cupLines(lines, r);
   const night = x.party ? partyLines(lines, r) : undefined;
@@ -932,19 +945,113 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const pass = passXp({ won, qLen: x.qLen ?? 120, goals: r.score[0], online: kind === 'online', bounties: doneNow.length, trophies: trophies.length, flat: x.flatXp });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   if (r.grade && gradePay(r.grade.at)) lines.push([`GRADE ${LETTERS[r.grade.at]}`, gradePay(r.grade.at)]);
-  const me = x.so || x.other ? undefined : careers(lines, r, won);
+  const six = [0, 1, 2, 3, 4, 5].map((i) => (i === x.guest ? -1 : i));
+  const me = x.so || x.other ? undefined : careers(lines, r, won, six);
   betLines(lines, won, kind, x);
   rivalry(x, won, r.score[0] - r.score[1]);
   const rep = climb(lines, r, kind, diff, streakBefore, x);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
   const bag = won ? bagWin() : undefined;
-  const xp = x.so ? undefined : crewXp(r, won);
+  const xp = x.so || x.other ? undefined : crewXp(r, won, six);
   if (newSky && ROUGH.every((k) => save.skies!.includes(k))) award('sky');
   persist();
   // (there's something worth keeping in there now)
   holdOn();
   return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me, sky: newSky, league };
+}
+
+// ---------------------------------------------------------------- the ringer
+
+/** Who's on the phone: three of them, always. */
+export function ringState(): RingSave {
+  const R = (save.ring ??= newRing());
+  if (fillCalls(R, save.online.id)) persist();
+  return R;
+}
+/** A night for somebody else's crew: what their captain makes of it, and your own man's book. Nothing of your crew's moves. */
+export function settleRing(r: MatchResult, c: Call, slot: number, crew: TeamDef, foe: TeamDef, sky?: Sky): Payout & { ring: RingGain; hat?: Gear } {
+  const won = r.winner === 0;
+  const lines: [string, number][] = [];
+  const i = TEAMS.findIndex((t) => t.id === c.crew);
+  const g = bankCall(ringState(), c, today(), r.grade?.at ?? 0, askMet(c.ask, c.need, viewOf(r, slot, crew, foe)), won);
+  const n = g.stars.filter(Boolean).length;
+  lines.push([n === 3 ? 'ALL THREE' : n ? `${n} OUT OF 3` : 'FOR TURNING UP', n ? Math.round((c.pay * n) / 3) : 10]);
+  const newSky = skyLines(lines, won, sky);
+  if (r.grade && gradePay(r.grade.at)) lines.push([`GRADE ${LETTERS[r.grade.at]}`, gradePay(r.grade.at)]);
+  const mine = r.stats[slot];
+  if (mine.g + mine.a) lines.push([`${mine.g + mine.a} POINT${mine.g + mine.a > 1 ? 'S' : ''}`, (mine.g + mine.a) * 8]);
+  if (r.dares) lines.push([r.dares.n > 1 ? `${r.dares.n} DARES` : 'A DARE', r.dares.cash]);
+  if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
+  // what being trusted that much more is worth
+  let hat: Gear | undefined;
+  for (const k of g.up) {
+    const cash = stepCash(i, k);
+    if (cash) lines.push([`${TEAMS[i].name.toUpperCase()}: ${RANKS[k]}`, cash]);
+    if (k === 3) (save.bags ||= []).push(2);
+    const q = k === 2 ? gearOf('top', String(ringTop(c.crew))) : undefined;
+    if (q && !owns(q)) {
+      (save.tops ||= []).push(+q.id);
+      (save.fresh ||= []).push('top:' + q.id);
+      hat = q;
+    }
+  }
+  const st = save.stats;
+  st.games++;
+  st.goals += mine.g;
+  st.hits += mine.hit;
+  refreshBounties();
+  const doneNow = bump((d) => (d.rf ? undefined : d.val(r)));
+  for (const b of doneNow) lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
+  const trophies = trophyLines(lines, r, 'quick', c.diff, {});
+  const pass = passXp({ won, qLen: RING_Q, goals: mine.g, online: false, bounties: doneNow.length, trophies: trophies.length });
+  for (const q of pass.got) if (q.cash) lines.push([`STREET PASS TIER ${q.tier}`, q.cash]);
+  const six = [0, 1, 2, 3, 4, 5].map((k) => (k === myMan() ? slot : -1));
+  const me = careers(lines, r, won, six);
+  const total = lines.reduce((a, l) => a + l[1], 0);
+  save.cash += total;
+  const bag = won ? bagWin() : undefined;
+  const xp = crewXp(r, won, six);
+  if (newSky && ROUGH.every((k) => save.skies!.includes(k))) award('sky');
+  if (n === 3) award('ringer');
+  if (g.up.includes(4)) award('fam');
+  if (hat && TEAMS.every((t) => save.tops?.includes(ringTop(t.id)))) award('hats');
+  persist();
+  holdOn();
+  return { lines, total, bounties: doneNow, trophies, pass, pbs: [], bag, xp, me, sky: newSky, ring: g, hat };
+}
+/** Their captain owes you one: he's in your six next time you play, for whoever's weakest. One a day from each of them. */
+export function callIn(crew: string): boolean {
+  if (!owesNow(save.ring, crew, today())) return false;
+  save.guest = crew;
+  persist();
+  return true;
+}
+/** Never mind. */
+export function callOff() {
+  save.guest = undefined;
+  persist();
+}
+/** Not tonight, any of you: three others on the phone. Once a day for nothing. */
+export function hangUpAll(free: boolean) {
+  const R = ringState();
+  if (free) R.off = today();
+  R.calls = [];
+  fillCalls(R, save.online.id);
+  persist();
+}
+/** Your six, with whoever's helping out tonight in it. `slot`: whose place he's in. */
+export function sixTonight(): { t: TeamDef; slot: number } {
+  const g = save.guest && TEAMS.find((t) => t.id === save.guest);
+  if (!g || myMan() > 4) return { t: save.crew, slot: -1 };
+  return guestTeam(save.crew, g.roster[mouthOf(g)], myMan());
+}
+/** He's been. */
+export function guestGone() {
+  if (!save.guest) return;
+  if (save.ring) (save.ring.owed ||= {})[save.guest] = today();
+  save.guest = undefined;
+  persist();
 }
 
 // ---------------------------------------------------------------- the map
@@ -1179,11 +1286,11 @@ export interface MyNight {
   /** JUST YOU: what he got (as a letter), what he usually gets, and whether he's never had better. */
   grade?: { at: number; usual: number; best: boolean };
 }
-/** Everybody's numbers go up; the ones that matter to you pay. */
-function careers(lines: [string, number][], r: MatchResult, won: boolean): MyNight {
+/** Everybody's numbers go up; the ones that matter to you pay. `six`: whose line on the sheet is whose (-1: he sat it out). */
+function careers(lines: [string, number][], r: MatchResult, won: boolean, six: number[]): MyNight {
   const slot = myMan();
   const was = careerOf(save.crew.roster[slot]).g;
-  save.crew.roster.forEach((p, i) => i < 5 && addNight(p, r.stats[i] ?? { g: 0, a: 0, hit: 0, ta: 0 }, won));
+  save.crew.roster.forEach((p, i) => i < 5 && six[i] >= 0 && addNight(p, r.stats[six[i]] ?? { g: 0, a: 0, hit: 0, ta: 0 }, won));
   const now = careerOf(save.crew.roster[slot]).g;
   const marks = marksPassed(was, now);
   for (const m of marks) {
@@ -1196,16 +1303,18 @@ function careers(lines: [string, number][], r: MatchResult, won: boolean): MyNig
     const him = save.crew.roster[slot];
     const usually = usual(careerOf(him));
     grade = { at: r.grade.at, best: addGrade(him, r.grade.v), usual: usually === null ? -1 : gradeAt(usually) };
+    if (LETTERS[r.grade.at][0] === 'A' && LETTERS[r.grade.at] !== 'A-') award('marks');
   }
-  const s = r.stats[slot];
+  const s = r.stats[six[slot]];
   return { grade, slot, night: { g: s?.g ?? 0, a: s?.a ?? 0, hit: s?.hit ?? 0, ta: s?.ta ?? 0 }, was, now, marks };
 }
-function crewXp(r: MatchResult, won: boolean) {
-  const v = save.crew.roster.map((_, i) => xpFrom(r.stats[i] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, i === 5, won, false));
+function crewXp(r: MatchResult, won: boolean, six: number[]) {
+  const of = (i: number, star = false) => (six[i] < 0 ? 0 : xpFrom(r.stats[six[i]] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, i === 5, won, star));
+  const v = save.crew.roster.map((_, i) => of(i));
   const top = v.slice(0, 5).indexOf(Math.max(...v.slice(0, 5)));
-  v[top] = xpFrom(r.stats[top] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, false, won, true);
+  v[top] = of(top, true);
   if (r.grade) v[myMan()] += gradeXp(r.grade.at);
-  return save.crew.roster.map((p, slot) => ({ slot, v: v[slot], up: !!addXp(p, v[slot]) }));
+  return save.crew.roster.map((p, slot) => ({ slot, v: v[slot], up: !!addXp(p, v[slot]) })).filter((q) => six[q.slot] >= 0);
 }
 /** Who's got a level-up to choose. */
 export const levelUps = () => save.crew.roster.map((p, i) => ({ p, i })).filter((q) => q.p.up);

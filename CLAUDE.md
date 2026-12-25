@@ -11,7 +11,7 @@ breaking the feel.
   It talks to the presentation layer only through `s.ev` (events emitted each `step`). Keep it that way:
   the online guest renders from snapshots and never runs the sim, and the balance tools run it headless.
   The same seed and the same thumbs always give the same game.
-- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `turf`, `weather`, `talk`...): numbers
+- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `turf`, `ringer`, `weather`, `talk`...): numbers
   in, an answer out, and a test beside it. `src/store.ts` is the only thing that writes the save; `src/ui/` draws.
 - **Team 0 attacks +x, team 1 attacks -x.** Player ids 0-5 are team 0, 6-11 team 1; index 5 / 11 are goalies.
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
@@ -66,7 +66,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 
 | What | Where |
 |---|---|
-| Chance a shot scores | `shotProb` in `src/sim/util.ts` (low base; most of the odds come from how far the shot line misses the goalie) |
+| Chance a shot scores | `shotProb` in `src/sim/util.ts` (low base; most of the odds come from how far the shot line misses the goalie), plus what `doShot` adds for how it was let go (`green`: dead on, from in close). It creeps up each overtime |
 | Goal size, aim reach, aim height | `GOAL_HALF`, `GOAL_H`, `AIM_REACH`, `aimHeight` in `src/sim/types.ts` (goals are oversized on purpose; a picked corner beats auto-aim, which only goes 70% as wide) |
 | Run feel | `movePlayer` in `src/sim/sim.ts`: cuts against momentum get up to ~1.4x accel, braking 84; charging runs at 0.7 |
 | Stick response | `Controls.read` in `src/game/input.ts`: 0.12 dead zone, full jog at 72% travel, sprint past 90% |
@@ -165,7 +165,7 @@ thing worth doing is playing ten games on a real device and adjusting.
 ## Things to play, and what brings people back
 
 - **The way in** (`src/school.ts`, `src/ui/opens.ts`): title, six live drills (`cfg.drill`: the script moves the other men, the clocks
-  stop), make yourself (`ui/you.ts`), then a real run. The other modes open one at a time over the first eight games
+  stop), make yourself (`ui/you.ts`), then a real run. The other modes open one at a time over the first nine games
   (`src/opens.ts`, `save.modes`; a save from before it has them all).
 - **Winner Stays On**: `src/run.ts` (perks, foes by game number, `offer`, `bankGame`, daily seed), `src/ui/run.ts`, store functions
   `runStart` / `runGame` / `runBack` / `runClose`. Perks add up into `Mods`, which the sim reads through `mod(s, team)`; every default
@@ -175,6 +175,15 @@ thing worth doing is playing ten games on a real device and adjusting.
   do for a moment. Camera mode 7. Today's sixty is the same for everybody; `?rf=` is a friend's.
 - **The Circuit**: `src/turf.ts` (ten blocks, three stars each, takings, the nightly raid) on the city map (`ui/citymap.ts`, `game/city3.ts`).
   Beat a crew for the first time and you pick one of theirs (`ui/poach.ts`).
+- **Just You** (`cfg.one` = his slot): you run your captain and nobody else; the CPU has the other four and feeds him when he's open
+  (`steered` in util.ts says who's under the thumb). `src/grade.ts` marks everything he does, F to A+, as it happens (`Grade.see`
+  after every tick, `gradehud.ts` on the glass, `ui/gradeui.ts` on paper); what each thing's worth is the table at the top of it.
+  Switched on from the versus card or PLAY AS in Quick Game (`save.one`; `oneOk` says where it's allowed). His own shots get a
+  little help (`doShot`), because one man sees fewer of them than five.
+- **The Ringer**: `src/ringer.ts` + `data/ringers.ts` (how each captain texts) + `ui/ringer.ts` (your phone). Crews ring up a man short:
+  you play a 60-second-quarter game for them, in their colours, as Just You, with three stars to earn: a grade, whatever he's asked
+  for (`ASKS`) and the win. Stars are trust (`STEPS`), and trust pays: cash, then their hat, then their captain for a night in your
+  own six (`callIn`, `sixTonight`), then the lot. Three nights a day count double. `settleRing` in store.ts banks it.
 - **Block Party**: `src/party.ts`, two daft rules a night (`cfg.house`), the same for everybody.
 - **League** `src/league.ts`: seven rounds, then the top four play off for the division's belt (`League.po`). Whoever has it
   (`League.belt`) is always one of next week's eight, and his captain wears it (`strapped` in `ui/game.ts`, `src/ui/belt.ts` for the
@@ -235,6 +244,8 @@ a big phone with more floor: rules for it go in `@media (min-width: 1000px) and 
   of a float texture, `dress()` fills in colours and kit, `wear()` lists his meshes at the right detail level. Without the
   pack or WebGL2 the same joints go to `tubeMan()`. Everything else (props, cup, ball, rings) goes through `Geo`.
 - Jersey and helmet designs are painted by the shader (`CUTS` and `jersey()` in crew3.ts; `cut` / `lid` in `TeamDef`).
+- Every crew has a hat you can earn (`tools/blender/hats.py`, `TOPS` 8 to 17 in `data/looks.ts`). They paint themselves in the owner's
+  colours (`own`) and keep his hair down or hide it (`shut`). Only ever add to the ends of the lists in looks.ts: saves store numbers.
 - Bare heads (`tools/blender/heads.py`, `data/looks.ts`): haircuts, beards, caps and shades are meshes; stubble, fades, brows, face paint
   and tattoos are the shader's. The mouth opens and the eyes look about and blink without any bones.
 - `src/game/stance.ts` is how a right-hander holds himself, as keyframes in seconds; `handed()` turns it over for a lefty. `figure()`
@@ -249,7 +260,9 @@ a big phone with more floor: rules for it go in `@media (min-width: 1000px) and 
 
 ## Camera
 
-**Default is the 3D view**: behind the play looking up the floor, your goal to attack at the top of the screen. `Renderer.use3d()`
+**Default is the 3D view**: behind the play looking up the floor, your goal to attack at the top of the screen. It closes in round the
+ball as far as everybody who matters still fits (`Scene3.keep` from `Match.inShot`, `snug`): nobody level with the ball or ahead of
+it may leave the picture, and it eases rather than jumps except at whistles (`recut`). `Renderer.use3d()`
 turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old 2D sideline view below is used.
 - GL axes are (sim x, height, sim y). Everything but the men, the crowd and the city is CPU-built triangles: `Geo.tube / ball / box / quad`.
   Static arena batches are built once in `Scene3.build()`.

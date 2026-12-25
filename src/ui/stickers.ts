@@ -28,6 +28,17 @@ export function sticker(id: string, got = true): HTMLElement {
   return el;
 }
 
+/** On a results sheet: whatever that game was good for. */
+export const newStickers = (got?: Trophy[]) =>
+  got?.length
+    ? h(
+        'div',
+        { class: 'panel tnew' },
+        h('h3', null, got.length > 1 ? 'NEW STICKERS' : 'NEW STICKER'),
+        got.map((t) => h('div', { class: 'troph got' }, sticker(t.id), h('div', { class: 'grow' }, h('b', null, t.name), h('span', null, t.text)), h('em', null, `+$${t.cash}`))),
+      )
+    : null;
+
 /** Anything just earned gets slapped on the glass, one after another. */
 export function slapOn(wait = 1300) {
   if (!unstuck.length) return;

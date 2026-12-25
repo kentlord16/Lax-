@@ -30,6 +30,7 @@ $PY $B/crew.py -- game work sk       # thin him to three detail levels, unwrap, 
 $PY $B/crew.py -- game work gk
 $PY $B/crew.py -- extras work        # hair that shows under a lid, sticks
 for k in 0 1 2 3; do $PY $B/heads.py -- build work/mesh_h$k.npz $k 4; done     # bare heads, haircuts, beards, caps, shades (four shares, side by side if you like)
+$PY $B/hats.py -- build work/mesh_h4.npz     # the ten crews' hats
 $PY $B/crew.py -- pack work /path/to/repo/public/models/crew.bin
 ```
 
@@ -43,6 +44,7 @@ changed, `again work sk` rewrites the meshes from the last bake in a couple of s
 | `goalie.py` | chest and shoulder pads under a big jersey, leg boards |
 | `lids.py` | helmet and goalie mask shells, liners, wire cages |
 | `heads.py` | bare heads for the street, and everything that grows on them or gets worn on them |
+| `hats.py` | the ten hats the crews give away: a bin lid, dog ears, a hard hat, a hood, horns, a fedora, a head lamp, cans, straw, a top hat |
 | `face.py`, `hair.py`, `stick.py` | the face behind the cage, flow and beards, the stick with its strung pocket |
 | `crew.py` | light meshes, unwrap, bake, bone weights, and the file format (described at `pack()` and `rec()`) |
 
@@ -62,6 +64,9 @@ it (`HAIR`, `BEARD`, `WEAR`); which goes with which is `src/data/looks.ts`. Ther
 far it travels between a shut mouth and a wide open one, and the eyes are painted on by the shader, so he can shout, blink and
 look about. Stubble, fades, brows, face paint and tattoos are paint as well. To look at one while you're working on it:
 `heads.py -- <seconds> <face>+<hair>+<beard>+<wear>` leaves it in the scene.
+
+The crews' hats (`hats.py`) are lofts, lathes and tubes round the same skull. A row in `TOPS` (`src/data/looks.ts`) says which parts of
+one take the owner's colours and whether hair shows under it. Add new ones to the end.
 
 ## The people in the stands
 

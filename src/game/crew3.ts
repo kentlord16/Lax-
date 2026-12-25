@@ -314,7 +314,23 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
       c = mix(c, pal(${C.WEAR2}), 0.9 * mix(ink, 0.17, smoothstep(0.35, 0.9, w)));
     } else if (d == 2) c = mix(c, pal(${C.WEAR2}), max(band(p.y, 0.415, 0.030), band(p.y, 0.345, 0.010)));
     else if (d == 3) c = camo(vec2(q.x, p.y) * 5.5 + 4.0, c, mix(c, pal(${C.WEAR2}), 0.6));
+    else if (d == 4) {
+      // plaited: round and round, over and under
+      float r = length(vec2(p.x + 0.055, p.z * 1.12)), k = (r + max(0.0, p.y - 0.15) * 0.9) * 19.0, a = q.x * 26.0, w = fwidth(k) + fwidth(a);
+      float up = step(0.5, fract(a + 0.5 * mod(floor(k), 2.0))), s = abs(fract(k) - 0.5) * 2.0;
+      c *= mix(0.92, (0.72 + 0.34 * up) * (1.05 - 0.45 * s * s), clamp(1.6 - w * 1.4, 0.0, 1.0)) * (0.9 + 0.2 * texture(uNz, vec2(q.x * 3.0, r * 2.0)).b);
+    }
   }
+  if (z == ${C.WEAR2} && D.z > 4.5 && D.z < 5.5) {
+    // off something that used to slither
+    vec2 g = vec2(q.x * 15.0, p.y * 24.0); g.x += 0.5 * mod(floor(g.y), 2.0);
+    vec2 f = abs(fract(g) - 0.5);
+    float e = f.x + f.y, w = fwidth(g.x) + fwidth(g.y);
+    c = mix(mix(c, vec3(0.05, 0.06, 0.03), 0.92 * step(0.5, fract(q.x * 3.75 + 0.1 * sin(p.y * 60.0)))), c * 0.35, (1.0 - smoothstep(0.35, 0.9, w)) * smoothstep(0.34, 0.5, e));
+    return;
+  }
+  // a lamp that's on (whatever's over his eyes is glass as well, but lower down)
+  if (z == ${C.LENS} && D.z > 5.5 && p.y > 0.14) { c = vec3(3.2, 2.9, 2.2); fl = 1.0; return; }
   if (z == ${C.WEAR1} || z == ${C.WEAR2}) {
     // knitted, if it's a beanie
     float k = q.x * 82.0, wk = fwidth(k);

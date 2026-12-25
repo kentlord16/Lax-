@@ -273,7 +273,7 @@ export function xpPanel(pay: Payout): HTMLElement | null {
   return h(
     'div',
     { class: 'panel sixxp' },
-    h('h3', null, 'YOUR SIX', h('em', null, `+${pay.xp.reduce((n, x) => n + x.v, 0)} XP`)),
+    h('h3', null, pay.xp.length > 1 ? 'YOUR SIX' : 'WHAT YOU LEARNED', h('em', null, `+${pay.xp.reduce((n, x) => n + x.v, 0)} XP`)),
     h(
       'div',
       { class: 'six' },
