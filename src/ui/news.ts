@@ -11,6 +11,7 @@ import { visit } from './opens';
 import { roughest } from './sky';
 import { playbook } from './playbook';
 import { rapidScreen } from './rapid';
+import { runScreen } from './run';
 import { whoScreen } from './you';
 
 const GO: Record<NewsItem['go'], () => void> = {
@@ -19,6 +20,7 @@ const GO: Record<NewsItem['go'], () => void> = {
   book: () => playbook('snap'),
   league: () => visit('league'),
   ring: () => visit('ring'),
+  stays: () => sting(runScreen, '#ff5ab4'),
   quick: () => playSetup(roughest(ARENAS.filter(arenaUnlocked)) || undefined),
 };
 

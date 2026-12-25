@@ -3666,6 +3666,9 @@ export class Scene3 {
           }
         }
       }
+      // nothing can touch him: you can see it in him
+      const q0 = v.replay ? null : v.s.P[p.id];
+      if (q0 && q0.gho > 0.08 && q0.st !== PS.DODGE && !p.gk) want = Math.min(want, 0.46 + 0.12 * Math.sin(v.t * 11 + p.id));
       const a = (this.ghA[p.id] ??= 1);
       this.ghA[p.id] = a + (want - a) * Math.min(1, dt * (want ? 8 : 16));
       const al = this.ghA[p.id];
@@ -3749,6 +3752,14 @@ export class Scene3 {
         const pu = 0.5 + 0.5 * Math.sin(v.t * (rg ? 14 : 10) + p.id);
         this.ring(r, p.x, p.y, 2.0, 3.2 + pu * 0.6, rgba(rg ? '#ff1e3c' : '#ff7a1a', 0.35 + pu * 0.25));
         if (rg) this.ring(r, p.x, p.y, 3.6 + pu * 0.8, 4.0 + pu * 0.9, rgba('#ffe14a', 0.25 + pu * 0.3));
+      }
+      const mods = v.replay || calm > 0.97 ? null : v.s.cfg?.mods;
+      if (mods && !p.gk) {
+        // THE OUTLET: everybody's got the green light. WHITEOUT: and everybody's feet are freezing
+        const go = v.s.ol?.[p.team] || 0;
+        const ice = mods[1 - p.team].chill * Math.min(5, v.s.gn[1 - p.team]);
+        if (go > 0) this.ring(r, p.x, p.y, 2.1, 2.9 + 0.4 * Math.sin(v.t * 12 + p.id), rgba('#2bff7a', Math.min(1, go) * 0.6));
+        if (ice > 0) this.ring(r, p.x, p.y, 0.2, 2.3 + ice * 3, rgba('#a8e4ff', 0.2 + ice * 1.4));
       }
       if (calm < 0.98) this.ring(r, p.x, p.y, 1.75, 2.1, rgba(this.kits[p.team].c1, 0.75 * (1 - calm)));
       // signature trait at work: a ring in its colour, like a badge lighting up

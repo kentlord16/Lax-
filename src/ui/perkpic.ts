@@ -3,6 +3,7 @@
 import { dense } from '../fit';
 import type { Act } from '../game/scene3d';
 import { FONT, portrait } from '../game/render';
+import { MIXES } from '../run';
 import { type Attrs, PS, type TeamDef } from '../sim/types';
 
 type G = CanvasRenderingContext2D;
@@ -19,8 +20,10 @@ interface Pic {
   front?: (g: G, r: () => number, c: string) => void;
   /** Copies of him trailing behind: how many, how far apart, which way. */
   ghosts?: [number, number, number];
-  /** Whoever it's being done to: how he's taking it, and where (middle of him, and how big). */
-  foes?: { act: Pose; at: [number, number, number]; turn?: number }[];
+  /** Whoever it's being done to: how he's taking it, and where (middle of him, and how big). `gk`: it's the goalie. */
+  foes?: { act: Pose; at: [number, number, number]; turn?: number; gk?: boolean }[];
+  /** A MIX: these two pictures' walls, torn and taped together. */
+  mix?: [string, string];
 }
 export const PIC_W = 250;
 export const PIC_H = 150;
@@ -902,6 +905,275 @@ const PICS: Record<string, Pic> = {
   },
 };
 
+// ---------------------------------------------------------------- and sixteen made out of two of them
+
+const C = (id: string) => PICS[id].c;
+/** What he's doing in it, and what goes over the top. The wall behind him's the other two's. */
+const over = (id: string, p: Omit<Pic, 'c' | 'back' | 'mix'>) => {
+  const [a, b] = MIXES.find((m) => m.id === id)!.mix!;
+  PICS[id] = { ...p, c: [C(a)[0], C(b)[1]], mix: [a, b] };
+};
+over('whiteout', {
+  act: ACTS.run, who: 'spd', ghosts: [2, -17, 2],
+  foes: [{ act: ACTS.sat, at: [212, 100, 0.86] }],
+  front: (g, r) => {
+    for (let i = 0; i < 60; i++) {
+      const x = r() * 250;
+      const y = r() * 150;
+      const q = 1 + r() * 2.6;
+      streaks2(g, x, y, 10 + q * 9, q * 1.5, -0.25, ['rgba(255,255,255,0.85)']);
+    }
+  },
+});
+over('dominoes', {
+  act: { ...ACTS.hit, face: 0.7, to: [0.14, -0.04] }, who: 'tgh',
+  foes: [
+    { act: ACTS.flung, at: [218, 62, 0.8], turn: 0.42 },
+    { act: ACTS.flung, at: [178, 74, 0.94], turn: 0.14 },
+  ],
+  front: (g, r) => {
+    for (const [x, y, R] of [[134, 70, 20], [196, 44, 14]] as const) burst(g, r, x, y, R, 9, 'rgba(255,255,255,0.92)', 0.45);
+    sparks(g, r, 170, 60, 14, 60, '#fff1b8', 2.6);
+  },
+});
+over('outlet', {
+  act: ACTS.save, who: 'gk',
+  front: (g) => {
+    // three lamps, all of them green
+    for (let i = 0; i < 3; i++) {
+      const x = 22;
+      const y = 34 + i * 34;
+      g.fillStyle = '#0d0f12';
+      g.beginPath();
+      g.arc(x, y, 15, 0, TAU);
+      g.fill();
+      glow(g, x, y, 34, '#2bff7a', 0.8);
+      g.fillStyle = '#2bff7a';
+      g.beginPath();
+      g.arc(x, y, 11, 0, TAU);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.75)';
+      g.beginPath();
+      g.ellipse(x - 3, y - 4, 4, 2.6, -0.5, 0, TAU);
+      g.fill();
+    }
+  },
+});
+over('givego', {
+  act: ACTS.shoot, who: 'sht',
+  front: (g, r) => {
+    // there, and back
+    for (const [y, d, c] of [[24, 1, '#ffffff'], [124, -1, '#ffe14a']] as const) {
+      g.save();
+      g.translate(125, y);
+      g.scale(d, 1);
+      g.fillStyle = 'rgba(0,0,0,0.4)';
+      g.fill(new Path2D('M-108 -3 H76 V-15 L112 6 L76 27 V13 H-108 Z'));
+      g.fillStyle = c;
+      g.fill(new Path2D('M-110 -8 H74 V-20 L110 0 L74 20 V8 H-110 Z'));
+      g.restore();
+    }
+    streaks2(g, 216, 44, 70, 17, 2.72, ['rgba(255,225,74,0.8)', 'rgba(255,255,230,0.95)']);
+    ball(g, 216, 44, 10);
+    sparks(g, r, 212, 48, 10, 28, '#ffffff');
+  },
+});
+over('meltdown', {
+  act: { ...ACTS.shoot, face: -0.75, to: [-0.36, 0] }, who: 'pow',
+  foes: [{ act: { ...ACTS.sat, cam: [2.8, 16.5, 1.4] }, at: [206, 92, 0.94], gk: true }],
+  front: (g, r) => {
+    flames(g, r, 150, 262, 156, 62, ['rgba(255,70,10,0.85)', 'rgba(255,170,40,0.9)', 'rgba(255,240,170,0.9)']);
+    glow(g, 196, 60, 34, '#fff3c0', 0.9);
+    ball(g, 196, 60, 9);
+  },
+});
+over('longdist', {
+  act: ACTS.wind, who: 'pow',
+  front: (g) => {
+    g.strokeStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = 4;
+    g.setLineDash([9, 8]);
+    g.beginPath();
+    g.moveTo(62, 40);
+    g.quadraticCurveTo(150, -36, 226, 44);
+    g.stroke();
+    g.setLineDash([]);
+    word(g, '×3', 212, 112, 54, '#ffd23f');
+  },
+});
+over('pickpocket', {
+  act: { ...ACTS.run, ball: true, face: 0.8, to: [0.2, 0] }, who: 'stk', ghosts: [2, -20, 1],
+  foes: [{ act: { ...ACTS.check, face: -0.4, open: 1, mad: -0.4 }, at: [206, 84, 0.86] }],
+  front: (g, r) => {
+    swoosh(g, 150, 84, 58, 5.9, 3.6, 12, '#ffffff', 1.1, 0.8);
+    sparks(g, r, 178, 58, 12, 24, '#ffd6f2', 2.4);
+  },
+});
+over('novacancy', {
+  act: { ...ACTS.brick, face: 0.1 }, who: 'gk',
+  front: (g) => {
+    // the sign in the window
+    const box = (x: number, y: number, t: string, px: number, col: string) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(-0.05);
+      g.font = `${px}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const w = g.measureText(t).width + 16;
+      g.fillStyle = 'rgba(12,8,16,0.92)';
+      g.fillRect(-w / 2, -px * 0.72, w, px * 1.44);
+      g.strokeStyle = col;
+      g.lineWidth = 2;
+      g.strokeRect(-w / 2 + 3, -px * 0.72 + 3, w - 6, px * 1.44 - 6);
+      g.shadowColor = col;
+      g.shadowBlur = 16;
+      g.fillStyle = '#fff';
+      for (let i = 0; i < 2; i++) g.fillText(t, 0, 1);
+      g.shadowBlur = 0;
+      g.strokeStyle = col;
+      g.lineWidth = 1.2;
+      g.strokeText(t, 0, 1);
+      g.restore();
+    };
+    box(36, 34, 'NO', 32, '#ff3b5c');
+    box(190, 122, 'VACANCY', 25, '#ff5ab4');
+  },
+});
+over('secondwind', {
+  act: { ...ACTS.cradle, face: -0.8 }, who: 'spd', ghosts: [4, 22, 1],
+  front: (g) => {
+    for (const [x, y, k] of [[196, 40, 1], [212, 104, 0.8], [30, 122, 0.6]] as const) {
+      g.save();
+      g.translate(x, y);
+      g.scale(k * 2.6, k * 2.6);
+      g.lineCap = 'round';
+      g.strokeStyle = 'rgba(0,40,60,0.5)';
+      g.lineWidth = 4;
+      const p = new Path2D('M-16 -2H4a4 4 0 1 0-4-4M-20 4H9a4.500 4.500 0 1 1-4.500 4.500');
+      g.stroke(p);
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 2.4;
+      g.stroke(p);
+      g.restore();
+    }
+  },
+});
+over('redmist', {
+  act: ACTS.mean, who: 'tgh',
+  front: (g, r) => {
+    for (let i = 0; i < 34; i++) glow(g, r() * 250, 96 + r() * 62, 22 + r() * 34, i % 3 ? '#ff1e2e' : '#ff8a5a', 0.16 + r() * 0.2);
+    for (let i = 0; i < 9; i++) glow(g, r() < 0.5 ? r() * 50 : 200 + r() * 50, 20 + r() * 90, 24 + r() * 26, '#ff2a36', 0.22);
+  },
+});
+over('smoked', {
+  act: ACTS.cut, who: 'spd',
+  foes: [{ act: ACTS.sat, at: [202, 98, 0.92] }],
+  front: (g, r) => {
+    for (let i = 0; i < 30; i++) {
+      const x = 150 + r() * 100;
+      const y = 118 + r() * 34;
+      const R = 8 + r() * 17;
+      const q = g.createRadialGradient(x - R * 0.3, y - R * 0.4, 1, x, y, R);
+      q.addColorStop(0, 'rgba(255,255,255,0.75)');
+      q.addColorStop(0.6, 'rgba(214,206,232,0.5)');
+      q.addColorStop(1, 'rgba(160,150,190,0)');
+      g.fillStyle = q;
+      g.fillRect(x - R, y - R, R * 2, R * 2);
+    }
+  },
+});
+over('lucky', {
+  act: ACTS.cradle, who: 'stk',
+  front: (g, r) => {
+    // off the boards, off the floor, and straight to him
+    g.strokeStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = 3.6;
+    g.setLineDash([8, 7]);
+    g.beginPath();
+    g.moveTo(18, 128);
+    g.lineTo(66, 22);
+    g.lineTo(238, 34);
+    g.lineTo(196, 108);
+    g.stroke();
+    g.setLineDash([]);
+    for (const [x, y] of [[66, 22], [238, 34]] as const) burst(g, r, x, y, 13, 8, '#ffe14a', 0.4);
+    ball(g, 196, 108, 10);
+    g.save();
+    g.translate(30, 40);
+    g.rotate(-0.25);
+    g.fillStyle = '#fffaf0';
+    g.fillRect(-17, -17, 34, 34);
+    g.fillStyle = '#17181c';
+    for (const [x, y] of [[-9, -9], [9, 9], [0, 0], [9, -9], [-9, 9]]) {
+      g.beginPath();
+      g.arc(x, y, 3.4, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  },
+});
+over('overtime', {
+  act: { ...ACTS.wind, open: 0.8 }, who: 'sht',
+  front: (g) => {
+    word(g, ':30', 42, 38, 40, '#ff4545');
+    word(g, '×2', 214, 112, 50, '#ffd23f');
+  },
+});
+over('hitrun', {
+  act: { ...ACTS.charge, face: -0.5 }, who: 'tgh', ghosts: [4, 24, 0],
+  foes: [{ act: ACTS.flung, at: [206, 60, 0.86], turn: 0.5 }],
+  front: (g, r) => {
+    burst(g, r, 176, 88, 20, 9, 'rgba(255,255,255,0.92)', 0.45);
+    sparks(g, r, 182, 84, 12, 44, '#ffe27a', 2.6);
+  },
+});
+over('back2back', {
+  act: ACTS.fist, who: 'sht',
+  front: (g, r) => {
+    for (const [x, y] of [[30, 38], [50, 58]] as const) ball(g, x, y, 15);
+    word(g, '×2', 214, 110, 50, '#ffd23f');
+    paper(g, r, 14, 1.2);
+  },
+});
+over('badpenny', {
+  act: { ...ACTS.mean, open: 0.3 }, who: 'stk',
+  front: (g, r) => {
+    // it's got a look about it
+    g.save();
+    g.translate(214, 104);
+    g.rotate(0.16);
+    g.fillStyle = '#c23a1c';
+    g.fill(new Path2D('M-22 -20 L-34 -46 L-8 -31 Z M22 -20 L34 -46 L8 -31 Z'));
+    const q = g.createRadialGradient(-10, -12, 3, 0, 0, 34);
+    q.addColorStop(0, '#fff2b0');
+    q.addColorStop(0.6, '#f0ac22');
+    q.addColorStop(1, '#a5650a');
+    g.fillStyle = q;
+    g.beginPath();
+    g.arc(0, 0, 32, 0, TAU);
+    g.fill();
+    g.strokeStyle = '#7a4300';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.arc(0, 0, 27, 0, TAU);
+    g.stroke();
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-15, -11);
+    g.lineTo(-5, -6);
+    g.moveTo(15, -11);
+    g.lineTo(5, -6);
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 3, 13, 0.15, Math.PI - 0.15);
+    g.stroke();
+    g.restore();
+    sparks(g, r, 214, 100, 12, 46, '#ffe27a', 2.4);
+  },
+});
+
 /** You are here. */
 function pin(g: G, x: number, y: number, k: number, c: string) {
   g.save();
@@ -982,6 +1254,79 @@ function pick(team: TeamDef, k: keyof Attrs, cap: number, hand = 0): number {
   return [0, 1, 2, 3, 4].reduce((b, i) => (v(i) > v(b) ? i : b), 0);
 }
 
+/** The paint behind him. */
+function wall(g: G, r: () => number, P: Pic) {
+  const bg = g.createRadialGradient(135, 58, 6, 125, 72, 190);
+  bg.addColorStop(0, P.c[0]);
+  bg.addColorStop(1, P.c[1]);
+  g.fillStyle = bg;
+  g.fillRect(-60, -60, 370, 270);
+  // rays out from behind him, then dots coming up from the bottom
+  g.fillStyle = A(P.c[1], 0.34);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU + 0.1;
+    g.beginPath();
+    g.moveTo(128, 78);
+    g.lineTo(128 + Math.cos(a) * 320, 78 + Math.sin(a) * 320);
+    g.lineTo(128 + Math.cos(a + 0.2) * 320, 78 + Math.sin(a + 0.2) * 320);
+    g.fill();
+  }
+  P.back?.(g, r, P.c[0]);
+  g.fillStyle = A(P.c[1], 0.85);
+  for (let y = 60, j = 0; y < 160; y += 5, j++)
+    for (let x = j % 2 ? -50 : -47.5; x < 300; x += 5) {
+      g.beginPath();
+      g.arc(x, y, ((y - 60) / 90) * 2.7, 0, TAU);
+      g.fill();
+    }
+}
+
+/** One poster over the other, torn off down the middle, and tape across the tear. */
+function torn(g: G, r: () => number, [a, b]: [string, string]) {
+  wall(g, r, PICS[b]);
+  // (top right to bottom left, leaning a bit)
+  const edge: [number, number][] = [];
+  for (let i = 0; i <= 26; i++) {
+    const u = i / 26;
+    edge.push([168 - u * 88 + (r() - 0.5) * 9, -30 + u * 210]);
+  }
+  const rip = (d: number) => {
+    g.beginPath();
+    g.moveTo(-60, -60);
+    g.lineTo(edge[0][0] + d, -60);
+    for (const [x, y] of edge) g.lineTo(x + d * (0.7 + 0.6 * Math.abs(Math.sin(y * 0.31))), y);
+    g.lineTo(-60, 220);
+    g.closePath();
+  };
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.7)';
+  g.shadowBlur = 16;
+  g.shadowOffsetX = 5;
+  g.fillStyle = '#f6f2e8';
+  rip(6);
+  g.fill();
+  g.restore();
+  g.save();
+  rip(0);
+  g.clip();
+  wall(g, r, PICS[a]);
+  g.restore();
+  for (const [x, y, t] of [[150, 14, 0.36], [96, 138, 0.14]] as const) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(t);
+    g.fillStyle = 'rgba(255,244,205,0.72)';
+    g.beginPath();
+    g.moveTo(-36, -9);
+    for (let i = 0; i <= 5; i++) g.lineTo(36 + (i % 2 ? 2.4 : 0), -9 + i * 3.6);
+    for (let i = 5; i >= 0; i--) g.lineTo(-36 - (i % 2 ? 2.4 : 0), -9 + i * 3.6);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(-34, -7, 68, 4);
+    g.restore();
+  }
+}
+
 /** Paints one. `back` and `him` are the same size on the card; `him` can stick out of the top of it. `man`: him and nobody
  *  else, whoever'd be better at it. */
 export function perkPic(id: string, back: HTMLCanvasElement, him: HTMLCanvasElement, team: TeamDef, cap: number, foe: TeamDef, man?: number) {
@@ -999,36 +1344,15 @@ export function perkPic(id: string, back: HTMLCanvasElement, him: HTMLCanvasElem
     const k = Math.max(back.width / PIC_W, back.height / PIC_H);
     g.setTransform(k, 0, 0, k, (back.width - PIC_W * k) / 2, (back.height - PIC_H * k) / 2);
     const r = dice(seed);
-    const bg = g.createRadialGradient(135, 58, 6, 125, 72, 190);
-    bg.addColorStop(0, P.c[0]);
-    bg.addColorStop(1, P.c[1]);
-    g.fillStyle = bg;
-    g.fillRect(-60, -60, 370, 270);
-    // rays out from behind him, then dots coming up from the bottom
-    g.fillStyle = A(P.c[1], 0.34);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * TAU + 0.1;
-      g.beginPath();
-      g.moveTo(128, 78);
-      g.lineTo(128 + Math.cos(a) * 320, 78 + Math.sin(a) * 320);
-      g.lineTo(128 + Math.cos(a + 0.2) * 320, 78 + Math.sin(a + 0.2) * 320);
-      g.fill();
-    }
-    P.back?.(g, r, P.c[0]);
-    g.fillStyle = A(P.c[1], 0.85);
-    for (let y = 60, j = 0; y < 160; y += 5, j++)
-      for (let x = j % 2 ? -50 : -47.5; x < 300; x += 5) {
-        g.beginPath();
-        g.arc(x, y, ((y - 60) / 90) * 2.7, 0, TAU);
-        g.fill();
-      }
+    if (P.mix) torn(g, r, P.mix);
+    else wall(g, r, P);
   }
   const w = him.clientWidth || PIC_W;
   const h = him.clientHeight || PIC_H;
   const cv = document.createElement('canvas');
   const them = (P.foes || []).map((f, i) => {
     const c = document.createElement('canvas');
-    portrait(c, foe, (i + 1) % 5, false, false, f.act.face, 'body', [w, h], f.act);
+    portrait(c, foe, f.gk ? 5 : (i + 1) % 5, false, false, f.act.face, 'body', [w, h], f.act);
     return [c, f] as const;
   });
   const idx = man ?? pick(team, P.who, cap, P.act.hand);

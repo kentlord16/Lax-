@@ -179,6 +179,10 @@ thing worth doing is playing ten games on a real device and adjusting.
   `runStart` / `runGame` / `runBack` / `runClose`. Perks add up into `Mods`, which the sim reads through `mod(s, team)`; every default
   means "no change". `cfg.first` ends a game at N goals. A perk doing its thing emits `perk`. `ui/perkpic.ts` draws each card:
   one of your own men in the middle of doing it.
+- **Mixes** (`MIXES` in `run.ts`): two perks that go together, carried at once, put a third made of both in the middle of the next draft
+  (you keep the two). `draftFor` leans towards the other half of what you've got. Every perk's in at least one; a new one needs its
+  number in `Mods`, its rule in `sim.ts`, a picture in `perkpic.ts`, an icon in `perkart.ts` and a place on the tape (`ui/tape.ts`,
+  `save.run.tape`). Sixteen now, eight a side; the first side has to be there for somebody on his first run.
 - **Rapid Fire**: `src/rapid.ts` lays out sixty seconds of chances from a seed and keeps the score; `cfg.rapid` lets it tell men what to
   do for a moment. Camera mode 7. Today's sixty is the same for everybody; `?rf=` is a friend's. With `open` there's no clock and
   nothing to win: that's shooting around (`ui/wait.ts`), what you do while somebody's being found for you online.
@@ -219,6 +223,8 @@ thing worth doing is playing ten games on a real device and adjusting.
   top of one uses `scr('live ...')`.
 - `play(spec)` is versus card then game; `begin(spec)` goes straight in; `postGame` is the results. `play(spec, true)` shortens the card.
 - Native `el.replaceChildren(null)` prints the word null: filter first.
+- Arrows, ticks and stars are in a little font of our own (`tools/marks.py` makes `src/marks.woff2`): left to itself an iPhone draws
+  them as emoji. A new one has to go in there and in the `unicode-range` at the top of `styles.css`.
 - `styles.css` is long and flat. Check a class or keyframe name isn't taken before you add it (`.top` is the bar at the top of every
   screen, for one).
 
@@ -230,6 +236,9 @@ thing worth doing is playing ten games on a real device and adjusting.
 - `src/shell.ts` is the only thing that talks to plugins, and it does it through the global `Capacitor.Plugins`: nothing from Capacitor is
   bundled with the web game. `native()` and `platform()` say where we are.
 - Links sent from inside an app have to point at the web (`site()`), never at `location`. No service worker there, and no "install me".
+- Links that open the game on something (`src/links.ts`): `concretelax://<place>` in the app, `?go=<place>` on the web. The stores' event
+  cards need one.
+- The page calls itself `localhost` in there, so nothing may take that to mean there's a server next door (`defaultServer` in `net.ts`).
 - BACK (`ui/back.ts`: Android's button, the browser's, Esc) presses whatever the way out on the screen is. A new card or screen needs one
   it can find: a `topBar`, or a button that starts with one of the words in `OUT`.
 - An Android's keyboard comes up over the game: `ui/typing.ts` lifts the field clear.
@@ -239,7 +248,9 @@ thing worth doing is playing ten games on a real device and adjusting.
 
 `src/fit.ts` gives every tablet the same page, 1010 wide, and the device blows it up to fill the glass (the viewport tag). So a tablet's
 a big phone with more floor: rules for it go in `@media (min-width: 1000px) and (min-height: 600px)`. Canvases size themselves with
-`dense()`, not `devicePixelRatio`. No full screen there: browsers ignore the tag in it. Computers and phones aren't touched.
+`dense()`, not `devicePixelRatio`. No full screen there: browsers ignore the tag in it. A phone with an island in its glass stands back
+a tenth, to have back the room the island takes; computers and other phones aren't touched. `edges()` is how far in it's safe to put
+anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 
 ## Light and picture
 
@@ -253,6 +264,8 @@ a big phone with more floor: rules for it go in `@media (min-width: 1000px) and 
   in-focus pixels out of the blur so nobody gets a halo), then `COMP` (tone map, grade, vignette). `gl.q` is 2 / 1 / 0
   (Settings > Graphics: best / auto steps / smooth): 1 lightens the shadows and drops the close-up blur, 0 drops bloom and
   shrinks the shadow map. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
+- Some phones say they can draw into a float target and then show you white. `GL3.check` looks at the first few pictures, and if there's
+  nothing in them steps down (`how`: plain 8-bit targets, then no antialiasing, then straight onto the glass) and starts again.
 - All eight texture units are spoken for: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow.
 - Glossy floors: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k); strength per surface in `GLOSS`.
 - Sets (`setdress.ts`) go up once their pack arrives, over plain scenery the scene starts with. Corners behind the far net get

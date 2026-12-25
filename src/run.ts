@@ -5,8 +5,9 @@ import { Mods, foldMods } from './sim/mods';
 import { cfgForDifficulty } from './sim/sim';
 import type { Cfg } from './sim/types';
 
-export type Rar = 0 | 1 | 2;
-export const RAR_NAME = ['STREET', 'RARE', 'LEGENDARY'];
+/** 3 is a MIX: made of two of the others. */
+export type Rar = 0 | 1 | 2 | 3;
+export const RAR_NAME = ['STREET', 'RARE', 'LEGENDARY', 'MIX'];
 
 export interface Perk {
   id: string;
@@ -21,6 +22,8 @@ export interface Perk {
   m?: Partial<Mods>;
   /** Computer crews can have it too. */
   cpu?: boolean;
+  /** The two it's made of. */
+  mix?: [string, string];
 }
 
 export const PERKS: Perk[] = [
@@ -58,7 +61,45 @@ export const PERKS: Perk[] = [
   { id: 'penny', name: 'LUCKY PENNY', d: 'Lose once and keep the floor.', rar: 2, max: 1, need: 10 },
 ];
 
-export const perkById = (id: string) => PERKS.find((p) => p.id === id);
+/** Carry two that go together and the next draft has a third in it, made of both. (You keep the two.) Every perk there is goes
+ *  with something: the first eight need nothing opening up, so they're there to be found from anybody's first run. */
+const mx = (id: string, name: string, a: string, b: string, d: string, m: Partial<Mods> | undefined, cpu = false): Perk => ({
+  id, name, d, rar: 3, max: 1, need: Math.max(...[a, b].map((q) => PERKS.find((p) => p.id === q)!.need)), m, cpu, mix: [a, b],
+});
+export const MIXES: Perk[] = [
+  // ---- side A
+  mx('whiteout', 'WHITEOUT', 'snowball', 'legs', 'Every goal slows them down 6% as well, till the horn.', { chill: 0.06 }, true),
+  mx('dominoes', 'DOMINOES', 'heavy', 'finders', 'Flatten a man and he takes the next one down with him.', { domino: 1, hit: 10 }, true),
+  mx('outlet', 'THE OUTLET', 'pads', 'ropes', 'Your goalie stops one: eight fast seconds, all green.', { outlet: 8 }),
+  mx('givego', 'GIVE AND GO', 'quick', 'ropes', 'Goals straight off the pass count two.', { dish: 1 }),
+  mx('meltdown', 'MELTDOWN', 'heater', 'boil', 'Wind it right up: if the goalie stops it, he goes down with it.', { melt: 1 }),
+  mx('longdist', 'LONG DISTANCE', 'dialed', 'downtown', 'Goals from deep count three, and more of them drop.', { deep: 1 }),
+  mx('pickpocket', 'PICKPOCKET', 'fingers', 'scrappy', 'Strip a man, keep the ball, and you’re gone.', { pocket: 2.5, strip: 0.06 }, true),
+  mx('novacancy', 'NO VACANCY', 'bricked', 'pads', 'Every goal he steals half fills your GRIT.', { vac: 0.5 }),
+  // ---- side B: for longer runs
+  mx('secondwind', 'SECOND WIND', 'lungs', 'legs', 'Sprint for ever, and run faster with the ball than without it.', { lungs: 0, carry: 1 }),
+  mx('redmist', 'RED MIST', 'badblood', 'hotstart', 'Your GRIT burns until somebody scores.', { mist: 1 }, true),
+  mx('smoked', 'SMOKED', 'shifty', 'ankletax', 'Dodge past a man and he sits down.', { smoke: 1 }),
+  mx('lucky', 'LUCKY BOUNCE', 'wallrat', 'magnet', 'Anything off the boards comes straight to you.', { carom: 1 }),
+  mx('overtime', 'OVERTIME PAY', 'lastcall', 'fuse', 'LAST CALL comes ten seconds sooner, and goals in it count two.', { late: 1 }),
+  mx('hitrun', 'HIT AND RUN', 'ghost', 'bully', 'Flatten a man: nobody can touch any of you for three seconds.', { run: 3 }),
+  mx('back2back', 'BACK TO BACK', 'firstblood', 'encore', 'Score again within 20 seconds and it counts two.', { b2b: 20 }),
+  mx('badpenny', 'BAD PENNY', 'penny', 'headstart', 'Spend the penny. Three wins later, it turns up again.', undefined),
+];
+/** A side of the tape. */
+export const SIDE = 8;
+/** How many wins it takes to turn up again. */
+export const PENNY_BACK = 3;
+
+export const perkById = (id: string) => PERKS.find((p) => p.id === id) || MIXES.find((p) => p.id === id);
+/** What this one goes into. */
+export const mixesOf = (id: string) => MIXES.filter((m) => m.mix!.includes(id));
+/** The other half. */
+export const otherHalf = (m: Perk, id: string) => m.mix![m.mix![0] === id ? 1 : 0];
+/** What taking this would let you make next, with what you've already got. */
+export const wouldMix = (perks: Record<string, number>, id: string) => (perks[id] ? undefined : mixesOf(id).find((m) => !perks[m.id] && perks[otherHalf(m, id)]));
+/** The ones you've got both halves of and haven't made. */
+export const mixReady = (perks: Record<string, number>) => MIXES.filter((m) => !perks[m.id] && m.mix!.every((id) => perks[id]));
 
 /** What a set of perks adds up to on the floor. */
 export function modsFor(perks: Record<string, number>): Mods {
@@ -99,6 +140,8 @@ export interface Run {
   back?: boolean;
   /** Lost, and the run hasn't been closed out yet. */
   down?: boolean;
+  /** BAD PENNY: wins since it was spent. */
+  owed?: number;
   gf: number;
   ga: number;
   cash: number;
@@ -112,6 +155,8 @@ export interface RunSave {
   runs: number;
   /** Total games won across every run. */
   wins: number;
+  /** THE MIXTAPE: every mix ever made, in the order they were found. */
+  tape?: string[];
   /** Today's (or the last) daily. */
   daily?: { day: string; n: number; done: boolean };
   dailyBest?: number;
@@ -196,6 +241,11 @@ export function foeFor(r: Run): Foe {
     perks[p.id] = (perks[p.id] || 0) + 1;
     k--;
   }
+  // from the second king on, he's got one of his own
+  if (king && g >= 10) {
+    const m = MIXES.filter((p) => p.cpu);
+    perks[m[hash(r.seed, g, 41) % m.length].id] = 1;
+  }
   const T: Twist[] = ['three', 'gold', 'race', 'long', 'heat', 'rough'];
   const twist: Twist = g > 2 && !king && R() < 0.42 ? T[Math.floor(R() * T.length)] : '';
   return {
@@ -242,12 +292,20 @@ function foeTeamIndex(r: Run, g: number): number {
 /** Perks a player with this best run can be offered. */
 export const pool = (best: number) => PERKS.filter((p) => p.need <= best);
 
-/** Three to choose from. A king's floor always offers a legendary; the odds of rares climb as the run goes on. */
+/** Three to choose from. A king's floor always offers a legendary; the odds of rares climb as the run goes on. Carry two that go
+ *  together and the one in the middle is what they make. */
 export function draftFor(r: Run, best: number): Perk[] {
   const R = rng(hash(r.seed, r.n, 77, r.spun * 131));
   const open = (r.day ? PERKS : pool(best)).filter((p) => (r.perks[p.id] || 0) < p.max);
   const king = r.n > 0 && r.n % 5 === 0;
   const out: Perk[] = [];
+  // one of them by weight
+  const pick = (c: Perk[], w: (p: Perk) => number) => {
+    let t = R() * c.reduce((a, p) => a + w(p), 0);
+    let j = 0;
+    while (j < c.length - 1 && (t -= w(c[j])) > 0) j++;
+    return c[j];
+  };
   for (let i = 0; i < 3 && out.length < open.length; i++) {
     const x = R();
     const leg = 0.04 + r.n * 0.006;
@@ -259,12 +317,15 @@ export function draftFor(r: Run, best: number): Perk[] {
       if (c.length) break;
     }
     if (!c.length) break;
-    // a perk you already have comes up a bit more, so stacks happen
-    const w = c.map((p) => (r.perks[p.id] ? 1.7 : 1));
-    let t = R() * w.reduce((a, b) => a + b, 0);
-    let j = 0;
-    while (j < c.length - 1 && (t -= w[j]) > 0) j++;
-    out.push(c[j]);
+    // a perk you already have comes up a bit more, so stacks happen; so does the other half of a mix
+    out.push(pick(c, (p) => (r.perks[p.id] ? 1.7 : wouldMix(r.perks, p.id) ? 2.4 : 1)));
+  }
+  const m = mixReady(r.perks)[0];
+  if (m) out.splice(1, out.length > 2 ? 1 : 0, m);
+  else if (out.length > 2 && !out.some((p) => wouldMix(r.perks, p.id)) && R() < 0.55) {
+    // something to go after: more often than not there's the other half of what you've got in there
+    const c = open.filter((p) => wouldMix(r.perks, p.id) && !out.includes(p));
+    if (c.length) out[2] = pick(c, (p) => [4, 2, 0.6, 0][p.rar]);
   }
   return out;
 }
@@ -297,10 +358,15 @@ export function bankGame(r: Run, us: number, them: number): 'on' | 'saved' | 'do
     r.n++;
     r.draft = true;
     if (r.n % 5 === 0) r.redraws++;
+    if (r.perks.badpenny && !r.perks.penny && (r.owed = (r.owed || 0) + 1) >= PENNY_BACK) {
+      r.perks.penny = 1;
+      r.owed = 0;
+    }
     return 'on';
   }
   if (r.perks.penny) {
     delete r.perks.penny;
+    r.owed = 0;
     return 'saved';
   }
   r.down = true;

@@ -168,6 +168,9 @@ interface Replay {
   in?: boolean;
 }
 
+/** What makes a goal count for more than one, as the scoreboard puts it. */
+const WORTH: [string, string][] = [['deep', 'FROM DOWNTOWN'], ['gold', 'GOLD BALL'], ['blood', 'FIRST BLOOD'], ['dish', 'GIVE AND GO'], ['late', 'OVERTIME PAY'], ['b2b', 'BACK TO BACK']];
+const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 const HIT_WORDS = ['LEVELED!', 'CRUNCH!', 'FLATTENED!', 'WRECKED!', 'TRUCKED!', 'LIGHTS OUT!'];
 const SAVE_WORDS = ['DENIED!', 'ROBBED!', 'NOT TODAY!', 'STONED!'];
 const GOAL_SAY = ['Buried!', 'Top shelf!', 'He scores!', 'Back of the net!', 'Filthy!', 'Bar down!'];
@@ -1714,6 +1717,22 @@ export class Match {
       if ((p.st === PS.DODGE || p.st === PS.LEAP) && (s.tick & 3) === 0) fx.ghosts.push({ id: p.id, x: p.x, y: p.y, face: p.face, run: p.run, life: 0.3 });
       else if (p.st === PS.FREE && Math.hypot(p.vx, p.vy) > 24 && Math.random() < dt * 9) fx.dust(p.x, p.y, 1, this.o.arena.dust);
     }
+    if (this.o.run && this.r.badges && s.cfg.mods)
+      for (let t = 0; t < 2; t++) {
+        const M = s.cfg.mods[t];
+        for (const q of this.r.badges[t]) {
+          // the ones that run for a while have a clock on them
+          if (q.rar < 3) continue;
+          if (q.id === 'outlet') q.left = s.ol[t] / M.outlet;
+          else if (q.id === 'back2back') q.left = s.bb[t] / M.b2b;
+          else if (q.id === 'hitrun') q.left = Math.min(...s.P.filter((p) => p.team === t && !p.gk && p.st !== PS.BOX).map((p) => p.gho)) / M.run;
+          else if (q.id === 'redmist') q.left = s.gritT[t] > 0 ? 1 : 0;
+          if (!(q.left! > 0.01)) q.left = 0;
+        }
+        // WHITEOUT: they're running through snow, whatever the weather
+        const n = M.chill ? Math.min(5, s.gn[t]) : 0;
+        if (n) for (const p of s.P) if (p.team !== t && !p.gk && p.st === PS.FREE && Math.hypot(p.vx, p.vy) > 9 && Math.random() < dt * (1 + n * 1.6)) fx.dust(p.x, p.y, 1, '#eaf7ff');
+      }
     if (!this.quiet) {
       this.o.audio.setHype(fx.hype);
       if (this.r.gl) this.o.audio.blow(this.r.gl.wind[2]);
@@ -2542,12 +2561,20 @@ export class Match {
           // one of yours, and one to remember
           const big = t === 0 && this.me >= 0 && !s.so && this.o.you?.i === e.p ? goalCall(this.o.you!.g + g) : '';
           if (big && s.q <= 4 && g !== 3) head = big + '!';
-          const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (e.s?.includes('deep') ? 'FROM DOWNTOWN, COUNTS TWO  ·  ' : e.s?.includes('gold') ? 'COUNTS TWO  ·  ' : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
+          // worth more than one, and why
+          const pays = +(/ x(\d)/.exec(e.s || '')?.[1] || 1);
+          const counts = pays > 1 ? `COUNTS ${COUNT[pays] || pays}` : '';
+          const why = pays > 1 ? WORTH.filter(([k]) => e.s!.includes(' ' + k)).map(([, w]) => w).join(' + ') : '';
+          if (pays > 2 && s.q <= 4) {
+            head = counts + '!';
+            fx.roar(t, 1);
+          }
+          const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (pays > 2 ? `${why}  ·  ` : pays > 1 ? `${why}, ${counts}  ·  ` : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           fx.banner(head, sub, kit.c1, kit.c2, true, 2.4);
           // the ones worth a few rockets
-          if (t === 0 && this.me >= 0 && (g === 3 || links >= 3 || s.q > 4 || head === 'RAMPAGE GOAL!' || big)) fx.later(0.7, () => this.rockets(3));
-          const pretty0 = links >= 2 || heat || /gold|deep|rage|btb|air/.test(e.s || '');
+          if (t === 0 && this.me >= 0 && (g === 3 || links >= 3 || pays > 2 || s.q > 4 || head === 'RAMPAGE GOAL!' || big)) fx.later(0.7, () => this.rockets(3));
+          const pretty0 = links >= 2 || heat || pays > 1 || /gold|deep|rage|btb|air/.test(e.s || '');
           this.goalN++;
           const pts = Math.max(1, s.score[t] - this.had[t]);
           this.had = [s.score[0], s.score[1]];
@@ -2555,7 +2582,7 @@ export class Match {
             // what makes a goal the one to show again: yours, late, pretty, or the winner
             const pretty = (s.q > 4 ? 6 : 0) + (e.s?.includes('btb') ? 4 : 0) + (e.s?.includes('oop') ? 6 : e.s?.includes(' air') ? 4.5 : 0) + (e.s?.startsWith('ps') ? 3 : 0) + (g === 3 ? 3 : 0) + (e.v ? 2 : 0) + (heat ? 1 : 0) + (e.s?.includes('gold') ? 2 : 0) + (links >= 2 ? links * 1.5 : 0);
             const sc = (t === 0 ? 5 : 0) + pretty + (spot === 'TOP CORNER' ? 1.5 : spot ? 0.8 : 0) + (mph >= 70 ? 1 : 0) + (s.q >= 4 ? 0.5 : 0) + (e.p2 !== undefined && e.p2 >= 0 ? 0.3 : 0);
-            const tags = [links >= 2 ? `STYLE x${links}` : '', heat ? 'HOT HAND' : '', e.s?.includes('gold') ? 'COUNTS TWO' : '', spot, mph >= 60 ? `${mph} MPH` : ''].filter(Boolean);
+            const tags = [links >= 2 ? `STYLE x${links}` : '', heat ? 'HOT HAND' : '', counts, spot, mph >= 60 ? `${mph} MPH` : ''].filter(Boolean);
             const line = [who, head !== 'GOAL!' ? head.replace('!', '') : '', links >= 2 ? `STYLE x${links}` : '', spot, mph >= 60 ? `${mph} MPH` : ''].filter(Boolean).join('  ·  ');
             if (this.o.mode === 'local') this.potgPend = { at: this.t + 1.0, idx: this.frames.length, sc, p: e.p, n: this.goalN, line };
             if (t === 0 && this.me >= 0 && !this.o.school) {
@@ -2782,7 +2809,7 @@ export class Match {
               fx.zoomKick = 1.5;
               sfx('cheer', 0.6);
             }
-            fx.pop(e.x!, e.y!, sky ? pick((e.v || 0) > 2 ? ['HEAD OVER HEELS!', 'SENT HIM FLYING!', 'WHERE DID HE GO?!'] : ['OFF HIS FEET!', 'LAUNCHED!', 'GOOD NIGHT!']) : boards ? 'INTO THE BOARDS!' : pick(HIT_WORDS), '#ffe14a', sky ? 1.5 : 1.25, sky ? 15 : undefined);
+            fx.pop(e.x!, e.y!, sky ? pick((e.v || 0) > 2 ? ['HEAD OVER HEELS!', 'SENT HIM FLYING!', 'WHERE DID HE GO?!'] : ['OFF HIS FEET!', 'LAUNCHED!', 'GOOD NIGHT!']) : boards ? 'INTO THE BOARDS!' : e.s === 'domino' ? pick(['DOMINOES!', 'AND ANOTHER ONE!', 'TWO FOR ONE!']) : pick(HIT_WORDS), e.s === 'domino' ? RAR_COL[3] : '#ffe14a', sky ? 1.5 : 1.25, sky ? 15 : undefined);
             if (p?.tr === 'enforcer') this.traitPop(p.id);
             fx.hype = Math.min(1, fx.hype + 0.5);
             if (p) fx.roar(p.team, sky ? 0.74 : 0.6);
@@ -2790,7 +2817,7 @@ export class Match {
             sfx('ooh', 0.9);
             if (Math.random() < 0.45) say(pick(HIT_SAY));
             buzz(boards ? [90, 30, 60] : 70);
-            this.maybeFight(e);
+            if (e.s !== 'domino') this.maybeFight(e);
           } else {
             sfx('hit');
             fx.kick(0.3);
@@ -2854,12 +2881,24 @@ export class Match {
           b.at = this.t;
           if (e.t === 0 && this.me >= 0) sfx('tick', 0.7);
           // the ones that change the play say so on the floor too
-          if (p && (e.s === 'bricked' || e.s === 'ghost' || e.s === 'finders' || e.s === 'wallrat')) fx.pop(p.x, p.y, b.name + '!', RAR_COL[b.rar], 1, 9);
+          if (p && /^(bricked|ghost|finders|wallrat|novacancy|meltdown|pickpocket|hitrun|lucky)$/.test(e.s!)) fx.pop(p.x, p.y, b.name + '!', RAR_COL[b.rar], b.rar > 2 ? 1.15 : 1, 9);
+          if (b.rar > 2 && e.t === 0 && this.me >= 0) buzz(18);
+          if (e.s === 'meltdown') {
+            fx.kick(0.7);
+            sfx('thud', 1);
+            sfx('ooh', 0.8);
+          }
+          if (e.s === 'outlet' && e.t === 0 && this.me >= 0) {
+            // the clock on it's round the badge
+            fx.pop(p!.x, p!.y, 'GREEN LIGHTS! GO!', '#2bff7a', 1.25, 10);
+            say(pick(['Go, go, go!', 'Green lights! Run it!', 'All green. Get up the floor!']), true);
+          }
           break;
         }
         case 'ankles':
           sfx('ankles');
-          fx.pop(e.x!, e.y!, 'ANKLES!', '#ff3fa4', 1.15);
+          fx.pop(e.x!, e.y!, e.s === 'smoke' ? 'SMOKED!' : 'ANKLES!', e.s === 'smoke' ? RAR_COL[3] : '#ff3fa4', 1.15);
+          if (e.s === 'smoke') fx.dust(e.x!, e.y!, 12, '#d9d6e2');
           fx.hype = Math.min(1, fx.hype + 0.3);
           if (p) fx.roar(p.team, 0.62);
           if (this.me >= 0 && e.p === s.ctrl[0]) {

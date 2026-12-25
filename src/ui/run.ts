@@ -6,10 +6,10 @@ import { ARENAS } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { MatchResult } from '../game/match';
 import { lum } from '../game/render';
-import { Foe, PERKS, Perk, RAR_NAME, Run, TWISTS, draftFor, foeFor, nextOpen, perkById, redraw, runSquares, takePerk, winPay } from '../run';
+import { Foe, MIXES, PERKS, Perk, RAR_NAME, Run, TWISTS, draftFor, foeFor, mixReady, mixesOf, nextOpen, otherHalf, perkById, redraw, runSquares, takePerk, winPay, wouldMix } from '../run';
 import { TRAITS } from '../sim/traits';
 import type { TeamDef } from '../sim/types';
-import { backCost, dailyOpen, persist, runBack, runClose, runGame, runStart, runState, save } from '../store';
+import { TRACK_PAY, backCost, dailyOpen, persist, runBack, runClose, runGame, runStart, runState, save, tapeMix } from '../store';
 import { between, gamePlayed } from '../ads';
 import { gains } from './bag';
 import { coachPanel, noteOn } from './coachnote';
@@ -25,6 +25,7 @@ import { mainMenu } from './menus';
 import { soonPanel } from './opens';
 import { bubble, helloFrom, partingFrom, saysCard } from './says';
 import { drawn, skyBadge } from './sky';
+import { cassette, onTape, tapeCount, tapeScreen } from './tape';
 
 /** The picture on a perk's card: the paint, and your man in front of it with his head out of the top. */
 function perkArt(p: Perk, foe: TeamDef) {
@@ -37,10 +38,13 @@ function perkArt(p: Perk, foe: TeamDef) {
 
 /** A perk's badge. */
 export function perkIcon(p: Perk, cls = '', n = 1) {
-  const el = h('i', { class: 'pk ' + cls + (n > 1 ? ' n' : ''), style: `--rc:${RAR_COL[p.rar]}`, title: `${p.name}: ${p.d}` });
+  const el = h('i', { class: 'pk ' + cls + (n > 1 ? ' n' : ''), style: `--rc:${RAR_COL[p.rar]}`, title: `${p.name}: ${p.d}`, 'data-p': p.id });
   el.innerHTML = `<svg viewBox="-1 -1 26 26"><path d="${PERK_ART[p.id]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` + (n > 1 ? `<em>x${n}</em>` : '');
   return el;
 }
+
+/** The two halves of a mix, and a plus between them. */
+const halves = (m: Perk) => h('i', { class: 'halves' }, perkIcon(perkById(m.mix![0])!), '+', perkIcon(perkById(m.mix![1])!));
 
 const rowOf = (perks: Record<string, number>, ids = Object.keys(perks)) => [...new Set(ids)].filter((id) => perks[id]).map((id) => perkIcon(perkById(id)!, '', perks[id]));
 
@@ -77,7 +81,7 @@ export function runScreen() {
         'div',
         { class: 'rleft' },
         h('div', { class: 'rbest' }, h('b', null, String(R.best)), h('div', null, h('small', null, 'BEST RUN'), h('span', null, R.best ? (R.best === 1 ? 'STRAIGHT WIN' : 'STRAIGHT WINS') : 'NOT PLAYED YET'))),
-        R.runs < 4 ? h('p', { class: 'note' }, 'First to five. Win and you keep the floor and draft a perk. Lose and somebody else has next. Every fifth game is a king.') : null,
+        R.runs < 2 ? h('p', { class: 'note' }, 'First to five. Win and you keep the floor and draft a perk. Lose and somebody else has next. Every fifth game is a king.') : null,
         cur
           ? h('div', { class: 'rcur' }, h('b', null, `${cur.day ? 'DAILY RUN · ' : ''}${cur.n} STRAIGHT`), ladder(cur), h('div', { class: 'pks' }, rowOf(cur.perks, cur.order)))
           : h(
@@ -87,6 +91,16 @@ export function runScreen() {
               h('span', null, daily ? 'The same run for everyone. One go.' : `Today: ${R.daily!.n} straight. New one tomorrow.`),
               R.dailyBest ? h('em', null, `BEST ${R.dailyBest}`) : null,
             ),
+        // (once they've seen what a run is)
+        R.runs > 1 || tapeCount()
+          ? h(
+              'button',
+              { class: 'rtape', onclick: () => (audio.play('click'), tape()) },
+              cassette(tapeCount()),
+              h('span', null, h('b', null, 'THE MIXTAPE'), h('small', null, tapeCount() ? `${tapeCount()} of ${MIXES.length} mixes made` : 'Perks that go together')),
+              h('em', null, '▶'),
+            )
+          : null,
       ),
       h('div'),
       h(
@@ -120,6 +134,20 @@ export function runScreen() {
   mount(el);
 }
 
+/** THE MIXTAPE, and back to wherever you were stood. */
+function tape() {
+  const cur = runState().cur;
+  tapeScreen(
+    runScreen,
+    (p) => perkIcon(p),
+    (m) => perkCard(m, m.need <= runState().best, true),
+    btn(cur ? `GAME ${cur.n + 1} ▶` : 'START A RUN ▶', () => {
+      if (!cur) runStart();
+      sting(nextUp);
+    }, 'pri'),
+  );
+}
+
 /** The five games up to the next king: who they are, which ones are behind you and where you're stood. */
 function ladder(run: Run) {
   const g0 = Math.floor(run.n / 5) * 5 + 1;
@@ -142,11 +170,24 @@ function ladder(run: Run) {
   );
 }
 
-function perkCard(p: Perk, open: boolean) {
+function perkCard(p: Perk, open: boolean, off = false) {
   audio.play('click');
+  if (p.mix && off && !onTape(p.id)) {
+    // a blank on the tape: one half of it, and the other's for finding
+    const a = perkById(p.mix[0])!;
+    modal(open ? `${a.name} + ?` : 'NOT YET', [
+      h('div', { class: 'pkbig', style: `--rc:${RAR_COL[3]}` }, h('i', { class: 'halves big' }, open ? perkIcon(a) : h('i', { class: 'pk lk' }, '?'), '+', h('i', { class: 'pk lk' }, '?'))),
+      h('p', { style: 'text-align:center' }, open ? `It goes with something. Carry it, and the draft marks the other half in pink.` : `Win ${p.need} in a row and both halves of this one are in the draft.`),
+    ], [['OK', () => {}, 'pri']]);
+    return;
+  }
+  // what it goes into, if they've found out
+  const into = p.mix ? [] : mixesOf(p.id);
+  const known = into.filter((m) => onTape(m.id));
   modal(open ? p.name : 'LOCKED', [
-    h('div', { class: 'pkbig', style: `--rc:${RAR_COL[p.rar]}` }, open ? h('div', { class: 'pkshow' }, perkArt(p, TEAMS[4]), perkIcon(p)) : h('i', { class: 'pk xl lk' }, '?'), h('small', null, RAR_NAME[p.rar] + (p.max > 1 ? ` · STACKS ×${p.max}` : ''))),
+    h('div', { class: 'pkbig', style: `--rc:${RAR_COL[p.rar]}` }, open ? h('div', { class: 'pkshow' }, perkArt(p, TEAMS[4]), perkIcon(p)) : h('i', { class: 'pk xl lk' }, '?'), p.mix ? h('small', { class: 'pkof' }, halves(p), p.mix.map((id) => perkById(id)!.name).join(' + ')) : h('small', null, RAR_NAME[p.rar] + (p.max > 1 ? ` · STACKS ×${p.max}` : ''))),
     h('p', { style: 'text-align:center' }, open ? p.d : `Win ${p.need} in a row to put this one in the draft.`),
+    open && known.length ? h('div', { class: 'pkinto' }, known.map((m) => h('span', null, '+', perkIcon(perkById(otherHalf(m, p.id))!), '=', perkIcon(m), m.name))) : null,
   ], [['OK', () => {}, 'pri']]);
 }
 
@@ -171,6 +212,8 @@ export function nextUp() {
   const go = () => sting(() => begin({ kind: 'run', teams: [save.crew, t], arena: a, diff: f.diff, qLen: f.clock, street: true, three: f.twist === 'three', foe: f }), t.c1, t.c2);
   const theirs = rowOf(f.perks);
   const ours = teamOverall(save.crew);
+  // two in the bag that go together: one win away
+  const soon = mixReady(run.perks)[0];
   const el = scr(
     'live nextup' + (f.king ? ' king' : ''),
     h('div', { class: 'nmark', style: `color:${t.c1}` }, t.abbr),
@@ -191,7 +234,7 @@ export function nextUp() {
       h('h1', null, t.name.toUpperCase()),
       h('div', { class: 'nline' }, `${teamOverall(t)} OVR TO YOUR ${ours} · ${DIFFS[f.diff]} · ${a.name}`, skyBadge(a)),
       f.twist ? h('div', { class: 'ntwist' }, h('b', null, TWISTS[f.twist].name), TWISTS[f.twist].d) : null,
-      theirs.length ? h('div', { class: 'nperks' }, h('small', null, 'THEY CARRY'), h('div', { class: 'pks named' }, Object.keys(f.perks).map((id) => h('span', null, perkIcon(perkById(id)!, '', f.perks[id]), perkById(id)!.name)))) : null,
+      theirs.length ? h('div', { class: 'nperks' }, h('small', null, 'THEY CARRY'), h('div', { class: 'pks named' }, Object.keys(f.perks).map((id) => h('span', { class: 'ptap', onclick: () => perkCard(perkById(id)!, true) }, perkIcon(perkById(id)!, '', f.perks[id]), perkById(id)!.name)))) : null,
       // (nobody's told them how this goes till they've won one)
       run.order.length || R.wins
         ? h('div', { class: 'nperks you' }, h('small', null, 'YOU CARRY'), h('div', { class: 'pks' }, run.order.length ? rowOf(run.perks, run.order) : h('span', { class: 'dim' }, 'Nothing yet. Win this one and take your pick.')))
@@ -200,7 +243,7 @@ export function nextUp() {
         'div',
         { class: 'nfoot' },
         btn('◀', runScreen, 'ghost'),
-        h('span', { class: 'npay' }, `WIN PAYS +$${winPay(f.game)}`),
+        h('span', { class: 'npay' }, `WIN PAYS +$${winPay(f.game)}`, soon ? h('span', { class: 'nmix' }, halves(soon), onTape(soon.id) ? ` = ${soon.name}` : ' = NEW MIX') : null),
         btn(`PLAY · FIRST TO ${f.first}`, go, 'pri big'),
       ),
     ),
@@ -245,37 +288,49 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
       persist();
       return nextUp();
     }
+    const fresh = (m: Perk) => !onTape(m.id);
     box.replaceChildren(
       ...o.map((p, i) => {
         const have = run.perks[p.id] || 0;
+        // the other half's in the bag already
+        const into = p.rar < 3 ? wouldMix(run.perks, p.id) : undefined;
         const el = h(
           'button',
           {
-            class: 'pcardx r' + p.rar,
+            class: 'pcardx r' + p.rar + (into ? ' goes' : ''),
             style: `--rc:${RAR_COL[p.rar]};animation-delay:${0.08 + i * 0.11}s`,
             onclick: () => {
               if (locked) return;
               locked = true;
               takePerk(run, p.id);
               persist();
-              audio.play(p.rar === 2 ? 'win' : 'confirm');
-              audio.buzz(p.rar === 2 ? [40, 30, 90] : 25);
+              const paid = p.rar === 3 ? tapeMix(p.id) : 0;
+              audio.play(p.rar > 1 ? 'win' : 'confirm');
+              audio.buzz(p.rar > 1 ? [40, 30, 90] : 25);
               el.classList.add('took');
               box.classList.add('done');
-              fly(el.querySelector('.pk')!, foot.querySelector('.mine')!);
-              setTimeout(() => sting(nextUp, RAR_COL[p.rar]), 560);
+              fly(el.querySelector(':scope > .pk')!, foot.querySelector('.mine')!);
+              if (paid) {
+                el.append(h('i', { class: 'onit' }, cassette(tapeCount(), 'spin', p.name), h('b', null, `${tapeCount()} OF ${MIXES.length}`), h('em', null, `+$${paid}`)));
+                setTimeout(() => audio.play('cash'), 260);
+                slapOn(1700);
+              }
+              setTimeout(() => sting(nextUp, RAR_COL[p.rar]), paid ? 1500 : 560);
             },
           },
           perkArt(p, crewOf(won?.f.team ?? foeFor(run).team)),
-          h('small', null, RAR_NAME[p.rar]),
+          h('small', null, p.rar === 3 && fresh(p) ? 'NEW MIX' : RAR_NAME[p.rar]),
           perkIcon(p, 'xl'),
-          p.rar === 2 ? h('i', { class: 'foil' }) : null,
-          h('div', { class: 'pword' }, h('b', null, p.name), h('span', null, p.d), have ? h('em', null, `YOU HAVE ${have} · GO ×${have + 1}`) : p.max > 1 ? h('em', { class: 'dim' }, `STACKS ×${p.max}`) : h('em', { class: 'dim' }, 'ONE OF A KIND')),
+          p.rar > 1 ? h('i', { class: 'foil' }) : null,
+          p.mix ? halves(p) : into ? h('i', { class: 'goeswith' }, '+', perkIcon(perkById(otherHalf(into, p.id))!), h('b', null, `= ${fresh(into) ? 'A NEW MIX' : into.name}`)) : null,
+          h('div', { class: 'pword' }, h('b', null, p.name), h('span', null, p.d), p.mix ? h('em', null, fresh(p) ? `YOU KEEP BOTH HALVES · +$${TRACK_PAY}` : 'YOU KEEP BOTH HALVES') : have ? h('em', null, `YOU HAVE ${have} · GO ×${have + 1}`) : p.max > 1 ? h('em', { class: 'dim' }, `STACKS ×${p.max}`) : h('em', { class: 'dim' }, 'ONE OF A KIND')),
         );
         return el;
       }),
     );
-    if (o.some((p) => p.rar === 2)) setTimeout(() => audio.play('ooh', { vol: 0.7 }), 250);
+    const m = o.findIndex((p) => p.mix);
+    if (m >= 0) meld(box.children[m] as HTMLElement, () => foot.querySelector('.mine')!, o[m], `${run.seed}/${run.n}`);
+    else if (o.some((p) => p.rar === 2)) setTimeout(() => audio.play('ooh', { vol: 0.7 }), 250);
     const re = (free: boolean) => {
       if (locked || !redraw(run, free)) return;
       persist();
@@ -305,6 +360,54 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
   draw();
 }
 
+let melded = '';
+/** Where a mix comes from: its two halves, up out of what you're carrying and into each other. Once a draft. */
+function meld(card: HTMLElement, mine: () => Element, m: Perk, key: string) {
+  if (melded === key || matchMedia('(prefers-reduced-motion: reduce)').matches) return void setTimeout(() => audio.play('ooh', { vol: 0.7 }), 250);
+  melded = key;
+  card.classList.add('unmade');
+  setTimeout(() => {
+    if (!card.isConnected) return;
+    const at = card.getBoundingClientRect();
+    const X = at.left + at.width / 2;
+    const Y = at.top + at.height * 0.42;
+    audio.play('whiff', { vol: 0.8 });
+    const two = m.mix!.map((id, i) => {
+      const from = mine().querySelector(`[data-p="${id}"]`) || mine();
+      const a = from.getBoundingClientRect();
+      const c = perkIcon(perkById(id)!, 'flyer');
+      const [ax, ay] = [a.left + 13, a.top + a.height / 2];
+      c.style.left = `${ax - 13}px`;
+      c.style.top = `${ay - 13}px`;
+      document.body.appendChild(c);
+      const e = i ? 1 : -1;
+      const off = at.width * 0.62;
+      c.animate(
+        [
+          { transform: 'none', easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
+          { transform: `translate(${X - ax + e * off}px, ${Y - ay}px) scale(3.1) rotate(${e * 24}deg)`, offset: 0.56, easing: 'cubic-bezier(0.3, 0, 0.8, 0.3)' },
+          { transform: `translate(${X - ax + e * (off + 9)}px, ${Y - ay}px) scale(3.2) rotate(${e * 30}deg)`, offset: 0.76, easing: 'cubic-bezier(0.7, 0, 1, 0.6)' },
+          { transform: `translate(${X - ax + e * 12}px, ${Y - ay}px) scale(2.6)` },
+        ],
+        { duration: 780, fill: 'forwards' },
+      );
+      return c;
+    });
+    setTimeout(() => {
+      two.forEach((c) => c.remove());
+      if (!card.isConnected) return;
+      card.classList.remove('unmade');
+      card.classList.add('made');
+      const f = h('i', { class: 'mflash', style: `left:${X}px;top:${Y}px` });
+      document.body.appendChild(f);
+      setTimeout(() => f.remove(), 700);
+      audio.play('bighit');
+      audio.play('ooh', { vol: 0.9 });
+      if (save.settings.vibrate) audio.buzz([30, 40, 110]);
+    }, 780);
+  }, 420);
+}
+
 /** The badge you picked, off the card and down in with the rest. */
 function fly(pk: Element, to: Element) {
   const a = pk.getBoundingClientRect();
@@ -328,6 +431,7 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
   const run = runState().cur!;
   const t = crewOf(f.team);
   const cost = backCost(run);
+  const soon = mixReady(run.perks)[0];
   const again = () => {
     audio.play('cash');
     sting(nextUp);
@@ -349,6 +453,7 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
             { class: 'oback' },
             h('h3', null, 'NOT DONE?'),
             h('p', null, `Get back in line for a rematch with ${t.name} and keep every perk. Once a run.`),
+            soon ? h('p', { class: 'omix' }, halves(soon), h('span', null, onTape(soon.id) ? `ONE WIN FROM ${soon.name}` : 'ONE WIN FROM A NEW MIX')) : null,
             h(
               'div',
               { class: 'obtns' },
@@ -378,7 +483,8 @@ function closeOut() {
   const nb = run.n > was;
   const nx = nextOpen(Math.max(was, run.n));
   const sq = runSquares(run);
-  const share = () => brag(`Concrete Lax · ${run.day ? `Daily Run ${run.day}` : 'Winner Stays'}: ${run.n} straight\n${sq}\nThink you can hold the floor longer?`);
+  const made = [...new Set(run.order)].filter((id) => perkById(id)?.mix).map((id) => perkById(id)!.name);
+  const share = () => brag(`Concrete Lax · ${run.day ? `Daily Run ${run.day}` : 'Winner Stays'}: ${run.n} straight\n${sq}${made.length ? `\nMixed: ${made.join(', ')}` : ''}\nThink you can hold the floor longer?`);
   const count = h('b', null, '0');
   const him = () => standOn(save.crew, bestMan(), nb ? 'win' : 'loss', arenaFor(foeFor(run)), 0.02);
   him();

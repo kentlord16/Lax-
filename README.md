@@ -7,8 +7,9 @@ loud, and a little mean.
 **Ways to play**
 
 - **Winner Stays On**: first to five. Win and you keep the floor and draft one of three perks; every fifth
-  game is a king; the first loss ends the run (one buy-back). A **daily run** deals everyone the same crews
-  and perks, one go a day
+  game is a king; the first loss ends the run (one buy-back). Carry two perks that go together, win, and the next draft has
+  a **mix** in it, made of both: sixteen of them to find, and a mixtape to write them on. A **daily run** deals everyone the
+  same crews and perks, one go a day
 - **Rapid Fire**: sixty seconds, one chance after another. Goals on the trot are worth up to five times as much.
   Today's sixty is the same for everybody, and a link sends a friend the one you've just played
 - **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block
@@ -43,7 +44,7 @@ your bit at the other end, and watch your grade move with everything you do.
 - **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
   dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
 - **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass**, **The Drop** every four hours,
-  forty-seven **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
+  forty-eight **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
 - **Your goals as videos**: pick one, pick how it's cut, send it
 
 **On the floor**

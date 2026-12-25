@@ -227,6 +227,8 @@ export interface Badge {
   at: number;
   /** Its own colour, when it isn't a perk. */
   col?: string;
+  /** The ones that run for a while: how much of it's left, 1..0. */
+  left?: number;
 }
 
 /** One of tonight's rules, as the opening card shows it. */
@@ -2373,6 +2375,19 @@ export class Renderer {
         g.lineWidth = 1.5 * ui;
         g.strokeStyle = col;
         g.stroke();
+        if (b.left) {
+          // running: the light goes round and out
+          g.globalAlpha = 1;
+          g.lineWidth = 3 * ui;
+          g.strokeStyle = 'rgba(12,13,16,0.85)';
+          g.beginPath();
+          g.arc(0, 0, R + 2.6 * ui, 0, Math.PI * 2);
+          g.stroke();
+          g.strokeStyle = b.left < 0.3 && Math.sin(v.t * 16) > 0 ? '#fff' : col;
+          g.beginPath();
+          g.arc(0, 0, R + 2.6 * ui, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, b.left));
+          g.stroke();
+        }
         const p = (this.art[b.id] ??= new Path2D(PERK_ART[b.id] || RULE_ART[b.id] || ''));
         const z = (R * 1.25) / 24;
         g.save();
@@ -2396,8 +2411,13 @@ export class Renderer {
           g.font = `${Math.round(10 * ui)}px ${FONT}`;
           g.textAlign = left ? 'left' : 'right';
           g.textBaseline = 'middle';
+          // (on a plate: there's a crowd behind it)
+          const w = g.measureText(b.name).width + 9 * ui;
+          const x0 = cx + (left ? -R : R);
+          g.fillStyle = 'rgba(12,13,16,0.82)';
+          g.fillRect(left ? x0 - 4 * ui : x0 + 4 * ui - w, cy + R + 4.5 * ui, w, 14 * ui);
           g.fillStyle = col;
-          g.fillText(b.name, cx + (left ? -R : R), cy + R + 11 * ui);
+          g.fillText(b.name, x0 + (left ? 0.5 : -0.5) * ui, cy + R + 12 * ui);
           g.globalAlpha = 1;
         }
       });

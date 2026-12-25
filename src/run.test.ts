@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PERKS, Run, bankGame, cfgForRun, daySeed, draftFor, foeFor, modsFor, newRun, newlyOpen, redraw, runSquares, takePerk } from './run';
+import { MIXES, PENNY_BACK, PERKS, Run, SIDE, bankGame, cfgForRun, daySeed, draftFor, foeFor, mixReady, mixesOf, modsFor, newRun, newlyOpen, otherHalf, perkById, redraw, runSquares, takePerk, wouldMix } from './run';
 import { NOMODS } from './sim/mods';
 import { TEAMS, starterCrew } from './data/teams';
 import { createState, step } from './sim/sim';
@@ -78,6 +78,73 @@ describe('winner stays', () => {
   });
 });
 
+describe('mixes', () => {
+  it('every perk goes into something, and there are two sides of a tape of them', () => {
+    expect(MIXES.length).toBe(SIDE * 2);
+    expect(new Set([...PERKS, ...MIXES].map((p) => p.id)).size).toBe(PERKS.length + MIXES.length);
+    for (const p of PERKS) expect(mixesOf(p.id).length, p.name).toBeGreaterThan(0);
+    for (const m of MIXES) {
+      expect(m.mix!.every((id) => !perkById(id)!.mix)).toBe(true);
+      expect(otherHalf(m, m.mix![0])).toBe(m.mix![1]);
+    }
+    // the first side of it's there for somebody who's never won one, all but a couple
+    expect(MIXES.slice(0, SIDE).filter((m) => m.need === 0).length).toBeGreaterThanOrEqual(5);
+  });
+  it('carry both halves and it is the middle card, till you take it; and you keep the two', () => {
+    for (const m of MIXES)
+      for (let s = 1; s < 12; s++) {
+        const r = at(2, s);
+        const [a, b] = m.mix!;
+        takePerk(r, a);
+        expect(wouldMix(r.perks, b)).toBe(m);
+        expect(draftFor(r, 99).some((p) => p.mix)).toBe(false);
+        takePerk(r, b);
+        expect(mixReady(r.perks)).toEqual([m]);
+        const o = draftFor(r, 99);
+        expect(o.map((p) => !!p.mix)).toEqual([false, true, false]);
+        expect(o[1]).toBe(m);
+        takePerk(r, m.id);
+        expect(r.perks).toEqual({ [a]: 1, [b]: 1, [m.id]: 1 });
+        expect(draftFor(r, 99).some((p) => p.mix)).toBe(false);
+      }
+  });
+  it('the other half of something you carry comes up more than its share', () => {
+    let half = 0;
+    let other = 0;
+    for (let s = 0; s < 900; s++) {
+      const r = at(1, s);
+      r.perks = { snowball: 1 };
+      for (const p of draftFor(r, 0)) {
+        if (p.id === 'legs') half++;
+        if (p.id === 'heavy') other++;
+      }
+    }
+    expect(half).toBeGreaterThan(other * 1.4);
+  });
+  it('BAD PENNY: spend it, and three wins later it is back', () => {
+    const r = newRun(3);
+    for (const id of ['penny', 'headstart', 'badpenny']) takePerk(r, id);
+    expect(bankGame(r, 2, 5)).toBe('saved');
+    expect(r.perks.penny).toBeUndefined();
+    for (let k = 0; k < PENNY_BACK; k++) {
+      expect(r.perks.penny).toBeUndefined();
+      expect(bankGame(r, 5, 1)).toBe('on');
+    }
+    expect(r.perks.penny).toBe(1);
+    expect(bankGame(r, 0, 5)).toBe('saved');
+    expect(bankGame(r, 0, 5)).toBe('down');
+  });
+  it('kings have one of their own from the second of them on', () => {
+    for (let s = 1; s < 40; s++) {
+      const has = (n: number) => Object.keys(foeFor(at(n, s)).perks).filter((id) => perkById(id)!.mix);
+      expect(has(4)).toEqual([]);
+      expect(has(9).length).toBe(1);
+      expect(perkById(has(9)[0])!.cpu).toBe(true);
+      expect(has(10)).toEqual([]);
+    }
+  });
+});
+
 describe('perks on the floor', () => {
   const play = (perks: Record<string, number>, foe: Record<string, number> = {}, twist = '', n = 0) => {
     const r = at(n);
@@ -127,6 +194,68 @@ describe('perks on the floor', () => {
       n += m;
     }
     expect(n).toBeGreaterThan(8);
+  });
+  /** A game with the clock nowhere, played out by itself: what every goal was worth, and what the line said. */
+  const goals = (perks: Record<string, number>, games: number, set?: (s: ReturnType<typeof play>) => void) => {
+    const l: { t: number; q: number; worth: number; why: string }[] = [];
+    for (let k = 0; k < games; k++) {
+      const s = play(perks);
+      s.seed = 900 + k;
+      s.cfg.first = 999;
+      s.cfg.lvl = [3, 0];
+      set?.(s);
+      let was = [...s.score];
+      for (let i = 0; i < 60 * 200 && s.phase !== PH.FINAL; i++) {
+        step(s, [noInput(), noInput()]);
+        for (const e of s.ev) if (e.k === 'goal') l.push({ t: e.t!, q: s.q, worth: s.score[e.t!] - was[e.t!], why: e.s || '' });
+        was = [...s.score];
+      }
+    }
+    return l;
+  };
+  it('GIVE AND GO: straight off the pass counts two, anything else counts one', () => {
+    const l = goals({ quick: 1, ropes: 1, givego: 1 }, 6);
+    const two = l.filter((g) => g.t === 0 && g.why.includes(' dish'));
+    expect(two.length).toBeGreaterThan(2);
+    for (const g of two) expect(g.worth).toBeGreaterThanOrEqual(2);
+    for (const g of l.filter((q) => !/ (dish|gold|deep|blood|late|b2b)/.test(q.why))) expect(g.worth).toBe(1);
+  });
+  it('OVERTIME PAY: the last thirty seconds count two, and not a second sooner', () => {
+    const l = goals({ lastcall: 1, fuse: 1, overtime: 1 }, 5, (s) => (s.clock = 29));
+    // (level at the horn, the next one wins it whatever it counts)
+    const us = l.filter((g) => g.t === 0 && g.q === 4);
+    expect(us.length).toBeGreaterThan(2);
+    for (const g of us) expect(g.worth).toBeGreaterThanOrEqual(2);
+    expect(goals({ lastcall: 1, fuse: 1, overtime: 1 }, 2, (s) => (s.cfg.qLen = s.clock = 400)).filter((g) => g.why.includes(' late'))).toEqual([]);
+  });
+  it('THE OUTLET: a save starts eight seconds, and they run out', () => {
+    const s = play({ pads: 1, ropes: 1, outlet: 1 });
+    s.cfg.first = 999;
+    s.cfg.qLen = s.clock = 300;
+    s.cfg.lvl = [0, 3];
+    let went = 0;
+    let most = 0;
+    for (let i = 0; i < 60 * 240 && s.phase !== PH.FINAL; i++) {
+      step(s, [noInput(), noInput()]);
+      if (s.ev.some((e) => e.k === 'perk' && e.s === 'outlet')) went++;
+      most = Math.max(most, s.ol[0]);
+      expect(s.ol[1]).toBe(0);
+    }
+    expect(went).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(8);
+  });
+  it('DOMINOES: one hit, and they go over one after another', () => {
+    let two = 0;
+    for (let k = 0; k < 6; k++) {
+      const s = play({ heavy: 1, finders: 1, dominoes: 1, bully: 1 });
+      s.seed = 40 + k;
+      s.cfg.first = 999;
+      s.cfg.qLen = s.clock = 300;
+      go(s, 60 * 200, (e, id) => {
+        if (e === 'hit' && id === 'domino') two++;
+      });
+    }
+    expect(two).toBeGreaterThan(6);
   });
   it('perks make a side better', () => {
     const margin = (a: Record<string, number>, b: Record<string, number>) => {

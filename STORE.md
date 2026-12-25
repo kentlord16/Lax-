@@ -54,7 +54,8 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > as much. Everybody gets the same sixty today, and your friends can have a go at yours.
 >
 > WIN AND STAY ON. First to five goals. Win and you keep the floor and draft a perk: a heavier shot, a goalie on
-> a hot streak, long shots worth two. Every fifth game a king shows up. One loss ends it.
+> a hot streak, long shots worth two. Carry two that go together and you make a third: sixteen mixes to find. Every fifth
+> game a king shows up. One loss ends it.
 >
 > TAKE THE CITY. Ten crews on ten blocks, from a chain-link lot to a neon rooftop. Beat them on their own floor, take the
 > block and one of their men with you, and hold on to it when they come back for it.
@@ -63,7 +64,7 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > grade. Turn up enough and they'll give you their hat and lend you their captain.
 >
 > LEAVE YOUR FEET. Dive over the crease, finish an alley-oop, sit a man down with a dodge, put one behind your back. String
-> moves together, build GRIT and turn it loose. Eighteen moves in the Playbook, each one shown live and then it's your go.
+> moves together, build GRIT and turn it loose. Twenty moves in the Playbook, each one shown live and then it's your go.
 >
 > REAL WEATHER. Rain, snow, fog, wind and thunderstorms, changing every few hours, the same for everybody.
 >
@@ -119,9 +120,9 @@ Winner Stays and the stickers. In a browser, or without the plugin, none of that
 | `rep` | REP | never |
 
 All five are whole numbers, the biggest on top. For the daily two pick a recurring one, a day long, starting at midnight where most
-of your players live. The stickers, all forty-seven, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
-the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (990 of the 1,000 allowed, so that's
-the lot).
+of your players live. The stickers, all forty-eight, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
+the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (all 1,000 there
+are, so another sticker means taking some off these before they go live).
 
 **iPhone**: `@bavrk/capacitor-game-center` is in the app already (MIT, small and new, so it was read through first; it's what keeps us on
 Capacitor 8 until it's caught up with 9), and so is the entitlement. What's left:

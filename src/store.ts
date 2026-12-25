@@ -12,7 +12,7 @@ import { type Place, placeOf } from './links';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, holderOf, myTie, newCup, recordMine } from './cup';
-import { Foe, Perk, Run, RunSave, bankGame, daySeed, newRun, newRunSave, newlyOpen, winPay } from './run';
+import { Foe, MIXES, Perk, Run, RunSave, SIDE, bankGame, daySeed, newRun, newRunSave, newlyOpen, winPay } from './run';
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { faceId, fixLook, putOn, rollLook } from './data/looks';
@@ -1395,6 +1395,20 @@ export function runGame(r: MatchResult, foe: Foe, sky?: Sky) {
   }
   persist();
   return { res, pay };
+}
+
+/** What a mix nobody's heard before is worth. */
+export const TRACK_PAY = 75;
+/** A mix made. The first time, it goes on THE MIXTAPE, and pays. */
+export function tapeMix(id: string): number {
+  const R = runState();
+  const T = (R.tape ||= []);
+  if (T.includes(id)) return 0;
+  T.push(id);
+  save.cash += TRACK_PAY;
+  if (MIXES.slice(0, SIDE).every((m) => T.includes(m.id))) award('sidea');
+  persist();
+  return TRACK_PAY;
 }
 
 /** Buy back into a run that just ended (once a run). */

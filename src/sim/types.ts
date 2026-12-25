@@ -214,6 +214,8 @@ export interface P {
   gw: number;
   bst: number;
   gho: number;
+  /** DOMINOES: he's been sent, by whom, and how many have gone over since. */
+  dom?: [number, number];
 }
 
 export interface Ball {
@@ -245,6 +247,9 @@ export interface Ball {
   /** Let go in mid-air, diving over the crease; `oop` if he caught it up there too. */
   air?: boolean;
   oop?: boolean;
+  /** Let go first time, straight off a pass; let go with everything on it. */
+  qs?: boolean;
+  full?: boolean;
   /** Let go from DOWNTOWN; a FREE SAVE is about to stop it. */
   far?: boolean;
   fs?: boolean;
@@ -450,6 +455,9 @@ export interface S {
   /** Goals each side has put in (SNOWBALL and FIRST BLOOD count them), and free saves used up. */
   gn: [number, number];
   fr: [number, number];
+  /** Seconds of play left: THE OUTLET's green light, and BACK TO BACK's double. */
+  ol: [number, number];
+  bb: [number, number];
   /** HOT POTATO: how long the ball's got, and who had it last. */
   fuse: { p: number; t: number } | null;
   /** JUST YOU: what he's shouted for. Seconds the man he's asked for stays his; who's coming over to help him, and for how long;

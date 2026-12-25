@@ -81,6 +81,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'streak5', name: 'ON A HEATER', text: 'Win five in a row', cash: 150, test: (c) => c.career.best >= 5, prog: (k) => [Math.min(k.best, 5), 5] },
   { id: 'run5', name: 'KING SLAYER', text: 'Win five straight in WINNER STAYS and take the king down', cash: 100, test: () => false },
   { id: 'run10', name: 'NOBODY’S MOVING YOU', text: 'Ten straight in WINNER STAYS', cash: 250, test: () => false },
+  { id: 'sidea', name: 'SIDE A', text: 'Make all eight mixes on side A of THE MIXTAPE', cash: 200, test: () => false },
   { id: 'cup', name: 'NAME ON IT', text: 'Win the Street Cup, any of them', cash: 150, test: () => false },
   { id: 'belt', name: 'AROUND YOUR WAIST', text: 'Win the league playoffs and take the belt', cash: 250, test: () => false },
   { id: 'rfgold', name: 'SIXTY SECONDS', text: 'Gold in RAPID FIRE', cash: 150, test: () => false },
