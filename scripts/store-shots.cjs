@@ -8,16 +8,20 @@ const path = require('path');
 const { launch, stage, tick } = require('./rig.cjs');
 
 /** Which shot, how many seconds into it, what it says, and where. `all`: every frame's drawn on the way (snow keeps its
- *  tracks that way). `hide`: anything the words would land on. */
+ *  tracks that way). `hide`: anything the words would land on. `cam`: from somewhere other than the film sees it (the same
+ *  as a scene's own: see `cam` in trailer-scenes.cjs). */
 const SHOTS = {
-  1: { of: 'hit', at: 1.0, say: 'HIT. DODGE. *SCORE.*', cls: 'left still' },
-  2: { of: 'rapid', at: 1.35, say: '60 SECONDS. *GO.*', cls: 'left still' },
-  3: { of: 'perks', at: 1.0, say: 'WIN. *STAY* *ON.* STACK PERKS.', cls: 'tiny up right' },
-  4: { of: 'score', at: 1.6, say: 'LEAVE YOUR *FEET.*', cls: 'left still' },
-  5: { of: 'map', at: 1.6, say: 'TAKE THE *CITY.*', cls: 'left still up', hide: '.toast' },
-  6: { of: 'you', at: 2.3, say: 'MAKE HIM|*YOU.*', cls: 'left pair', hide: '.yoplate' },
-  7: { of: 'snow', at: 1.0, say: 'REAL *WEATHER.*', cls: 'left still', all: true },
-  8: { of: 'end', at: 0.95, say: 'LIFT *IT.*', cls: 'right still' },
+  // (down by the far post with him coming at you: the replays' `lens`)
+  1: { of: 'score', at: 1.6, say: 'HIT. DODGE. *SCORE.*', cls: 'left still', cam: 'const h = m.s.P[2]; return { e: [88.8, 1.5, 6.6], c: [h.x * 0.75 + 20, 4.3, h.y * 0.85 + 0.6], f: 0.78, at: [h.x, 5, h.y], lag: 0.08 };' },
+  2: { of: 'hit', at: 1.0, say: 'HIT *EVERYTHING.*', cls: 'left still' },
+  3: { of: 'rapid', at: 1.35, say: '60 SECONDS. *GO.*', cls: 'left still' },
+  4: { of: 'snap', at: 0.77, say: 'TIME IT. *GREEN.*', cls: 'left slim', cam: 'const h = m.s.P[2]; return { e: [56, 7, 17], c: [80, 3.4, 4], f: 0.76, at: [h.x, 4, h.y], lag: 0.05 };' },
+  5: { of: 'perks', at: 1.0, say: 'WIN. *STAY* *ON.* STACK PERKS.', cls: 'tiny up right' },
+  6: { of: 'call', at: 1.0, say: 'THEY *CALL.* YOU *ANSWER.*', cls: 'slim' },
+  7: { of: 'map', at: 1.6, say: 'TAKE THE *CITY.*', cls: 'left still up', hide: '.toast' },
+  8: { of: 'you', at: 2.3, say: 'MAKE HIM|*YOU.*', cls: 'left pair', hide: '.yoplate' },
+  9: { of: 'snow', at: 1.0, say: 'REAL *WEATHER.*', cls: 'left still', all: true },
+  10: { of: 'end', at: 0.95, say: 'LIFT *IT.*', cls: 'right still' },
 };
 const SIZE = { phone: { w: 932, h: 430, dpr: 3 }, pad: { w: 1376, h: 1032, dpr: 2 }, play: { w: 1024, h: 500, dpr: 1 } };
 const FPS = 30;
@@ -49,6 +53,7 @@ async function write(b, png, w, h, out) {
       window.__words = window.__say;
       window.__say = () => {};
     }, id === 'play');
+    if (S.cam) await p.evaluate((f) => window.__shoot(new Function('m', 't', 'c', 'S', f)), S.cam);
     if (S.hide) await p.addStyleTag({ content: `${S.hide} { visibility: hidden !important; }` });
     const n = Math.round(S.at * FPS);
     // (the words are in place well before it's taken)

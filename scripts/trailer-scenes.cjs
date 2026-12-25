@@ -19,6 +19,8 @@ const CSS = `
 .tsay.mid { bottom: 78px; left: 4%; }
 .tsay.still div { font-size: 9.4vw; }
 .tsay.still span { -webkit-text-stroke-width: 1.6vw; }
+.tsay.slim div { font-size: 7.1vw; }
+.tsay.slim span { -webkit-text-stroke-width: 1.3vw; }
 .tsay.pair div { font-size: 7.94vw; }
 .tsay.pair span { -webkit-text-stroke-width: 1.4vw; }
 .tend { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 9%; text-align: center; background: linear-gradient(90deg, rgba(8, 6, 18, 0) 26%, rgba(8, 6, 18, 0.74) 64%); }
@@ -272,6 +274,74 @@ const SCENES = {
         };
       });
       await say(p, 0.1, 'TWO THUMBS.|*NO BRAKES.*', 'small up left');
+    },
+  },
+
+  // ---------------------------------------------------------------- only for the stills
+  // it's on its way, he's wound up for it, and the ring's just gone green
+  snap: {
+    still: true,
+    touch: true,
+    beats: 3,
+    async setup(p) {
+      await game(p, { arena: 'barn', foe: 4, auto: false });
+      await p.evaluate(() => {
+        const m = window.__m;
+        const s = m.s;
+        const C = m.ctl;
+        window.__stage({ phase: 1, poss: 0, crossed: true, sc: 14, clock: 31, q: 4, score: [6, 6], ctrl: 1, ball: 1 }, {
+          1: [66, -21, 9, 4], 2: [75, 12, 3, -1], 0: [55, 27, 9, 0], 3: [47, -4, 8, 0], 4: [34, 8, 10, 0], 5: [-85, 0],
+          6: [71, -16, 2, 2], 7: [80, 1.5, -4, 4], 8: [63, 25, 6, 0], 9: [58, -4, 3, 0], 10: [44, 9, 8, -3], 11: [85, -2.4],
+        });
+        // (they're all a stride late)
+        const late = { 7: [70, -6, 5, 10], 8: [48, 31, 5, -2], 9: [56, -9, 6, 3], 10: [32, -20, 6, 0] };
+        window.__late = (t) => {
+          for (const [i, [x, y, vx, vy]] of Object.entries(late)) if (s.phase === 1) Object.assign(s.P[i], { x: x + vx * t, y: y + vy * t, vx, vy, face: Math.atan2(vy, vx) });
+        };
+        C.touchUsed = true;
+        // (the words go where the stick would be)
+        Object.assign(C.stick, { on: true, id: 99, ox: -900, oy: 0, x: -900, y: 0, at: 0, far: 0 });
+        const read = C.read.bind(C);
+        let passed = 0;
+        C.read = (...a) => {
+          const r = read(...a);
+          r.mx = 0.1;
+          r.my = -0.4;
+          r.b = false;
+          r.a = !passed && s.tick > 0 && s.ball.owner === 1;
+          if (r.a) (r.to = 2), (passed = s.tick);
+          return r;
+        };
+        window.__drive = (t) => {
+          window.__late(t);
+        };
+      });
+    },
+  },
+  // your phone's going
+  call: {
+    still: true,
+    touch: true,
+    beats: 3,
+    save: {
+      ones: 4,
+      ring: {
+        trust: { rats: 26, dogs: 16, wreck: 9, ghosts: 8, bulls: 4, vipers: 3, shift: 1 }, got: { rats: 4, dogs: 3, wreck: 2, ghosts: 2, bulls: 1, vipers: 1 }, n: 40, d: '', t: 0, gp: 21, w: 14, clean: 8,
+        calls: [
+          { n: 37, crew: 'kings', foe: 'barn', arena: 4, diff: 2, ask: 'pts', need: 3, want: 6, pay: 210 },
+          { n: 38, crew: 'bulls', foe: 'vipers', arena: 1, diff: 1, ask: 'hit', need: 4, want: 5, pay: 150 },
+          { n: 39, crew: 'dogs', foe: 'rats', arena: 0, diff: 1, ask: 'goal', need: 2, want: 5, pay: 140 },
+        ],
+      },
+    },
+    async setup(p, until) {
+      await home(p, until);
+      await p.evaluate(async () => {
+        const r = await import('/src/ui/ringer.ts');
+        r.ringerScreen();
+      });
+      await until(() => !!document.querySelector('.rgx') && !!window.__m, null, 60);
+      await p.evaluate(() => window.__skip(2400));
     },
   },
 
@@ -530,6 +600,6 @@ const SCENES = {
   },
 };
 
-const ORDER = Object.keys(SCENES);
+const ORDER = Object.keys(SCENES).filter((k) => !SCENES[k].still);
 
 module.exports = { SCENES, ORDER, CSS };

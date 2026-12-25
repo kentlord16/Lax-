@@ -3,17 +3,42 @@
 set -euo pipefail
 API=${API:-36}
 IMG="system-images;android-$API;google_apis;x86_64"
+LOG=${RUNNER_TEMP:-/tmp}/emulator.log
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+# (the tool that makes one and the one that starts it don't look in the same place unless they're told)
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+say() { echo "-- $(date +%T) $*"; }
+
 if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
-(yes || true) | sdkmanager --licenses >/dev/null 2>&1 || true
-sdkmanager --install emulator platform-tools "$IMG" >/dev/null
+say 'getting Android'
+(yes || true) | timeout 120 sdkmanager --licenses >/dev/null 2>&1 || true
+timeout 600 sdkmanager --install emulator platform-tools "$IMG" >/dev/null
 echo no | avdmanager create avd --force -n lax -k "$IMG" -d pixel_5 >/dev/null
-nohup emulator -avd lax -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none -camera-front none -gpu swiftshader_indirect -memory 4096 -cores 4 >/tmp/emulator.log 2>&1 &
-adb wait-for-device
-for _ in $(seq 1 180); do
-  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
-  sleep 2
+emulator -version | head -1 || true
+emulator -list-avds
+emulator -accel-check || true
+
+booted() { [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+up=
+for gpu in swiftshader_indirect swiftshader auto; do
+  say "starting it ($gpu)"
+  nohup emulator -avd lax -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -camera-front none -gpu "$gpu" -memory 4096 -cores 4 >"$LOG" 2>&1 &
+  me=$!
+  for _ in $(seq 1 150); do
+    if booted; then up=1; break; fi
+    # (it can go without a word, and then there's nothing to wait for)
+    if ! kill -0 "$me" 2>/dev/null; then break; fi
+    sleep 2
+  done
+  if [ -n "$up" ]; then break; fi
+  say 'that one never came up:'
+  tail -30 "$LOG"
+  kill "$me" 2>/dev/null || true
+  sleep 5
 done
+[ -n "$up" ] || exit 1
+say 'up'
 adb shell getprop ro.build.fingerprint
 # no help from the phone, and no locking up
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done

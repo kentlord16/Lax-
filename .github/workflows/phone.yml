@@ -86,6 +86,7 @@ jobs:
           path: out
       # from here on it's only to see whether it works
       - name: Go round it on a pretend phone
+        timeout-minutes: 28
         run: |
           node scripts/phone/look.mjs android pack
           (cd android && ./gradlew assembleDebug --console=plain -q)
@@ -98,6 +99,8 @@ jobs:
           name: pictures-android
           path: pictures
           if-no-files-found: ignore
+      - if: failure()
+        run: tail -60 "$RUNNER_TEMP/emulator.log" || true
 
   iphone:
     runs-on: macos-26
