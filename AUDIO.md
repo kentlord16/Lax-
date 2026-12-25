@@ -1,7 +1,7 @@
 # Sound
 
 Out of the box every sound is synthesised in the browser (`src/game/audio.ts`): hits, checks, the
-whistle, goal horn, crowd, a drum-and-bass loop, and an announcer that uses the phone's built-in
+whistle, goal horn, crowd, rain and wind, a drum-and-bass loop, and an announcer that uses the phone's built-in
 speech voice. No files, nothing to license.
 
 ## Using real recordings instead
@@ -38,7 +38,12 @@ speech voice. No files, nothing to license.
 | `dodge`, `whiff`, `ankles` | dodge; missed swing; defender left standing |
 | `grit`, `ready` | going off; meter full |
 | `thud`, `bounce` | ball off boards / floor |
+| `thunder` | a storm, a second or so after the flash |
+| `talk` | the other crew's captain, while his words come up |
+| `tick` | the clock running out, counters rolling |
 | `click`, `back`, `confirm`, `cash`, `win`, `lose` | menus and results |
+
+The rain, wind and blizzard behind a game (`audio.weather`) and the crowd are made live and can't be swapped for files yet.
 
 `music.menu` loops in the menus, `music.game` during games (turn it off in Settings → "Beat during games").
 

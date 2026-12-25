@@ -4,37 +4,59 @@ Gritty arcade **box lacrosse** for phones. Five runners and a goalie a side, boa
 chain-link and graffiti instead of luxury boxes. Built to play like the old street-sports games: fast,
 loud, and a little mean.
 
+**Ways to play**
+
 - **Winner Stays On**: first to five. Win and you keep the floor and draft one of three perks; every fifth
   game is a king; the first loss ends the run (one buy-back). A **daily run** deals everyone the same crews
   and perks, one go a day
-- **Learn by playing**: the first launch is five short live drills, then straight into a run
-- **Dares**: now and then somebody in the stands bets you can't. Do it in time for cash and GRIT
+- **Rapid Fire**: sixty seconds, one chance after another. Goals on the trot are worth up to five times as much.
+  Today's sixty is the same for everybody, and a link sends a friend the one you've just played
+- **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block
+  and one of their men with you; three stars to win on every block, a cut of the takings every day, and a crew
+  that wants theirs back every night
+- **Block Party**: two daft house rules a night (moon boots, a beach ball, enormous heads...), the same for everyone
 - **Quick Game** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
   rules, **3 ON 3** (three runners a side, gold balls worth two) or a **SHOOTOUT** (penalty shots in turn,
   five each, then sudden death)
 - **League**: a weekly table with promotion, matchday side bets and a REP ladder
-- **Street Circuit**: beat ten crews on their own floors, unlock venues, poach their players
 - **Street Cup**: an eight-crew knockout at four levels. Three wins lifts it. A game level at the horn
-  goes straight to a shootout, and the winner of the final hoists the cup on the floor
+  goes straight to a shootout, and the winner of the final hoists the cup on the floor and gets the photo
 - **Clutch Moments**: eighteen short, scripted late-game situations (down one with forty seconds left,
   a penalty shot to win it, killing a 5-on-3...), three stars each for how you pull them off
-- **Street Pass**: a free monthly track of 30 tiers, filled by playing: shot trails, stick heads,
-  celebrations and cash
-- **The Drop**: a free crate every four hours (two can stack)
-- **My Crew**: rename and recolour your team, create players, spend winnings on upgrades and signature traits,
-  and buy your scorer a goal celebration (helicopter, knee slide, shush, archer, axe solo...)
+
+They don't all shout at once: somebody new gets a run, a quick game, his crew and his friends, and the rest opens up one
+at a time over the first eight games.
+
+**Getting into it**
+
+- **Learn by playing**: the first launch is six short live drills, then you make yourself, then a real run
+- **The Playbook**: eighteen moves, each shown live on the floor with the thumbs beside it, then it's your go. After a
+  game the coach picks out one thing to work on and takes you to it
+- **You**: your face, hair, hat, shades, name, number and how you play. You're the captain on every card, with a career and a
+  player card of your own
+- **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
+  dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
+- **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass**, **The Drop** every four hours,
+  forty **stickers** to earn. All of it by playing: nothing's for sale
+- **Your goals as videos**: pick one, pick how it's cut, send it
+
+**On the floor**
+
+- **Weather**: rain, thunderstorms, snow, fog and high wind on every floor without a roof, on a forecast that turns every three
+  hours. The rougher it is, the more a win pays
+- **Crews with a mouth on them**: every captain has something to say before, during and after, and he remembers how it went last time
+- **Dares**: now and then somebody in the stands bets you can't. Do it in time for cash and GRIT
 - **Online, phone to phone**: quick match against whoever is looking (warm up against the CPU while it
   searches), or make a room (league rules, 3 ON 3 or shootout) and send a friend the four-letter code.
   No server needed.
 - **Friend challenges**: after any game against the CPU, send a link with that exact game and your
   margin; they play it with their crew and try to beat it
-- **Trophy case**: 26 feats and career marks, each paying once
-- Penalty shots, behind-the-back shots, lay-out shot blocks, lob passes over a man in the lane, power plays,
-  fights (a first-person boxing bout after a big hit), goal replays and a play of the game, a GRIT meter
-  (save two bars for a RAMPAGE), wall spins off the boards, signature traits that light up when they kick in,
-  style chains (string different moves together for a SHOWTIME goal), goal flares, daily bounties
-- Player models are built in Blender from a script (`tools/blender/`); the floors, crowds, sounds and
-  everything else are generated in code. There are no art or audio files to license.
+- Dives over the crease, alley-oops, one-on-ones where you pick which way your goalie goes, penalty shots, behind-the-back
+  shots, lay-out shot blocks, lob passes over a man in the lane, dodges that sit a man down, wall spins off the boards, power
+  plays, fights after a big hit, goal replays and a play of the game, a GRIT meter (save two bars for a RAMPAGE), signature
+  traits that light up when they kick in, style chains (string different moves together for a SHOWTIME goal), daily bounties
+- The players, the crowds, the scenery and the city are built in Blender from scripts (`tools/blender/`); everything else you see
+  and hear is generated in code. There are no art or audio files to license.
 
 ## Run it
 
@@ -61,8 +83,10 @@ Right thumb has three buttons that change with the situation:
 | Top | **DODGE**: slips checks, leaves lungers standing | **HIT**: body check |
 
 Hold SHOOT while a pass is in the air to quick-stick it. Tap a teammate on the floor to pass straight to him.
+Coming in on the crease at a run, SHOOT takes you off your feet: slide to a corner and let go before you land.
 The flame button appears when GRIT is full; leave it and a second, red bar fills toward a RAMPAGE.
-DODGE with your back to the boards for a wall spin.
+DODGE with your back to the boards for a wall spin. The buttons can be dragged wherever suits you, or swapped over for a
+lefty, in Settings.
 
 ## The rules it follows
 
@@ -94,7 +118,8 @@ Everything is synthesised by default. To drop in recordings, see [AUDIO.md](AUDI
 The web build wraps cleanly with Capacitor:
 
 ```bash
-npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios @capacitor/haptics
+npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
+npm i @capacitor/haptics @capacitor/local-notifications @capacitor/preferences @capacitor-community/in-app-review
 npm run build
 npx cap add android      # and/or: npx cap add ios   (iOS needs a Mac with Xcode)
 npx cap sync
@@ -103,24 +128,24 @@ npx cap open android
 
 Lock the app to landscape in the native project (Android: `android:screenOrientation="sensorLandscape"`
 on the activity in `AndroidManifest.xml`; iOS: tick only the two landscape orientations in Xcode).
+Tablets, Game Center and Play Games each need a line or two more: see [STORE.md](STORE.md).
 
-Listing copy, icon, screenshots and a pre-submission checklist are in [STORE.md](STORE.md).
+Listing copy, icon, screenshots, the preview film and a pre-submission checklist are in [STORE.md](STORE.md).
 
 ## Where things are
 
 ```
 src/sim/      the game itself: pure state + step(), no DOM. Rules, physics, CPU brains.
-src/game/     presentation: canvas renderer, effects, synth audio, input, match loop, netcode
-src/ui/       menus (plain DOM)
-src/data/     the ten crews and the player generator
-src/store.ts  save data, economy, bounties, friend challenges, pass, cup, drop
-src/trophies.ts  the trophy case (pure)
-src/run.ts, src/school.ts, src/dares.ts  winner stays, the opening drills, dares (pure)
-src/pass.ts, src/clutch.ts, src/cup.ts, src/drop.ts  street pass, clutch moments, street cup, the drop (pure)
+src/game/     presentation: WebGL and canvas renderers, effects, synth audio, input, match loop, clips, netcode
+src/ui/       menus (plain DOM), one screen a file
+src/data/     the ten crews, looks, gear, celebrations, stickers
+src/store.ts  save data and everything that pays
+src/*.ts      the rules of each mode, pure and tested: run, rapid, turf (the Circuit), party, league, cup, clutch, pass, drop,
+              bag, level, career, dares, trophies, moves (the Playbook), coach, school, weather, talk, opens...
 src/ads.ts    ad placements (see ADS.md)
-tools/blender/  the player model build (Blender script + packer)
+tools/blender/  the Blender scripts that make everything in public/models
 server/       online lobby + relay (Node, ws)
-scripts/      balance tools (CPU v CPU stats, scripted-human v CPU, runs), store screenshots
+scripts/      balance tools (CPU v CPU stats, scripted-human v CPU, runs, rapid fire), store screenshots, the store film
 store/        App Store icon and screenshots (see STORE.md)
 ```
 

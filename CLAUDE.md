@@ -1,38 +1,66 @@
-# Notes for the next session (Opus or anyone)
+# Notes for whoever works on this next
 
-Concrete Lax is an arcade box lacrosse game: TypeScript + Vite, a small hand-rolled WebGL layer with a Canvas 2D
-HUD on top, no framework. The only assets are the player and prop packs (`public/models/`, built by Blender scripts).
-Read `README.md` first for what exists. This file is how to work on it without breaking the feel.
+Concrete Lax is an arcade box lacrosse game: TypeScript + Vite, a small hand-rolled WebGL layer with a Canvas 2D HUD on
+top, no framework and no 3D library. The only asset files are the packs in `public/models/`, all of them made by the Blender
+scripts in `tools/blender/`. Read `README.md` first for what the game has in it. This file is how to work on it without
+breaking the feel.
 
 ## Ground rules
 
 - **The sim is pure.** `src/sim/*` has no DOM, no audio, no `Math.random` (it uses the seeded `rnd(s)`).
   It talks to the presentation layer only through `s.ev` (events emitted each `step`). Keep it that way:
   the online guest renders from snapshots and never runs the sim, and the balance tools run it headless.
+  The same seed and the same thumbs always give the same game.
+- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `turf`, `weather`, `talk`...): numbers
+  in, an answer out, and a test beside it. `src/store.ts` is the only thing that writes the save; `src/ui/` draws.
 - **Team 0 attacks +x, team 1 attacks -x.** Player ids 0-5 are team 0, 6-11 team 1; index 5 / 11 are goalies.
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
 - Units are feet and seconds. The floor is 200 x 85.
 - Any new sim state the guest needs to *see* must be added to `pack`/`unpack` in `codec.ts`.
-- Everything visual except the Blender packs is drawn in code (`src/game/render.ts`, `scene3d.ts`, `arenas.ts`).
-  No images. The packs are rebuilt from `tools/blender/` (see that folder's README).
+- Everything visual except the Blender packs is drawn in code. No images.
+- **Ads are the only income.** Nothing in the game is for sale and nothing ever sells a win: cash, bags, gear and levels are
+  all earned by playing. Side bets are in-game cash only. See `ADS.md` before adding a placement.
 - The owner asked for: EA NHL/FIFA-style play adapted to box lacrosse, the gritty feel of the old
   street-sports games, mobile first, fun and moreish. Original names and art only: do not copy real
-  leagues, teams, players, or another game's characters/branding.
+  leagues, teams, players, or another game's characters, branding, catchphrases or levels. Signs in the scenery are invented.
+- Saves are kept for ever. A new field needs a default for people who haven't got it (`dress()` in store.ts lays it
+  over `fresh()`), and anything saved by number (looks, gear, stickers) only ever grows at the end.
 
 ## Commands
 
 ```bash
 npm run dev                      # vite dev server
-npm test                         # rules + codec + balance (CPU v CPU must stay sane)
+npm test                         # rules + codec + balance (CPU v CPU must stay sane) + every pure module
 npx tsc --noEmit                 # types
-npx vite-node scripts/probe.ts 8 4 5 2   # CPU v CPU stats: games, teamA, teamB, level
-npx vite-node scripts/bot.ts 6           # scripted "human" v CPU at each difficulty
+npm run build                    # what gets shipped
+npx vite-node scripts/probe.ts 8 4 5 2          # CPU v CPU stats: games, teamA, teamB, level
+npx vite-node scripts/bot.ts 6                  # a scripted "human" v CPU at each difficulty
+npx vite-node scripts/runbot.ts 200 1 smart     # WINNER STAYS: does drafting beat not drafting?
+npx vite-node scripts/clutchbot.ts              # CLUTCH MOMENTS: how often each is won
+npx vite-node scripts/rapidbot.ts               # RAPID FIRE: points for thumbs of different skill
+node scripts/store-shots.cjs <id> <dir>         # one store picture (needs `npm run dev` running)
+node scripts/trailer.cjs shoot all film         # the store film, a frame at a time, then `... cut film film.mp4`
+node scripts/store-badges.cjs <dir>             # the stickers as Game Center pictures, and a list of them
 npm run server                   # online server on :8787
 ```
 
-In dev builds `window.__m` is the running `Match` and `window.__dev` has `play`, `TEAMS`, `ARENAS`, `save`.
-Handy for forcing states from the console or Playwright (e.g. `__m.s.grit[0] = 1`).
-Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 844x390 (a phone in landscape).
+In dev builds `window.__m` is the running `Match` and `window.__dev` has `play`, `TEAMS`, `ARENAS`, `save`, `step`, `under`.
+Handy for forcing states from the console or Playwright (e.g. `__m.s.grit[0] = 1`). Other hooks: `__fixedRes` (keep the picture
+quality still), `__gl1` (pretend there's no WebGL2), localStorage `concrete-lax-gfx` = `2` / `1` / `0`, and `?adtest`.
+A save made by a script should carry `news: 99` (or the what's-new card gets in the way) and leave `modes` out (or half the
+menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: look at 844 x 390 (a phone in landscape),
+667 x 375 (a small one) and 1376 x 1032 (a tablet).
+
+## Where things are
+
+| | |
+|---|---|
+| The rules, the men, the ball | `src/sim/sim.ts` (step, shots, hits, whistles), `ai.ts` (CPU brains), `spacing.ts` (who fills which spot, cuts, picks), `air.ts` (dives and the goalie's read), `traits.ts`, `mods.ts` (every number a perk or a rule can bend), `util.ts` (`shotProb`), `types.ts` (all the constants and `Cfg`) |
+| Running a game | `src/game/match.ts`: the loop, input, camera choice, and `events()`, which turns `s.ev` into sound, effects and words |
+| Picture | `gl3.ts` (WebGL: shaders, shadows, post), `scene3d.ts` (the floor, `figure()` = how a man's posed), `stance.ts` (shots, passes, stances as keyframes), `crew3.ts` (men on the GPU), `crowd3.ts`, `motes3.ts` (everything in the air), `sky3.ts` (snow tracks, lightning, litter), `light.ts` (a rig per arena), `setdress.ts` + `setart.ts` (what stands and what's painted round each floor), `render.ts` (HUD, 2D fallback, portraits) |
+| Close-ups | `cine.ts` (replay cameras), `clip.ts` + `theatre.ts` + `clipart.ts` + `rec.ts` + `mp4.ts` (a goal kept, cut and turned into a video file), `brawl.ts` + `fight.ts` (scraps), `cupshow.ts`, `bagshow.ts`, `partyfx.ts`, `gearfx.ts`, `rapidhud.ts` |
+| Menus | `src/ui/`: plain DOM through the helpers in `dom.ts`. `game.ts` starts and ends games and owns the hero stage; `menus.ts` is title and home; the rest are one screen a file, and each says what it is in its first line |
+| Data | `src/data/`: `teams.ts`, `looks.ts` (heads), `gear.ts`, `cellys.ts`, `stickers.ts`, `news.ts` |
 
 ## Tuning knobs (where the feel lives)
 
@@ -51,128 +79,140 @@ Chromium + Playwright are preinstalled in Claude cloud sessions: screenshot at 8
 | Shielding | `resolveCheck`: checker in front of carrier +0.05, behind −0.08 (not while winding up) |
 | Input buffers | `humanIntent`: `bufA` 0.25 s for a pass pressed while dodging/staggered, `bufC` 0.2 s for dodge |
 | Call for the ball | `it.call` (PASS or SHOOT off the ball): any teammate carrier passes unless mid-shot/move; SHOOT held → one-timer on arrival (needs < 45 ft) |
-| See-through bodies | `draw` in `scene3d.ts`: `ghA` per player, follow cams fade big low bodies to 50%, replay/goal cams fade only a man standing between the lens and the scorer (never ctrl, carrier, pass target, scorer) |
-| Gait | `figure` in `scene3d.ts`: phase rate = speed / stride, so feet don't slide |
+| The five spots, cuts and picks | `SPOTS`, `bestSpots`, `offThink` in `src/sim/spacing.ts` |
+| Dive: how far out, how long, when he can let go | `src/sim/air.ts` |
+| Hits: nudge, down, off his feet, head over heels | `resolveHit` (force over 54 / 92 / 107) |
 | Accuracy / wide shots, shot speed, outcomes | `doShot` in `src/sim/sim.ts` |
 | Check and hit success, penalties | `resolveCheck`, `resolveHit` |
-| GRIT gain | `addGrit(...)` calls in `sim.ts` (meter is 0..1; active for 10 s) |
+| GRIT gain | `addGrit(...)` calls in `sim.ts` (meter is 0..1, on to 2 for a RAMPAGE; active for 10 s) |
 | CPU patience, pass/shoot/dodge rates per level | `LV` table and `carrierAI` in `src/sim/ai.ts` |
-| Difficulty handicaps | `cfgForDifficulty` in `sim.ts` |
+| Difficulty | `cfgForDifficulty` in `sim.ts`. It slides: 1.35 is a bit past Pro. The Circuit's own numbers are `STAGE_HARD` in `turf.ts` |
+| Weather on the floor | `SKIES[...].wx` in `src/weather.ts` (grip, roll, hop, gust, haze; the same for both sides) |
 | Speeds, stamina | `movePlayer` in `sim.ts` |
-| Shake, hit-stop, banners, words on screen | `events()` in `src/game/match.ts` |
+| Shake, hit-stop, slow motion, banners, words on screen | `events()` in `src/game/match.ts`; `CALM` in `fx.ts` is what Settings turns down |
 | Economy | `settle`, `upgradeCost` in `src/store.ts` |
 
-Targets used so far for two-minute quarters, CPU v CPU, mid teams: about 45 shots and 13 goals a game,
-30% shooting, 3 GRIT activations a side, 3-5 penalties. Re-run `scripts/probe.ts` after touching anything
-in the table above. The numbers were tuned by simulation, **not by a human with a phone in their hands**:
-the first thing worth doing is playing ten games on a real device and adjusting.
+Quarters are 60 s to 4 minutes in Quick Game, 90 in the league and on the Circuit, 75 in the cup; a run or a party game is one
+short period. A game of 90-second quarters takes about seven and a half minutes with everything in it, about ten goals, and
+something worth looking at every two seconds or so. A scripted player with ordinary thumbs and a crew that's kept up wins
+about 95% on Rookie, just under half on Pro and one in six on All-Star. Re-run `scripts/bot.ts` and `scripts/probe.ts` after
+touching anything in the table. All of that was tuned by simulation, **not by a human with a phone in their hands**: the first
+thing worth doing is playing ten games on a real device and adjusting.
 
 ## Known gaps, roughly in the order I'd do them
 
 1. **Hands-on feel pass.** Shot-meter timing (0.8 s wind-up, green zone is the last 20%), check/hit ranges,
    camera lead, button sizes. Nobody has thumb-tested this yet.
-2. **Online hardening.** Host-authoritative with 30 Hz snapshots and dead reckoning on the guest; the guest
+2. **Sound.** Everything is synthesised. Real recordings drop in via `public/audio/manifest.json` (see AUDIO.md); the owner
+   means to do this last, with a library.
+3. **Online hardening.** Host-authoritative with 30 Hz snapshots and dead reckoning on the guest; the guest
    feels its own input one round trip late. Add client-side prediction for the guest's controlled player
    (or run the sim on the server: it is already headless). No reconnect mid-game.
    Face-off reaction is not latency-compensated for the guest. Phone-to-phone (`p2p.ts`) is the default
    when no server is set; see ONLINE.md. Quick match only finds people searching at the same time.
-3. **Playoffs** for the weekly league (`src/league.ts`).
-4. **Line changes / fatigue / goalie pull**, delayed penalties, majors.
-   **Fights exist** (`src/game/fight.ts`, first-person boxing; triggered in `Match.maybeFight` after a big
-   hit, max 1 a game (10% after a big boards hit, 2.8% after other big hits, 75 s grace, 70 s after a decline: about one game in three gets an offer), solo games only). The bout runs outside the sim; `fightResult` in `sim.ts` banks it
-   (both sit 30 s, winner gets full GRIT and the ball). Not yet online: it would need the bout state
-   relayed to the guest. Tuning tables (TELL/GAP/STUN/REACT) are at the top of `fight.ts`; untested by hand.
-5. **Set plays and picks** for the CPU offence; man-down defence is just man-to-man minus one.
-6. **Teams swap ends** each quarter (they don't now, to keep "you attack right" simple).
-7. **Art pass.** Players are procedural stick-and-capsule figures; an illustrator's sprite sheet would lift it.
-   Hook: `drawPlayer` in `render.ts` takes position/facing/state and is the only thing to replace.
-8. **Audio pass.** Synth is serviceable. Real recordings drop in via `public/audio/manifest.json` (see AUDIO.md).
-9. **Native wrappers.** Capacitor config is here but the `android/` and `ios/` projects are not generated. STORE.md has
-   the checklist.
-10. **Accessibility / options**: colour-blind kit contrast check, button remapping.
+   Fights and dares are solo only.
+4. **Native wrappers.** Capacitor config is here but the `android/` and `ios/` projects are not generated. STORE.md has
+   the checklist, and the plugins the game already knows how to use.
+5. **Playoffs** for the weekly league (`src/league.ts`).
+6. **Line changes / fatigue / goalie pull**, delayed penalties, majors.
+7. **Man-down defence** is just man-to-man minus one.
+8. **Teams swap ends** each quarter (they don't, to keep "you attack right" simple).
 
-## Newer mechanics (where they live)
+## On the floor: mechanics and where they live
 
-- **Penalty shots**: a foul from behind on a man in alone (`clearChance`) calls `penalty(..., victim)` →
-  `s.ps`; `setupPenaltyShot` / `psTick` in `sim.ts` run the one-on-one, then a draw at centre.
-- **Behind the back**: a quick release while running away from the net (`awayFromNet`, `BTB_MAX`) in `doShot`.
+- **Shots**: hold SHOOT to wind up, let go in the green (`perfect`). A quick release running away from the net is behind the back
+  (`awayFromNet`, `BTB_MAX` in `doShot`). SHOOT held while a pass is coming is a quick stick.
+- **The dive** (`src/sim/air.ts`): at a run near the crease SHOOT takes you off your feet; let go before you land. A pass to a man
+  who's diving is an alley-oop. Whoever's in alone on a goalie gives the goalie one read of which side it's going (`read`), and
+  when it's *your* goalie time slows and you pick (`Match.big()`).
 - **Lay-out shot blocks**: HIT in a winding-up shooter's lane (`blockLane` in `util.ts`) → `startLay`;
   a `PS.HIT` with `p.lay` set blocks wider in `ballTick` (a shot picked high goes over). CPU rate `LV.layRate`.
-- **3 ON 3** (`cfg.three`): best three runners play, the rest sit in the box; `s.gold` makes the next goal count two.
-- **Friend challenges**: `Challenge` + `challengeLink` / `takeLinkParam` (`?ch=`) in `store.ts`,
-  `challengeModal` / `challengeFor` in `ui/game.ts`.
-- **Trophies**: `src/trophies.ts` (pure list + `newTrophies`), tallies in `Match.feats`, paid in `settle`.
+- **Ankles**: a dodge while a man within 5 ft is swinging or lunging sits him down (`ankles`; the pose is the `STAGGER` branch in
+  `figure()`, slow motion in `events()`).
 - **Lob pass**: `doPass` floats a long feed (slower, higher arc) when `laneBlocked` finds a defender in the
   middle third of the lane; pick-offs only happen below 7.5 ft, so it clears him. Event `pass` with `v: 1`.
+- **Tap to pass**: `Controls.takeTap()` (a floor tap off the buttons, or a quick still touch on the stick side);
+  `Match.toSim` picks the teammate nearest it on screen (`Renderer.pt`) and sets `Input.to` for a few frames.
+- **Penalty shots**: a foul from behind on a man in alone (`clearChance`) calls `penalty(..., victim)` →
+  `s.ps`; `setupPenaltyShot` / `psTick` in `sim.ts` run the one-on-one, then a draw at centre.
+- **3 ON 3** (`cfg.three`): best three runners play, the rest sit in the box; `s.gold` makes the next goal count two.
 - **Shootout** (`cfg.shootout`): `s.so` holds each side's attempts; `nextShooter` / `shootoutNext` in
   `sim.ts` reuse the penalty-shot staging (`psPlace`). HUD tally in `Renderer.hud`; packed in the codec.
-  Friend rooms carry house rules (`p2p.rules`, `MatchInfo.rules`).
-- **Play of the game**: `Match.potg*` scores each goal in a local game and replays the best after the horn.
-- **Goal cellys**: `src/data/cellys.ts`, bought with `buyCelly` (store), posed in `Scene3.figure` (`cel`).
-  `free` in `figure` lets the lower hand off the stick. After a goal `mobScorer` (sim) runs the crew in on the net side,
-  the scorer turns to the lens (`showS`), and `clearSwing` picks how far the goal camera swings so nobody's in the way.
-- **HUD small print** over the crowd goes on a plate: `plate` (under a team) and `under` (under the clock) in `render.ts`.
-- **Glossy floors**: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k);
-  strength per surface in `GLOSS` (`scene3d.ts`), off when the watchdog cuts resolution hard.
+- **Cup rules** (`cfg.soTie`): level at the end of Q4 starts `s.so` instead of overtime. Tie-break goals go in
+  the shootout tally, not the score (`goal()`); `soTally(s)` reads it, `finish` picks the winner from it.
 - **RAMPAGE**: the GRIT meter runs to `RAGE_AT` (2) if unspent (`addGrit`, slower past one bar). Going off
   at two sets `s.rage[t]` for `RAGE_TIME`: bigger shot, hit and stick-check edges than GRIT, and a goal on it
   empties their meter (goal event `s` gets ` rage`). CPU at lvl 2+ saves up unless it's late (`aiIntent`).
-  `rage` is packed in the codec (a bit field after `gold`).
 - **Wall spin**: `startDodge` with the ball within 4.2 ft of the boards and moving rolls off them along the
   wall (`boardNormal` in util), staggers whoever is pinning him, adds grit. Event `dodge` with `s: 'wall'`.
-  `Pose.dm` in scene3d stretches the roll animation to the longer dodge.
-- **Trait rings**: `traitLive(s, p)` (traits.ts) says when a signature trait is doing something; scene3d draws
+- **Traits**: `traitLive(s, p)` (traits.ts) says when a signature trait is doing something; scene3d draws
   a ring in its colour under the player (not in replays).
-- **Cup rules** (`cfg.soTie`): level at the end of Q4 starts `s.so` instead of overtime. Tie-break goals go in
-  the shootout tally, not the score (`goal()`); `soTally(s)` reads it, `finish` picks the winner from it.
-  `MatchResult.so` carries it to the results. Bracket logic in `src/cup.ts`, screen in `ui/cup.ts`.
-- **Cup lift**: `Match.o.trophy` (a cup final). Win it and `Match.hoist` / `Scene3.hoist` is your top scorer:
-  he turns to the camera (`liftAt`) and pumps `prop_cup` (a Blender prop) overhead, the rest of team 0 pose
-  as celebrating, the camera goes to him (goal-cam mode) and the horn is held 6.2 s.
-- **Clutch Moments**: `src/clutch.ts` (chapters, stars, `judge`), staged by `stageMoment` (sim) from a
-  `Stage`; the match calls `o.judge` each tick and ends early on a verdict (`Match.callIt`).
-- **Street Pass / The Drop**: `src/pass.ts` (tiers, rewards, `xpFor`), `src/drop.ts` (crate clock, `rollDrop`);
-  store functions `passXp`, `passFlat`, `openDrop`. Cosmetics (`src/data/gear.ts`) feed `Renderer.trail`
-  and `Scene3.head`.
-- **Ads**: see `ADS.md`. Never put an interstitial before a live online rematch or during play.
-- **Tap to pass**: `Controls.takeTap()` (a floor tap off the buttons, or a quick still touch on the stick side);
-  `Match.toSim` picks the teammate nearest it on screen (`Renderer.pt`) and sets `Input.to` for a few frames.
-  `humanIntent` passes to `inp.to` when it names a teammate. `to` rides in `packInput` (mirrored for the guest).
-- **First launch**: title, then the drills (see School), then a first run. Skipping them goes the same way.
 - **Style chain**: `s.sty[t]` is a bit mask of `STY` kinds (types.ts) strung together this possession; `style()` in
-  sim adds one (once per kind) from ankles, wall spin, a fake that bit, BTB, quick stick, dime, takeaway.
-  `setOwner` clears the other side's; `setupFaceoff` and `goal()` clear both. A goal off x2+ fills extra grit and
-  its event `s` gets ` styN`; x3+ is called SHOWTIME!. Codec packs both masks into the rage number (bits 2-17).
-  HUD chip beside the score (`Renderer` `styN`/`styAt`/`styGone`).
-- **Goal flares**: `Fx.flare(pts, cols)` emits team-colour smoke (particle kind 5, a cached soft sprite per colour)
-  and spark fountains. `Match.flarePend` places them 0.4 s after a goal on the wall behind the scorer as the goal
-  camera will frame him (`Scene3.viewDir(f, t)`).
-- **Final horn**: `finalTick` (sim) runs in `PH.FINAL`: winners converge on the last scorer and go `CELEB`, their
-  goalie celebrates, losers coast to their bench.
-- **Street props**: `prop_barrel` (live flames/glow/embers in `draw`) and `prop_speaker` + `prop_woofer` (cones
-  pumped in the `top` batch with `fx.hype`); positions in `Scene3.barrels` / `speakers`, set in `build`.
-- **Shot meter**: `Renderer.shotUI` draws the release bar at the bottom and a second, vertical one beside the shooter.
-
-- **Winner Stays On**: `src/run.ts` (pure: perks, foes by game number, `offer`, `bankGame`, daily seed), `src/ui/run.ts`
-  (screens), store functions `runStart` / `runGame` / `runBack` / `runClose`. Perks add up into `Mods` (`src/sim/mods.ts`)
-  which the sim reads through `mod(s, team)`; every default means "no change". `cfg.first` ends a game at N goals.
-  A perk doing its thing emits `perk`. Tune with `npx vite-node scripts/runbot.ts 200 1 smart` (drafting should beat `none`).
-- **School**: `src/school.ts` runs five drills over a real `S` with `cfg.drill` set: the script moves the other men
-  (`drill.think`), clocks stop, team 0's shots always go in. Three misses passes a drill anyway. `beginSchool` in ui/game.ts.
-- **Dares**: `src/dares.ts` watches `s.ev` after each tick (`Dares.see`), one at a time, 4 a game (2 in a run). Paid in
-  `settle`. HUD chip: `Renderer.dareChip`. Not online, in clutch moments or shootouts.
+  sim adds one (once per kind). `setOwner` clears the other side's; `setupFaceoff` and `goal()` clear both. A goal off x2+
+  fills extra grit and its event `s` gets ` styN`; x3+ is called SHOWTIME!. Packed into the codec's rage number (bits 2-17).
+- **Fights** (`src/game/fight.ts` + `brawl.ts`): offered after a big hit (`Match.maybeFight`: 10% off the boards, 2.8% otherwise,
+  at most one a game, never in the first 75 s). `fight.ts` is the bout: who's winding up, who's caught, over your man's
+  shoulder. `brawl.ts` turns it into how the two of them stand on the real floor, with both crews round them. The sim's
+  frozen meanwhile and `fightResult` banks it. Tables at the top of `fight.ts` (TELL/GAP/STUN/REACT).
+- **Dares**: `src/dares.ts` watches `s.ev` after each tick (`Dares.see`), one at a time, 4 a game (2 in a run). Paid in `settle`.
+- **Back chat**: `src/talk.ts` is everything the other crews' captains say; `Mouth` picks a moment in the game, `ui/says.ts` puts it
+  on the cards. He remembers how it's gone (`save.rivals`: `w`, `l`, `k` meetings, `m` last margin, `r` on the trot).
 - **Going easy**: `save.skid` (losses in a row) feeds `ease()` in sim.ts: about a goal and a half a game at the very most.
   Never with a bet on, on Legend, in runs, challenges or online.
-- **Hero stage**: `MatchOpts.hero` makes a demo `Match` a still life: one player close up, two mates behind (`Match.pose`,
-  `heroCam`). `heroStage()` is the home screen; `heroOn(..., 'win' | 'loss', arena)` is the results screen.
-- **Results**: `postGame` in ui/game.ts. Personal bests (`save.pb`), the closest bounty (`closest()`), rematch as the main
-  button (`play(spec, true)` shortens the versus card).
+- **After a goal**: `mobScorer` (sim) runs the crew in on the net side; `Fx.flare` smoke goes up on the wall behind him as the goal
+  camera will frame it; `Match.potg*` scores each goal and replays the best after the horn. **Final horn**: `finalTick` in `PH.FINAL`.
 - **Haptics**: everything goes through `thump()` in `src/game/haptics.ts` (Capacitor plugin if present, else `vibrate`).
+
+## Things to play, and what brings people back
+
+- **The way in** (`src/school.ts`, `src/ui/opens.ts`): title, six live drills (`cfg.drill`: the script moves the other men, the clocks
+  stop), make yourself (`ui/you.ts`), then a real run. The other modes open one at a time over the first eight games
+  (`src/opens.ts`, `save.modes`; a save from before it has them all).
+- **Winner Stays On**: `src/run.ts` (perks, foes by game number, `offer`, `bankGame`, daily seed), `src/ui/run.ts`, store functions
+  `runStart` / `runGame` / `runBack` / `runClose`. Perks add up into `Mods`, which the sim reads through `mod(s, team)`; every default
+  means "no change". `cfg.first` ends a game at N goals. A perk doing its thing emits `perk`. `ui/perkpic.ts` draws each card:
+  one of your own men in the middle of doing it.
+- **Rapid Fire**: `src/rapid.ts` lays out sixty seconds of chances from a seed and keeps the score; `cfg.rapid` lets it tell men what to
+  do for a moment. Camera mode 7. Today's sixty is the same for everybody; `?rf=` is a friend's.
+- **The Circuit**: `src/turf.ts` (ten blocks, three stars each, takings, the nightly raid) on the city map (`ui/citymap.ts`, `game/city3.ts`).
+  Beat a crew for the first time and you pick one of theirs (`ui/poach.ts`).
+- **Block Party**: `src/party.ts`, two daft rules a night (`cfg.house`), the same for everybody.
+- **League** `src/league.ts`, **Cup** `src/cup.ts`, **Clutch Moments** `src/clutch.ts` (staged by `stageMoment` from a `Stage`; `o.judge` ends it).
+- **The Playbook**: `src/moves.ts` is eighteen moves, each a script that does it live and then watches you do it. `src/coach.ts` picks one
+  worth working on out of the game you've just played.
+- **Weather**: `src/weather.ts`. Every floor without a roof has a forecast that turns every three hours, the same for everybody; runs,
+  cups and online games take theirs from their seed (`ui/sky.ts`). First couple of games are dry.
+- **Your man**: `crew.cap` is the one who's you. He's the captain on every card, keeps a career (`src/career.ts`) and has a card of his
+  own (`ui/cardart.ts`). Everybody levels up by playing (`src/level.ts`).
+- **Gear bags** `src/bag.ts`, **Street Pass** `src/pass.ts`, **The Drop** `src/drop.ts`, **stickers** `src/trophies.ts` + `data/stickers.ts`.
+- **Sharing**: a goal as a video (`ui/clips.ts`), the cup photo (`ui/photo.ts`), your card, a challenge link (`?ch=`: that exact game).
+- **Looking after them**: the save is copied to IndexedDB (`keep.ts`) and can be sent as text (`backup.ts`); reminders are planned in
+  `nudge.ts` (one a day at most, never at night, only once they've said yes); the phone's five stars in `rate.ts`; `data/news.ts` is the
+  what's-new card (bump `v`).
+- **Friends' scores**: `src/boards.ts` says what goes up on Game Center or Play Games, `ui/boards.ts` sends it and has the FRIENDS button
+  (app only), `shell.ts` is the one place that talks to the plugins.
+
+## The stage behind the menus
+
+- `MatchOpts.hero` makes a demo `Match` a still life. Home is `heroStage()`, results `heroOn(..., 'win' | 'loss')`; `soloStage`,
+  `duoStage`, `cupStage`, `lessonStage`, `partyStage`, `momentStage` and `rapidStage` (all in ui/game.ts) are the others. A screen on
+  top of one uses `scr('live ...')`.
+- `play(spec)` is versus card then game; `begin(spec)` goes straight in; `postGame` is the results. `play(spec, true)` shortens the card.
+- Native `el.replaceChildren(null)` prints the word null: filter first.
+- `styles.css` is long and flat. Check a class or keyframe name isn't taken before you add it (`.top` is the bar at the top of every
+  screen, for one).
+
+## Tablets
+
+`src/fit.ts` gives every tablet the same page, 1010 wide, and the device blows it up to fill the glass (the viewport tag). So a tablet's
+a big phone with more floor: rules for it go in `@media (min-width: 1000px) and (min-height: 600px)`. Canvases size themselves with
+`dense()`, not `devicePixelRatio`. No full screen there: browsers ignore the tag in it. Computers and phones aren't touched.
 
 ## Light and picture
 
 - `src/game/light.ts` holds a rig per arena: key light, two coloured back lights, sky/ground fill, fog, exposure, grade,
-  bloom, wetness. Keep the key near white: coloured keys make the kits hard to tell apart; put the colour in `r1c` / `r2c`.
+  bloom, wetness, and what each kind of weather does to it. Keep the key near white: coloured keys make the kits hard to tell
+  apart; put the colour in `r1c` / `r2c`.
 - Vertices are 14 floats (`FL` in gl3.ts: position, normal, uv, colour, material flag, occlusion). Materials are the
   constants LIT / UNLIT / SHINY / METAL / SKIN / CLOTH...; the players' per-zone table is `MAT` in crew3.ts.
   Prop occlusion comes from the pack (`tools/blender/ao.py`); the players' is baked into their map.
@@ -180,46 +220,63 @@ the first thing worth doing is playing ten games on a real device and adjusting.
   in-focus pixels out of the blur so nobody gets a halo), then `COMP` (tone map, grade, vignette). `gl.q` is 2 / 1 / 0
   (Settings > Graphics: best / auto steps / smooth): 1 lightens the shadows and drops the close-up blur, 0 drops bloom and
   shrinks the shadow map. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
-- The sculpted face (`face` mesh) is only drawn at the top detail level. The held ball is oversized and unlit from the stands,
-  real size and lit close up (`nearCam`).
+- All eight texture units are spoken for: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow.
+- Glossy floors: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k); strength per surface in `GLOSS`.
+- Sets (`setdress.ts`) go up once their pack arrives, over plain scenery the scene starts with. Corners behind the far net get
+  the best of it: that's where the camera looks.
+- The held ball is oversized and unlit from the stands, real size and lit close up (`nearCam`).
 - Judging a still: the follow camera is a spring. If you jump the sim ahead, let it settle before you decide it frames badly.
+
+## The men
+
+- Drawn on the GPU (`src/game/crew3.ts`, WebGL2): `figure()` works out joints, `bones()` turns them into a row
+  of a float texture, `dress()` fills in colours and kit, `wear()` lists his meshes at the right detail level. Without the
+  pack or WebGL2 the same joints go to `tubeMan()`. Everything else (props, cup, ball, rings) goes through `Geo`.
+- Jersey and helmet designs are painted by the shader (`CUTS` and `jersey()` in crew3.ts; `cut` / `lid` in `TeamDef`).
+- Bare heads (`tools/blender/heads.py`, `data/looks.ts`): haircuts, beards, caps and shades are meshes; stubble, fades, brows, face paint
+  and tattoos are the shader's. The mouth opens and the eyes look about and blink without any bones.
+- `src/game/stance.ts` is how a right-hander holds himself, as keyframes in seconds; `handed()` turns it over for a lefty. `figure()`
+  blends into them through `this.pose[id]`.
+- The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into
+  starts, stops and cuts. New poses: set `B` (lower hand), `d` (stick direction), `lean`, `crouch`, `kn` / `k1` (knees).
+- See-through bodies: `ghA` per player. Follow cams fade big low bodies to 50%, replay/goal cams fade only a man standing between
+  the lens and the scorer (never ctrl, carrier, pass target, scorer, and never the goalie in the dive camera).
+- Menu portraits (`portrait()` in render.ts) render the same models through a second, alpha WebGL context and a bare `Scene3`
+  (`bare = true` skips the arena; `studio()` frames one player), then `drawImage` into the 2D canvas. Without WebGL or models they
+  fall back to the 2D sprite.
 
 ## Camera
 
-**Default is now the 3D view** (`src/game/scene3d.ts` on the tiny WebGL layer in `gl3.ts`, no library):
-camera behind the play looking up the floor, your goal to attack at the top of the screen. `Renderer.use3d()`
+**Default is the 3D view**: behind the play looking up the floor, your goal to attack at the top of the screen. `Renderer.use3d()`
 turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old 2D sideline view below is used.
-- GL axes are (sim x, height, sim y). Everything is CPU-built triangles: `Geo.tube / ball / box / quad`.
-  Static arena batches are built once in `Scene3.build()`; players are rebuilt every frame in `figure()`
-  (joints in local feet, two-bone IK for arms and legs, poses per state at the top of the function).
+- GL axes are (sim x, height, sim y). Everything but the men, the crowd and the city is CPU-built triangles: `Geo.tube / ball / box / quad`.
+  Static arena batches are built once in `Scene3.build()`.
 - Shadows are a shadow map (flat ones squashed on the floor through a stencil in WebGL1). Boards and glass are culled
   from outside so the camera can sit over the end boards when you defend deep.
-- The 2D canvas sits on top, transparent, for HUD, particles, labels and touch controls. Anything placed
+- The 2D canvas sits on top, transparent, for HUD, labels and touch controls. Anything placed
   on the floor from 2D must go through `Renderer.pt(x, y, z)`.
-- In 3D the stick is turned in `Match.toSim` (screen up = +x, screen right = +y). The sim still sees floor
-  directions only. Shot aim: `Input.ay / az` from the aim pad (`Controls.aim()`, thumb slid on SHOOT);
-  the spot starts on the open side (`Match.aimCur`) and the thumb moves it from there. Picking a corner
-  high or low adds up to +0.04 to the odds for humans (`doShot`). HUD: `Renderer.shotUI` (goal picture,
-  marker on the real net, release bar).
-- Camera numbers (distance 62, height 41, look-ahead 14, FOV 36°) are in `Scene3.follow`; replay cam too.
-  Camera modes (from `Match.render`): 0 attack, 1 defend, 2 replay, 3 goal (swings round the scorer until
-  the replay at +2.4 s), 4 face-off (low behind the draw).
-- Juice that lives in the 3D view: nets rebuilt each frame (`buildNet`, bulge from `fx.net`), goal lights,
-  crowd flashbulbs when `fx.hype` is high, hit flash from `fx.hitT`, GRIT floor glow, celebration styles
-  in `figure()`. 2D extras in `Renderer`: `streaks`, `ballGlow`, `passLane`, `edgeArrow`, `switchFlash`,
-  score pop in `hud`, comet shot trail in `trail3`, wind-up push-in (`Scene3.push`).
-- Screen discipline in 3D: big banners (`banners`) are compact slanted plates and hide the small pop-ups
-  while up; the goal spot (top corner, five hole...) rides in the banner subline. Controls fade to 30%
-  while play is dead, the HUD and minimap hide during replays, the player name hides outside open play
-  and while charging, and buttons with an empty label are not drawn (taps still count).
+- **The stick is in screen axes** (`Controls.read`: `my: -1` is up the floor, `mx: 1` is +y) and is turned in `Match.toSim`. The sim
+  only ever sees floor directions. Shot aim: `Input.ay / az` from the aim pad (`Controls.aim()`, thumb slid on SHOOT);
+  the spot starts on the open side (`Match.aimCur`) and the thumb moves it from there. HUD: `Renderer.shotUI`.
+- Camera modes (from `Match.render`, numbers in `Scene3.follow`): 0 attack, 1 defend, 2 replay (`cine.ts`), 3 goal (swings round the
+  scorer until the replay at +2.4 s), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire. `scene.camOverride` puts the
+  lens where you like.
+- Screen discipline: big banners (`banners`) are compact slanted plates and hide the small pop-ups while up; controls fade to 30%
+  while play is dead, the HUD and minimap hide during replays, the player name hides outside open play and while charging, and
+  buttons with an empty label are not drawn (taps still count). Small print over the crowd goes on a plate.
 
-The 2D fallback:
-
-The renderer has two projections, switched by `Renderer.persp` (Settings → Broadcast camera, default on).
+The 2D fallback: the renderer has two projections, switched by `Renderer.persp` (Settings → Broadcast camera, default on).
 Broadcast is a real perspective from a sideline camera: use `X(x, y)`, `Y(y, z)` and `S(y)` (pixels per
 foot at that depth), never `cam.z` directly for anything on the floor. Flat images go on the floor through
 `warp()` (row strips) and circles through `floorArc()`. Constants PD / PHK / PKZ at the top of `render.ts`
 set distance, height and how tall things stand. Portraits and the old overhead look use `persp = false`.
+
+## The store film
+
+`scripts/trailer.cjs` films the real game with its own clock, one frame at a time, so it's smooth however slow the machine;
+`scripts/trailer-scenes.cjs` is what's in it: each shot is a page or a floor, a camera, and a script of who does what when. `shoot <scenes> <dir> draft`
+is a quick look (a third of the frames), `dry` prints what happens without drawing anything, `cut` puts the sound on and makes the file.
+Lengths are in beats of the game's own music.
 
 ## Gotchas
 
@@ -230,15 +287,8 @@ set distance, height and how tall things stand. Portraits and the old overhead l
   goal frame and can't roll in.
 - The match loop runs at most 6 sim ticks per rendered frame: on a very slow device the game slows down
   rather than skipping.
-- GitHub Pages must be switched on by the repo owner once (Settings → Pages → GitHub Actions).
-- Players are drawn on the GPU (`src/game/crew3.ts`, WebGL2): `figure()` works out joints, `bones()` turns them into a row
-  of a float texture, `dress()` fills in colours and kit, `wear()` lists his meshes at the right detail level. Without the
-  pack or WebGL2 the same joints go to `tubeMan()`. Everything else (props, cup, ball, rings) still goes through `Geo`.
-- Jersey and helmet designs are painted by the shader (`CUTS` and `jersey()` in crew3.ts; `cut` / `lid` in `TeamDef`).
-- The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into
-  starts, stops and cuts. New poses: set `B` (lower hand), `d` (stick direction), `lean`, `crouch`, `kn` / `k1` (knees).
 - `Match.render` blends players and ball between the last two sim ticks (`prev`, `snap()`), so drawing runs
   up to one tick behind the sim; replays and the online guest skip this.
-- Menu portraits (`portrait()` in render.ts: crew, circuit, versus, recruit, three stars) render the same models through a
-  second, alpha WebGL context and a bare `Scene3` (`bare = true` skips the arena; `studio()` frames one player), then
-  `drawImage` into the 2D canvas. Without WebGL or models they fall back to the 2D sprite.
+- `cfg` holds functions in drills and Rapid Fire, so a state can't be `structuredClone`d whole: do everything but `cfg`.
+- GitHub Pages is published by `.github/workflows/deploy.yml` from `main`. The same workflow on another branch is refused by the
+  environment's rules; that failure means nothing.

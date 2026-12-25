@@ -7,9 +7,27 @@ Everything a listing needs that can be made from this repo, and what still needs
 | File | What |
 |---|---|
 | `store/appstore-1024.png` | The icon, 1024 x 1024, no transparency (Apple rounds the corners). Made by `tools/blender/icon.py` + `icon_pack.py`, which also write the web icons in `public/` |
-| `store/shot-1.jpg` ... `shot-5.jpg` | Captioned screenshots, 2796 x 1290 (6.7 inch, landscape), of the real game. Made by `scripts/store-shots.cjs` |
+| `store/shot-1.jpg` ... `shot-8.jpg` | Screenshots, 2796 x 1290 (6.7 and 6.9 inch iPhones, landscape), in the order they go up. Made by `scripts/store-shots.cjs` |
+| `store/pad-1.jpg` ... `pad-8.jpg` | The same eight at 2752 x 2064 for a 13 inch iPad (Apple wants these if the app runs on iPads) |
+| `store/play-1024x500.jpg` | Google Play's banner (their "feature graphic") |
+| the film | The app preview: 28.75 seconds, 1920 x 886, 30 frames a second, with sound. It isn't kept here (about 35 MB): `scripts/trailer.cjs` makes it from the running game |
 
-Re-make the pictures whenever the look changes: old screenshots are a common reason for rejection.
+Re-make the pictures and the film whenever the look changes: old screenshots are a common reason for rejection.
+
+```bash
+npx vite --port 5173                                # leave this running
+node scripts/store-shots.cjs all store              # the eight pictures, about a minute each
+node scripts/store-shots.cjs all store pad          # and for the iPad
+node scripts/store-shots.cjs play store play        # and the banner
+node scripts/trailer.cjs shoot all film             # the film, a frame at a time: half an hour or so
+node scripts/trailer.cjs cut film preview.mp4       # put together, with the sound (needs ffmpeg)
+node scripts/store-badges.cjs badges                # the stickers, for Game Center and Play Games: see further down
+```
+
+**Putting the film up**: App Store Connect takes it as it is under the 6.9 inch (or 6.7) screenshots. It plays by itself in a
+search with the sound off, which is why the best three seconds come first and the captions do the talking. Pick the poster
+frame yourself: 1 second in (HIT.) is the one to beat. Google Play wants a YouTube link instead; for a 16:9 one, shoot it again
+with `W=960 H=540` in front.
 
 ## Listing copy
 
@@ -17,33 +35,41 @@ Re-make the pictures whenever the look changes: old screenshots are a common rea
 
 **Subtitle** (30 max): Street sports with no brakes
 
-**Promotional text** (170 max): Win and you keep the floor. Lose and somebody else has next. How long can
-your crew stay on? A new daily run every day, the same for everyone.
+**Promotional text** (170 max; can be changed any time without a new version): Win and you keep the floor. Lose and somebody
+else has next. New today: real weather on every floor, and ten captains who won't shut up about it.
 
-**Keywords** (100 max): `lacrosse,lax,street,arcade,sports,hockey,box,goal,crew,pickup,league,shootout,3v3,run,draft,indoor`
+**Keywords** (100 max): `lacrosse,lax,street,arcade,sports,hockey,goal,crew,pickup,league,shootout,3v3,offline,draft,indoor`
+(the words in the name and subtitle count already, so there's no need to spend these on them)
 
 **Description**
 
 > Five runners, one goalie, boards all the way round. Concrete Lax is street box lacrosse: fast, loud and a
 > little mean.
 >
-> PICK IT UP IN A MINUTE. Five quick drills teach you by playing. One thumb moves, the other shoots, passes,
-> dodges and hits.
+> PICK IT UP IN A MINUTE. Six quick drills teach you by playing. One thumb moves, the other shoots, passes,
+> dodges and hits. Then make your man: your face, your number, your name on the back.
+>
+> SIXTY SECONDS. GO. Rapid Fire throws you one chance after another, and goals on the trot are worth up to five times
+> as much. Everybody gets the same sixty today, and your friends can have a go at yours.
 >
 > WIN AND STAY ON. First to five goals. Win and you keep the floor and draft a perk: a heavier shot, a goalie on
 > a hot streak, long shots worth two. Every fifth game a king shows up. One loss ends it.
 >
-> THE DAILY RUN. The same crews and the same perks for everyone, one go a day.
+> TAKE THE CITY. Ten crews on ten blocks, from a chain-link lot to a neon rooftop. Beat them on their own floor, take the
+> block and one of their men with you, and hold on to it when they come back for it.
 >
-> FILL THE METER, GO OFF. String moves together, build GRIT, and turn it loose. Save up two bars for a RAMPAGE.
+> LEAVE YOUR FEET. Dive over the crease, finish an alley-oop, sit a man down with a dodge, put one behind your back. String
+> moves together, build GRIT and turn it loose. Eighteen moves in the Playbook, each one shown live and then it's your go.
 >
-> TAKE THE CITY. Ten crews on their own floors, from a chain-link lot to a neon rooftop. Beat them and poach
-> their players.
+> REAL WEATHER. Rain, snow, fog, wind and thunderstorms, changing every few hours, the same for everybody.
 >
-> There's more: a weekly league with promotion, a knockout cup, clutch moments, dares from the stands, 3 on 3,
-> shootouts, and online games with a friend by a four-letter code.
+> TEN CREWS, ALL TALK. Every captain's got something to say, and he remembers how it went last time.
 >
-> Free to play, paid for by ads. Nothing to buy, and nothing that sells you a win.
+> And there's more: a weekly league with promotion, a knockout cup, clutch moments, a block party with new daft rules every
+> night, dares from the stands, 3 on 3, shootouts, your goals as videos to send to your friends, and online games by a
+> four-letter code. Most of it plays with no signal at all.
+>
+> Paid for by ads. Nothing to buy, and nothing that sells you a win.
 
 ## Before submitting (needs a person)
 
@@ -60,6 +86,7 @@ your crew stay on? A new daily run every day, the same for everyone.
    | `local-notifications` | "the drop's in" and "your streak's on the line": one a day at most, never at night, and only after they've said yes in the game. What gets sent and when: `src/nudge.ts` |
    | `preferences` | a copy of the save where the phone's own backup picks it up: `src/keep.ts` |
    | `in-app-review` | the phone's five stars, asked for after a good win and rarely: `src/rate.ts` |
+   | Game Center / Play Games | friends' scores, and the stickers as achievements: see "Friends' scores" below |
 2. **Ads in the app** need AdMob rather than the web ads: see the end of ADS.md. That also means the App
    Tracking Transparency prompt and an honest App Privacy form.
 3. **Privacy policy URL**: required, ads or not. There's a draft at `public/privacy.html`, which goes up with the
@@ -71,3 +98,48 @@ your crew stay on? A new daily run every day, the same for everyone.
 5. **Play it on real phones**, an old one included. Frame rate has only been checked in a software renderer;
    the game steps its own picture quality down when it runs slow.
 6. **Name check**: search the store and trademarks for "Concrete Lax" first.
+7. **Tablets**: everything's drawn bigger on them (`src/fit.ts`), by way of the page's viewport tag. An iPad goes by it because of
+   `preferredContentMode` in `capacitor.config.ts`. An Android tablet needs telling, in `MainActivity.java`:
+
+   ```java
+   @Override
+   public void onCreate(Bundle savedInstanceState) {
+     super.onCreate(savedInstanceState);
+     getBridge().getWebView().getSettings().setUseWideViewPort(true);
+     getBridge().getWebView().getSettings().setLoadWithOverviewMode(true);
+   }
+   ```
+
+   Without it nothing breaks: the menus just come out phone-sized.
+
+## Friends' scores (Game Center and Play Games)
+
+Worth doing. The Games app that comes with every iPhone puts games with Game Center up front, tells people when a friend beats
+their score, and lets them challenge each other on any scoreboard. The game does its half already (`src/boards.ts`,
+`src/ui/boards.ts`, `src/shell.ts`): it signs in as it opens, puts up anything new and shows a FRIENDS button on Rapid Fire,
+Winner Stays and the stickers. In a browser, or without the plugin, none of that's there.
+
+| Scoreboard's id | Call it | Starts again |
+|---|---|---|
+| `rapid_today` | Rapid Fire: today's sixty | every day |
+| `rapid_best` | Rapid Fire: best ever | never |
+| `stay_today` | Winner Stays: today's run | every day |
+| `stay_best` | Winner Stays: longest run | never |
+| `rep` | REP | never |
+
+All five are whole numbers, the biggest on top. For the daily two pick a recurring one, a day long, starting at midnight where most
+of your players live. The forty stickers are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out all forty
+pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (825 of the 1,000 allowed).
+
+**iPhone**: `npm i @bavrk/capacitor-game-center` (MIT; iOS 15 and up; as of December 2026 it's small and new, so read it through first,
+and it wants Capacitor 7 or 8: put `@8` after every `@capacitor/...` you install until it's caught up with 9). Then:
+
+1. In Xcode, the App target, *Signing & Capabilities*, add **Game Center**.
+2. In App Store Connect, the app's *Game Center* page: make the scoreboards and achievements above. The ids can't be changed once
+   they're live.
+3. On the version you're about to send in, tick *Game Center* and add them to it, or they won't be there.
+4. Try it on a phone that's signed in to Game Center. Builds from Xcode and TestFlight keep their scores apart from the real ones.
+
+**Android**: the hooks are there for `@openforge/capacitor-game-connect`, but it's stuck on Capacitor 5. Either bring it up to date or
+swap in another one (the calls are all in `src/shell.ts`). Google hands out its own ids: copy them from the Play Console into
+`PLAY_IDS` at the same place, one for each id above.
