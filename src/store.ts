@@ -2,7 +2,8 @@
 import { CELLYS, cellyById } from './data/cellys';
 import { Bag, DayWins, countWin, rollBag, toNextBag } from './bag';
 import { GEAR, Gear, GearKind, gearOf } from './data/gear';
-import { Mark, Night, addNight, careerOf, marksPassed } from './career';
+import { Mark, Night, addGrade, addNight, careerOf, marksPassed, usual } from './career';
+import { LETTERS, gradeAt, gradePay, gradeXp } from './grade';
 import { Pick, addXp, train, xpFrom } from './level';
 import { LOOK_PAY, type Modes, type OpenId, isOpen, openUp, unseen } from './opens';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
@@ -165,6 +166,9 @@ export interface Save {
   news?: number;
   /** Which ways to play have opened up so far (nothing here: all of them). */
   modes?: Modes;
+  /** JUST YOU: only ever run your own man, and how many games that's been so far. */
+  one?: boolean;
+  ones?: number;
 }
 
 const KEY = 'concrete-lax-save-v1';
@@ -536,6 +540,8 @@ export interface SettleX {
   sky?: Sky;
   /** They asked for it: no extra for that. */
   skyAsked?: boolean;
+  /** It was somebody else's crew they ran: nothing in anybody's book. */
+  other?: boolean;
 }
 
 /** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
@@ -925,7 +931,8 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   const trophies = x.so || x.party ? [] : trophyLines(lines, r, kind, diff, x);
   const pass = passXp({ won, qLen: x.qLen ?? 120, goals: r.score[0], online: kind === 'online', bounties: doneNow.length, trophies: trophies.length, flat: x.flatXp });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
-  const me = x.so ? undefined : careers(lines, r, won);
+  if (r.grade && gradePay(r.grade.at)) lines.push([`GRADE ${LETTERS[r.grade.at]}`, gradePay(r.grade.at)]);
+  const me = x.so || x.other ? undefined : careers(lines, r, won);
   betLines(lines, won, kind, x);
   rivalry(x, won, r.score[0] - r.score[1]);
   const rep = climb(lines, r, kind, diff, streakBefore, x);
@@ -1169,6 +1176,8 @@ export interface MyNight {
   was: number;
   now: number;
   marks: Mark[];
+  /** JUST YOU: what he got (as a letter), what he usually gets, and whether he's never had better. */
+  grade?: { at: number; usual: number; best: boolean };
 }
 /** Everybody's numbers go up; the ones that matter to you pay. */
 function careers(lines: [string, number][], r: MatchResult, won: boolean): MyNight {
@@ -1181,13 +1190,21 @@ function careers(lines: [string, number][], r: MatchResult, won: boolean): MyNig
     lines.push([`CAREER: ${m.name}`, m.cash]);
     if (m.bag !== undefined) (save.bags ||= []).push(m.bag);
   }
+  let grade: MyNight['grade'];
+  if (r.grade) {
+    save.ones = (save.ones || 0) + 1;
+    const him = save.crew.roster[slot];
+    const usually = usual(careerOf(him));
+    grade = { at: r.grade.at, best: addGrade(him, r.grade.v), usual: usually === null ? -1 : gradeAt(usually) };
+  }
   const s = r.stats[slot];
-  return { slot, night: { g: s?.g ?? 0, a: s?.a ?? 0, hit: s?.hit ?? 0, ta: s?.ta ?? 0 }, was, now, marks };
+  return { grade, slot, night: { g: s?.g ?? 0, a: s?.a ?? 0, hit: s?.hit ?? 0, ta: s?.ta ?? 0 }, was, now, marks };
 }
 function crewXp(r: MatchResult, won: boolean) {
   const v = save.crew.roster.map((_, i) => xpFrom(r.stats[i] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, i === 5, won, false));
   const top = v.slice(0, 5).indexOf(Math.max(...v.slice(0, 5)));
   v[top] = xpFrom(r.stats[top] ?? { g: 0, a: 0, sh: 0, hit: 0, ta: 0, lb: 0, sv: 0 }, false, won, true);
+  if (r.grade) v[myMan()] += gradeXp(r.grade.at);
   return save.crew.roster.map((p, slot) => ({ slot, v: v[slot], up: !!addXp(p, v[slot]) }));
 }
 /** Who's got a level-up to choose. */

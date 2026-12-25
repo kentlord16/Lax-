@@ -1,8 +1,9 @@
 // YOU: the one in the crew who's you. Making him (the first thing after the drills), his card, and what tonight did for his
 // career.
-import { careerOf, lastMark, nextMark } from '../career';
+import { careerOf, lastMark, nextMark, usual } from '../career';
 import { type PlayStyle, STYLES, overall, playStyle, rollName, shortName } from '../data/teams';
 import { audio } from '../game/audio';
+import { gradeAt } from '../grade';
 import { SKIN, portrait } from '../game/render';
 import { TRAITS } from '../sim/traits';
 import { type MyNight, myMan, persist, save, shareUrl } from '../store';
@@ -10,6 +11,7 @@ import { LV_MAX, needFor, progress } from '../level';
 import { drawCard, nextStock, stockOf } from './cardart';
 import { type Kid, btn, h, mount, scr, seg, toast, topBar } from './dom';
 import { soloStage } from './game';
+import { letterOf } from './gradeui';
 import { soon } from './gearpic';
 import { DICE, mirror } from './mirror';
 import { picture } from './photo';
@@ -286,6 +288,7 @@ export function cardScreen(back: () => void, slot = myMan(), look?: () => void) 
   const tile = (n: number | string, w: string) => h('div', null, h('b', null, n), h('small', null, w));
   const next = nextMark(c.g);
   const from = lastMark(c.g)?.g ?? 0;
+  const avg = usual(c);
   mount(
     scr(
       'yocards',
@@ -297,7 +300,7 @@ export function cardScreen(back: () => void, slot = myMan(), look?: () => void) 
         h(
           'div',
           { class: 'yoside' },
-          h('div', { class: 'yogrid' }, tile(c.gp, 'GAMES'), tile(c.g, 'GOALS'), tile(c.a, 'ASSISTS'), tile(c.hit, 'HITS'), tile(c.hat, 'HAT TRICKS'), tile(c.bg || '–', 'BEST NIGHT')),
+          h('div', { class: 'yogrid' }, tile(c.gp, 'GAMES'), tile(c.g, 'GOALS'), tile(c.a, 'ASSISTS'), tile(c.hit, 'HITS'), tile(c.hat, 'HAT TRICKS'), avg === null ? tile(c.bg || '–', 'BEST NIGHT') : h('div', null, letterOf(gradeAt(avg)), h('small', null, 'AVERAGE GRADE'))),
           h(
             'div',
             { class: 'yolv' },

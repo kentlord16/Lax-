@@ -1,9 +1,10 @@
 // Play Now: both captains out on the floor you've picked, squared up, and everything you can change round the edge of them.
-import { teamOverall } from '../data/teams';
+import { shortName, teamOverall } from '../data/teams';
 import { ARENAS, type Arena } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { TeamDef } from '../sim/types';
 import { BETS, betOdds } from '../league';
+import { isOpen } from '../opens';
 import { persist, save } from '../store';
 import { SKIES, type Sky, canBe, skyAt, skyName, under } from '../weather';
 import { btn, cut, cycler, h, ico, scr, mount, toast, topBar } from './dom';
@@ -157,6 +158,15 @@ export function playSetup(there?: Arena) {
     say(['About five minutes, start to finish.', 'About nine minutes.', 'About thirteen minutes.', 'The long way: about seventeen minutes.'][i]);
   });
   mc.el.classList.toggle('off', !!L.so);
+  // the whole crew, or only the one of them who's you
+  const him = () => shortName(teams[a].roster[topMan(teams[a])].name).toUpperCase();
+  const wh = isOpen(save.modes, 'ring')
+    ? cycler('PLAY AS', ['THE CREW', 'JUST YOU'], save.one ? 1 : 0, (i) => {
+        save.one = i > 0;
+        persist();
+        say(i ? `Run ${him()} and nobody else. You’re graded on all of it.` : 'Run all of them: you’re whoever’s on the ball.');
+      })
+    : null;
   const stakes = BETS.filter((x) => x <= save.cash);
   const bc = cycler('BET', stakes.map((x) => (x ? `$${x}` : 'NONE')), 0, (i) => {
     bet = stakes[i];
@@ -246,7 +256,7 @@ export function playSetup(there?: Arena) {
     sky,
     h('button', { class: 'qdice', onclick: shuffle }, h('i', null, h('u'), h('u'), h('u'), h('u'), h('u')), h('span', null, 'SURPRISE ME')),
     hint,
-    h('div', { class: 'qbar' }, h('div', { class: 'qchips' }, wc.el, dc.el, rc.el, mc.el, bc.el), btn('DROP THE BALL ▶', start, 'pri big')),
+    h('div', { class: 'qbar' }, h('div', { class: 'qchips' + (wh ? ' six' : '') }, wc.el, dc.el, rc.el, mc.el, wh?.el, bc.el), btn('DROP THE BALL ▶', start, 'pri big')),
   );
   if (a === b) toast('PICK TWO DIFFERENT CREWS');
   draw();

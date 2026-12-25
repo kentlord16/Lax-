@@ -151,6 +151,7 @@ export interface Intent {
   sw: boolean;
   qs: boolean; // holding shoot while a pass is on the way
   call: boolean; // calling for the ball
+  pick: boolean; // going to plant himself at the shoulder of the man on the ball (JUST YOU)
   leap: boolean; // leave his feet at the crease
 }
 
@@ -288,6 +289,10 @@ export interface Cfg {
   checkBias: [number, number];
   spdMul: [number, number];
   autoSwitch: boolean;
+  /** JUST YOU: the one man (by slot, side 0) the person on that side ever runs. The other four think for themselves. */
+  one?: number;
+  /** ... and the man of theirs (by id) he's been told to stay on all night. */
+  shadow?: number;
   /** 3 ON 3: two runners a side sit out the whole game, and some draws put a gold ball (worth two) in play. */
   three?: boolean;
   /** SHOOTOUT: no game, just penalty shots in turn, five each and then sudden death. */
@@ -434,6 +439,9 @@ export interface S {
   fr: [number, number];
   /** HOT POTATO: how long the ball's got, and who had it last. */
   fuse: { p: number; t: number } | null;
+  /** JUST YOU: what he's shouted for. Seconds the man he's asked for stays his; who's coming over to help him, and for how long;
+   *  seconds he's still asking for the ball; and whether he's on his way to set a pick. */
+  say?: { mine: number; help: number; t: number; call: number; pick: boolean };
 }
 
 export const dirOf = (team: number) => (team === 0 ? 1 : -1);

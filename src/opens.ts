@@ -1,7 +1,7 @@
 // THE WAY IN. Somebody new gets a run, a quick game, his crew and his friends. The rest opens up one at a time, a game apart,
 // so there's always something about to happen and never eight things shouting at once. Pure: what's open, and what's next.
 
-export type OpenId = 'circuit' | 'rapid' | 'pass' | 'league' | 'clutch' | 'party' | 'cup';
+export type OpenId = 'circuit' | 'rapid' | 'pass' | 'league' | 'ring' | 'clutch' | 'party' | 'cup';
 export interface Open {
   id: OpenId;
   /** Games finished before it opens. */
@@ -16,9 +16,10 @@ export const OPENS: Open[] = [
   { id: 'rapid', need: 2, name: 'RAPID FIRE', d: 'Sixty seconds, one chance after another. Goals on the trot are worth up to five times as much.', c: '#ff5a3a' },
   { id: 'pass', need: 3, name: 'STREET PASS', d: 'Everything you play moves you up it. Thirty prizes a month, and you can’t buy a single one of them.', c: '#ffd34a' },
   { id: 'league', need: 4, name: 'THE LEAGUE', d: 'Eight crews, seven rounds, then the top four play off for the belt. A new season every week.', c: '#3fe492' },
-  { id: 'clutch', need: 5, name: 'CLUTCH MOMENTS', d: 'Down one, forty seconds left, your ball. Short, sharp, and three stars to be had in each of them.', c: '#ff4fb0' },
-  { id: 'party', need: 6, name: 'BLOCK PARTY', d: 'Two daft rules, different ones every night. Beach balls. Bumper cars. Enormous heads.', c: '#c65bff' },
-  { id: 'cup', need: 8, name: 'THE CUP', d: 'Eight crews, three rounds, one trophy. Level at the horn? Five shots each, then sudden death.', c: '#ffc93a' },
+  { id: 'ring', need: 5, name: 'THE RINGER', d: 'Crews come up a man short and call you. One night in their colours, just you, and a grade to earn.', c: '#38d6ff' },
+  { id: 'clutch', need: 6, name: 'CLUTCH MOMENTS', d: 'Down one, forty seconds left, your ball. Short, sharp, and three stars to be had in each of them.', c: '#ff4fb0' },
+  { id: 'party', need: 7, name: 'BLOCK PARTY', d: 'Two daft rules, different ones every night. Beach balls. Bumper cars. Enormous heads.', c: '#c65bff' },
+  { id: 'cup', need: 9, name: 'THE CUP', d: 'Eight crews, three rounds, one trophy. Level at the horn? Five shots each, then sudden death.', c: '#ffc93a' },
 ];
 
 /** What's open: 0 and nobody's been in yet, 1 once they have. `g` is how many games they'd played when the last one opened. */

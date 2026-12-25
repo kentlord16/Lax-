@@ -217,6 +217,9 @@ export interface Extra {
   passTo: number;
   aim?: { x0: number; y0: number; x1: number; y1: number; col: string };
   mode: number; // 0 attack, 1 defend, 2 replay
+  /** JUST YOU: where he's wanted, and the man he's to stay with (-1 none). */
+  spot?: { x: number; y: number; a: number; cut: boolean };
+  mark?: number;
 }
 
 /** Shot clocks: on the end glass rail, this far either side of the middle, faces this far proud of the wall. */
@@ -1447,7 +1450,7 @@ export class Scene3 {
   shot: { at: number; eye: number; far: number } | null = null;
   /** In open play: where the ball is, and everybody and everything that has to stay in the picture round it ([x, y, height]).
    *  The lens closes in as far as they'll let it. No points and it stays as near as it's got. */
-  keep: { x: number; y: number; pts: number[][] | null } | null = null;
+  keep: { x: number; y: number; pts: number[][] | null; hi?: number } | null = null;
   private near = 1;
   private slide = 0;
   private closing = false;
@@ -1592,6 +1595,42 @@ export class Scene3 {
     this.vp = mmul(proj, lookAt(ey, this.look, [0, 1, 0]));
   }
 
+  /** JUST YOU: get over here. A ring that keeps closing on the spot; and when there's a gap to run into, arrows all the way. */
+  private wanted(r: Geo, sp: NonNullable<Extra['spot']>, me: RP | null, t: number, k: number) {
+    const col = sp.cut ? '#2bd65b' : '#ffe14a';
+    const a = sp.a * k;
+    const R = sp.cut ? 3.6 : 3.1;
+    this.pool(r, sp.x, sp.y, R * 1.7, rgba(col, (sp.cut ? 0.34 : 0.2) * a));
+    for (let i = 0; i < 6; i++) {
+      const a0 = -t * (sp.cut ? 2.6 : 1.1) + (i * Math.PI) / 3;
+      this.ring(r, sp.x, sp.y, R, R + 0.5, rgba(col, 0.9 * a), a0, a0 + 0.62);
+    }
+    const f = (t * (sp.cut ? 1.9 : 1.05)) % 1;
+    const rr = R + (1 - f) * 3.4;
+    this.ring(r, sp.x, sp.y, rr, rr + 0.28, rgba(col, 0.7 * f * a));
+    if (!me) return;
+    const dx = sp.x - me.x;
+    const dy = sp.y - me.y;
+    const l = Math.hypot(dx, dy);
+    if (l < 7) return;
+    const ux = dx / l;
+    const uy = dy / l;
+    const gap = 3.6;
+    const from = 4.2;
+    const to = l - R - 1;
+    const c = rgba(col, (sp.cut ? 0.9 : 0.42) * a);
+    for (let q = from + ((t * (sp.cut ? 13 : 6)) % gap); q < to; q += gap) {
+      const fade = Math.min(1, (q - from) / 3, (to - q) / 3);
+      const w = sp.cut ? 1.05 : 0.7;
+      const [x, y] = [me.x + ux * q, me.y + uy * q];
+      const cc: RGBA = [c[0], c[1], c[2], c[3] * fade];
+      for (const sd of [-1, 1]) {
+        const [bx, by] = [x - ux * w - uy * w * sd, y - uy * w + ux * w * sd];
+        r.quad(G(x, y, 0.07), G(x - ux * 0.62, y - uy * 0.62, 0.07), G(bx - ux * 0.62, by - uy * 0.62, 0.07), G(bx, by, 0.07), cc, UNLIT, undefined, [0, 1, 0]);
+      }
+    }
+  }
+
   /** How much nearer to the ball this shot could be taken from (1 not at all, down to `lo`) with everything in `keep` still in
    *  it, and how many feet to one side to stand to get them all in. The lens points the same way whichever it does, so each
    *  edge of the glass gives a straight answer. */
@@ -1620,7 +1659,7 @@ export class Scene3 {
       S.push([ar - 0.92 * af, -br - 0.92 * bf, 0.92, ar + 0.92 * af, -br + 0.92 * bf, 0.92]);
     }
     for (const a of S) for (const b of S) k = Math.max(k, (a[0] - b[3]) / (bf * (a[2] + b[5])));
-    k = Math.min(1, k);
+    k = Math.min(q.hi ?? 1, k);
     let least = -1e9;
     let most = 1e9;
     for (const a of S) {
@@ -3697,6 +3736,16 @@ export class Scene3 {
       const p = v.P[ex.passTo];
       this.ring(r, p.x, p.y, 2.3, 2.8, rgba('#3cf0ff', 0.9));
     }
+    const mk = (ex.mark ?? -1) >= 0 ? v.P[ex.mark!] : null;
+    if (mk && mk.id !== bo) {
+      // your man, and he hasn't got it: four corners round his feet, turning slowly
+      for (let k = 0; k < 4; k++) {
+        const a0 = v.t * 0.9 + (k * Math.PI) / 2;
+        this.ring(r, mk.x, mk.y, 2.4, 2.9, rgba('#ff9a2e', 0.85 * (1 - calm)), a0, a0 + 0.9);
+      }
+    }
+    const sp = ex.spot;
+    if (sp && calm < 0.95) this.wanted(r, sp, ex.ctrl >= 0 ? v.P[ex.ctrl] : null, v.t, 1 - calm);
     if (ex.aim) {
       const a = ex.aim;
       const dx = a.x1 - a.x0;

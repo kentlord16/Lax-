@@ -14,6 +14,8 @@ export interface Career {
   bg: number;
   /** His last few games: goals and assists, and whether it was won. */
   last: [number, number, number][];
+  /** Nights he's been graded on (JUST YOU): how many, all of it added up, and the best. */
+  gr?: { n: number; v: number; best: number };
 }
 
 export const noCareer = (): Career => ({ gp: 0, w: 0, g: 0, a: 0, hit: 0, ta: 0, hat: 0, bg: 0, last: [] });
@@ -40,6 +42,16 @@ export function addNight(p: PlayerDef, n: Night, won: boolean): Career {
   c.last = [...c.last, [n.g, n.a, won ? 1 : 0] as [number, number, number]].slice(-5);
   return c;
 }
+
+/** And what he got for it, out of a hundred. True if he's never done better. */
+export function addGrade(p: PlayerDef, v: number): boolean {
+  const c = (p.car = { ...careerOf(p) });
+  const g = c.gr || { n: 0, v: 0, best: 0 };
+  c.gr = { n: g.n + 1, v: Math.round((g.v + v) * 10) / 10, best: Math.max(g.best, Math.round(v)) };
+  return g.n > 0 && Math.round(v) > g.best;
+}
+/** What he usually gets (0..100), once there's enough to go on. */
+export const usual = (c: Career) => (c.gr?.n ? c.gr.v / c.gr.n : null);
 
 export interface Mark {
   /** Career goals. */

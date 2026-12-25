@@ -14,6 +14,7 @@ import { PERK_ART, RAR_COL } from '../data/perkart';
 import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
 import type { RapidHud } from './rapidhud';
+import type { GradeHud } from './gradehud';
 import type { Dare, Dares } from '../dares';
 import type { Job } from '../turf';
 import { GL3, sharedGL } from './gl3';
@@ -114,6 +115,9 @@ export interface RView {
   show?: boolean;
   /** In a replay: where the ball's just been. */
   tail?: { x: number; y: number; z: number; hot: boolean }[];
+  /** JUST YOU: where he's wanted (how brightly, and whether it's now or never), and which of theirs is his (-1 none). */
+  spot?: { x: number; y: number; a: number; cut: boolean };
+  mark?: number;
 }
 
 function hexRgb(h: string): [number, number, number] {
@@ -2921,6 +2925,83 @@ export class Renderer {
     }
   }
 
+  /** JUST YOU: his letter, under the map. */
+  grade: GradeHud | null = null;
+  private gradeChip(v: RView) {
+    if (!this.grade || v.replay) return;
+    const w = 42 * this.ui;
+    this.grade.draw(this.ctx, this.lefty ? this.W - w - 12 * this.ui : 12 * this.ui, (this.gl ? 115 : 10) * this.ui, this.ui, v.t, v.dt, this.lefty, 1 - (v.calm || 0));
+  }
+
+  /** JUST YOU: a tag on the man who's yours (it says so when he changes, then it's only the arrow), and CUT! over the spot. */
+  private markId = -1;
+  private markT = 0;
+  private yourMan(v: RView) {
+    const g = this.ctx;
+    const ui = this.ui;
+    const id = v.mark ?? -1;
+    if (id !== this.markId) {
+      this.markId = id;
+      this.markT = 1.9;
+    }
+    this.markT -= v.dt;
+    const say = (x: number, y: number, t: string, col: string, k: number, s: number) => {
+      g.save();
+      g.globalAlpha *= k;
+      g.font = `${Math.round(s * ui)}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'bottom';
+      const w = g.measureText(t).width + 10 * ui;
+      g.fillStyle = 'rgba(12,13,16,0.8)';
+      g.fillRect(x - w / 2, y - (s + 4) * ui, w, (s + 4) * ui);
+      g.fillStyle = col;
+      g.fillText(t, x, y - 1.5 * ui);
+      g.restore();
+    };
+    const calm = 1 - (v.calm || 0);
+    const m = id >= 0 ? v.P[id] : null;
+    if (m && calm > 0.1) {
+      const hot = v.ball.owner === id;
+      const col = hot ? '#ff5a48' : '#ff9a2e';
+      const q = this.pt(m.x, m.y, 9.2);
+      if (q[2]) {
+        const w = 6 * ui;
+        g.save();
+        g.globalAlpha = calm;
+        g.beginPath();
+        g.moveTo(q[0] - w, q[1] - w * 1.2);
+        g.lineTo(q[0] + w, q[1] - w * 1.2);
+        g.lineTo(q[0], q[1]);
+        g.closePath();
+        g.strokeStyle = 'rgba(0,0,0,0.8)';
+        g.lineWidth = 2.5;
+        g.fillStyle = col;
+        g.stroke();
+        g.fill();
+        g.restore();
+        const k = Math.min(1, this.markT / 0.3);
+        if (k > 0) say(q[0], q[1] - w * 1.4, 'YOUR MAN', col, k * calm, 10);
+      }
+    }
+    const s = v.spot;
+    if (s?.cut && s.a > 0.3) {
+      const q = this.pt(s.x, s.y, 3.4 + Math.sin(v.t * 12) * 0.35);
+      if (q[2]) say(q[0], q[1], 'CUT!', '#2bd65b', Math.min(1, s.a), 15);
+    }
+    if (!this.gl && s) {
+      const q = this.pt(s.x, s.y, 0);
+      g.strokeStyle = s.cut ? '#2bd65b' : '#ffe14a';
+      g.globalAlpha = s.a * 0.8;
+      g.lineWidth = 3 * ui;
+      g.setLineDash([7 * ui, 6 * ui]);
+      g.beginPath();
+      g.ellipse(q[0], q[1], 22 * ui, 10 * ui, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+      g.globalAlpha = 1;
+    }
+  }
+
   /** When your man is off screen, an arrow on the edge says where. */
   private edgeArrow(v: RView, p: RP) {
     const q = this.pt(p.x, p.y, 3);
@@ -3160,6 +3241,8 @@ export class Renderer {
       passTo: v.replay ? -1 : v.passTo,
       mode: v.mode || 0,
       aim: look ? { x0: me!.x, y0: me!.y, x1: look.gx, y1: look.ty, col: look.col } : undefined,
+      spot: v.spot,
+      mark: v.mark,
     });
     g.clearRect(0, 0, this.W, this.H);
     // the air is drawn in the scene itself where the device can; otherwise it's painted on top here
@@ -3176,6 +3259,7 @@ export class Renderer {
       this.particles();
     }
     this.overhead(v);
+    this.yourMan(v);
     if (me && !v.replay && !(v.calm! > 0.4)) this.edgeArrow(v, me);
     this.switchFlash(v, me);
     this.popups();
@@ -3190,6 +3274,7 @@ export class Renderer {
       this.yapCard(v);
       this.jobChip(v);
       this.radar(v);
+      this.gradeChip(v);
     }
     if (look) this.shotUI(v, me!, look);
     if (this.lesson?.bare) {
@@ -3486,6 +3571,7 @@ export class Renderer {
       this.yapCard(v);
       this.jobChip(v);
       if (!v.replay) this.radar(v);
+      this.gradeChip(v);
     }
     this.banners(v);
   }

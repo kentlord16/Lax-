@@ -150,6 +150,39 @@ export function inCrease(o: { x: number; y: number }, side: number): boolean {
   return side * (gx - o.x) >= -0.5 && Math.hypot(o.x - gx, o.y) < CREASE_R;
 }
 
+/** JUST YOU: the one man the person on this side ever runs. -1 if they run whoever's nearest the ball, and for as long as he's in
+ *  the box or it's penalty shots. */
+export function lone(s: S, t: number): number {
+  const i = s.cfg.one;
+  return i === undefined || t || s.so || s.ps || s.P[i].st === PS.BOX ? -1 : i;
+}
+
+/** Somebody's steering this side's goalie when it's him against a shooter. */
+export const steered = (s: S, t: number) => s.cfg.human[t] && (s.cfg.one === undefined || !!s.ps || !!s.so);
+
+/** A mate's got it with a man on him, near enough to go and get in that man's way. Who, and where to stand: his shoulder, on
+ *  the side that opens up the middle. */
+export function pickAt(s: S, p: P, on = -1): { d: P; x: number; y: number } | null {
+  const b = s.ball;
+  if (b.mode !== BM.HELD || b.owner < 0 || b.owner === p.id) return null;
+  const c = s.P[b.owner];
+  if (c.team !== p.team || c.gk) return null;
+  let d: P | null = on >= 0 ? s.P[on] : null;
+  if (!d) {
+    const n = nearestOpp(s, c, p.team);
+    if (n.d > 9) return null;
+    d = n.p;
+  }
+  if (!d) return null;
+  const gx = dirOf(p.team) * GOAL_X;
+  const gd = Math.hypot(gx - c.x, c.y) || 1;
+  const ux = (gx - c.x) / gd;
+  const uy = -c.y / gd;
+  const mid = Math.abs(c.y) < 7 ? Math.sign(p.y - c.y) || 1 : -Math.sign(c.y);
+  const k = mid * (Math.sign(ux) || 1) * 3;
+  return { d, x: d.x - uy * k + ux * 0.6, y: d.y + ux * k + uy * 0.6 };
+}
+
 export const active = (p: P) => p.st !== PS.BOX;
 export const able = (p: P) => p.st !== PS.BOX && p.st !== PS.DOWN;
 

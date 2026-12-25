@@ -2,7 +2,7 @@
 // comes up to set a pick: worked out for the whole side here (offThink, about eight times a second) and walked by each
 // man on his own (offBall, every tick).
 import { BM, DT, GOAL_X, HW, Intent, Off, P, PS, S, dirOf } from './types';
-import { able, clamp, dist, laneOpen, nearestOpp, rnd } from './util';
+import { able, clamp, dist, laneOpen, lone, nearestOpp, pickAt, rnd } from './util';
 
 /** How often offThink runs: every eighth tick. */
 const H = 8 * DT;
@@ -157,6 +157,9 @@ export function offThink(s: S, t: number) {
     if (p.id === own || !able(p) || (s.cfg.human[t] && s.ctrl[t] === p.id)) continue;
     mates.push(p);
   }
+  // JUST YOU: he gets told where he's wanted and when to go, same as the rest of them. What he does about it is up to him
+  const you = lone(s, t);
+  const all = you >= 0 && you !== own && able(s.P[you]) ? [...mates, s.P[you]] : mates;
 
   // ---- somebody cuts through
   let going = 0;
@@ -170,13 +173,13 @@ export function offThink(s: S, t: number) {
     } else going++;
   }
   o.ct -= H;
-  if (o.ct <= 0 && !up && b.owner >= 0 && dir * c.x > 18 && going < (crash > 0 ? 2 : 1) && going < mates.length - 1) {
+  if (o.ct <= 0 && !up && b.owner >= 0 && dir * c.x > 18 && going < (crash > 0 ? 2 : 1) && going < all.length - 1) {
     let best: P | null = null;
     let bs = 4.5;
     let bx = 0;
     let by = 0;
-    for (const p of mates) {
-      if (p.id === o.pick || p.cutOn) continue;
+    for (const p of all) {
+      if (p.id === o.pick || p.cutOn || p.set) continue;
       const side = Math.sign(p.y) || 1;
       // across the face of the net and out the other side of the slot
       const x = gx - dir * (12 + rnd(s) * 6);
@@ -184,7 +187,7 @@ export function offThink(s: S, t: number) {
       const open = Math.min(nearestOpp(s, { x, y }, t).d, 9);
       const lane = Math.min(laneOpen(s, c.x, c.y, x, y, t), 6);
       const run = dist(p, { x, y });
-      const sc = open + lane * 0.6 + (Math.sign(p.y) !== Math.sign(c.y) ? 1.5 : 0) - Math.abs(run - 15) * 0.2 + rnd(s) * 2 - (dist({ x, y }, c) < 11 ? 9 : 0) - (pathBy(p, x, y, c) < 8 ? 5 : 0) - (mates.some((q) => q.cutOn && Math.hypot(q.tx - x, q.ty - y) < 8) ? 6 : 0);
+      const sc = open + lane * 0.6 + (Math.sign(p.y) !== Math.sign(c.y) ? 1.5 : 0) - Math.abs(run - 15) * 0.2 + rnd(s) * 2 - (dist({ x, y }, c) < 11 ? 9 : 0) - (pathBy(p, x, y, c) < 8 ? 5 : 0) - (all.some((q) => q.cutOn && Math.hypot(q.tx - x, q.ty - y) < 8) ? 6 : 0);
       if (sc > bs) {
         bs = sc;
         best = p;
@@ -256,7 +259,7 @@ export function offThink(s: S, t: number) {
   o.x = c.x;
   o.y = c.y;
   o.up = up;
-  const men = mates.filter((p) => !p.cutOn && p.id !== o.pick);
+  const men = all.filter((p) => !p.cutOn && p.id !== o.pick);
   if (!men.length) return;
   const xs: number[] = [];
   const ys: number[] = [];
@@ -351,15 +354,10 @@ export function offBall(s: S, p: P, it: Intent) {
     }
   }
   if (o.pick === p.id && c && o.on >= 0) {
-    // get to his man's shoulder, on the side that opens up the middle, and don't move
-    const d = s.P[o.on];
-    const gd = Math.hypot(gx - c.x, c.y) || 1;
-    const ux = (gx - c.x) / gd;
-    const uy = -c.y / gd;
-    const mid = Math.abs(c.y) < 7 ? Math.sign(p.y - c.y) || 1 : -Math.sign(c.y);
-    const k = mid * (Math.sign(ux) || 1) * 3;
-    const tx = d.x - uy * k + ux * 0.6;
-    const ty = d.y + ux * k + uy * 0.6;
+    // get to his man's shoulder and don't move
+    const q = pickAt(s, p, o.on);
+    const tx = q ? q.x : p.x;
+    const ty = q ? q.y : p.y;
     const r = Math.hypot(tx - p.x, ty - p.y);
     if (!p.set && r < 1.7) {
       p.set = true;

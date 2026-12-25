@@ -53,6 +53,7 @@ import { slapOn, sticker } from './stickers';
 import { p2p } from '../game/p2p';
 import { hangUp, onlineScreen, rematch, rematchDirect } from './online';
 import { repPanel } from './rank';
+import { gradePanel, stampOf } from './gradeui';
 
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
 export const DIFFS = ['ROOKIE', 'PRO', 'ALL-STAR', 'LEGEND'];
@@ -435,6 +436,20 @@ function leagueStake(spec: Spec) {
   return t ? h('span', { class: 'strap' }, ico('belt'), t) : null;
 }
 
+/** Could this one be played as just the one man? (Not a man who stands in goal, nor anything that isn't a game.) */
+export const oneOk = (spec: Spec) => isOpen(save.modes, 'ring') && ['quick', 'circuit', 'league', 'cup'].includes(spec.kind) && !spec.shootout && capOf(spec.teams[0]) < 5;
+/** THE CREW, or JUST YOU: a switch for the versus card. */
+function asWho(t: TeamDef, hold: () => void) {
+  const el = seg([['THE CREW', false], [`JUST ${shortName(t.roster[capOf(t)].name).toUpperCase()}`, true]] as [string, boolean][], !!save.one, (v) => {
+    save.one = v;
+    persist();
+    hold();
+  });
+  const w = h('div', { class: 'vwho' }, h('small', null, 'PLAY AS'), el);
+  w.addEventListener('pointerdown', (e) => (e.stopPropagation(), hold()));
+  return w;
+}
+
 /** The versus card, then the game. A rematch has seen the card: it only gets a beat of it. */
 export function play(spec: Spec, again = false) {
   stopMatch();
@@ -495,7 +510,15 @@ export function play(spec: Spec, again = false) {
   const t0 = performance.now();
   if (spec.kind !== 'online') el.addEventListener('pointerdown', () => performance.now() - t0 > (again ? 250 : 700) && go());
   // (from Play Now they've been stood looking at the pair of them already)
-  setTimeout(go, spec.kind === 'online' ? 2800 : again ? 1300 : spec.kind === 'quick' ? 2200 : 3200);
+  let timer = setTimeout(go, spec.kind === 'online' ? 2800 : again ? 1300 : spec.kind === 'quick' ? 2200 : 3200);
+  if (oneOk(spec))
+    el.append(
+      asWho(a, () => {
+        // (hands off while they're making their minds up)
+        clearTimeout(timer);
+        timer = setTimeout(go, 3000);
+      }),
+    );
 }
 
 export function begin(spec: Spec) {
@@ -517,6 +540,7 @@ export function begin(spec: Spec) {
   if (spec.three && !spec.night) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
   if (spec.kind === 'cup') cfg.soTie = true;
+  if (save.one && oneOk(spec)) cfg.one = capOf(spec.teams[0]);
   if (spec.arena.wx) cfg.wx = SKIES[spec.arena.wx].wx;
   const jd = spec.moment ? judge(spec.moment) : null;
   const m = new Match({
@@ -530,6 +554,7 @@ export function begin(spec: Spec) {
     audio,
     hints: st.hints && save.stats.games < 3 && !spec.moment,
     tips: st.hints && save.stats.games < 6,
+    oneTips: cfg.one !== undefined && st.hints && (save.ones || 0) < 3,
     replays: st.replays && !spec.moment,
     stage: spec.moment?.stage,
     run: spec.foe ? runCard(spec.foe) : undefined,
@@ -541,7 +566,7 @@ export function begin(spec: Spec) {
     job: spec.kind === 'circuit' ? { i: spec.stage ?? 0, had: !!(blockStars(spec.stage ?? 0) & 4) } : undefined,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
     trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? { name: CUP_LEVELS[save.cup.lvl].name, lvl: save.cup.lvl } : spec.po === 'final' && save.league ? { name: DIVS[save.league.div], lvl: save.league.div, belt: true } : undefined,
-    card: spec.po && save.league ? (spec.po === 'final' ? ['THE FINAL', `THE ${DIVS[save.league.div]} BELT IS ON THE LINE`] : ['SEMIFINAL', 'WIN OR GO HOME']) : undefined,
+    card: spec.po && save.league ? (spec.po === 'final' ? ['THE FINAL', `THE ${DIVS[save.league.div]} BELT IS ON THE LINE`] : ['SEMIFINAL', 'WIN OR GO HOME']) : cfg.one !== undefined && (save.ones || 0) < 3 ? ['JUST YOU', 'EVERYTHING YOU DO COUNTS TOWARD YOUR GRADE'] : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
     ...mine(),
     fights: st.fights && !spec.night,
@@ -767,7 +792,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
-  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup' | 'run' | 'party'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', sky: spec.arena.wx, skyAsked: spec.skyAsked || !!spec.challenge, chWon, circuitDone: first && stage + 1 >= TEAMS.length, raid: spec.raid });
+  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup' | 'run' | 'party'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', sky: spec.arena.wx, skyAsked: spec.skyAsked || !!spec.challenge, chWon, circuitDone: first && stage + 1 >= TEAMS.length, raid: spec.raid, other: spec.teams[0].id !== save.crew.id });
   if (first) {
     save.circuit = stage + 1;
     persist();
@@ -786,7 +811,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const top = rank.find((x) => x.t === 0 && x.i < 5)!;
   // (you, if you were anywhere near it)
   const you = rank.find((x) => x.t === 0 && x.i === myMan());
-  const star = you && you.sc > top.sc * 0.55 ? you : top;
+  const star = r.grade ? rank.find((x) => x.t === 0 && x.i === capOf(a))! : you && you.sc > top.sc * 0.55 ? you : top;
   // (or the whole crew with the cup, or the belt, if that's what it was for)
   const strap = won && !!pay.league?.belt && !!save.league;
   const lift = strap ? save.league!.div : spec.kind === 'cup' && won && save.cup?.champ === 'mine' ? save.cup.lvl : -1;
@@ -852,7 +877,7 @@ function postGame(r: MatchResult, spec: Spec) {
         gains(() => (him(), mount(el)), pay.bag?.got),
         offer,
       ),
-      h('div', { class: 'hhero' }, h('span', { class: 'plate' }, h('em', null, `#${star.p.num}`), h('b', null, shortName(star.p.name).toUpperCase()), h('small', null, star.line || 'LEFT IT ALL OUT THERE'))),
+      h('div', { class: 'hhero' }, r.grade ? stampOf(r.grade.at) : null, h('span', { class: 'plate' }, h('em', null, `#${star.p.num}`), h('b', null, shortName(star.p.name).toUpperCase()), h('small', null, star.line || 'LEFT IT ALL OUT THERE'))),
       h(
         'div',
         { class: 'rr' },
@@ -861,6 +886,7 @@ function postGame(r: MatchResult, spec: Spec) {
           pay.league ? leaguePanel(pay.league) : null,
           pay.turf ? turfPanel(pay.turf) : null,
           skyPanel(pay.sky),
+          r.grade ? gradePanel(r.grade, pay.me?.grade) : null,
           nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),
           won ? null : coachPanel(note, () => (him(), mount(el))),
           reelCard(() => (him(), mount(el))),

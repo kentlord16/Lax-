@@ -2,7 +2,7 @@
 import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
 import { leapOk, leapProb } from './air';
 import { offBall, offOver, offThink } from './spacing';
-import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, nearestOpp, rnd, rung, shotProb } from './util';
+import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, lone, nearestOpp, rnd, rung, shotProb } from './util';
 
 const LV = {
   think: [0.45, 0.3, 0.2, 0.14],
@@ -55,10 +55,12 @@ export function teamThink(s: S, t: number) {
     (p.team === t ? mine : opp).push(p);
   }
   for (const p of mine) p.chase = false;
+  const you = lone(s, t);
   if (b.mode === BM.LOOSE) {
     const fx = b.x + b.vx * 0.25;
     const fy = b.y + b.vy * 0.25;
-    const order = mine.filter(able).sort((a, c) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(c.x - fx, c.y - fy));
+    // (JUST YOU: somebody always goes, whether you do or not)
+    const order = mine.filter((p) => able(p) && p.id !== you).sort((a, c) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(c.x - fx, c.y - fy));
     if (order[0]) order[0].chase = true;
     if (order[1] && Math.hypot(order[1].x - fx, order[1].y - fy) < 13) order[1].chase = true;
   }
@@ -81,6 +83,30 @@ export function teamThink(s: S, t: number) {
     old.set(p.id, p.mark);
     p.mark = -1;
   }
+  const say = s.say;
+  if (say) {
+    say.mine -= 8 * DT;
+    say.t -= 8 * DT;
+  }
+  if (you >= 0 && able(s.P[you])) {
+    // JUST YOU: he picks first. His man's his man till another one's a lot nearer, or he's called for somebody
+    const p = s.P[you];
+    const was = old.get(you);
+    let bm: P | null = null;
+    let bc = 1e9;
+    for (const a of atk) {
+      const c = a.id === was && say && say.mine > 0 ? -1e3 : a.id === s.cfg.shadow ? -500 : dist(p, a) - (a.id === was ? 18 : 0);
+      if (c < bc) {
+        bc = c;
+        bm = a;
+      }
+    }
+    if (bm) {
+      p.mark = bm.id;
+      free.splice(free.indexOf(p), 1);
+      atk.splice(atk.indexOf(bm), 1);
+    }
+  }
   for (const a of atk) {
     if (!free.length) break;
     let bi = 0;
@@ -97,6 +123,11 @@ export function teamThink(s: S, t: number) {
   }
   // spare defenders (power play for us) double the ball
   for (const p of free) p.mark = carrier >= 0 ? carrier : atk[0] ? atk[0].id : -1;
+  if (say && say.t > 0 && carrier >= 0 && say.help >= 0 && able(s.P[say.help])) {
+    // he's shouted for help and he's getting it
+    s.slide[t] = say.help;
+    return;
+  }
   // help defence: slide to a carrier who has beaten his man near the net
   if (carrier >= 0) {
     const c = s.P[carrier];
@@ -163,11 +194,12 @@ function pickOutlet(s: S, p: P): number {
   let best = -1;
   let bs = -1e9;
   const dir = dirOf(p.team);
+  const you = lone(s, p.team);
   for (const m of s.P) {
     if (m.team !== p.team || m.gk || !able(m)) continue;
     const open = Math.min(nearestOpp(s, m, p.team).d, 12);
     const lane = Math.min(laneOpen(s, p.x, p.y, m.x, m.y, p.team), 6);
-    const sc = open + lane * 0.8 + dir * (m.x - p.x) * 0.03 - dist(m, p) * 0.03 + rnd(s) * 2;
+    const sc = open + lane * 0.8 + dir * (m.x - p.x) * 0.03 - dist(m, p) * 0.03 + rnd(s) * 2 + (m.id === you ? 2.5 : 0);
     if (sc > bs) {
       bs = sc;
       best = m.id;
@@ -243,9 +275,11 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
   p.think -= DT;
   p.planT -= DT;
   const offHalf = dir * p.x > 2;
+  // JUST YOU: it's his night, so they look for him first and only go themselves when it's really on
+  const you = lone(s, p.team);
   if (p.think <= 0) {
     p.think = rung(LV.think, lvl) * (0.7 + rnd(s) * 0.6);
-    const thr = rung(LV.shootThr, lvl);
+    const thr = rung(LV.shootThr, lvl) + (you >= 0 && s.sc > 6 ? 0.02 : 0);
     const aim = bestAim(s, p);
     const est = shotProb(s, p, 0.9, aim * GOAL_HALF * AIM_REACH, false);
     if (offHalf) {
@@ -268,12 +302,12 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
         if (dir * m.x < 1) continue; // never pass back over centre
         const lane = laneOpen(s, p.x, p.y, m.x, m.y, p.team);
         if (lane < 3) continue;
-        const me = shotProb(s, m, 0.85, bestAim(s, m) * GOAL_HALF * AIM_REACH, true);
+        const me = shotProb(s, m, 0.85, bestAim(s, m) * GOAL_HALF * AIM_REACH, true) + (m.id === you ? 0.06 : 0);
         if (me > be) {
           be = me;
           bm = m;
         }
-        const open = nearestOpp(s, m, p.team).d + rnd(s) * 3;
+        const open = nearestOpp(s, m, p.team).d + rnd(s) * 3 + (m.id === you ? 4 : 0);
         if (open > oo) {
           oo = open;
           om = m;
@@ -285,7 +319,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
         bm.qs = true;
         return;
       }
-      if (om && ((no.d < 5 && rnd(s) < 0.15 + 0.3 * rung(LV.passIQ, lvl)) || rnd(s) < 0.1)) {
+      if (om && ((no.d < 5 && rnd(s) < 0.15 + 0.3 * rung(LV.passIQ, lvl)) || rnd(s) < (om.id === you ? 0.3 : 0.1))) {
         it.pass = true;
         it.passTo = om.id;
         return;
@@ -301,7 +335,7 @@ function carrierAI(s: S, p: P, it: Intent, lvl: number) {
           if (ahead < 10) continue;
           const lane = laneOpen(s, p.x, p.y, m.x, m.y, p.team);
           if (lane < 3.5) continue;
-          const sc = Math.min(nearestOpp(s, m, p.team).d, 12) + ahead * 0.05;
+          const sc = Math.min(nearestOpp(s, m, p.team).d, 12) + ahead * 0.05 + (m.id === you ? 2 : 0);
           if (sc > bs) {
             bs = sc;
             bm = m;
@@ -420,7 +454,7 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   it.spr = d > 9 && p.stam > 0.2;
   if (s.phase === 1 && p.cdHit <= 0 && p.stam > 0.2 && b.owner >= 0 && s.P[b.owner].charge > 0.25) {
     // somebody's winding up: a man in his lane might sell out and lay down in front of it
-    const pas = s.cfg.human[t] ? 0.5 : 1;
+    const pas = s.cfg.human[t] ? (lone(s, t) < 0 ? 0.5 : 0.8) : 1;
     if (blockLane(s, p) && rnd(s) < rung(LV.layRate, lvl) * DT * pas) {
       it.hit = true;
       it.block = true;
@@ -429,8 +463,8 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   }
   if (onBall && s.phase === 1) {
     const dc = dist(p, m);
-    // a human's teammates leave the big plays to the human
-    const pas = (s.cfg.human[t] ? 0.4 : 1) * (press > 0 ? 1.15 : press < 0 ? 0.85 : 1);
+    // a human's teammates leave the big plays to the human (who can only be in one place if it's JUST YOU)
+    const pas = (s.cfg.human[t] ? (lone(s, t) < 0 ? 0.4 : 0.8) : 1) * (press > 0 ? 1.15 : press < 0 ? 0.85 : 1);
     if (dc < 4.5 && p.cdCheck <= 0 && m.st !== PS.DODGE && rnd(s) < rung(LV.checkRate, lvl) * DT * pas) it.check = true;
     else if (dc < 7.5 && dc > 2.2 && p.cdHit <= 0 && p.stam > 0.2) {
       const nb = boardDist(m) < 7 ? 2 : 1;

@@ -55,14 +55,17 @@ import {
   goalieOf,
   inCrease,
   laneOpen,
+  lone,
   partySpot,
   nearestMate,
   nearestOpp,
+  pickAt,
   pushFromCrease,
   pushFromGoals,
   rnd,
   rung,
   shotProb,
+  steered,
 } from './util';
 
 const tstat = (): TStat => ({ shots: 0, sog: 0, hits: 0, ta: 0, fo: 0, lb: 0, saves: 0, pen: 0, ppg: 0 });
@@ -242,6 +245,8 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
       const rs = s.P.filter((p) => p.team === t && !p.gk);
       const ovr = (p: P) => p.a.spd + p.a.sht + p.a.stk + p.a.def + p.a.pow * 0.5 + p.a.tgh * 0.5;
       rs.sort((a, b) => ovr(b) - ovr(a));
+      // (JUST YOU: well, you're playing)
+      if (!t && cfg.one !== undefined) rs.sort((a, b) => +(b.slot === cfg.one) - +(a.slot === cfg.one));
       for (const p of rs.slice(3)) {
         p.st = PS.BOX;
         p.box = 1e9;
@@ -309,7 +314,8 @@ export function setupFaceoff(s: S) {
   for (let t = 0; t < 2; t++) {
     clearOff(s.off[t]);
     const dir = dirOf(t);
-    let k = 0;
+    const c = firstRunner(s, t);
+    let k = 1;
     for (let i = 0; i < 6; i++) {
       const p = s.P[t * 6 + i];
       if (p.st === PS.BOX) continue;
@@ -327,13 +333,12 @@ export function setupFaceoff(s: S) {
         p.x = -dir * (GOAL_X - 3);
         p.y = 0;
       } else {
-        const sp = FO_SPOTS[k++];
+        const sp = FO_SPOTS[p === c ? 0 : k++];
         p.x = -dir * sp[0];
         p.y = sp[1];
       }
       p.stam = Math.max(p.stam, 0.7);
     }
-    const c = firstRunner(s, t);
     if (s.cfg.human[t] && c) s.ctrl[t] = c.id;
   }
   const b = s.ball;
@@ -367,7 +372,10 @@ export function setupFaceoff(s: S) {
   ev(s, { k: 'faceoffSet' });
 }
 
+/** Who takes the draw. */
 function firstRunner(s: S, t: number): P | null {
+  const you = s.cfg.one;
+  if (!t && you !== undefined && s.P[you].st !== PS.BOX) return s.P[you];
   for (let i = 0; i < 5; i++) {
     const p = s.P[t * 6 + i];
     if (p.st !== PS.BOX) return p;
@@ -376,6 +384,13 @@ function firstRunner(s: S, t: number): P | null {
 }
 
 // ---------------------------------------------------------------- possession
+
+/** Somebody else for the person on this side to run (unless it's JUST YOU, when it's only ever him). */
+function take(s: S, t: number, pid: number) {
+  if (!s.cfg.human[t]) return;
+  const you = lone(s, t);
+  s.ctrl[t] = you >= 0 ? you : pid;
+}
 
 export function setOwner(s: S, pid: number) {
   const b = s.ball;
@@ -405,11 +420,11 @@ export function setOwner(s: S, pid: number) {
   else {
     p.think = Math.min(p.think, 0.12);
     p.planT = 0;
-    if (s.cfg.human[t]) s.ctrl[t] = pid;
+    take(s, t, pid);
   }
   // defence: hop to the man nearest the ball if ours is well out of the play
   const o = 1 - t;
-  if (s.cfg.human[o] && s.cfg.autoSwitch) {
+  if (s.cfg.human[o] && s.cfg.autoSwitch && lone(s, o) < 0) {
     const cur = s.P[s.ctrl[o]];
     const near = nearestMate(s, o, p.x, p.y);
     if (near && near !== cur && (!able(cur) || dist(cur, p) > dist(near, p) + 14)) s.ctrl[o] = near.id;
@@ -431,7 +446,7 @@ function makeLoose(s: S, vx: number, vy: number, vz: number) {
   b.life = 0;
   b.hot = false;
   for (let t = 0; t < 2; t++) {
-    if (!s.cfg.human[t] || !s.cfg.autoSwitch) continue;
+    if (!s.cfg.human[t] || !s.cfg.autoSwitch || lone(s, t) >= 0) continue;
     const n = nearestMate(s, t, b.x + vx * 0.3, b.y + vy * 0.3);
     if (n) s.ctrl[t] = n.id;
   }
@@ -443,7 +458,37 @@ function defTouch(s: S) {
   s.eight = EIGHT;
 }
 
+const sayOf = (s: S) => (s.say ??= { mine: 0, help: -1, t: 0, call: 0, pick: false });
+
+/** JUST YOU: "I've got ball!" He takes the man with it and whoever had that man takes his. Already on him: "help!", and the
+ *  nearest of them comes over. */
+function shout(s: S, t: number, me: P) {
+  const b = s.ball;
+  const c = b.owner >= 0 ? s.P[b.owner] : null;
+  if (!c || c.team === t || c.gk) return;
+  const say = sayOf(s);
+  if (me.mark !== c.id) {
+    for (const p of s.P) if (p.team === t && p !== me && p.mark === c.id) p.mark = me.mark;
+    me.mark = c.id;
+    say.mine = 4;
+    ev(s, { k: 'swap', p: me.id, p2: c.id, t });
+    return;
+  }
+  if (say.t > 0) return;
+  const m = nearestMate(s, t, c.x, c.y, me.id);
+  if (!m) return;
+  say.help = m.id;
+  say.t = 2.4;
+  s.slide[t] = m.id;
+  ev(s, { k: 'help', p: me.id, p2: m.id, t });
+}
+
 function switchCtrl(s: S, t: number, mx = 0, my = 0) {
+  const you = lone(s, t);
+  if (you >= 0) {
+    shout(s, t, s.P[you]);
+    return;
+  }
   const b = s.ball;
   const cur = s.P[s.ctrl[t]];
   // stick held: hop to the man that way (from the current one), like a right-stick switch
@@ -552,7 +597,9 @@ function doPass(s: S, p: P, toId: number, mx: number, my: number) {
   p.aiCharge = 0;
   p.face = an;
   tgt.qsT = 0;
-  if (s.cfg.human[p.team] && !tgt.gk) s.ctrl[p.team] = tgt.id;
+  // JUST YOU: put one in a man's shooting pocket and he'll hit it first time
+  if (lone(s, p.team) === p.id && !tgt.gk) tgt.qs = true;
+  if (!tgt.gk) take(s, p.team, tgt.id);
   ev(s, { k: 'pass', p: p.id, p2: tgt.id, v: lob ? 1 : 0 });
 }
 
@@ -668,7 +715,7 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   const lean = s.ps?.live && s.cfg.human[1 - t] ? s.prev[1 - t].my : 0;
   const guess = Math.abs(lean) > 0.45 && Math.abs(ty) > 0.6 ? (Math.sign(lean) === Math.sign(ty) ? -0.08 : 0.1) : 0;
   // in alone on a goalie somebody's steering: he read it or he didn't
-  const du = s.du && s.du.p === p.id && s.cfg.human[1 - t] ? s.du : null;
+  const du = s.du && s.du.p === p.id && steered(s, 1 - t) ? s.du : null;
   const read = du && du.rd && Math.abs(ty) > 0.4 ? (du.rd === Math.sign(ty) ? 1 : -1) : 0;
   s.du = null;
   const base = air ? leapProb(s, p, ty, leapU(p)) + (qs ? 0.13 : 0) : shotProb(s, p, charge, ty, qs);
@@ -907,13 +954,14 @@ function startLeap(s: S, p: P, my: number, oop = false) {
 /** One man in on a goalie with `len` seconds till it leaves his stick. */
 function bigChance(s: S, p: P, len: number) {
   const g = 1 - p.team;
-  const lvl = s.cfg.lvl[s.cfg.human[g] ? p.team : g];
-  const y = s.cfg.human[p.team] ? 0 : Math.sign(p.aiAim) || 1;
+  const him = steered(s, g);
+  const lvl = s.cfg.lvl[him ? p.team : g];
+  const y = s.cfg.human[p.team] && s.ctrl[p.team] === p.id ? 0 : Math.sign(p.aiAim) || 1;
   // the better they are the longer they hold their nerve, and a goalie who's seen this move waits on it
-  const wait = rung([0.22, 0.32, 0.42, 0.5], lvl) + (s.cfg.human[g] ? 0 : Math.min(0.2, s.lp[p.team] * 0.03));
+  const wait = rung([0.22, 0.32, 0.42, 0.5], lvl) + (him ? 0 : Math.min(0.2, s.lp[p.team] * 0.03));
   const my = s.prev[g].my;
   s.du = { p: p.id, y, at: len * wait, rd: 0, t: 0, len, held: Math.abs(my) > 0.4 ? Math.sign(my) : 0 };
-  if (s.cfg.human[g]) ev(s, { k: 'chance', p: p.id, t: p.team, v: len });
+  if (him) ev(s, { k: 'chance', p: p.id, t: p.team, v: len });
 }
 
 /** The read: a goalie somebody's steering goes where the stick says; the CPU's picks a side when it can't wait any longer. */
@@ -931,7 +979,7 @@ function duelTick(s: S, inp: [Input, Input]) {
   const gt = 1 - a.team;
   const g = goalieOf(s, gt);
   if (g.st !== PS.FREE && g.st !== PS.SAVE) return;
-  if (s.cfg.human[gt]) {
+  if (steered(s, gt)) {
     const my = inp[gt].my;
     // held over from steering a runner doesn't count as a guess: it has to come back or change, or still be there
     // a beat after the shooter has shown his hand
@@ -1063,7 +1111,9 @@ function penalty(s: S, off: P, name: string, victim: P | null = null) {
     // fouled from behind on a clean look: no box, he gets a free run at the goalie instead
     s.ts[off.team].pen++;
     ev(s, { k: 'penalty', p: off.id, t: off.team, s: name, v: 2, p2: victim.id });
-    s.ps = { p: victim.id, t: 0, shot: false, live: false };
+    // (JUST YOU: you take them)
+    const you = victim.team ? -1 : lone(s, 0);
+    s.ps = { p: you >= 0 ? you : victim.id, t: 0, shot: false, live: false };
     whistle(s, 'PENALTY SHOT', victim.team);
     s.pt = 2.4;
     return true;
@@ -1710,7 +1760,7 @@ function ballTick(s: S) {
               // caught it up there: one motion, in or not
               const in0 = s.prev[t];
               const g = goalieOf(s, 1 - t);
-              const aim = human ? aimOf(in0) : s.cfg.human[1 - t] && s.du ? s.du.y * 0.85 : (g.y > 0 ? -0.85 : 0.85) * (rnd(s) < rung([0.55, 0.65, 0.75, 0.85], s.cfg.lvl[t]) ? 1 : -1);
+              const aim = human ? aimOf(in0) : steered(s, 1 - t) && s.du ? s.du.y * 0.85 : (g.y > 0 ? -0.85 : 0.85) * (rnd(s) < rung([0.55, 0.65, 0.75, 0.85], s.cfg.lvl[t]) ? 1 : -1);
               doShot(s, o, 0.8, aim, true, human && Number.isFinite(in0.az) ? in0.az! : NaN);
             } else if (human && qsT > 0.02) {
               if (dg < 45 && dir * (dir * GOAL_X - o.x) > 1) {
@@ -1786,6 +1836,7 @@ const it: Intent = {
   sw: false,
   qs: false,
   call: false,
+  pick: false,
   leap: false,
 };
 
@@ -1813,6 +1864,7 @@ function resetIntent() {
   it.sw = false;
   it.qs = false;
   it.call = false;
+  it.pick = false;
   it.leap = false;
 }
 
@@ -1835,8 +1887,21 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
   const teamHas = ballTeam(s) === p.team;
   const toMe = b.mode === BM.PASS && b.tgt === p.id && b.fromTeam === p.team;
   const tm = p.team;
+  const say = lone(s, tm) === p.id ? sayOf(s) : null;
   if (s.bufA[tm] > 0) s.bufA[tm] -= DT;
   if (s.bufC[tm] > 0) s.bufC[tm] -= DT;
+  if (say) {
+    if (say.call > 0) say.call -= DT;
+    // DODGE held next to the man on the ball is a pick
+    const q = teamHas && !mine && !toMe && inp.c && (eC || say.pick) ? pickAt(s, p) : null;
+    say.pick = !!q && Math.hypot(q.x - p.x, q.y - p.y) < 9;
+    if (say.pick) {
+      it.pick = true;
+      it.mx = q!.x - p.x;
+      it.my = q!.y - p.y;
+      return;
+    }
+  }
   if (eC && (teamHas || mine)) s.bufC[tm] = 0.2;
   const dodgeNow = p.st === PS.FREE && p.cdDodge <= 0 && s.bufC[tm] > 0;
   if (dodgeNow) s.bufC[tm] = 0;
@@ -1864,7 +1929,9 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     if (eA) s.bufA[tm] = 0.22;
   } else if (teamHas) {
     // PASS asks for it; SHOOT asks for it too and holds a one-timer for when it arrives
-    it.call = eA || eB;
+    // (JUST YOU: and goes on asking for a moment, if whoever's got it has his hands full)
+    if (say && (eA || eB)) say.call = 0.6;
+    it.call = say ? say.call > 0 : eA || eB;
     it.dodge = dodgeNow;
   } else {
     it.sw = eA;
@@ -1983,6 +2050,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         p.vx = 0;
         p.vy = 6;
         p.stam = 1;
+        if (lone(s, p.team) === p.id) s.ctrl[p.team] = p.id;
         ev(s, { k: 'boxout', p: p.id, t: p.team });
       }
     }
@@ -2005,7 +2073,8 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
     // at a jog, so a moment's thought doesn't leave a pylon in the lane
     const t = p.team;
     const bt = ballTeam(s);
-    if (!p.gk && bt >= 0 && bt !== t && !s.cfg.drill && Math.hypot(it.mx, it.my) < 0.1) {
+    // (JUST YOU: and on the attack, off to where he's wanted)
+    if (!p.gk && bt >= 0 && (bt !== t || (lone(s, t) === p.id && b.owner !== p.id && b.owner >= 0)) && !it.pick && !s.cfg.drill && Math.hypot(it.mx, it.my) < 0.1) {
       s.idle[t] += DT;
       if (s.idle[t] > 0.7) {
         resetIntent2();
@@ -2015,11 +2084,16 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         it.mx = it2.mx * k;
         it.my = it2.my * k;
       }
-    } else s.idle[t] = 0;
+    } else if (!it.pick) s.idle[t] = 0;
+    // feet planted once he's there
+    if (lone(s, t) === p.id) {
+      p.set = it.pick && Math.hypot(it.mx, it.my) < 1.7;
+      if (p.set) it.mx = it.my = 0;
+    }
   } else if (s.cfg.drill && !p.gk) s.cfg.drill.think(s, p, it);
   else if (!s.cfg.rapid?.think(s, p, it)) aiIntent(s, p, it);
   if (!live) {
-    it.pass = it.charge = it.shoot = it.dodge = it.check = it.hit = it.grit = it.sw = it.call = it.leap = false;
+    it.pass = it.charge = it.shoot = it.dodge = it.check = it.hit = it.grit = it.sw = it.call = it.leap = it.pick = false;
   }
 
   if (it.grit && s.grit[p.team] >= 1 && s.gritT[p.team] <= 0) {
@@ -2174,7 +2248,7 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         else if (it.shoot && p.charge > 0) doShot(s, p, p.charge, it.aimY, false, it.aimZ);
         else if (it.charge) {
           // in alone on a goalie somebody's steering: he gets a read on it
-          if (p.charge <= 0 && !human && p.aiCharge > 0 && s.cfg.human[1 - p.team] && !s.cfg.drill && (s.ps?.live || inAlone(s, p))) {
+          if (p.charge <= 0 && !human && p.aiCharge > 0 && steered(s, 1 - p.team) && !s.cfg.drill && (s.ps?.live || inAlone(s, p))) {
             p.aiCharge = Math.min(p.aiCharge, 0.98);
             bigChance(s, p, (p.aiCharge * 0.8) / Mt.charge);
           }
@@ -2189,7 +2263,10 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
         else if (it.call) {
           const o = b.owner >= 0 ? s.P[b.owner] : null;
           // a teammate gives it up unless he's mid-shot or mid-move; the goalie always does
-          if (o && o.team === p.team && o.id !== p.id && (o.gk || (o.st === PS.FREE && o.aiCharge <= 0 && o.charge <= 0))) {
+          // (and never back over centre to you once they're in)
+          const back = lone(s, p.team) === p.id && s.crossed && !s.cfg.street && dirOf(p.team) * p.x < 1;
+          if (o && o.team === p.team && o.id !== p.id && !back && (o.gk || (o.st === PS.FREE && o.aiCharge <= 0 && o.charge <= 0))) {
+            if (s.say) s.say.call = 0;
             doPass(s, o, p.id, 0, 0);
             ev(s, { k: 'call', p: p.id });
           }
@@ -2541,7 +2618,7 @@ export function stageMoment(s: S, m: Stage) {
   s.crossed = true;
   s.sc = m.sc ?? SHOT_CLOCK;
   s.eight = EIGHT;
-  if (s.cfg.human[at]) s.ctrl[at] = c.id;
+  take(s, at, c.id);
   s.phase = PH.WHISTLE;
   s.pt = 1.6;
   s.why = '';
@@ -2577,8 +2654,10 @@ export function step(s: S, inp: [Input, Input]) {
           }
         }
         if (s.cfg.human[t]) {
+          const you = lone(s, t);
           const c = s.P[s.ctrl[t]];
-          if (c.st === PS.BOX || c.gk) switchCtrl(s, t);
+          if (you >= 0) s.ctrl[t] = you;
+          else if (c.st === PS.BOX || c.gk) switchCtrl(s, t);
         }
       }
       for (const p of s.P) {

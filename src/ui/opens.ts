@@ -19,6 +19,7 @@ const GO: Record<OpenId, () => void> = {
   rapid: () => sting(rapidScreen, '#ff4a3a'),
   pass: () => passScreen(mainMenu),
   league: () => leagueScreen(),
+  ring: () => mainMenu(),
   clutch: () => clutchScreen(),
   party: () => partyScreen(),
   cup: () => cupScreen(),

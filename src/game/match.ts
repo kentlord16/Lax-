@@ -11,11 +11,12 @@ import type { Verdict } from '../clutch';
 import type { Teacher } from '../school';
 import type { Rapid } from '../rapid';
 import type { DareNews, Dares } from '../dares';
+import { Grade, type GradeNews, type Mark } from '../grade';
 import { JOBS } from '../turf';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
-import { ballTeam, bestAim, blockLane, partySpot, shotProb } from '../sim/util';
+import { ballTeam, bestAim, blockLane, lone, partySpot, pickAt, shotProb, steered } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
@@ -32,6 +33,7 @@ import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
 import { Controls, Labels, type Pad } from './input';
 import { RapidHud } from './rapidhud';
+import { GradeHud } from './gradehud';
 import { Badge, FONT, RB, RP, RView, Renderer, SAVER, portrait } from './render';
 import { CATCH_T, FAKE_T, PASS_T, RIP_T, SCOOP_T } from './stance';
 import { RAR_COL } from '../data/perkart';
@@ -64,6 +66,8 @@ export interface MatchResult {
   clips?: Clip[];
   /** What the man you were steering did, by event: how many of each. */
   did?: Record<string, number>;
+  /** JUST YOU: what he got, and what did the most for it and against it. */
+  grade?: { at: number; v: number; up: [Mark, number][]; down: [Mark, number][] };
 }
 
 export interface MatchOpts {
@@ -78,6 +82,8 @@ export interface MatchOpts {
   hints?: boolean;
   /** Spell out the draw on screen. */
   tips?: boolean;
+  /** Spell out what there is to do when you're only the one man. */
+  oneTips?: boolean;
   replays?: boolean;
   zoom?: number;
   lefty?: boolean;
@@ -263,6 +269,9 @@ export class Match {
     return !!this.o.party?.some((r) => r.id === id);
   }
   private verdict: Verdict | null = null;
+  /** JUST YOU: how he's getting on, and where he's wanted (eased, so it doesn't hop about). */
+  readonly grade: Grade | null = null;
+  private spot = { x: 0, y: 0, a: 0, cut: false };
   private resize = () => {
     this.r.resize();
     this.ctl.layout(this.r.W, this.r.H, this.r.ui);
@@ -296,6 +305,10 @@ export class Match {
       this.r.gl.hoist = -1;
     }
     this.r.tips = !!o.tips;
+    if (o.cfg.one !== undefined && this.me === 0) {
+      this.grade = new Grade(o.cfg.one, o.cfg.qLen * 4);
+      this.r.grade = new GradeHud(this.grade);
+    }
     this.r.dares = o.dares || null;
     if (o.run) {
       this.r.badges = [o.run.mine, o.run.theirs];
@@ -454,7 +467,7 @@ export class Match {
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, did: this.did, clutch: this.verdict ?? undefined, clips: this.clips.length ? this.clips : undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, did: this.did, clutch: this.verdict ?? undefined, clips: this.clips.length ? this.clips : undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, grade: this.grade ? { at: this.grade.close(winner === 0), v: this.grade.v, ...this.grade.sheet() } : undefined, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -1546,6 +1559,7 @@ export class Match {
           if (sch) this.lesson(sch);
           if (o.rapid) this.rush(o.rapid.run);
           if (o.dares) this.dared(o.dares.see(s));
+          if (this.grade) this.graded(this.grade.see(s));
           if ((s.tick & 1) === 0) {
             this.record();
             if (o.mode === 'host') {
@@ -1628,6 +1642,43 @@ export class Match {
     }
   }
 
+  /** JUST YOU: something he did counted for something. */
+  private graded(l: GradeNews[]) {
+    for (const n of l) {
+      this.r.grade!.add(n, this.t);
+      if (!n.turn || this.quiet) continue;
+      this.o.audio.play('tick', { vol: 0.9, rate: n.turn > 0 ? 1.5 : 0.62 });
+      if (this.o.vibrate !== false) this.o.audio.buzz(n.turn > 0 ? 12 : [10, 40, 10]);
+    }
+  }
+
+  /** JUST YOU: where he's wanted while somebody else has it, and which of theirs is his when they do. */
+  private wanted(dt: number): Pick<RView, 'spot' | 'mark'> {
+    const s = this.s;
+    const q = this.spot;
+    const you = lone(s, 0);
+    const c = s.P[you];
+    if (!this.grade || !c) return {};
+    const b = s.ball;
+    const live = s.phase === PH.PLAY && !this.replay && !this.fight && !this.ask && c.st !== PS.DOWN;
+    const on = live && ballTeam(s) === 0 && b.owner !== you && !(b.mode === BM.PASS && b.tgt === you) && !s.say?.pick;
+    const far = Math.hypot(c.tx - q.x, c.ty - q.y);
+    // a new place altogether goes out here and comes up there
+    if (q.a < 0.04) {
+      q.x = c.tx;
+      q.y = c.ty;
+    } else if (far < 7) {
+      const k = Math.min(1, dt * 5);
+      q.x += (c.tx - q.x) * k;
+      q.y += (c.ty - q.y) * k;
+    }
+    q.cut = on && c.cutOn;
+    const there = Math.hypot(q.x - c.x, q.y - c.y) < 3.5;
+    const to = !on || far >= 7 ? 0 : there ? 0.35 : 1;
+    q.a += (to - q.a) * Math.min(1, dt * (to < q.a ? 14 : 7));
+    return { spot: q.a > 0.04 ? q : undefined, mark: live && ballTeam(s) === 1 && c.mark >= 0 && s.P[c.mark].st !== PS.BOX ? c.mark : -1 };
+  }
+
   private ambient(dt: number) {
     const s = this.s;
     const fx = this.fx;
@@ -1648,7 +1699,7 @@ export class Match {
       if (this.r.gl) this.o.audio.blow(this.r.gl.wind[2]);
     }
     // hints
-    if (this.o.hints && this.me >= 0) {
+    if ((this.o.hints || this.o.oneTips) && this.me >= 0) {
       this.hintT -= dt;
       if (this.hintT <= 0) {
         this.hint = '';
@@ -1661,7 +1712,20 @@ export class Match {
           this.hint = txt;
           this.hintT = 4.5;
         };
-        if (s.phase === PH.PLAY) {
+        const you = this.o.oneTips ? s.P[lone(s, 0)] : undefined;
+        if (you && s.phase === PH.PLAY) {
+          if (def) {
+            if (b.owner >= 6 && you.mark !== b.owner && !s.P[b.owner].gk) tryHint('mine', 'MINE! PUTS YOU ON THE MAN WITH THE BALL');
+            tryHint('stay', 'STAY BETWEEN YOUR MAN AND THE NET');
+            if (b.owner === you.mark && this.hintSeen.has('mine')) tryHint('help', 'HELP! BRINGS SOMEBODY OVER TO DOUBLE HIM');
+          } else if (!mine && b.owner >= 0) {
+            if (you.cutOn) tryHint('cut', 'CUT! GET THERE BEFORE HE DOES');
+            tryHint('spot', 'RUN TO THE RING ON THE FLOOR, THEN CALL FOR IT');
+            const q = pickAt(s, you);
+            if (q && Math.hypot(q.x - you.x, q.y - you.y) < 12) tryHint('setone', 'HOLD PICK NEXT TO HIM AND STAND YOUR GROUND');
+          }
+        }
+        if (this.o.hints && s.phase === PH.PLAY) {
           if (this.coach && this.r.gl) tryHint('corner', touch ? 'SAVED — SLIDE YOUR THUMB ALL THE WAY TO A GREEN CORNER' : 'SAVED — STEER ALL THE WAY TO A GREEN CORNER');
           if (s.grit[0] >= 1) tryHint('grit', touch ? 'GRIT IS FULL — TAP GRIT TO GO OFF' : 'GRIT IS FULL — PRESS E TO GO OFF');
           else if (this.hintSeen.has('grit') && s.grit[0] >= 1.15) tryHint('rage', 'OR SIT ON IT — FILL A SECOND BAR FOR A RAMPAGE');
@@ -1677,7 +1741,7 @@ export class Match {
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
           if (def && s.P[s.ctrl[0]] && blockLane(s, s.P[s.ctrl[0]])) tryHint('block', "HE'S WINDING UP — HIT TO LAY OUT AND BLOCK IT");
           if (def) tryHint('check', 'CHECK POKES IT LOOSE · HIT FLATTENS THEM');
-          if (def) tryHint('switch', 'SWITCH JUMPS TO THE MAN NEAREST THE BALL');
+          if (def && !you) tryHint('switch', 'SWITCH JUMPS TO THE MAN NEAREST THE BALL');
           if (touch) tryHint('sprint', 'PUSH THE STICK TO THE EDGE TO SPRINT');
         }
       }
@@ -1705,10 +1769,12 @@ export class Match {
     const bt = ballTeam(s);
     const dir = bt === 1 ? -1 : 1;
     const pts: number[][] = [];
+    // (JUST YOU: he's always in it)
+    const reach = lone(s, 0) >= 0 ? 80 : 45;
     for (const p of P) {
       if (p.gk || p.st === PS.BOX || p.id === s.ball.owner) continue;
       const d = Math.hypot(p.x - ball.x, p.y - ball.y);
-      const mine = this.me >= 0 && p.id === s.ctrl[0] && d < 45;
+      const mine = this.me >= 0 && p.id === s.ctrl[0] && d < reach;
       if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -5 && d < 58)) continue;
       pts.push([p.x, p.y, 0], [p.x, p.y, 7]);
     }
@@ -1773,9 +1839,11 @@ export class Match {
         ty += this.lead.y;
         if (this.me >= 0) {
           const c = s.P[s.ctrl[0]];
-          if (c && c.st !== PS.BOX && Math.abs(c.x - ball.x) < 40) {
-            tx = tx * 0.7 + c.x * 0.3;
-            ty = ty * 0.7 + c.y * 0.3;
+          const one = lone(s, 0) >= 0;
+          if (c && c.st !== PS.BOX && Math.abs(c.x - ball.x) < (one ? 90 : 40)) {
+            const w = one ? 0.42 : 0.3;
+            tx += (c.x - tx) * w;
+            ty += (c.y - ty) * w;
           }
         }
       }
@@ -1821,7 +1889,7 @@ export class Match {
       const m = P[on!] as RP | undefined;
       r.gl.cine = q ? this.cine.go(q.cam, ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt) : null;
     }
-    if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
+    if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade ? 1.25 : 1, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
     r.follow(tx, ty, dt, false, mode, focus);
     if (this.flarePend && this.t >= this.flarePend.at) {
       // light them on the wall behind the scorer as the goal camera sees him, or the end wall in flat view
@@ -1844,7 +1912,7 @@ export class Match {
         this.fx.flare(pts, fp.cols);
       } else this.fx.flare([{ x: fp.end * (HL - 1), y: -17 }, { x: fp.end * (HL - 1), y: 17 }], fp.cols);
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam };
+    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ...this.wanted(dt) };
     if (this.orbit) this.flyRound(v, dt);
     {
       const li = this.lastIn;
@@ -2098,10 +2166,17 @@ export class Match {
     if (toMe) return (this.lab = { a: 'PASS', b: 'ONE-TIME', c: 'DODGE' });
     if (s.ball.owner === c.id) return (this.lab = { a: 'PASS', b: 'SHOOT', c: 'DODGE' });
     // a teammate has it: ask for it, or ask and hold the one-timer
-    if (bt === 0 && s.ball.mode === BM.HELD) return (this.lab = { a: 'CALL', b: 'ONE-TIME', c: 'DODGE' });
+    const you = lone(s, 0) === c.id;
+    if (bt === 0 && (you || s.ball.mode === BM.HELD)) {
+      const q = you ? pickAt(s, c) : null;
+      return (this.lab = { a: 'CALL', b: 'ONE-TIME', c: s.say?.pick || (q && Math.hypot(q.x - c.x, q.y - c.y) < 9) ? 'PICK' : 'DODGE' });
+    }
     if (bt === 0) return (this.lab = { a: 'PASS', b: 'SHOOT', c: 'DODGE' });
     // a shooter winding up with you in his lane: HIT lays you down in front of it
-    return (this.lab = { a: 'SWITCH', b: 'CHECK', c: c && blockLane(s, c) ? 'BLOCK' : 'HIT' });
+    // (JUST YOU: there's nobody to switch to. Ask for the man with it, or for a hand with him)
+    const o = s.ball.owner >= 6 ? s.P[s.ball.owner] : null;
+    const a = !you ? 'SWITCH' : o && !o.gk ? (o.id === c.mark ? 'HELP!' : 'MINE!') : this.lab?.a === 'HELP!' ? 'HELP!' : 'MINE!';
+    return (this.lab = { a, b: 'CHECK', c: c && blockLane(s, c) ? 'BLOCK' : 'HIT' });
   }
 
   // ---------------------------------------------------------------- events
@@ -2116,7 +2191,7 @@ export class Match {
     const c = s.P[s.ctrl[0]];
     const b = s.ball;
     if (c && c.st === PS.LEAP && (b.owner === c.id || (b.mode === BM.PASS && b.tgt === c.id))) return 1;
-    return s.du && s.P[s.du.p].team === 1 && s.cfg.human[0] ? 2 : 0;
+    return s.du && s.P[s.du.p].team === 1 && steered(s, 0) ? 2 : 0;
   }
 
   /** Nobody between the carrier and the net, and he's going: call it, once. */
@@ -2452,6 +2527,17 @@ export class Match {
           sfx('whiff', 0.7);
           sfx('thud', 0.5);
           break;
+        case 'swap':
+          sfx('click', 0.7);
+          if (p) fx.pop(p.x, p.y, 'I’VE GOT HIM!', '#3cf0ff', 0.8);
+          break;
+        case 'help': {
+          sfx('click', 0.7);
+          if (p) fx.pop(p.x, p.y, 'HELP!', '#3cf0ff', 0.8);
+          const m = s.P[e.p2!];
+          if (m) fx.pop(m.x, m.y, 'COMING!', '#fff', 0.7);
+          break;
+        }
         case 'call':
           if (e.p === s.ctrl[0]) {
             sfx('click', 0.6);

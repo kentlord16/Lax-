@@ -54,8 +54,9 @@ describe('the way in', () => {
     openUp(m, 'rapid', 2);
     openUp(m, 'pass', 3);
     openUp(m, 'league', 4);
-    openUp(m, 'clutch', 5);
-    openUp(m, 'party', 6);
-    expect(nextOpen(m, 6)).toMatchObject({ left: 2, o: { id: 'cup' } });
+    openUp(m, 'ring', 5);
+    openUp(m, 'clutch', 6);
+    openUp(m, 'party', 7);
+    expect(nextOpen(m, 7)).toMatchObject({ left: 2, o: { id: 'cup' } });
   });
 });
