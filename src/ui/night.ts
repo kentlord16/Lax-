@@ -56,7 +56,7 @@ export function led(min: number, col: string, cls = ''): Led {
       const t0 = performance.now();
       const step = (t: number) => {
         if (id !== go || !el.isConnected) return;
-        const u = Math.min(1, (t - t0) / ms);
+        const u = Math.max(0, Math.min(1, (t - t0) / ms));
         const e = u * u * (3 - 2 * u);
         const was = now;
         set(u < 1 ? from + (to - from) * e : to, u > 0.5 ? c : undefined);

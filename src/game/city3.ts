@@ -747,9 +747,10 @@ export class City {
     const go = (now: number) => {
       if (this.dead) return;
       this.raf = requestAnimationFrame(go);
-      const ms = now - this.last;
+      // (a slow start and the first picture's stamped from before start(): never let the clock run backwards)
+      const ms = Math.max(0, now - this.last);
       this.last = now;
-      this.pace(ms);
+      if (ms) this.pace(ms);
       const dt = Math.min(0.05, ms / 1000);
       this.frame(dt);
       this.onFrame?.(dt);
@@ -1172,7 +1173,7 @@ export class City {
     // a long lens held close makes a model of anything
     g.dof = { at, k: at * (p.d < 160 ? 1.35 : 1.15) * cl((p.el - 0.3) / 0.25, 0.12, 1) };
     this.flash = Math.max(0, this.flash - dt * 1.9);
-    g.flash = [...this.flashC, this.flash * this.flash * CALM.flash];
+    g.flash = [...this.flashC, Math.min(1, this.flash * this.flash) * CALM.flash];
     g.begin(this.vp, li, { t: this.t, hype: 0, eye: this.eye });
     if (p.el < 0.62) {
       g.draw(this.skyB);
