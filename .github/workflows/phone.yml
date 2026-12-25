@@ -50,7 +50,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+      # (the project's not there yet for setup-java to go by, so its own cache won't have it)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package-lock.json') }}
+          restore-keys: gradle-
       - run: npm ci
       - run: npm run phone -- android
       - name: Build the one to try
