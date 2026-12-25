@@ -45,7 +45,7 @@ export function slapOn(wait = 1300) {
   setTimeout(() => {
     const t = unstuck.shift();
     if (!t) return;
-    const el: HTMLElement = h('button', { class: 'slapped', onclick: () => el.remove() }, sticker(t.id), h('span', null, h('small', null, 'NEW STICKER'), h('b', null, t.name), h('em', null, `+$${t.cash}`)));
+    const el: HTMLElement = h('button', { class: 'slapped' + (document.querySelector('.rfres') ? ' side' : ''), onclick: () => el.remove() }, sticker(t.id), h('span', null, h('small', null, 'NEW STICKER'), h('b', null, t.name), h('em', null, `+$${t.cash}`)));
     document.body.appendChild(el);
     audio.play('thud', { rate: 1.25 });
     audio.play('cash', { vol: 0.7 });

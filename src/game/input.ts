@@ -51,6 +51,12 @@ export class Controls {
   /** And it's one of theirs about to let go: his ring's the colour of the one on the floor. */
   foe = false;
   private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
+  /** BARRAGE: no buttons, the whole glass is one stick. `near`: is there something just here to go straight to? */
+  whole: { near(x: number, y: number): boolean } | null = null;
+  private wipe = { id: -2, ox: 0, oy: 0, x: 0, y: 0, on: false, at: false, up: -1e9 };
+  private mouse = { x: 0, y: 0, on: false };
+  /** Whether anybody's done anything with it yet. */
+  moved = false;
   onPause: () => void = () => {};
   onTap: () => void = () => {};
   private keys = new Set<string>();
@@ -80,6 +86,7 @@ export class Controls {
       if (e.repeat) return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
+      this.mouse.on = false;
       if (k === 'escape' || k === 'p') this.onPause();
       else this.onTap();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
@@ -171,10 +178,64 @@ export class Controls {
     return [e.clientX - r.left, e.clientY - r.top];
   }
 
+  /** How far a thumb goes to put the stick as far as it'll go. */
+  get reach() {
+    return 84 * this.ui * this.pad.k;
+  }
+
+  /** BARRAGE: where the hand is. Either a place on the glass, or how far it's pushed from where it started (each -1..1, up is up).
+   *  Null when there's nobody touching anything. */
+  hand(): { x: number; y: number; at?: [number, number] } | null {
+    const K = this.keys;
+    const kx = (K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0);
+    const ky = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0);
+    if (kx || ky) return (this.moved = true), { x: kx * 0.76, y: ky * 0.8 };
+    for (const p of navigator.getGamepads ? navigator.getGamepads() : []) {
+      if (!p) continue;
+      const b = !!p.buttons[9]?.pressed;
+      if (b && !this.padPause) this.onPause();
+      this.padPause = b;
+      const [x, y] = [p.axes[0] || 0, p.axes[1] || 0];
+      const d = Math.hypot(x, y);
+      // (a stick's hole is round and the net's got corners)
+      if (d > 0.14) {
+        const k = 1.06 / Math.max(Math.abs(x), Math.abs(y)) * Math.min(1, d);
+        this.moved = true;
+        return { x: Math.max(-1, Math.min(1, x * k)) * 0.8, y: Math.max(-1, Math.min(1, -y * k)) * 0.84 };
+      }
+      break;
+    }
+    const w = this.wipe;
+    const now = performance.now();
+    if (w.at && (w.on || now - w.up < 260)) return { x: 0, y: 0, at: [w.x, w.y] };
+    if (w.on) {
+      const R = this.reach;
+      const c = (v: number) => Math.max(-1, Math.min(1, v / R));
+      return { x: c(w.x - w.ox), y: c(w.oy - w.y) };
+    }
+    return this.mouse.on ? { x: 0, y: 0, at: [this.mouse.x, this.mouse.y] } : null;
+  }
+
   private pd(e: PointerEvent) {
     if (e.pointerType !== 'mouse') this.touchUsed = true;
     const [x, y] = this.pos(e);
     this.onTap();
+    if (this.whole) {
+      const b = this.btns.find((q) => q.id === 'pause');
+      if (b && Math.hypot(x - b.x, y - b.y) < b.r * 1.5) return this.onPause();
+      if (e.pointerType !== 'mouse') {
+        this.wipe = { id: e.pointerId, ox: x, oy: y, x, y, on: true, at: this.whole.near(x, y), up: -1e9 };
+        this.mouse.on = false;
+        this.moved = true;
+      }
+      try {
+        this.el.setPointerCapture(e.pointerId);
+      } catch {
+        /* fine */
+      }
+      e.preventDefault();
+      return;
+    }
     const b = this.hit(x, y);
     if (b) {
       if (b.id === 'pause') {
@@ -207,6 +268,22 @@ export class Controls {
   }
 
   private pm(e: PointerEvent) {
+    if (this.whole) {
+      const [x, y] = this.pos(e);
+      const w = this.wipe;
+      if (e.pointerType === 'mouse') {
+        this.mouse = { x, y, on: true };
+        this.moved = true;
+      } else if (w.on && w.id === e.pointerId) {
+        w.x = x;
+        w.y = y;
+        // the middle of it trails along behind, so coming back the other way counts from the off
+        const R = this.reach * 1.08;
+        w.ox = Math.max(x - R, Math.min(x + R, w.ox));
+        w.oy = Math.max(y - R, Math.min(y + R, w.oy));
+      }
+      return;
+    }
     const k = this.ptr.get(e.pointerId);
     if (!k) return;
     const [x, y] = this.pos(e);
@@ -241,6 +318,11 @@ export class Controls {
   }
 
   private pu(e: PointerEvent) {
+    if (this.wipe.id === e.pointerId && this.wipe.on) {
+      this.wipe.on = false;
+      this.wipe.up = performance.now();
+      return;
+    }
     const k = this.ptr.get(e.pointerId);
     this.ptr.delete(e.pointerId);
     if (k === 'stick') {
@@ -396,12 +478,8 @@ export class Controls {
     g.restore();
   }
 
-  draw(g: CanvasRenderingContext2D, lab: Labels, gritLv: number, gritOn: boolean, charge: number, t: number, color: string, gritLeft = 0, rageOn = false, gritSecs = 0) {
-    const gritReady = gritLv >= 1;
-    const rage = gritLv >= 2 || rageOn;
+  private pauseBtn(g: CanvasRenderingContext2D) {
     const ui = this.ui;
-    const full = g.globalAlpha;
-    // pause
     const pb = this.btns.find((b) => b.id === 'pause');
     if (pb) {
       g.fillStyle = 'rgba(12,13,16,0.6)';
@@ -412,6 +490,35 @@ export class Controls {
       g.fillRect(pb.x - 6 * ui, pb.y - 7 * ui, 4 * ui, 14 * ui);
       g.fillRect(pb.x + 2 * ui, pb.y - 7 * ui, 4 * ui, 14 * ui);
     }
+  }
+
+  /** BARRAGE: the way out, and where the thumb is. */
+  drawHand(g: CanvasRenderingContext2D) {
+    this.pauseBtn(g);
+    const w = this.wipe;
+    if (!w.on || w.at) return;
+    const ui = this.ui;
+    const R = this.reach * 0.62;
+    g.save();
+    g.globalAlpha *= this.pad.o;
+    g.lineWidth = 3 * ui;
+    g.strokeStyle = 'rgba(255,255,255,0.3)';
+    g.beginPath();
+    g.arc(w.ox, w.oy, R, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.34)';
+    g.beginPath();
+    g.arc(w.x, w.y, R * 0.42, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  draw(g: CanvasRenderingContext2D, lab: Labels, gritLv: number, gritOn: boolean, charge: number, t: number, color: string, gritLeft = 0, rageOn = false, gritSecs = 0) {
+    const gritReady = gritLv >= 1;
+    const rage = gritLv >= 2 || rageOn;
+    const ui = this.ui;
+    const full = g.globalAlpha;
+    this.pauseBtn(g);
     if (!this.touchUsed) {
       g.font = `${Math.round(10 * ui)}px ${FONT}`;
       g.textAlign = 'left';

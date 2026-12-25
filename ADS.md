@@ -16,6 +16,7 @@ Ads are the game's only income, so they sit where they cost the player least. Ev
 | **New three** | rewarded | Winner Stays On, at the draft once the free redraw is gone (up to 3 a run) |
 | **One more shot** | rewarded | Winner Stays On, after the loss: buys back into the run, once a run (in-game cash works too) |
 | **+15 seconds** | rewarded | Rapid Fire, when the minute's up: carries on from where you were, once a go (never in today's sixty or a friend's dare) |
+| **One more bottle** | rewarded | Barrage, once the third one's gone: puts one back on the net and carries on, once a go (never in today's or a friend's dare) |
 | **Double the takings** | rewarded | the Circuit map, when your blocks have paid their cut |
 | **One more bag** | rewarded | after opening a gear bag, or with none waiting: once a day |
 | **Between games** | interstitial | when leaving a results screen: only from the player's 4th game on, at most every 3rd finished game, and never within 3 minutes of the last ad. Never before a live online rematch, never after a quit, never during play |

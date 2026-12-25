@@ -10,6 +10,7 @@ import { Stage, addGrit, clearChance, createState, fightResult, passTarget, ratt
 import type { Verdict } from '../clutch';
 import type { Teacher } from '../school';
 import type { Rapid } from '../rapid';
+import { type Barrage, type Note as SaveNote, REST } from '../barrage';
 import type { DareNews, Dares } from '../dares';
 import { Grade, type GradeNews, type Mark } from '../grade';
 import { Feats, noFeats } from '../trophies';
@@ -32,6 +33,8 @@ import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, landing, release, replaySpeed, tailOf, tween, untilReset } from './clip';
 import { Controls, Labels, type Pad } from './input';
 import { RapidHud } from './rapidhud';
+import { BarrageHud } from './barragehud';
+import { NetFront } from './netfront';
 import { GradeHud } from './gradehud';
 import { Badge, FONT, RB, RP, RView, Renderer, SAVER, portrait } from './render';
 import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T } from './stance';
@@ -147,6 +150,8 @@ export interface MatchOpts {
   school?: Teacher;
   /** RAPID FIRE instead of a game: a minute of chances, and what there is to beat. */
   rapid?: { run: Rapid; best: number; who?: string };
+  /** BARRAGE: you're the goalie, and what there is to beat. */
+  barrage?: { run: Barrage; best: number; who?: string };
   /** After every frame's been drawn. */
   onFrame?: (dt: number) => void;
   /** A cup final, and which cup: win it and your top scorer lifts it at the horn. (Or the league's, and it's a belt.) */
@@ -177,6 +182,7 @@ const WORTH: [string, string][] = [['deep', 'FROM DOWNTOWN'], ['gold', 'GOLD BAL
 const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 const HIT_WORDS = ['LEVELED!', 'CRUNCH!', 'FLATTENED!', 'WRECKED!', 'TRUCKED!', 'LIGHTS OUT!'];
 const SAVE_WORDS = ['DENIED!', 'ROBBED!', 'NOT TODAY!', 'STONED!'];
+const ROBBED_SAY = ['Robbed him!', 'Not tonight!', 'What a stop!', 'Shuts the door!', 'Get that out of here!', 'How did he get to that?', 'No way through!'];
 const GOAL_SAY = ['Buried!', 'Top shelf!', 'He scores!', 'Back of the net!', 'Filthy!', 'Bar down!'];
 const HIT_SAY = ['Oh! He got wrecked!', 'Leveled!', 'Somebody check on him!', 'That is a big hit!'];
 const SAVE_SAY = ['Denied!', 'Robbery!', 'What a stop!'];
@@ -323,6 +329,7 @@ export class Match {
       o.cfg.rapid = o.rapid.run;
       o.rapid.run.start(this.s);
     }
+    if (o.barrage) o.barrage.run.start(this.s);
     if (o.hero && !o.hero.still) this.pose(o.hero.cups?.mode === 'shelf' ? -1 : o.hero.id, o.hero.mood);
     this.r = new Renderer(o.canvas, o.arena, o.teams, this.fx);
     this.r.userZoom = o.zoom ?? 1;
@@ -410,6 +417,7 @@ export class Match {
     }
     this.r.follow(0, 0, 0, true);
     if (o.rapid) this.deal();
+    if (o.barrage) this.gate();
   }
 
   start() {
@@ -1207,7 +1215,7 @@ export class Match {
     this.lead = { x: 0, y: 0 };
     const s = this.s;
     const bt = ballTeam(s);
-    this.r.follow(s.ball.x + (bt >= 0 ? dirOf(bt) * 8 : 0), s.ball.y * 0.92, 0, true, s.phase === PH.FACEOFF ? 4 : this.o.rapid && this.r.gl ? 7 : bt === 1 ? 1 : 0);
+    this.r.follow(s.ball.x + (bt >= 0 ? dirOf(bt) * 8 : 0), s.ball.y * 0.92, 0, true, s.phase === PH.FACEOFF ? 4 : this.o.rapid && this.r.gl ? 7 : this.front ? 8 : bt === 1 ? 1 : 0);
   }
 
   /** RAPID FIRE: a fresh set of chances, and its own glass to read. */
@@ -1303,6 +1311,170 @@ export class Match {
     this.slowK = 0.35;
     if (this.o.vibrate !== false) a.buzz([30, 25, 55]);
   }
+  /** BARRAGE: what's going on in front of the net, in and round it. */
+  front: NetFront | null = null;
+  /** BARRAGE: in behind the cage, with its own glass to read and the whole of it to put a thumb on. */
+  private gate() {
+    const q = this.o.barrage!;
+    const R = q.run;
+    const front = (this.front = new NetFront(R, this.fx));
+    if (this.r.gl) this.r.gl.front = front;
+    const hud = (this.r.barrage = new BarrageHud(R, front));
+    hud.best = q.best;
+    hud.who = q.who || '';
+    hud.onPast = (name) => {
+      const a = this.o.audio;
+      a.play('grit', { vol: 0.8, rate: 1.2 });
+      a.play('cheer', { vol: 0.8 });
+      this.fx.hype = 1;
+      if (this.o.vibrate !== false) a.buzz([25, 30, 60]);
+      a.say(name ? `${name}!` : 'That is a new best!', true);
+    };
+    this.ctl.whole = {
+      near: (x, y) =>
+        R.rings.some((o) => {
+          const [px, py] = front.view.toGlass(o.y, o.z);
+          return !o.hot && Math.hypot(px - x, py - y) < 62 * this.r.ui;
+        }),
+    };
+    this.ctl.moved = false;
+    front.sync(this.r.W, this.r.H, 0, 1, () => undefined);
+    this.cutTo();
+    for (const n of R.notes.slice()) this.stopped(n, R);
+  }
+  /** Where the thumb would have his stick: across, and up. Nobody touching anything: nowhere. */
+  paw = (): [number, number] | null => {
+    const h = this.ctl.hand();
+    if (!h) return null;
+    if (h.at) return this.front!.view.toMouth(h.at[0], h.at[1]);
+    return [REST[0] + h.x * 3.7, REST[1] + h.y * (h.y > 0 ? 2.6 : 2)];
+  };
+  /** BARRAGE: something came of the last tick. */
+  private stopped(n: SaveNote, R: Barrage) {
+    const { fx } = this;
+    const a = this.o.audio;
+    const front = this.front!;
+    const s = this.s;
+    const buzz = (ms: number | number[]) => this.o.vibrate !== false && a.buzz(ms);
+    this.r.barrage!.note(n, this.t);
+    if (n.k === 'wave') {
+      this.r.gl?.later(n.hr, 2);
+      a.play('whistle', { vol: n.n > 1 ? 0.5 : 0.8 });
+      if (n.n > 1) a.play('cheer', { vol: 0.35 });
+    } else if (n.k === 'ring') {
+      // each one has its own note: up top high, down low low, and a hot one's sour
+      if (n.q.hot) a.play('ready', { vol: 0.45, rate: 0.55 });
+      else a.play('tick', { vol: 0.5, rate: 0.72 + n.q.z * 0.17 });
+    } else if (n.k === 'pass') {
+      const [p, q] = [s.P[n.q.via!], s.P[n.q.by]];
+      fx.passT[p.id] = PASS_T;
+      fx.passA[p.id] = Math.atan2(q.y - p.y, q.x - p.x);
+      a.play('pass', { vol: 0.55 });
+    } else if (n.k === 'shoot') {
+      fx.shootT[n.q.by] = RIP_T;
+      a.play(n.q.last || n.q.hot ? 'rip' : 'shot', { vol: 0.6 + (n.q.by > 7 ? 0.15 : 0) });
+      if (n.q.hot) a.play('whiff', { vol: 0.6, rate: 0.6 });
+    } else if (n.k === 'lie') {
+      fx.fakeT[n.q.by] = FAKE_T;
+      a.play('whiff', { vol: 0.65, rate: 1.25 });
+    } else if (n.k === 'leap') a.play('dodge', { vol: 0.6 });
+    else if (n.k === 'save') {
+      const { q, how } = n;
+      const best = n.robbed || !!q.last;
+      const row = Math.min(18, R.row);
+      if (how === 'left') {
+        fx.net[0] = 0.5;
+        a.play('net', { vol: 0.6 });
+        a.play('confirm', { vol: 0.5 });
+      } else {
+        a.play(how === 'catch' ? 'catch' : 'save', { vol: 1 });
+        if (how !== 'catch') a.play('thud', { vol: 0.4 });
+        if (how === 'tips') a.play('ooh', { vol: 0.8 });
+        buzz(how === 'catch' ? 16 : 11);
+        fx.sparks(-86, q.y, q.z, how === 'catch' ? 7 : 12, q.gold ? '#ffd23f' : '#fff3c4', how === 'catch' ? 14 : 22);
+        if (how !== 'catch') front.rattle();
+      }
+      // every one in a row rings a note higher
+      a.play('cash', { vol: 0.34, rate: 0.8 + row * 0.045 });
+      fx.hype = Math.min(1, Math.max(fx.hype, 0.2 + n.mult * 0.13 + (best ? 0.25 : 0)));
+      if (best || q.k === 'reb') {
+        fx.roar(0, 0.9);
+        a.play('cheer', { vol: 0.75 });
+        fx.zoomKick = 1;
+        fx.kick(0.4);
+        buzz([18, 24, 42]);
+        this.slow = 0.3;
+        this.slowK = 0.38;
+        if (Math.random() < 0.6) a.say(pick(ROBBED_SAY));
+      } else if (n.mult > 2) fx.roar(0, 0.3 + n.mult * 0.08);
+      if (q.gold) a.play('ready', { vol: 0.9, rate: 1.3 });
+    } else if (n.k === 'goal' || n.k === 'boom') {
+      fx.net[0] = 1;
+      fx.kick(n.k === 'boom' ? 1.1 : 0.8);
+      fx.roar(1, 0.8);
+      fx.hype = Math.min(fx.hype, 0.25);
+      a.play('net');
+      a.play('buzzer', { vol: 0.4 });
+      a.play('ooh', { vol: 0.9 });
+      if (n.which >= 0) {
+        front.knock(n.which);
+        a.play('strip', { vol: 0.9, rate: 0.7 });
+        a.play('bounce', { vol: 0.7, rate: 0.6 });
+      }
+      buzz(n.k === 'boom' ? [70, 20, 90] : [55, 30, 70]);
+      this.slow = 0.36;
+      this.slowK = 0.3;
+      if (n.k === 'boom') {
+        a.play('bighit', { vol: 1 });
+        a.play('thunder', { vol: 0.5, rate: 1.3 });
+        fx.flash = 0.8;
+        fx.flashColor = '#ff8a2a';
+        for (let i = 0; i < 26; i++) {
+          const an = Math.random() * 6.28;
+          const v = 4 + Math.random() * 13;
+          fx.add({ x: -86, y: n.q.y, z: n.q.z, vx: Math.cos(an) * v * 0.6 + 3, vy: Math.sin(an) * v, vz: 2 + Math.random() * 13, life: 0.3 + Math.random() * 0.45, size: 0.5 + Math.random() * 0.8, color: '#ff8a2a', kind: i % 3 ? 6 : 1, grav: i % 3 ? 3 : 26 });
+        }
+      }
+    } else if (n.k === 'up') {
+      a.play('grit', { vol: 0.7, rate: 0.9 + n.mult * 0.08 });
+      fx.roar(0, 1);
+      fx.zoomKick = 1.3;
+      buzz([20, 25, 70]);
+    } else if (n.k === 'bottle') {
+      front.stand(n.which);
+      this.fx.later(0.16, () => a.play('post', { vol: 0.35, rate: 1.4 }));
+      a.play('ready', { vol: 0.8 });
+      buzz(14);
+    } else if (n.k === 'clean') {
+      a.play('cash', { vol: 0.8 });
+      a.play('cheer', { vol: 0.9 });
+      fx.roar(0, 1);
+      fx.glee = 1;
+      if (Math.random() < 0.5) a.say(pick(['Nothing gets by him!', 'Clean sheet!', 'He is a wall tonight!']));
+    } else if (n.k === 'over') {
+      a.play('horn', { vol: 0.8 });
+      this.slow = 0.9;
+      this.slowK = 0.3;
+      this.endAt = this.t + 2.1;
+    }
+  }
+  /** Back in behind the cage: a new one, or one more bottle and carry on. */
+  defend(q?: NonNullable<MatchOpts['barrage']>) {
+    const c = this.s.cfg;
+    const gl = this.r.gl;
+    const on = (this.o.barrage = q || this.o.barrage!);
+    this.o.hero = undefined;
+    this.me = 0;
+    c.drill = undefined;
+    this.resting = this.done = this.paused = false;
+    this.result = null;
+    this.endAt = -1;
+    this.resumeT = 0;
+    if (gl) gl.camOverride = gl.focus = null;
+    if (q) on.run.start(this.s);
+    else on.run.extend(this.s);
+    this.gate();
+  }
   /** The minute's up: he's stood out there on his own while you look at what you got. */
   rest(id: number, mood: 'home' | 'win' | 'loss', left: number) {
     const c = this.s.cfg;
@@ -1310,7 +1482,8 @@ export class Match {
     this.me = -1;
     c.rapid = undefined;
     c.drill = { think() {} };
-    this.r.rapid = null;
+    this.r.rapid = this.r.barrage = this.front = this.ctl.whole = null;
+    if (this.r.gl) this.r.gl.front = null;
     this.cutTo();
     this.s.gold = false;
     this.bigCam = null;
@@ -1601,6 +1774,12 @@ export class Match {
           this.snap();
           // (they've been told where to stand)
           if (this.lift?.in || o.hero?.still) continue;
+          if (this.front && o.barrage) {
+            // none of the rules of a game: just one after another at you
+            this.front.mark();
+            for (const n of o.barrage.run.step(s, this.paw())) this.stopped(n, o.barrage.run);
+            continue;
+          }
           step(s, this.inp);
           if (s.ev.length) {
             this.events(s.ev);
@@ -1932,7 +2111,7 @@ export class Match {
     else if (s.phase !== PH.GOAL && !(s.phase === PH.PLAY && s.ball.mode === BM.SHOT)) this.bigCam = null;
     const bc = this.bigCam;
     const stay = !!r.gl && !!bc && !this.replay && s.phase === PH.GOAL && s.lastScorer === bc.who && (bc.mode === 5 ? P[bc.who].st === PS.LEAP || P[bc.who].st === PS.DOWN : s.pt > (s.cfg.first ? 3.4 : 4.2) - 0.6);
-    const mode = this.replay ? 2 : stay ? bc!.mode : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : big === 1 ? 5 : big === 2 && !!r.gl ? 6 : this.o.rapid && !this.resting && three ? 7 : ballTeam(s) === 1 ? 1 : 0;
+    const mode = this.front ? 8 : this.replay ? 2 : stay ? bc!.mode : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : big === 1 ? 5 : big === 2 && !!r.gl ? 6 : this.o.rapid && !this.resting && three ? 7 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
     const fid = this.potgOn && this.potg ? this.potg.p : liftCam ? this.hoist : s.lastScorer;
     if (stay) focus = P[bc!.who];
@@ -1959,6 +2138,15 @@ export class Match {
       r.gl.cine = q ? this.cine.go(q.cam, ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate, low: landing(m) } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt) : null;
     }
     if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade ? 1.25 : 1, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
+    if (this.front) {
+      r.part = this.paused || this.freeze > 0 ? 1 : pv.a;
+      const held = this.o.barrage!.run.waiting;
+      this.front.sync(r.W, r.H, this.paused || this.freeze > 0 || held ? 0 : dt * this.rate, held ? 1 : r.part, (id) => r.gl?.headOf(id));
+      const hud = r.barrage!;
+      hud.touch = this.ctl.touchUsed;
+      hud.reach = this.ctl.reach;
+      hud.ghost = (!this.ctl.moved || held) && this.o.barrage!.run.n === 1;
+    }
     r.follow(tx, ty, dt, false, mode, focus);
     if (this.flarePend && this.t >= this.flarePend.at) {
       // light them on the wall behind the scorer as the goal camera sees him, or the end wall in flat view
@@ -1981,7 +2169,7 @@ export class Match {
         this.fx.flare(pts, fp.cols);
       } else this.fx.flare([{ x: fp.end * (HL - 1), y: -17 }, { x: fp.end * (HL - 1), y: 17 }], fp.cols);
     }
-    const v: RView = { s, P, ball, me: this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ...this.wanted(dt) };
+    const v: RView = { s, P, ball, me: this.front ? -1 : this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ...this.wanted(dt) };
     if (this.orbit) this.flyRound(v, dt);
     {
       // the moment to hit it: a pass landing on your man, or one of theirs about to let go within reach of him
@@ -2065,6 +2253,9 @@ export class Match {
       this.askCard(r.ctx, this.ask);
       this.ctl.hot.b = this.ctl.hot.c = false;
       this.ctl.draw(r.ctx, { a: '', b: 'SQUARE UP', c: 'WALK AWAY' }, 0, false, 0, this.t, r.kits[0].c1);
+    } else if (this.front) {
+      r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
+      if (!this.o.barrage!.run.over) this.ctl.drawHand(r.ctx);
     } else if (this.me >= 0 && !this.replay && !this.fight && !this.o.school?.hush) {
       const c = s.P[s.ctrl[0]];
       {
@@ -2358,7 +2549,7 @@ export class Match {
 
   /** Nobody between the carrier and the net, and he's going: call it, once. */
   private breakaway() {
-    if (this.o.school || this.o.rapid) return;
+    if (this.o.school || this.o.rapid || this.front) return;
     const s = this.s;
     const b = s.ball;
     let who = -1;

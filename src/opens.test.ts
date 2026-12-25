@@ -32,7 +32,7 @@ describe('the way in', () => {
       if (n) expect(n.left).toBeGreaterThanOrEqual(1);
     }
     expect(got).toEqual(OPENS.map((o) => o.id));
-    expect(g).toBeLessThanOrEqual(13);
+    expect(g).toBeLessThanOrEqual(5 + OPENS.length);
     expect(nextOpen(m, g)).toBeNull();
   });
 
@@ -53,9 +53,11 @@ describe('the way in', () => {
     expect(nextOpen(m, 1)).toMatchObject({ left: 1, o: { id: 'rapid' } });
     openUp(m, 'rapid', 2);
     openUp(m, 'pass', 3);
-    openUp(m, 'league', 4);
-    openUp(m, 'ring', 5);
-    openUp(m, 'clutch', 6);
+    expect(nextOpen(m, 3)).toMatchObject({ left: 1, o: { id: 'barrage' } });
+    openUp(m, 'barrage', 4);
+    openUp(m, 'league', 5);
+    openUp(m, 'ring', 6);
+    openUp(m, 'clutch', 7);
     openUp(m, 'party', 7);
     expect(nextOpen(m, 7)).toMatchObject({ left: 2, o: { id: 'cup' } });
   });

@@ -15,6 +15,8 @@ import { PERK_ART, RAR_COL } from '../data/perkart';
 import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
 import type { RapidHud } from './rapidhud';
+import type { BarrageHud } from './barragehud';
+import { flatNet } from './netflat';
 import type { GradeHud } from './gradehud';
 import type { Dare, Dares } from '../dares';
 import type { Chore } from './match';
@@ -290,6 +292,9 @@ export class Renderer {
   lesson: Card | null = null;
   /** RAPID FIRE: its own points and its own clock. */
   rapid: RapidHud | null = null;
+  barrage: BarrageHud | null = null;
+  /** How far it is from the last tick to this picture, 0..1. */
+  part = 1;
   /** Their captain: his name and his face. And what he's saying right now. */
   foe: { name: string; pic: HTMLCanvasElement } | null = null;
   yap: { t: number; text: string; life: number; L?: string[] } | null = null;
@@ -3337,6 +3342,13 @@ export class Renderer {
       this.lampGlow();
       this.streaks(v);
     }
+    if (this.barrage) {
+      // (nobody out there's yours to run about)
+      if (flat) this.particles();
+      this.barrage.draw(g, this.W, this.H, this.ui, v.t, this.part, this.inn);
+      this.banners(v);
+      return;
+    }
     this.passLane(v, me);
     if (flat) {
       this.trail3(v);
@@ -3615,6 +3627,12 @@ export class Renderer {
     this.oy = (Math.random() - 0.5) * sh;
     if (this.gl) {
       this.draw3(v);
+      return;
+    }
+    if (this.barrage) {
+      flatNet(g, this.W, this.H, this.barrage.front, this.barrage.R, this.kits);
+      this.barrage.draw(g, this.W, this.H, this.ui, v.t, this.part, this.inn);
+      this.banners(v);
       return;
     }
     this.backdrop(v);

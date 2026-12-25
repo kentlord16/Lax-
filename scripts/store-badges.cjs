@@ -30,11 +30,9 @@ const csv = (row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join('
       s.firstChild.style.cssText = 'width:100%;height:100%;display:block';
       at.replaceChildren(s);
     };
-    // (harder ones are worth more; both shops stop at 1,000 all told, with some kept back for stickers still to come, and Google wants fives)
-    const pts = (c) => (c <= 60 ? 10 : c <= 100 ? 15 : c <= 150 ? 20 : 30);
-    // (and these get what was left when they came along)
-    const kept = { sidea: 10 };
-    return TROPHIES.map((t) => ({ own: t.id, id: stickerId(t.id), name: t.name, text: t.text, pts: kept[t.id] || pts(t.cash) }));
+    // (harder ones are worth more; both shops stop at 1,000 all told, and Google wants fives)
+    const pts = (c) => (c <= 60 ? 10 : c <= 100 ? 15 : c <= 200 ? 20 : 30);
+    return TROPHIES.map((t) => ({ own: t.id, id: stickerId(t.id), name: t.name, text: t.text, pts: pts(t.cash) }));
   });
   const all = list.reduce((a, t) => a + t.pts, 0);
   if (all > 1000) throw new Error(`${all} points: 1,000's the most there can be`);

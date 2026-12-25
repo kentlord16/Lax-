@@ -35,12 +35,12 @@ const shade = (c: string, k: number) =>
     .map((v) => v.toString(16).padStart(2, '0'))
     .join('');
 /** A medal: a manhole cover, cast in whatever it's worth. */
-export function medal(i: number, on: boolean, cls = '') {
+export function medal(i: number, on: boolean, cls = '', mark: '60' | 'bottle' = '60') {
   const c = MEDALS[i].c;
   const el = h('i', { class: `rfm ${cls}${on ? ' on' : ''}`, style: `--c:${c}` });
   const lugs = Array.from({ length: 16 }, (_, k) => `<rect x="47" y="7" width="6" height="10" rx="1.5" transform="rotate(${k * 22.5} 50 50)" fill="${shade(c, 0.35)}" stroke="${shade(c, -0.5)}" stroke-width="1"/>`).join('');
-  const id = `rfm${i}`;
-  el.innerHTML = `<svg viewBox="0 0 100 100"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="${shade(c, 0.55)}"/><stop offset="0.45" stop-color="${c}"/><stop offset="1" stop-color="${shade(c, -0.42)}"/></linearGradient></defs><circle cx="50" cy="50" r="49" fill="${shade(c, -0.62)}"/><circle cx="50" cy="50" r="45.5" fill="url(#${id})"/>${lugs}<circle cx="50" cy="50" r="30.5" fill="${shade(c, -0.3)}" stroke="${shade(c, -0.6)}" stroke-width="2"/><circle cx="50" cy="50" r="27" fill="url(#${id})"/><text x="50" y="63" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-style="italic" font-size="34" fill="${shade(c, -0.72)}">60</text><path d="M18 34a36 36 0 0 1 30-20l4 0a34 34 0 0 0-32 26z" fill="#fff" opacity="0.4"/></svg>`;
+  const id = `rfm${i}${mark[0]}`;
+  el.innerHTML = `<svg viewBox="0 0 100 100"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="${shade(c, 0.55)}"/><stop offset="0.45" stop-color="${c}"/><stop offset="1" stop-color="${shade(c, -0.42)}"/></linearGradient></defs><circle cx="50" cy="50" r="49" fill="${shade(c, -0.62)}"/><circle cx="50" cy="50" r="45.5" fill="url(#${id})"/>${lugs}<circle cx="50" cy="50" r="30.5" fill="${shade(c, -0.3)}" stroke="${shade(c, -0.6)}" stroke-width="2"/><circle cx="50" cy="50" r="27" fill="url(#${id})"/>${mark === '60' ? `<text x="50" y="63" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-style="italic" font-size="34" fill="${shade(c, -0.72)}">60</text>` : `<path d="M46 27h8v6h-8zM43 34h14v5H43zM43.500 40.500h13c1.800 4 1.800 6 0 9 1.900 3 2.200 5 2.200 7.500v11q0 4-4 4h-9.400q-4 0-4-4V57c0-2.500.3-4.500 2.200-7.500-1.800-3-1.800-5 0-9z" fill="${shade(c, -0.72)}"/>`}<path d="M18 34a36 36 0 0 1 30-20l4 0a34 34 0 0 0-32 26z" fill="#fff" opacity="0.4"/></svg>`;
   return el;
 }
 
@@ -237,7 +237,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
         h(
           'div',
           { class: 'cvpay', style: `animation-delay:${T + 0.3}s` },
-          cash,
+          res.total ? cash : null,
           xp ? h('span', null, `+${xp} XP`) : null,
           res.lines
             .filter(([l]) => /^(FIRST|TODAY|BEAT|BOUNTY)/.test(l))

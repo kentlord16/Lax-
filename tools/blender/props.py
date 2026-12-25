@@ -556,6 +556,18 @@ def woofer():
     objs.append(cyl((0.0, 0, 0), (0.05, 0, 0), 0.15, DARK, 12))
     return objs
 
+def bottle():
+    """A squeeze bottle for the top of the cage: soft body pinched at the grip, a band in the team's colour, screw cap, pull spout.
+    Stands on its foot at the origin, a foot tall."""
+    n = 18
+    body = [(0.0, 0.012), (0.10, 0.0), (0.148, 0.012), (0.166, 0.045), (0.168, 0.33), (0.158, 0.37), (0.138, 0.405), (0.132, 0.44),
+            (0.138, 0.475), (0.158, 0.51), (0.168, 0.55), (0.166, 0.62), (0.148, 0.68), (0.118, 0.715), (0.112, 0.72)]
+    cap = [(0.112, 0.712), (0.136, 0.716), (0.140, 0.73), (0.140, 0.80), (0.130, 0.818), (0.085, 0.845), (0.058, 0.852)]
+    spout = [(0.052, 0.848), (0.046, 0.90), (0.046, 0.93), (0.062, 0.945), (0.062, 0.985), (0.048, 1.0), (0.0, 1.0)]
+    band = [(0.1695, 0.095), (0.1725, 0.10), (0.1725, 0.285), (0.1695, 0.29)]
+    return [lathe(body, WHITE, n), lathe(band, TEAM, n), lathe(cap, TEAM, n), lathe(spout, TRIM, 12)]
+
+
 def export(objs):
     """Evaluated (modifiers applied), triangulated, flat list in the game's vertex layout: rigid bone 0."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -585,4 +597,4 @@ def export(objs):
         bm.free()
     return verts, idx
 
-ALL = ('bench', 'stool', 'crate', 'table', 'lamp', 'goal', 'bleach', 'sclock', 'glight', 'cup', 'spool', 'barrel', 'speaker', 'woofer')
+ALL = ('bench', 'stool', 'crate', 'table', 'lamp', 'goal', 'bleach', 'sclock', 'glight', 'cup', 'spool', 'barrel', 'speaker', 'woofer', 'bottle')

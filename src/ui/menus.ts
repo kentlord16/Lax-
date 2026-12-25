@@ -7,6 +7,7 @@ import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
 import { dareModal, rapidLine, rapidScreen } from './rapid';
+import { barrageDareModal, barrageLine } from './barrage';
 import { passScreen, passStrip } from './pass';
 import { bannerSlot, readyAds } from '../ads';
 import { blown } from '../fit';
@@ -17,9 +18,10 @@ import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import type { RapidDare } from '../rapid';
+import type { BarrageDare } from '../barrage';
 import type { Place } from '../links';
 import { DIVS, MATCHDAY, beltOf, betOdds, dayKey, daysLeft, myPlayoff, titles } from '../league';
-import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, takeRapidDare, claimDaily, dailyOpen, goTo, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, cut, h, ico, modal, mount, picker, roll, root, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, play, startDemo } from './game';
@@ -54,7 +56,7 @@ export function titleScreen() {
     'title',
     h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare ? `TAP TO TAKE ${(challenge || rapidDare)!.n}'S CHALLENGE` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}'S CHALLENGE` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
   );
   let city: City | null = null;
   let gone = false;
@@ -117,14 +119,17 @@ export function arrived() {
 
 let pendingCh: Challenge | null = null;
 let pendingRf: RapidDare | null = null;
+let pendingBg: BarrageDare | null = null;
 
 /** Show a challenge that came in on the link, once. */
 function showChallenge() {
   const c = pendingCh;
   const d = pendingRf;
-  pendingCh = pendingRf = null;
+  const b = pendingBg;
+  pendingCh = pendingRf = pendingBg = null;
   if (c) challengeModal(c);
   else if (d) dareModal(d);
+  else if (b) barrageDareModal(b);
 }
 
 export function allTeams(): TeamDef[] {
@@ -143,7 +148,8 @@ export function mainMenu(floor?: Arena) {
   // a friend's "beat my score" link: that goes in front of them once this is up. One that's to a way to play goes straight there
   pendingCh = takeChallenge();
   pendingRf = takeRapidDare();
-  const to = !pendingCh && !pendingRf && takeGo();
+  pendingBg = takeBarrageDare();
+  const to = !pendingCh && !pendingRf && !pendingBg && takeGo();
   if (to) return follow(to);
   const best = heroStage(floor);
   postBoards();
@@ -164,19 +170,20 @@ export function mainMenu(floor?: Arena) {
   const has = (id: OpenId) => isOpen(save.modes, id);
   /** Everything that's open, and the one that's next. `just` has only now arrived. */
   const fill = (just?: OpenId) => {
-    const T: [string, number, () => HTMLElement][] = [
-      ['stays', 1.28, () => tile('stays', 'WINNER STAYS', runLine(), () => sting(runScreen), dailyOpen() && save.run ? 'DAILY' : '')],
-      ['league', 0.95, leagueBtn],
-      ['circuit', 0.98, () => tile('circuit', 'CIRCUIT', circuitLine()[0], () => visit('circuit'), circuitLine()[1])],
-      ['rapid', 1.12, () => tile('rapid', 'RAPID FIRE', rapidLine(), () => visit('rapid'), rapidToday().played ? '' : 'TODAY')],
-      ['clutch', 0.95, clutchBtn],
-      ['cup', 0.82, () => tile('cup', 'CUP', cupLine(), () => visit('cup'), save.cup && myTie(save.cup) ? 'YOUR TIE' : '')],
-      ['online', 0.95, onlineBtn],
-      ['crew', 1.02, crewBtn],
+    const T: [string, () => HTMLElement][] = [
+      ['stays', () => tile('stays', 'WINNER STAYS', runLine(), () => sting(runScreen), dailyOpen() && save.run ? 'DAILY' : '')],
+      ['league', leagueBtn],
+      ['circuit', () => tile('circuit', 'CIRCUIT', circuitLine()[0], () => visit('circuit'), circuitLine()[1])],
+      ['rapid', () => tile('rapid', 'RAPID FIRE', rapidLine(), () => visit('rapid'), rapidToday().played ? '' : 'TODAY')],
+      ['barrage', () => tile('barrage', 'BARRAGE', barrageLine(), () => visit('barrage'), barrageToday().played ? '' : 'TODAY')],
+      ['clutch', clutchBtn],
+      ['cup', () => tile('cup', 'CUP', cupLine(), () => visit('cup'), save.cup && myTie(save.cup) ? 'YOUR TIE' : '')],
+      ['online', onlineBtn],
+      ['crew', crewBtn],
     ];
     const gated = (id: string) => OPENS.some((o) => o.id === id);
     const on = T.filter(([id]) => !gated(id) || has(id as OpenId));
-    const els = on.map(([id, , f]) => {
+    const els = on.map(([id, f]) => {
       const e = f();
       if (id === just) e.classList.add('just');
       if (gated(id) && unseen(save.modes, id as OpenId)) {
@@ -187,13 +194,10 @@ export function mainMenu(floor?: Arena) {
       }
       return e;
     });
-    const w = on.map(([, k]) => k);
     const nx = nextOpen(save.modes, st.games);
-    if (nx) {
-      els.push(shutTile(nx.o, nx.left));
-      w.push(1.1);
-    }
-    row.style.gridTemplateColumns = w.map((k) => `minmax(0, ${k}fr)`).join(' ');
+    if (nx) els.push(shutTile(nx.o, nx.left));
+    // (each as wide as its name wants, and what's left shared out between them. A lot of them, and the pictures go behind)
+    row.classList.toggle('many', els.length > 8);
     row.replaceChildren(...els);
     pass.replaceChildren(...(has('pass') ? [passStrip(() => visit('pass'))] : []));
     party.replaceChildren(...(has('party') ? [partyCard(() => visit('party'))] : []));
@@ -280,7 +284,7 @@ export function mainMenu(floor?: Arena) {
     row,
   );
   mount(el);
-  if (pendingCh || pendingRf) {
+  if (pendingCh || pendingRf || pendingBg) {
     // came in on a friend's challenge: that first, the daily card can wait for the next trip here
     if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
     return showChallenge();

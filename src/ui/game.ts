@@ -282,6 +282,33 @@ export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef,
   return m;
 }
 
+/** BARRAGE on the main canvas: you in net, and all of them having a go. */
+export function barrageStage(barrage: NonNullable<MatchOpts['barrage']>, foe: TeamDef, arena: Arena, onPause: () => void, onEnd: (r: MatchResult) => void): Match {
+  stopMatch();
+  mount(null);
+  const cfg = cfgForDifficulty(1, 60, true);
+  cfg.house = { keeper: 0.9 };
+  const m = new Match({
+    canvas,
+    teams: [save.crew, foe],
+    arena,
+    cfg,
+    mode: 'local',
+    audio,
+    replays: false,
+    fights: false,
+    ...mine(),
+    barrage,
+    onPause,
+    onEnd,
+  });
+  cur = m;
+  isDemo = false;
+  if (import.meta.env.DEV) (window as any).__m = m;
+  m.start();
+  return m;
+}
+
 /** CPU v CPU behind the menus. */
 export function startDemo() {
   if (cur && isDemo) return;

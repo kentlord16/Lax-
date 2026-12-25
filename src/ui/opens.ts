@@ -3,6 +3,7 @@ import { LOOK_PAY, type Open, type OpenId, dueOpen, nextOpen } from '../opens';
 import { TEAMS, capOf } from '../data/teams';
 import { audio } from '../game/audio';
 import { lookedIn, openNow, save } from '../store';
+import { barrageScreen } from './barrage';
 import { circuitScreen } from './citymap';
 import { clutchScreen } from './clutch';
 import { cupScreen } from './cup';
@@ -19,6 +20,7 @@ const GO: Record<OpenId, () => void> = {
   circuit: () => sting(() => circuitScreen(), '#2f7dff'),
   rapid: () => sting(rapidScreen, '#ff4a3a'),
   pass: () => passScreen(mainMenu),
+  barrage: () => sting(barrageScreen, '#9be82b'),
   league: () => leagueScreen(),
   ring: () => sting(ringerScreen, '#38d6ff'),
   clutch: () => clutchScreen(),

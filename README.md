@@ -14,6 +14,9 @@ loud, and a little mean.
   everyone the same crews and perks, one go a day
 - **Rapid Fire**: sixty seconds, one chance after another. Goals on the trot are worth up to five times as much.
   Today's sixty is the same for everybody, and a link sends a friend the one you've just played
+- **Barrage**: you're in net, looking out from behind the cage, and all of them are shooting. One thumb: be on the ring when it
+  closes. Three bottles on the crossbar, and every one that gets by you knocks one off. It gets later with every wave, sundown to
+  sunrise, and your goalie gets better for it. Today's shots are the same for everybody, and a friend can have yours
 - **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block
   and one of their men with you; three stars to win on every block, a cut of the takings every day, and a crew
   that wants theirs back every night
@@ -167,12 +170,12 @@ src/game/     presentation: WebGL and canvas renderers, effects, synth audio, in
 src/ui/       menus (plain DOM), one screen a file
 src/data/     the ten crews, what they text you, looks, gear, celebrations, stickers
 src/store.ts  save data and everything that pays
-src/*.ts      the rules of each mode, pure and tested: run, rapid, turf (the Circuit), ringer, party, league, cup, clutch, pass,
+src/*.ts      the rules of each mode, pure and tested: run, rapid, barrage, turf (the Circuit), ringer, party, league, cup, clutch, pass,
               drop, bag, level, career, grade, dares, trophies, moves (the Playbook), coach, school, weather, talk, opens...
 src/ads.ts    ad placements (see ADS.md)
 tools/blender/  the Blender scripts that make everything in public/models
 server/       online lobby + relay (Node, ws)
-scripts/      balance tools (CPU v CPU stats, scripted-human v CPU, runs, rapid fire), store screenshots, the store film, the phone
+scripts/      balance tools (CPU v CPU stats, scripted-human v CPU, runs, rapid fire, barrage), store screenshots, the store film, the phone
               projects (phone.mjs)
 store/        App Store icon and screenshots (see STORE.md)
 ```

@@ -3,7 +3,7 @@ import { NEWS, type NewsItem } from '../data/news';
 import { audio } from '../game/audio';
 import { type OpenId, isOpen } from '../opens';
 import { persist, save } from '../store';
-import { h, ico, modal, sting } from './dom';
+import { h, ico, modal, root, sting } from './dom';
 import { ARENAS } from '../game/arenas';
 import { arenaUnlocked, mainMenu } from './menus';
 import { playSetup } from './quick';
@@ -21,6 +21,7 @@ const GO: Record<NewsItem['go'], () => void> = {
   league: () => visit('league'),
   ring: () => visit('ring'),
   stays: () => sting(runScreen, '#ff5ab4'),
+  barrage: () => visit('barrage'),
   quick: () => playSetup(roughest(ARENAS.filter(arenaUnlocked)) || undefined),
 };
 
@@ -45,7 +46,7 @@ export function newsCard(back: () => void = () => {}) {
         'div',
         { class: 'sxnews' },
         // (nothing about anything they can't get at yet)
-        NEWS.items.filter((n) => !['league', 'rapid', 'ring'].includes(n.go) || isOpen(save.modes, n.go as OpenId)).map((n) => {
+        NEWS.items.filter((n) => !['league', 'rapid', 'ring', 'barrage'].includes(n.go) || isOpen(save.modes, n.go as OpenId)).map((n) => {
           const b = h('button', {
             onclick: () => {
               audio.play('confirm');
@@ -60,4 +61,6 @@ export function newsCard(back: () => void = () => {}) {
     ],
     [['GOT IT', () => (close(), back()), 'pri']],
   );
+  // (one row of them, however many there are)
+  root.lastElementChild?.querySelector('.modal')?.classList.add('newsy');
 }

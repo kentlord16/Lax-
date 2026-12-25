@@ -784,6 +784,52 @@ const PICS: Record<string, Pic> = {
       sparks(g, r, 208, 38, 12, 34, '#ffe27a');
     },
   },
+  'm:barrage': {
+    act: ACTS.save, who: 'gk', c: ['#a6ee3a', '#0f3d10'],
+    back: (g, r) => {
+      glow(g, 125, 84, 96, '#f2ffd0', 0.5);
+      for (const [x, y, q, a] of [[212, 86, 12, 2.86], [42, 104, 9, 0.36], [186, 60, 6, 2.5]] as const) {
+        streaks2(g, x, y, q * 6.4, q * 1.9, a + Math.PI, ['rgba(255,255,255,0.4)', 'rgba(255,255,240,0.95)']);
+        ball(g, x, y, q);
+      }
+      sparks(g, r, 208, 86, 10, 30, '#fbffd8');
+    },
+    front: (g) => {
+      // what you see from where you're looking: the back of the cage, him the other side of it, three bottles on top
+      g.strokeStyle = 'rgba(255,255,255,0.34)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      for (let i = -9; i < 22; i++) {
+        g.moveTo(i * 17, 40);
+        g.lineTo(i * 17 + 128, 168);
+        g.moveTo(i * 17, 40);
+        g.lineTo(i * 17 - 128, 168);
+      }
+      g.stroke();
+      g.lineCap = 'round';
+      for (const [w, c] of [[13, '#6d1009'], [9, '#ff4a34']] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = c;
+        g.beginPath();
+        g.moveTo(14, 170);
+        g.lineTo(26, 39);
+        g.lineTo(224, 39);
+        g.lineTo(236, 170);
+        g.stroke();
+      }
+      for (const x of [52, 190, 211]) {
+        g.save();
+        g.translate(x, 34);
+        g.fillStyle = '#f6ffe2';
+        g.fill(new Path2D('M-6 0H6Q7 -7 5 -11 7 -15 6 -20H-6Q-7 -15 -5 -11 -7 -7 -6 0z'));
+        g.fillStyle = '#1b4a12';
+        g.fillRect(-6, -8, 12, 5);
+        g.fillRect(-5.5, -24, 11, 5);
+        g.fillRect(-2, -29, 4, 5);
+        g.restore();
+      }
+    },
+  },
   'm:pass': {
     act: { ...ACTS.celly, to: [-0.36, 0] }, who: 'sht', c: ['#ffd84a', '#6b3a00'],
     back: (g, r) => {

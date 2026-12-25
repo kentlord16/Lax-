@@ -11,7 +11,7 @@ breaking the feel.
   It talks to the presentation layer only through `s.ev` (events emitted each `step`). Keep it that way:
   the online guest renders from snapshots and never runs the sim, and the balance tools run it headless.
   The same seed and the same thumbs always give the same game.
-- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `turf`, `ringer`, `weather`, `talk`...): numbers
+- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `barrage`, `turf`, `ringer`, `weather`, `talk`...): numbers
   in, an answer out, and a test beside it. `src/store.ts` is the only thing that writes the save; `src/ui/` draws.
 - **Team 0 attacks +x, team 1 attacks -x.** Player ids 0-5 are team 0, 6-11 team 1; index 5 / 11 are goalies.
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
@@ -38,6 +38,7 @@ npx vite-node scripts/bot.ts 6                  # a scripted "human" v CPU at ea
 npx vite-node scripts/runbot.ts 200 1 smart     # WINNER STAYS: does drafting beat not drafting?
 npx vite-node scripts/clutchbot.ts              # CLUTCH MOMENTS: how often each is won
 npx vite-node scripts/rapidbot.ts               # RAPID FIRE: points for thumbs of different skill
+npx vite-node scripts/barragebot.ts 24 0,0.5,1  # BARRAGE: how far pairs of eyes of different skill get, and what beats them
 node scripts/store-shots.cjs <id> <dir>         # one store picture (needs `npm run dev` running)
 node scripts/trailer.cjs shoot all film         # the store film, a frame at a time, then `... cut film film.mp4`
 node scripts/store-badges.cjs <dir>             # the stickers as Game Center pictures, and a list of them
@@ -58,7 +59,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | The rules, the men, the ball | `src/sim/sim.ts` (step, shots, hits, whistles), `ai.ts` (CPU brains), `spacing.ts` (who fills which spot, cuts, picks), `air.ts` (dives and the goalie's read), `traits.ts`, `mods.ts` (every number a perk or a rule can bend), `util.ts` (`shotProb`, `shotWorth`), `heart.ts` (digging in when they're well behind), `types.ts` (all the constants and `Cfg`) |
 | Running a game | `src/game/match.ts`: the loop, input, camera choice, and `events()`, which turns `s.ev` into sound, effects and words |
 | Picture | `gl3.ts` (WebGL: shaders, shadows, post), `scene3d.ts` (the floor, `figure()` = how a man's posed), `stance.ts` (shots, passes, stances as keyframes), `crew3.ts` (men on the GPU), `crowd3.ts`, `motes3.ts` (everything in the air), `sky3.ts` (snow tracks, lightning, litter), `light.ts` (a rig per arena), `setdress.ts` + `setart.ts` (what stands and what's painted round each floor), `render.ts` (HUD, 2D fallback, portraits) |
-| Close-ups | `cine.ts` (replay cameras), `clip.ts` + `theatre.ts` + `clipart.ts` + `rec.ts` + `mp4.ts` (a goal kept, cut and turned into a video file), `brawl.ts` + `fight.ts` (scraps), `cupshow.ts`, `bagshow.ts`, `partyfx.ts`, `gearfx.ts`, `rapidhud.ts` |
+| Close-ups | `cine.ts` (replay cameras), `clip.ts` + `theatre.ts` + `clipart.ts` + `rec.ts` + `mp4.ts` (a goal kept, cut and turned into a video file), `brawl.ts` + `fight.ts` (scraps), `cupshow.ts`, `bagshow.ts`, `partyfx.ts`, `gearfx.ts`, `rapidhud.ts`, `netfront.ts` + `barragehud.ts` (looking out through the net; `netflat.ts` is that with no 3D), `plates.ts` (what those two have in common) |
 | Menus | `src/ui/`: plain DOM through the helpers in `dom.ts`. `game.ts` starts and ends games and owns the hero stage; `menus.ts` is title and home; the rest are one screen a file, and each says what it is in its first line |
 | Data | `src/data/`: `teams.ts`, `looks.ts` (heads), `gear.ts`, `cellys.ts`, `stickers.ts`, `news.ts` |
 
@@ -193,6 +194,13 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **Rapid Fire**: `src/rapid.ts` lays out sixty seconds of chances from a seed and keeps the score; `cfg.rapid` lets it tell men what to
   do for a moment. Camera mode 7. Today's sixty is the same for everybody; `?rf=` is a friend's. With `open` there's no clock and
   nothing to win: that's shooting around (`ui/wait.ts`), what you do while somebody's being found for you online.
+- **Barrage**: `src/barrage.ts` is all of it: `waveOf(n, seed)` lays out a wave (what each `Shot` is, who from, when its ring comes up
+  and when it's there), and `Barrage.step` moves the men, the stick and the balls and says what happened in `Note`s. None of the
+  sim's rules run (`Match` calls it instead of `step`); it writes the men's places into the state so that the camera and the crowd
+  don't know the difference. Camera mode 8, `game/netfront.ts` is the view through the cage with the bottles and what they do,
+  `game/barragehud.ts` the rings and the points. The thumb is `Controls.hand()`: a drag from anywhere, a finger on the ring itself,
+  a mouse, keys or a pad. The first two shots of anybody's first go wait for him (`learn`). The goalie gets XP for it (`practice`).
+  Today's is the same for everybody; `?bg=` is a friend's.
 - **The Circuit**: `src/turf.ts` (ten blocks, three stars each, takings, the nightly raid) on the city map (`ui/citymap.ts`, `game/city3.ts`).
   Beat a crew for the first time and you pick one of theirs (`ui/poach.ts`).
 - **Just You** (`cfg.one` = his slot): you run your captain and nobody else; the CPU has the other four and feeds him when he's open
@@ -226,7 +234,7 @@ thing worth doing is playing ten games on a real device and adjusting.
 ## The stage behind the menus
 
 - `MatchOpts.hero` makes a demo `Match` a still life. Home is `heroStage()`, results `heroOn(..., 'win' | 'loss')`; `soloStage`,
-  `duoStage`, `cupStage`, `lessonStage`, `partyStage`, `momentStage` and `rapidStage` (all in ui/game.ts) are the others. A screen on
+  `duoStage`, `cupStage`, `lessonStage`, `partyStage`, `momentStage`, `rapidStage` and `barrageStage` (all in ui/game.ts) are the others. A screen on
   top of one uses `scr('live ...')`.
 - `play(spec)` is versus card then game; `begin(spec)` goes straight in; `postGame` is the results. `play(spec, true)` shortens the card.
 - Native `el.replaceChildren(null)` prints the word null: filter first.
@@ -324,7 +332,7 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
   only ever sees floor directions. Shot aim: `Input.ay / az` from the aim pad (`Controls.aim()`, thumb slid on SHOOT);
   the spot starts on the open side (`Match.aimCur`) and the thumb moves it from there. HUD: `Renderer.shotUI`.
 - Camera modes (from `Match.render`, numbers in `Scene3.follow`): 0 attack, 1 defend, 2 replay (`cine.ts`), 3 goal (swings round the
-  scorer until the replay at +2.4 s), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire. `scene.camOverride` puts the
+  scorer until the replay at +2.4 s), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire, 8 Barrage (from behind your own cage). `scene.camOverride` puts the
   lens where you like.
 - Screen discipline: big banners (`banners`) are compact slanted plates and hide the small pop-ups while up; controls fade to 30%
   while play is dead, the HUD and minimap hide during replays, the player name hides outside open play and while charging, and

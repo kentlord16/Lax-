@@ -16,6 +16,8 @@ import { Fall, Motes, glow } from './motes3';
 import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, splat, tubeMan } from './partyfx';
 import { paintBall } from './gearfx';
 import { BAG_LOOK, BagShow } from './bagshow';
+import { NetFront, plainBottle } from './netfront';
+import { ME, PLANE } from '../barrage';
 import { BELT_GRIP, BELT_K, BELT_MAT, CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, beltCols, cupCols, getBelt, peekBelt, prizeLook } from './cupshow';
 import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T, Stance, cradle, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, robbed, shield, soft, swat, uplift, windUp } from './stance';
 import type { Kit, RP, RView } from './render';
@@ -1494,6 +1496,10 @@ export class Scene3 {
   demo = false;
   private drift = 0;
   camOverride: { e: V3; c: V3 } | null = null;
+  /** BARRAGE: what's going on in front of the net. */
+  front: NetFront | null = null;
+  /** Which side of him his hands are on, eased, so he doesn't swap over in one frame. */
+  private tendS = 1;
   /** The shot a replay or a clip wants, instead of the cameras below; and how wide the lens is when it's one of ours
    *  (0 as usual). */
   cine: View | null = null;
@@ -1578,6 +1584,11 @@ export class Scene3 {
       const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.12));
       e = [x - 47 * zf, 27 * zf, ty * 0.62];
       c = [x + 10, 0, ty * 0.74];
+    } else if (mode === 8 && this.front) {
+      // BARRAGE: in behind your own cage, the whole mouth of it on the glass
+      e = this.front.view.e;
+      c = this.front.view.c;
+      snap = true;
     } else if (mode === 4) {
       // face-off: down low behind the draw
       e = [-36, 25, -24];
@@ -1660,7 +1671,7 @@ export class Scene3 {
     }
     const sh = fx.shake * fx.shake * 0.7 * CALM.shake;
     const ey: V3 = [this.eye[0] + (Math.random() - 0.5) * sh, this.eye[1] + (Math.random() - 0.5) * sh, this.eye[2] + (Math.random() - 0.5) * sh];
-    this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (replay ? FOV * 0.92 : FOV);
+    this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (mode === 8 && this.front && !this.camOverride ? this.front.view.lens : replay ? FOV * 0.92 : FOV);
     const proj = perspective(this.fov, this.W / this.H, 2, 3000);
     // a screen with something down one side of it: the middle of the picture goes in the middle of what's left
     const [ox, oy] = this.off;
@@ -2047,6 +2058,8 @@ export class Scene3 {
 
   /** Where the head of a player's stick is, for the held ball. */
   private pocket: V3[] = [];
+  /** The same, for anybody who needs to know where one's about to come from. */
+  headOf = (id: number): V3 | undefined => this.pocket[id];
 
   private figure(g: Geo, p: RP, v: RView, dt: number, alpha = 1) {
     const gl3 = this.gl;
@@ -2060,7 +2073,8 @@ export class Scene3 {
     const hs = (H?.size?.[p.team] ?? 1) * (p.gk ? H?.keeper ?? 1 : 1);
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1) * hs;
     this.headK = H?.head ?? 1;
-    const has = v.ball.owner === p.id && v.ball.mode === BM.HELD;
+    const has = (v.ball.owner === p.id && v.ball.mode === BM.HELD) || !!this.front?.armed[p.id];
+    const tend = p.id === ME ? this.front : null;
     const sp = Math.hypot(p.vx, p.vy);
     // laid out across a shooting lane: on his side on the floor, sliding, stick stretched past his head
     const lay = p.st === PS.HIT && p.lay;
@@ -2157,7 +2171,21 @@ export class Scene3 {
     const prize = this.strap ? peekBelt()?.prop_beltup : this.mdl?.m.prop_cup;
     const lift = this.hoist === p.id && s.phase === PH.FINAL && !down && !!prize;
     const grip = lift && this.strap ? BELT_GRIP : 1.35;
-    if (lift) {
+    if (tend) {
+      // BARRAGE: after wherever the thumb's put his stick (the stick itself is seen to further down)
+      const cl = (q: number) => Math.max(0, Math.min(1, q));
+      const sd = (tend.y - p.y) / S;
+      const lo = cl((2.1 - tend.z) / 1.3);
+      const hi = cl((tend.z - 3) / 1.4);
+      const w = cl(Math.abs(sd) / 1.7);
+      saveSide = Math.sign(sd || 1) * Math.max(0.001, w * 0.85);
+      kn = 0.82 * lo;
+      crouch = 0.46 - 0.3 * hi;
+      lean = 0.4 + 0.16 * lo - 0.22 * hi;
+      tw = -0.32 * Math.max(-1, Math.min(1, sd / 1.4));
+      moving = false;
+      quick = true;
+    } else if (lift) {
       // held to his chest till it goes up, a dip of the knees first, then pumping it
       const u = this.up;
       const pump = Math.abs(Math.sin(v.t * 3.2)) * Math.max(0, u * 4 - 3);
@@ -2799,10 +2827,29 @@ export class Scene3 {
       head[1] = neck[1] + hy * Math.cos(a) + hx * Math.sin(a);
     }
     // stick, then the arms out to it
-    const b0 = P.b.slice() as V3;
+    let b0 = P.b.slice() as V3;
     b0[1] += hipY - 3.05 + crouch * 0.4;
-    const dn = P.d;
-    {
+    let dn = P.d;
+    // how far up it he's got hold of it
+    let choke = 0;
+    if (tend) {
+      // the head of it goes exactly where it's been put, a bit out in front of him, and his hands go wherever that leaves them
+      const near = Math.max(0, 1 - Math.abs(tend.y - p.y) / 1.9);
+      const dx = (PLANE + 0.25 + 0.95 * near - p.x - off[0]) / S;
+      const dy = (tend.z - off[1]) / S;
+      const dz = (tend.y - p.y - off[2]) / S;
+      const x = dx * cf + dz * sf;
+      const z0 = dz * cf - dx * sf;
+      const y0 = dy * ct - x * st;
+      const T: V3 = [x * ct + dy * st, y0 * cr + z0 * sr, z0 * cr - y0 * sr];
+      this.tendS += ((Math.abs(T[2]) < 0.4 ? h : Math.sign(T[2])) - this.tendS) * (1 - Math.exp(-dt * 13));
+      const home: V3 = [lean * 0.8 + 1.12, C[1] - 0.8, -0.62 * this.tendS];
+      const q = sub(T, home);
+      const l = Math.max(2.15, Math.min(4.08, len(q)));
+      dn = P.d = norm(len(q) > 0.05 ? q : [0.3, -1, 0]);
+      b0 = sub(T, sc(dn, l));
+      choke = 4.08 - l;
+    } else {
       // gloves ride on the outside of the jersey: if either would sink into his front, push the stick out
       const fw: V3 = [Math.cos(tw), 0, -Math.sin(tw)];
       const fat = Math.max(0, heft) * 0.13;
@@ -2822,7 +2869,7 @@ export class Scene3 {
       b0[2] += fw[2] * out;
     }
     const top = add(b0, sc(dn, grip));
-    const hb = add(b0, sc(dn, p.gk ? 3.3 : 2.95));
+    const hb = add(b0, sc(dn, (p.gk ? 3.3 : 2.95) - choke));
     const hl = p.gk ? 1.3 : 1.0;
     const flat = norm(cross(dn, [dn[1], -dn[0], 0.3]));
     // open face turned toward the player's front
@@ -2852,7 +2899,7 @@ export class Scene3 {
       hipY, C, side, neck, head, hy: P.hy, legs, toes, hips,
       waist: [0, hipY + 0.12, shift],
       arms: h > 0 ? [lower, upper] : [upper, lower],
-      st: lift ? null : { o: hb, Y: dn, X: Xf, Z: Zf, butt: sub(b0, sc(dn, 0.55)) },
+      st: lift ? null : { o: hb, Y: dn, X: Xf, Z: Zf, butt: sub(b0, sc(dn, 0.55 + choke)) },
     };
     const O: V3 = [p.x + off[0], off[1], p.y + off[2]];
     if (lift) {
@@ -2934,7 +2981,7 @@ export class Scene3 {
       if (pr[2] > 0 && pr[0] > -this.H * 0.2 - pr[2] * 9 && pr[0] < this.W + pr[2] * 9 && pr[1] > -pr[2] * 9 && pr[1] < this.H + pr[2] * 12) {
         const tall = (pr[2] * 7.6) / this.H;
         const lv = tall > (gl3.q > 1 ? 0.3 : 0.42) ? 2 : tall > (gl3.q > 0 ? 0.1 : 0.16) ? 1 : 0;
-        this.wear(cr3, p.id, p.gk, lv, def.look, !lift, alpha < 0.97);
+        this.wear(cr3, p.id, p.gk, lv, def.look, !lift, alpha < 0.97, true, !!tend);
       }
     } else {
       const v0 = g.nv;
@@ -3190,12 +3237,12 @@ export class Scene3 {
   }
 
   /** Put his meshes on the list: body, stick, his head and whatever's on it. */
-  private wear(c: Crew, row: number, gk: boolean, lv: number, L: Look, stick: boolean, fade = false, throws = true) {
+  private wear(c: Crew, row: number, gk: boolean, lv: number, L: Look, stick: boolean, fade = false, throws = true, solid = false) {
     const k = gk ? 'gk' : 'sk';
     const H = headgear(L, gk);
     const near = lv ? 1 : 0;
     c.put(`${k}_body${lv}`, row, fade);
-    if (stick) c.put(`stick_${k}${near}`, row, fade);
+    if (stick) c.put(`stick_${k}${near}`, row, fade && !solid);
     if (H.lid) c.put(`${k}_lid${lv}`, row, fade);
     // (behind a cage the lightest face will do till he's right up close)
     if (lv || !H.lid) c.put(H.face + (H.lid && lv < 2 ? 0 : lv), row, fade);
@@ -3763,6 +3810,8 @@ export class Scene3 {
       // nothing can touch him: you can see it in him
       const q0 = v.replay ? null : v.s.P[p.id];
       if (q0 && q0.gho > 0.08 && q0.st !== PS.DODGE && !p.gk) want = Math.min(want, 0.46 + 0.12 * Math.sin(v.t * 11 + p.id));
+      // BARRAGE: you're looking over his shoulder, and he's not to be in the way of what's coming at him
+      if (this.front && p.id === ME) want = this.front.R.over ? 1 : 0.52;
       const a = (this.ghA[p.id] ??= 1);
       this.ghA[p.id] = a + (want - a) * Math.min(1, dt * (want ? 8 : 16));
       const al = this.ghA[p.id];
@@ -3779,7 +3828,19 @@ export class Scene3 {
     // from the stands the ball is drawn oversized so you never lose it; down at floor level it's its real size
     const bs = Math.max(0.27, Math.min(0.5, 0.62 - (this.project(b.x, b.y, b.z, this.prj)[2] / this.H) * 5.5));
     const hB = v.s.cfg?.house;
-    if (b.mode !== BM.HELD && hB && (hB.fuse || (hB.ball ?? 1) > 1.5)) {
+    const fr = this.front;
+    if (fr) {
+      fr.balls(g, v.t);
+      if (fr.held) g.ball(this.pocket[ME], 0.28, fr.held > 1 ? rgba(GOLD) : rgba('#fbfbf6'), 14, 9, UNLIT);
+      const m = this.mdl?.m.prop_bottle;
+      // (the light's behind them, and they're the thing to keep an eye on: they get more than their share of it)
+      const c1: RGBA = [1.12, 1.62, 0.1, 1];
+      const cols: RGBA[] = [c1, c1, c1, [1.3, 1.36, 1.3, 1], [0.12, 0.14, 0.16, 1], c1, c1];
+      for (const [o, X, Y, Z] of fr.stood()) {
+        if (m) this.rigid(g, m, [0, 0, 0], X, Y, Z, (l) => l, 1, o, cols);
+        else plainBottle(g, o, X, Y, c1);
+      }
+    } else if (b.mode !== BM.HELD && hB && (hB.fuse || (hB.ball ?? 1) > 1.5)) {
       // rolled by how far it's actually moved, so it turns the right way in replays too
       const w = this.ballWas;
       const dx = b.x - w[0];
@@ -3805,7 +3866,18 @@ export class Scene3 {
     {
       // straight-down shadow under a ball in the air: reads height on lobs and bounces
       const bb = v.ball;
-      if (bb.mode !== BM.HELD && bb.z > 0.5) {
+      if (fr) {
+        for (const q of fr.fly) this.blob(r, q.at[0], q.at[2], 0.8 + Math.min(1, q.at[1] / 14) * 0.5, 0.5 * (1 - Math.min(1, q.at[1] / 14) * 0.6));
+        // and whoever's next
+        for (const q of fr.R.rings) {
+          if (q.from) continue;
+          const m = v.P[q.by];
+          const k = Math.max(0, Math.min(1, (q.rel - fr.R.t) / Math.max(0.1, q.rel - q.tell)));
+          const c = q.hot ? '#ff3a1e' : q.gold ? GOLD : '#ffffff';
+          this.pool(r, m.x, m.y, 5.5, rgba(c, 0.3 * (1 - k)));
+          this.ring(r, m.x, m.y, 2.3 + k * 4, 2.75 + k * 4, rgba(c, 0.95 * (1 - k * 0.6)));
+        }
+      } else if (bb.mode !== BM.HELD && bb.z > 0.5) {
         const hz = Math.min(1, bb.z / 14);
         this.blob(r, bb.x, bb.y, 0.95 + hz * 0.5, 0.5 * (1 - hz * 0.6));
       }
@@ -4343,7 +4415,8 @@ export class Scene3 {
         }
       }
 
-    this.tail(M, v);
+    if (this.front) this.front.trails(M, v.t, this.kits[1].c1);
+    else this.tail(M, v);
     for (const p of v.P) {
       const a = this.arcs[p.id];
       if (!a || a.length < 3 || p.st === PS.BOX) continue;

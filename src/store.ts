@@ -24,6 +24,7 @@ import type { RateSave } from './rate';
 import type { MatchResult } from './game/match';
 import { MOVES } from './moves';
 import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from './rapid';
+import { Barrage, BarrageDare, BarrageSave, DARE_PAY as KEPT_PAY, STEPS as KEPT, bankBarrage, noBarrage, practice } from './barrage';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
@@ -133,6 +134,8 @@ export interface Save {
   clutch?: Record<string, number>;
   /** RAPID FIRE: the best of it. */
   rapid?: RapidSave;
+  /** BARRAGE: the same, in net. */
+  barrage?: BarrageSave;
   /** The Playbook: every move you've pulled off in there, and when. And the last one the coach sent you off to look at. */
   moves?: Record<string, number>;
   note?: string;
@@ -400,6 +403,8 @@ interface BountyDef {
   sum: boolean; // accumulates across games, otherwise needs it in one game
   /** What a go at RAPID FIRE's worth towards it (then nothing else counts). */
   rf?: (r: Rapid) => number;
+  /** The same for BARRAGE. */
+  bg?: (r: Barrage) => number;
 }
 
 const BOUNTY_POOL: BountyDef[] = [
@@ -417,6 +422,8 @@ const BOUNTY_POOL: BountyDef[] = [
   { id: 'rob', text: (n) => `Read ${n} shooters on your goalie`, goals: [4, 7], reward: 110, val: (r) => r.x?.read || 0, sum: true },
   { id: 'rfs', text: (n) => `Put up ${n.toLocaleString('en-US')} in Rapid Fire`, goals: [2000, 4000], reward: 120, val: () => 0, sum: false, rf: (q) => q.score },
   { id: 'rfg', text: (n) => `Bury ${n} in Rapid Fire`, goals: [20, 35], reward: 110, val: () => 0, sum: true, rf: (q) => q.goals - (q.paid?.goals || 0) },
+  { id: 'bgs', text: (n) => `Put up ${n.toLocaleString('en-US')} in Barrage`, goals: [4000, 12000], reward: 120, val: () => 0, sum: false, bg: (q) => q.score },
+  { id: 'bgv', text: (n) => `Stop ${n} shots in Barrage`, goals: [30, 60], reward: 110, val: () => 0, sum: true, bg: (q) => q.saves - (q.paid?.saves || 0) },
 ];
 
 export function today(): string {
@@ -461,7 +468,7 @@ export function refreshBounties() {
   for (const ch of day + save.online.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
   const r = mulberry(seed);
   // (nothing that can't be done yet)
-  const pool = BOUNTY_POOL.filter((d) => !d.rf || isOpen(save.modes, 'rapid'));
+  const pool = BOUNTY_POOL.filter((d) => (!d.rf || isOpen(save.modes, 'rapid')) && (!d.bg || isOpen(save.modes, 'barrage')));
   const list: Bounty[] = [];
   for (let i = 0; i < 3; i++) {
     const d = pool.splice(Math.floor(r() * pool.length), 1)[0];
@@ -703,6 +710,13 @@ export interface Challenge {
 export let challenge: Challenge | null = null;
 /** Somebody's sixty seconds, off a link. */
 export let rapidDare: RapidDare | null = null;
+/** And somebody's night in net. */
+export let barrageDare: BarrageDare | null = null;
+export function takeBarrageDare() {
+  const c = barrageDare;
+  barrageDare = null;
+  return c;
+}
 export function takeRapidDare() {
   const c = rapidDare;
   rapidDare = null;
@@ -730,6 +744,11 @@ export function challengeLink(c: Challenge) {
 export function rapidLink(c: RapidDare) {
   return linkTo(`?rf=${wrap(c)}`);
 }
+/** The same shots for somebody else to stop. */
+export function barrageLink(c: BarrageDare) {
+  return linkTo(`?bg=${wrap(c)}`);
+}
+/** Either of those, off a link: who, which set, and what they put up. */
 export function parseRapid(raw: string): RapidDare | null {
   try {
     const j = unwrap(raw);
@@ -783,19 +802,22 @@ export function takeLink(q: URLSearchParams): boolean {
   const j = q.get('join') || '';
   const ch = q.get('ch');
   const rf = q.get('rf');
+  const bg = q.get('bg');
   const f = q.get('f') || '';
   const go = placeOf(q.get('go'));
   const c = ch ? parseChallenge(ch) : null;
   const r = rf ? parseRapid(rf) : null;
+  const k = bg ? parseRapid(bg) : null;
   if (/^[A-Za-z0-9]{4}$/.test(j)) joinCode = j.toUpperCase();
   if (c) challenge = c;
   if (r) rapidDare = r;
+  if (k) barrageDare = k;
   if (go) goTo = go;
   if (/^[A-Za-z0-9_-]{8,40}$/.test(f) && f !== save.online.id) {
     save.invitedBy = f;
     persist();
   }
-  return !!(joinCode || c || r || go);
+  return !!(joinCode || c || r || k || go);
 }
 
 /** The address the page was opened with, and then it's a plain one again: loading it twice shouldn't do it twice. */
@@ -971,7 +993,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   // runs are first to five, shootouts are pocket games and a party's a party: none is a fair fight for a full game's marks
   const pbs = x.so || x.run || x.party ? [] : records(r);
   refreshBounties();
-  const doneNow = bump((d) => (d.rf ? undefined : d.val(r)));
+  const doneNow = bump((d) => (d.rf || d.bg ? undefined : d.val(r)));
   for (const b of doneNow) lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
   if (won && x.opp) {
     const pb = paybackFor(x.opp.key);
@@ -1037,7 +1059,7 @@ export function settleRing(r: MatchResult, c: Call, slot: number, crew: TeamDef,
   st.goals += mine.g;
   st.hits += mine.hit;
   refreshBounties();
-  const doneNow = bump((d) => (d.rf ? undefined : d.val(r)));
+  const doneNow = bump((d) => (d.rf || d.bg ? undefined : d.val(r)));
   for (const b of doneNow) lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
   const trophies = trophyLines(lines, r, 'quick', c.diff, {});
   const pass = passXp({ won, qLen: RING_Q, goals: mine.g, online: false, bounties: doneNow.length, trophies: trophies.length });
@@ -1656,6 +1678,41 @@ export function settleRapid(R: Rapid, kind: 'free' | 'day' | 'dare', dare?: Rapi
 /** Today's sixty: what you've put up, and the medal it's good for. */
 export function rapidToday(): { best: number; med: number; played: boolean } {
   const q = save.rapid;
+  return q?.day === today() ? { best: q.dbest || 0, med: q.dmed || 0, played: true } : { best: 0, med: 0, played: false };
+}
+
+// ---------------------------------------------------------------- barrage
+
+/** Bank a night in net: the score, its medals, today's if it was today's, a friend's if it was theirs and you beat it, and what
+ *  your goalie's got out of it. */
+export function settleBarrage(R: Barrage, kind: 'free' | 'day' | 'dare', dare?: BarrageDare) {
+  const q = (save.barrage ||= noBarrage());
+  const b = bankBarrage(q, R, kind === 'day' ? today() : '');
+  const lines = b.lines;
+  const beat = !!dare && R.score > dare.p;
+  if (beat && !(save.chBeat || []).includes(dare!.id)) {
+    (save.chBeat ||= []).push(dare!.id);
+    lines.push([`BEAT ${dare!.n}`, KEPT_PAY]);
+  }
+  refreshBounties();
+  const bounties = bump((d) => d.bg?.(R));
+  for (const x of bounties) lines.push(['BOUNTY: ' + x.text.toUpperCase(), x.reward]);
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: bounties.length, trophies: 0, flat: (R.paid ? 0 : 10) + (b.medal - (R.paid?.m || 0)) * 5 });
+  const all = practice(R.saves, b.medal);
+  const xp = all - (R.paid?.xp || 0);
+  const up = addXp(save.crew.roster[5], xp);
+  R.paid = { m: b.medal, saves: R.saves, xp: all };
+  if (R.best >= KEPT[4]) award('bgwall');
+  if (R.n >= 9) award('bgdawn');
+  for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
+  const total = lines.reduce((n, l) => n + l[1], 0);
+  save.cash += total;
+  persist();
+  return { ...b, total, pass, beat, bounties, xp, up };
+}
+/** Today's: what you've put up, and the medal it's good for. */
+export function barrageToday(): { best: number; med: number; played: boolean } {
+  const q = save.barrage;
   return q?.day === today() ? { best: q.dbest || 0, med: q.dmed || 0, played: true } : { best: 0, med: 0, played: false };
 }
 
