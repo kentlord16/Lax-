@@ -1544,22 +1544,44 @@ export class Renderer {
     g.globalAlpha = 1;
   }
 
-  private popups() {
+  private popups(v: RView) {
     const g = this.ctx;
     // a big banner owns the screen; small pop-ups would only fight it
     if (this.fx.banners[0]?.big) return;
-    for (const p of this.fx.pops) {
+    const L = this.fx.pops;
+    const u = this.ui;
+    const put: { x: number; y: number; w: number; h: number }[] = [];
+    // (a one-on-one's got its own words up there)
+    if (v.s.du && !v.replay && (v.mode === 6 || v.mode === 5)) put.push({ x: this.W / 2, y: this.H * 0.17 + 14 * u, w: 180 * u, h: 34 * u });
+    g.font = `italic ${Math.round(22 * u)}px ${FONT}`;
+    // newest first: it gets the spot it wants, and whatever's still up from a moment ago moves over it, a size smaller
+    for (let i = L.length - 1; i >= 0; i--) {
+      const p = L[i];
       const k = 1 - p.life / p.max;
-      const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size;
-      const a = k > 0.75 ? (1 - k) / 0.25 : 1;
-      g.save();
+      if (p.who === undefined) {
+        p.who = -1;
+        for (const o of v.P) if (Math.hypot(o.x - p.x, o.y - p.y) < 1.4 && (p.who < 0 || Math.hypot(o.x - p.x, o.y - p.y) < Math.hypot(v.P[p.who].x - p.x, v.P[p.who].y - p.y))) p.who = o.id;
+      }
+      const o = p.who >= 0 ? v.P[p.who] : null;
+      if (o && Math.hypot(o.x - p.x, o.y - p.y) < 6) (p.x = o.x), (p.y = o.y);
       const q = this.pt(p.x, p.y, p.z);
       // stood on top of whoever it's about, name and all, and drifting up: never printed across him
-      g.translate(q[0], Math.max(q[1] - (11 * p.size + 15 + 9 * k) * this.ui, 74 * this.ui));
+      const y0 = Math.max(q[1] - (11 * p.size + 15 + 9 * k) * u, 74 * u);
+      const w = (g.measureText(p.text).width * p.size) / 2 + 5 * u;
+      const h = 13.5 * p.size * u;
+      let y = y0;
+      for (const o of put) if (Math.abs(q[0] - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
+      p.up = p.up === undefined ? y - y0 : p.up + (y - y0 - p.up) * 0.35;
+      if (y < 62 * u) continue; // (no room left under the scoreboard: it's had its moment)
+      put.push({ x: q[0], y, w, h });
+      const old = y < y0 - 1;
+      const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size * (old ? 0.86 : 1);
+      const a = (k > 0.75 ? (1 - k) / 0.25 : 1) * (old ? 0.85 : 1);
+      g.save();
+      g.translate(q[0], y0 + p.up);
       g.rotate(p.rot);
       g.scale(sc, sc);
       g.globalAlpha = a;
-      g.font = `italic ${Math.round(22 * this.ui)}px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.lineWidth = 6;
@@ -3325,7 +3347,7 @@ export class Renderer {
     this.yourMan(v);
     if (me && !v.replay && !(v.calm! > 0.4)) this.edgeArrow(v, me);
     this.switchFlash(v, me);
-    this.popups();
+    this.popups(v);
     if (flat) this.weather(v);
     this.post(v);
     if (this.lesson) this.lessonCard(v, this.lesson);
@@ -3624,7 +3646,7 @@ export class Renderer {
       this.warp(this.lights, -HL - LIGHT_MARGIN, -HW - LIGHT_MARGIN, HL + LIGHT_MARGIN, HW + LIGHT_MARGIN);
     }
     this.overhead(v);
-    this.popups();
+    this.popups(v);
     this.weather(v);
     this.post(v);
     if (this.lesson) this.lessonCard(v, this.lesson);
