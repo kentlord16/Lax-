@@ -1,3 +1,15 @@
+/* the arrows, ticks and stars, cut to stand next to the letters (tools/marks.py): left to itself an iPhone makes emojis of them */
+@font-face {
+  font-family: 'Lax Marks';
+  src: url('./marks.woff2') format('woff2');
+  unicode-range: U+2190, U+2192, U+21BB, U+25B2, U+25B6, U+25B8, U+25BC, U+25C0, U+2605-2606, U+265B, U+270E, U+2713-2715, U+2736, U+27F3;
+}
+@font-face {
+  font-family: 'Lax Marks Text';
+  src: url('./marks.woff2') format('woff2');
+  size-adjust: 84%;
+  unicode-range: U+2190, U+2192, U+21BB, U+25B2, U+25B6, U+25B8, U+25BC, U+25C0, U+2605-2606, U+265B, U+270E, U+2713-2715, U+2736, U+27F3;
+}
 :root {
   --bg: #0c0d10;
   --panel: #16171b;
@@ -13,7 +25,8 @@
   --sar: env(safe-area-inset-right, 0px);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
-  --head: 'Anton', Impact, 'Arial Black', sans-serif;
+  --head: 'Anton', 'Lax Marks', Impact, 'Arial Black', sans-serif;
+  --body: 'Lax Marks Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mark: 'Permanent Marker', cursive;
 }
 * {
@@ -26,7 +39,7 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--txt);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--body);
   overflow: hidden;
   overscroll-behavior: none;
   user-select: none;
@@ -1551,9 +1564,7 @@ input[type='color'] {
   }
 }
 .scr.home .panel {
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  background: rgba(18, 19, 23, 0.78);
+  background: rgba(18, 19, 23, 0.84);
   animation: menuIn 0.4s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
 }
 
@@ -2671,7 +2682,7 @@ input.codein {
 }
 .passstrip .psl {
   font-size: 11px;
-  letter-spacing: 1.4px;
+  letter-spacing: 0.8px;
   color: var(--y);
   white-space: nowrap;
 }
@@ -2709,7 +2720,8 @@ input.codein {
   background: none;
   color: var(--g);
   border: 1px solid currentColor;
-  font-size: 10.5px;
+  padding: 1px 4px;
+  font-size: 10px;
   white-space: nowrap;
 }
 .passstrip .arr {
@@ -2724,7 +2736,7 @@ input.codein {
 .passstrip .psm > div {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
 }
 .passstrip .psm em {
   margin-left: auto;
@@ -3699,7 +3711,8 @@ input.codein {
 }
 .dropchip .dl {
   font-size: 10px;
-  letter-spacing: 1.2px;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
   color: var(--dim);
 }
 .dropchip b {
@@ -4930,6 +4943,7 @@ input.codein {
   line-height: 1.25;
 }
 .nextup-card span {
+  text-wrap: balance;
   padding-right: 42px;
   font-size: 12.5px;
   font-weight: 600;
@@ -5068,8 +5082,9 @@ input.codein {
 .tiles {
   flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.95fr) minmax(0, 0.98fr) minmax(0, 1.12fr) minmax(0, 0.95fr) minmax(0, 0.82fr) minmax(0, 0.95fr) minmax(0, 1.02fr);
+  grid-template-columns: minmax(0, 1.37fr) minmax(0, 0.93fr) minmax(0, 0.95fr) minmax(0, 1.14fr) minmax(0, 0.93fr) minmax(0, 0.74fr) minmax(0, 0.91fr) minmax(0, 1.07fr);
   gap: 5px;
+  container-type: inline-size;
 }
 .tile {
   position: relative;
@@ -5077,14 +5092,12 @@ input.codein {
   cursor: pointer;
   border: 0;
   border-top: 3px solid rgba(255, 255, 255, 0.22);
-  background: rgba(18, 19, 24, 0.84);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
+  background: rgba(18, 19, 24, 0.88);
   padding: 7px 8px 6px;
   min-width: 0;
   display: grid;
   grid-template-columns: 20px 1fr;
-  column-gap: 7px;
+  column-gap: 5px;
   align-items: center;
   animation: tileIn 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
 }
@@ -5122,6 +5135,8 @@ input.codein {
 }
 .tile b {
   font: 400 clamp(13px, 4vh, 16px) / 1.1 var(--head);
+  /* (as big as the row's got room for) */
+  font-size: clamp(12px, min(4vh, 1.86cqw), 16px);
   letter-spacing: 0.4px;
   white-space: nowrap;
 }
@@ -8458,12 +8473,29 @@ video.reel {
   padding: 3px 2px !important;
   text-transform: uppercase;
 }
-.cwteam input[type='color'] {
-  width: 25px;
-  height: 31px;
-  padding: 0;
+.cwkit {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 3px 5px;
   border: 2px solid rgba(255, 255, 255, 0.3);
-  background: none;
+  background: rgba(10, 11, 14, 0.6);
+  cursor: pointer;
+}
+.cwkit.new {
+  border-color: var(--y);
+  animation: kitnew 1.4s ease-in-out infinite;
+}
+@keyframes kitnew {
+  50% {
+    box-shadow: 0 0 0 5px rgba(255, 225, 74, 0.32);
+  }
+}
+.cwkit i {
+  width: 19px;
+  height: 22px;
+  transform: skewX(-8deg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
 .cwlist {
   flex: 1;
@@ -12037,10 +12069,11 @@ button.plate:active {
 .nextup .bub.nsay {
   position: absolute;
   z-index: 2;
-  left: calc(27% + var(--sal));
+  /* (their name starts where he leaves off, however much of the screen the camera's had) */
+  left: calc(27% + var(--sal) * 0.5);
   top: calc(4.5% + var(--sat));
   width: max-content;
-  max-width: min(18%, 250px);
+  max-width: min(18% - var(--sal) * 0.38, 250px);
   font-size: clamp(11.5px, 3.4vh, 18px);
   animation-delay: 0.5s;
 }
@@ -14138,4 +14171,148 @@ button.plate:active {
 .draft ~ .toast {
   padding: 5px 11px;
   font-size: 12.5px;
+}
+
+/* ---- your colours: he stays in view, and the card has the side the skills were on */
+.over.kitov {
+  justify-content: flex-end;
+  background: linear-gradient(90deg, rgba(8, 8, 10, 0) 38%, rgba(8, 8, 10, 0.72) 60%);
+  padding: calc(8px + var(--sat)) calc(12px + var(--sar)) calc(8px + var(--sab)) 10px;
+}
+.modal.kitc {
+  width: min(47vw, 430px);
+  max-width: none;
+  max-height: 100%;
+  padding: 11px 13px 13px;
+  transform: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.kch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.kch h2 {
+  margin: 0;
+  font-size: clamp(20px, 6.4vh, 26px);
+}
+.kcs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.kck {
+  cursor: pointer;
+  border: 2px solid var(--line);
+  background: #0d0e11;
+  padding: 3px 3px 4px;
+  display: grid;
+  gap: 3px;
+  justify-items: stretch;
+}
+.kck i {
+  height: clamp(20px, 7.4vh, 32px);
+  background: linear-gradient(104deg, var(--a) 0 56%, var(--b) 56.5% 80%, var(--c) 80.5%);
+}
+.kck b {
+  font: 400 9.5px/1 var(--head);
+  letter-spacing: 0.4px;
+  color: var(--dim);
+  text-align: center;
+  white-space: nowrap;
+}
+.kck.on {
+  border-color: var(--y);
+}
+.kck.on b {
+  color: var(--y);
+}
+.kcm {
+  font: 400 10.5px var(--head);
+  letter-spacing: 1.2px;
+  color: var(--dim);
+  margin-top: 2px;
+}
+.kcp {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.kcp button {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 5px 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: #202229;
+  color: var(--dim);
+  font: 400 13px var(--head);
+  letter-spacing: 0.5px;
+}
+.kcp button i {
+  width: 18px;
+  height: 14px;
+  transform: skewX(-8deg);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.kcp button.on {
+  color: #fff;
+  border-bottom-color: var(--y);
+}
+.kci {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+}
+.kci button,
+.kci .any {
+  position: relative;
+  cursor: pointer;
+  height: clamp(24px, 8vh, 36px);
+  border: 0;
+  padding: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.kci .on {
+  outline: 3px solid var(--y);
+  outline-offset: -1px;
+  z-index: 1;
+}
+.kci .any {
+  grid-column: span 2;
+  display: grid;
+  place-items: center;
+  font: 400 12px var(--head);
+  letter-spacing: 0.6px;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  background: linear-gradient(90deg, #e02d2d, #ffb81c, #2bd65b, #1f8feb, #c93ad1);
+  overflow: hidden;
+}
+.kci .any input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .kck b {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .cwkit {
+    gap: 3px;
+    padding: 3px 4px;
+  }
+  .cwkit i {
+    width: 13px;
+  }
 }

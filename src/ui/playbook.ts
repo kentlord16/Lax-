@@ -13,7 +13,7 @@ import { beginSchool, lessonStage } from './game';
 import { mainMenu } from './menus';
 import { sticker } from './stickers';
 
-const FONT = 'Anton, Impact, sans-serif';
+const FONT = 'Anton, "Lax Marks", Impact, sans-serif';
 const PI = Math.PI;
 const touch = () => matchMedia('(pointer: coarse)').matches;
 

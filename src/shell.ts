@@ -18,6 +18,21 @@ export const splashDown = () => void plug('SplashScreen')?.hide?.({ fadeOutDurat
 export const onBack = (f: () => void) => void plug('App')?.addListener?.('backButton', f);
 export const leave = () => void plug('App')?.minimizeApp?.()?.catch?.(() => {});
 
+/** The same plugin: a link of ours that opened the app, or arrived while it was up (`concretelax://party`; links.ts reads it). */
+export function onLink(f: (url: string) => void) {
+  const app = plug('App');
+  let last = '';
+  // (one that starts the app can be told to us twice)
+  const take = (url?: string) => {
+    if (!url || url === last) return;
+    last = url;
+    setTimeout(() => (last = ''), 8000);
+    f(url);
+  };
+  void app?.addListener?.('appUrlOpen', (e: { url?: string }) => take(e?.url))?.catch?.(() => {});
+  void app?.getLaunchUrl?.()?.then?.((e?: { url?: string }) => take(e?.url), () => {});
+}
+
 /** `@capacitor/local-notifications`: a shout when there's something waiting. */
 export const canNudge = () => !!plug('LocalNotifications');
 export async function askNudge(): Promise<boolean> {
@@ -27,6 +42,9 @@ export async function askNudge(): Promise<boolean> {
     return false;
   }
 }
+/** They've tapped one: whatever it was about. */
+export const onNudge = (f: (go: string) => void) =>
+  void plug('LocalNotifications')?.addListener?.('localNotificationActionPerformed', (e: { notification?: { extra?: { go?: string } } }) => f(e?.notification?.extra?.go || ''))?.catch?.(() => {});
 /** These, and nothing that was planned before. */
 export async function setNudges(list: Nudge[]) {
   const p = plug('LocalNotifications');
@@ -34,7 +52,7 @@ export async function setNudges(list: Nudge[]) {
   try {
     const was = (await p.getPending()).notifications as { id: number }[];
     if (was.length) await p.cancel({ notifications: was.map((q) => ({ id: q.id })) });
-    if (list.length) await p.schedule({ notifications: list.map((q) => ({ id: q.id, title: q.title, body: q.body, schedule: { at: new Date(q.at), allowWhileIdle: true } })) });
+    if (list.length) await p.schedule({ notifications: list.map((q) => ({ id: q.id, title: q.title, body: q.body, schedule: { at: new Date(q.at), allowWhileIdle: true }, extra: q.go ? { go: q.go } : undefined })) });
   } catch {
     /* turned off in the phone's own settings */
   }

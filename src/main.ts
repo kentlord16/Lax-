@@ -1,7 +1,7 @@
 import '@fontsource/anton';
 import '@fontsource/permanent-marker';
 import './styles.css';
-import { titleScreen } from './ui/menus';
+import { arrived, titleScreen } from './ui/menus';
 import { applySettings } from './ui/settings';
 import './ui/nudges';
 import { startBoards } from './ui/boards';
@@ -10,18 +10,21 @@ import { getCrew } from './game/crew3';
 import { getCrowd } from './game/crowd3';
 import { getCity } from './game/city3';
 import { getSet } from './game/setdress';
-import { rescue, save, takeLinkParam } from './store';
+import { rescue, save, takeLink, takeLinkParam } from './store';
+import { linkParts } from './links';
 import { setGfx } from './game/render';
 import './ui/install';
 import { initAds } from './ads';
 import { fitScreen, watchEdges } from './fit';
-import { native, splashDown } from './shell';
+import { native, onLink, onNudge, splashDown } from './shell';
 import { trapBack } from './ui/back';
 import { mindTyping } from './ui/typing';
 import { audio } from './game/audio';
 
 fitScreen();
 takeLinkParam();
+onLink((url) => takeLink(linkParts(url)) && arrived());
+onNudge((go) => takeLink(new URLSearchParams({ go })) && arrived());
 
 // installed to the home screen, it plays with no signal (offline: everything but online games). The app's got it all with it
 // already, and keeping copies there would only show them the last version after an update
@@ -41,7 +44,7 @@ watchEdges();
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
-Promise.race([Promise.all([document.fonts.load('20px Anton'), document.fonts.load('20px "Permanent Marker"')]), new Promise((r) => setTimeout(r, 2500))]).then(async () => {
+Promise.race([Promise.all([document.fonts.load('20px Anton'), document.fonts.load('20px "Permanent Marker"'), document.fonts.load('20px "Lax Marks"', '★')]), new Promise((r) => setTimeout(r, 2500))]).then(async () => {
   // (nothing where the save should be: the other copy might still be there)
   await rescue();
   applySettings();

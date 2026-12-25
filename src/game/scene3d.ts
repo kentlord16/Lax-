@@ -37,7 +37,7 @@ function hairCol(num: number, skin: number): RGBA {
   const n = skin >= 3 ? 3 : 6;
   return rgba(NATURAL[(num * 7 + skin * 3) % n]);
 }
-const FONT = '"Anton", Impact, "Arial Black", sans-serif';
+const FONT = '"Anton", "Lax Marks", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
 /** What a menu picture is of: all of him, head and shoulders, the shirt, the helmet, or his face. */

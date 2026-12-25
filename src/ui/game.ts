@@ -175,6 +175,9 @@ export function stopMatch() {
   warmChip = null;
 }
 
+/** They're in the middle of one, stopped for a moment or not. */
+export const inGame = () => !!cur && !isDemo && !cur.done;
+
 /** Is there a game going on? Stop it for a moment, the way its own button does (`look`: only say). */
 export function pauseGame(look = false): boolean {
   const m = cur;

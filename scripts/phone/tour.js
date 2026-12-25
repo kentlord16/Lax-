@@ -21,7 +21,18 @@
     else say('NO BUTTON', t, 'in', shown().map((x) => x.textContent.slice(0, 18)).join(' | '));
     return !!b;
   };
-  const shot = (n) => (say('shot', n), sleep(4500));
+  // (it all holds still while a picture's being taken: they're slow at it, the first time above all, and by then it'd be of
+  // something else)
+  let hold = false;
+  let took = 0;
+  const shot = async (n) => {
+    await sleep(500);
+    hold = true;
+    say('shot', n);
+    await sleep(took++ ? 7000 : 25000);
+    hold = false;
+    await sleep(400);
+  };
   const where = () => {
     const o = [...document.querySelectorAll('.over')].pop();
     return (o ? 'CARD ' + (o.querySelector('h2') || o).textContent.slice(0, 24) + ' over ' : '') + ($('.scr') ? $('.scr').className : 'the game');
@@ -43,6 +54,7 @@
     let on = false;
     const turn = () =>
       raf((t) => {
+        if (hold) return void setTimeout(turn, 200);
         if (gap && t - last < gap) return void setTimeout(turn, gap - (t - last));
         last = t;
         on = false;
@@ -204,6 +216,11 @@
     await back('a game');
     await shot('paused');
     await back('the pause card');
+    // a link of ours, from outside: it's in the middle of a game, so that's to stop where it is and say so
+    say('link', 'concretelax://rapid');
+    await until(() => $('.toast'), 9000);
+    say('after the link:', where(), '|', $('.toast')?.textContent || 'nothing said');
+    await shot('link');
     say('sound', window.AudioContext ? new AudioContext().state : 'none');
     sessionStorage.setItem('tour', '2');
     say('done');

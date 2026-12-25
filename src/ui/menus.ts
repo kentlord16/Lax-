@@ -17,11 +17,12 @@ import { GfxMode, portrait, setGfx } from '../game/render';
 import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import type { RapidDare } from '../rapid';
+import type { Place } from '../links';
 import { DIVS, MATCHDAY, beltOf, betOdds, dayKey, daysLeft, myPlayoff, titles } from '../league';
-import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, takeRapidDare, claimDaily, dailyOpen, trophyCount, joinCode, takeChallenge, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, takeRapidDare, claimDaily, dailyOpen, goTo, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, cut, h, ico, modal, mount, picker, roll, root, scr, seg, sting, toast, topBar } from './dom';
-import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, play, startDemo } from './game';
+import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, play, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
 import { leagueLine, leagueScreen, leagueTeam } from './league';
@@ -52,7 +53,7 @@ export function titleScreen() {
     'title',
     h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare ? `TAP TO TAKE ${(challenge || rapidDare)!.n}'S CHALLENGE` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare ? `TAP TO TAKE ${(challenge || rapidDare)!.n}'S CHALLENGE` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
   );
   let city: City | null = null;
   let gone = false;
@@ -70,7 +71,7 @@ export function titleScreen() {
   el.addEventListener(
     'pointerdown',
     () => {
-      gone = true;
+      gone = inside = true;
       audio.unlock();
       applySettings();
       audio.music('menu');
@@ -78,9 +79,6 @@ export function titleScreen() {
       // (not on a tablet: a browser lays a full screen out its own way, and it'd all come out small again)
       if (window.matchMedia('(pointer: coarse)').matches && blown() === 1) goFull();
       const j = takeJoinCode();
-      // a friend's "beat my score" link: the menu puts it in front of them once it's up
-      pendingCh = takeChallenge();
-      pendingRf = takeRapidDare();
       if (j) return joinFromLink(j);
       if (!city) return mainMenu();
       // down over the rooftops, onto the rink where it all starts
@@ -92,6 +90,28 @@ export function titleScreen() {
     { once: true },
   );
   mount(el);
+}
+
+/** Where a link said to go. If it hadn't opened up for them yet, it has now: it's what they came for. */
+function follow(p: Place) {
+  const o = OPENS.find((q) => q.id === p);
+  if (o) return openNow(o.id), visit(o.id);
+  if (p === 'stays') return sting(runScreen);
+  if (p === 'online') return onlineScreen();
+  if (p === 'crew') return crewScreen();
+  playSetup();
+}
+
+/** They're past the title. */
+let inside = false;
+/** A link's turned up with the game already going (only the app gets those): there now, or once this game's done. */
+export function arrived() {
+  // still on the title: one tap and they're there anyway. (And the first lesson's not to be walked out of)
+  if (!inside || !save.seenIntro) return;
+  if (inGame()) return pauseGame(), toast('WHEN THIS ONE’S DONE: IT’S WAITING AT HOME');
+  const j = takeJoinCode();
+  if (j) return joinFromLink(j);
+  mainMenu();
 }
 
 let pendingCh: Challenge | null = null;
@@ -119,6 +139,11 @@ export function mainMenu(floor?: Arena) {
     claimDaily();
     return beginSchool(() => whoScreen(firstGame));
   }
+  // a friend's "beat my score" link: that goes in front of them once this is up. One that's to a way to play goes straight there
+  pendingCh = takeChallenge();
+  pendingRf = takeRapidDare();
+  const to = !pendingCh && !pendingRf && takeGo();
+  if (to) return follow(to);
   const best = heroStage(floor);
   postBoards();
   readyAds();
@@ -368,7 +393,7 @@ function crewBtn() {
   const n = save.crew.roster.filter((p) => p.trait).length;
   const ready = save.stats.games >= 1 && n < TRAIT_MAX && save.cash >= 300 + n * 200;
   const up = levelUps().length;
-  return tile('crew', 'MY CREW', `${teamOverall(save.crew)} OVR${save.bench.length ? ` · ${save.bench.length} benched` : ''}`, crewScreen, up ? 'LEVEL UP' : ready ? 'TRAIT' : '');
+  return tile('crew', 'MY CREW', `${teamOverall(save.crew)} OVR${save.bench.length ? ` · ${save.bench.length} benched` : ''}`, crewScreen, up ? 'LEVEL UP' : ready ? 'TRAIT' : save.hued || !save.stats.games ? '' : 'COLOURS');
 }
 
 /** Online, flagged when a friend's link is waiting to be picked up. */

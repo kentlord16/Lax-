@@ -210,6 +210,7 @@ export class Match {
   /** Carrier who is in alone right now (-1 if nobody), and when the last one was called. */
   private brk = -1;
   private brkT = -99;
+  private brkOn = false;
   /** How the last shot went off (the sim's own words), and whether the shooter's tell has been felt yet. */
   private lastShot = '';
   /** Somebody's three down and has had enough: which side, and by how many. Said at the next draw. */
@@ -2307,9 +2308,13 @@ export class Match {
       this.brk = s.phase === PH.PLAY && !this.replay ? this.psOn : -1;
       return;
     }
-    if (who >= 0 && this.brk < 0 && this.t - this.brkT > 5 && !this.quiet) {
+    // (shouted when he really is in alone: in range, and nobody within three strides of him. It's worth hearing a few times a game)
+    const c = who >= 0 ? s.P[who] : null;
+    const alone = !!c && Math.abs((c.team ? -GOAL_X : GOAL_X) - c.x) < 50 && s.P.every((o) => o.team === c.team || o.gk || o.st === PS.BOX || o.st === PS.DOWN || Math.hypot(o.x - c.x, o.y - c.y) > 9);
+    const first = alone && !this.brkOn;
+    this.brkOn = alone;
+    if (c && first && this.t - this.brkT > 12 && !this.quiet) {
       this.brkT = this.t;
-      const c = s.P[who];
       const ours = c.team === 0;
       this.fx.pop(c.x, c.y, 'BREAKAWAY!', ours ? '#3cf0ff' : '#ff4a3a', 1.05, 8);
       this.fx.hype = Math.min(1, this.fx.hype + 0.4);
@@ -2462,8 +2467,10 @@ export class Match {
             else if (e.s?.includes(' snap')) {
               word(p.x, p.y, 'SNAP!', '#8dffb0', 1.15);
               sfx('rip');
-            } else if (e.s?.includes('qs')) word(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
-            else if (e.s?.includes('perfect')) {
+            } else if (e.s?.includes('qs')) {
+              // (theirs is news when it goes in, and that has its own way of telling you)
+              if (p.team === 0 || this.me < 0) word(p.x, p.y, 'QUICK STICK!', '#3cf0ff', 0.9);
+            } else if (e.s?.includes('perfect')) {
               word(p.x, p.y, 'LASER!', '#2bd65b', 1);
               sfx('rip');
             } else if (p.team === 0 && this.me >= 0 && (e.v || 0) > perfectWin(p)[1] + 0.02) fx.pop(p.x, p.y, 'HELD TOO LONG', '#ff7a5a', 0.75);

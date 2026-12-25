@@ -10,6 +10,7 @@ import { LV_MAX, needFor, progress } from '../level';
 import { soloStage } from './game';
 import { mirror } from './mirror';
 import { levelScreen } from './levels';
+import { kitCard } from './kit';
 import { lockerBtn } from './locker';
 import { mainMenu } from './menus';
 import { cardScreen } from './you';
@@ -340,17 +341,14 @@ export function crewScreen() {
     );
   };
 
-  const colour = (key: 'c1' | 'c2' | 'c3', name: string) =>
-    h('input', {
-      type: 'color',
-      value: crew[key],
-      'aria-label': name,
-      oninput: (e: Event) => {
-        crew[key] = (e.target as HTMLInputElement).value;
-        dress();
-      },
-      onchange: saved,
-    });
+  const kitEl = h('button', { class: 'cwkit' + (save.hued ? '' : ' new'), 'aria-label': 'Your colours', onclick: () => {
+      audio.play('click');
+      save.hued = true;
+      kitEl.classList.remove('new');
+      kitCard(crew, () => (dress(), drawKit()), saved);
+    } });
+  const drawKit = () => kitEl.replaceChildren(...[crew.c1, crew.c2, crew.c3].map((c) => h('i', { style: `background:${c}` })));
+  drawKit();
 
   mount(
     scr(
@@ -375,9 +373,7 @@ export function crewScreen() {
               crew.abbr = (v.toUpperCase().slice(0, 3) || crew.abbr).replace(/[^A-Z0-9]/g, '') || 'YOU';
               saved();
             }, { class: 'ab', 'aria-label': 'Three letters' }),
-            colour('c1', 'First colour'),
-            colour('c2', 'Second colour'),
-            colour('c3', 'Third colour'),
+            kitEl,
           ),
         ),
         listEl,

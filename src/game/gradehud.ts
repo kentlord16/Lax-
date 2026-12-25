@@ -1,7 +1,7 @@
 // JUST YOU, on the glass: the letter he's on, how far through it he is, and whatever's just moved it.
 import { type Grade, type GradeNews, LETTERS, markText } from '../grade';
 
-const FONT = '"Anton", Impact, "Arial Black", sans-serif';
+const FONT = '"Anton", "Lax Marks", Impact, "Arial Black", sans-serif';
 /** A letter's colour: F's red, A's green, and everything between. */
 export const gradeCol = (at: number) => (at >= 10 ? '#2bd65b' : at >= 7 ? '#a6e23a' : at >= 4 ? '#ffe14a' : at >= 1 ? '#ff9a2e' : '#ff4a3a');
 

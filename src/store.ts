@@ -8,6 +8,7 @@ import { type Call, RANKS, RING_Q, type RingGain, type RingSave, askMet, bankCal
 import { mouthOf } from './talk';
 import { Pick, addXp, train, xpFrom } from './level';
 import { LOOK_PAY, type Modes, type OpenId, isOpen, openUp, unseen } from './opens';
+import { type Place, placeOf } from './links';
 import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, holderOf, myTie, newCup, recordMine } from './cup';
@@ -152,6 +153,8 @@ export interface Save {
   dry?: number;
   wd?: DayWins;
   opened?: number;
+  /** Your colours have been looked at (till then the way in says so). */
+  hued?: boolean;
   /** The day an extra bag was last watched for. */
   bagAd?: string;
   /** The rest of the locker: jersey designs, helmet paint, balls and goal blasts earned, and the ones in use (jersey and
@@ -764,30 +767,44 @@ function parseChallenge(raw: string): Challenge | null {
   }
 }
 
-/** A shared link (?f=<their online id>) makes them a friend next time you go online. */
-export function takeLinkParam() {
-  const q = new URLSearchParams(location.search);
-  const j = q.get('join');
-  if (j && /^[A-Za-z0-9]{4}$/.test(j)) joinCode = j.toUpperCase();
-  q.delete('join');
+/** Where a link wants to take you (?go=party). It's kept till you're somewhere you can be taken from. */
+export let goTo: Place | '' = '';
+export function takeGo() {
+  const g = goTo;
+  goTo = '';
+  return g;
+}
+
+/** Everything a link can have in it: a room, a challenge, somebody's sixty seconds, a way to play, and who sent it (?f=<their
+ *  online id>: they're a friend next time you go online). True if there was something to go to. */
+export function takeLink(q: URLSearchParams): boolean {
+  const j = q.get('join') || '';
   const ch = q.get('ch');
-  if (ch) challenge = parseChallenge(ch);
-  q.delete('ch');
   const rf = q.get('rf');
-  if (rf) rapidDare = parseRapid(rf);
-  q.delete('rf');
-  const f = q.get('f');
-  if (!f) {
-    if (j || ch || rf) history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
-    return;
-  }
-  q.delete('f');
-  const rest = q.toString();
-  history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  const f = q.get('f') || '';
+  const go = placeOf(q.get('go'));
+  const c = ch ? parseChallenge(ch) : null;
+  const r = rf ? parseRapid(rf) : null;
+  if (/^[A-Za-z0-9]{4}$/.test(j)) joinCode = j.toUpperCase();
+  if (c) challenge = c;
+  if (r) rapidDare = r;
+  if (go) goTo = go;
   if (/^[A-Za-z0-9_-]{8,40}$/.test(f) && f !== save.online.id) {
     save.invitedBy = f;
     persist();
   }
+  return !!(joinCode || c || r || go);
+}
+
+/** The address the page was opened with, and then it's a plain one again: loading it twice shouldn't do it twice. */
+export function takeLinkParam() {
+  const q = new URLSearchParams(location.search);
+  takeLink(q);
+  const ours = ['join', 'ch', 'rf', 'f', 'go'].filter((k) => q.has(k));
+  if (!ours.length) return;
+  ours.forEach((k) => q.delete(k));
+  const rest = q.toString();
+  history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
 }
 
 /** The link to send people: opening it puts you on their friends list. Only once you exist online. */

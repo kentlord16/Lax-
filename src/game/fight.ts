@@ -2,6 +2,7 @@
 // The sim is frozen while this runs and only hears who won. brawl.ts stands the two of them on the floor in 3D; where
 // there's no 3D, draw() at the bottom does the whole thing flat, from inside your own cage.
 import type { Input, PlayerDef } from '../sim/types';
+import { edges } from '../fit';
 import { FONT, FONT2, Kit, SKIN, lum, shade } from './render';
 
 export interface FightOpts {
@@ -97,6 +98,7 @@ export class Fight {
   private fdmg: number;
   private mdmg: number;
   private shake = 0;
+  private inn = edges();
   private pops: Pop[] = [];
   private endTxt = '';
 
@@ -475,7 +477,8 @@ export class Fight {
     const bars = this.outro > 0 ? Math.max(0, Math.min(1, 1.6 - (this.outro0 - this.outro) * 2)) : 1;
     g.save();
     g.globalAlpha = bars;
-    const bw = Math.min(262 * u, W * 0.31);
+    // (leaving the corners to the camera in the glass, and one of them to the pause button)
+    const bw = Math.min(262 * u, W * 0.31, W / 2 - Math.max(this.inn.l, this.inn.r) - 139 * u);
     const y0 = 9 * u;
     const F = 47 * u;
     const mid = W / 2;

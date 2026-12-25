@@ -47,6 +47,6 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell svc power stayon true
 adb shell input keyevent 82
 # (a small screen: there's no graphics chip here)
-adb shell wm size 720x1560
-adb shell wm density 300
+adb shell wm size 540x1170
+adb shell wm density 225
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true

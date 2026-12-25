@@ -30,7 +30,7 @@ export const ZS = 0.95;
 const PD = 170; // feet from the camera to the point it is looking at
 const PHK = 96; // camera height: sets how flat the floor looks
 const PKZ = 0.9; // how tall things stand
-export const FONT = '"Anton", Impact, "Arial Black", sans-serif';
+export const FONT = '"Anton", "Lax Marks", Impact, "Arial Black", sans-serif';
 export const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 
 export const SKIN = ['#f5d0b0', '#e2b48c', '#c8935f', '#a26a3d', '#7a4a28', '#54301a'];
@@ -267,7 +267,9 @@ export class Renderer {
   gl: Scene3 | null = null; // the 3D view, when WebGL is there
   lefty = false;
   /** How far in the camera and the corners of this phone come. */
-  inn = { l: 0, r: 0 };
+  inn = { l: 0, r: 0, b: 0 };
+  /** What goes along the bottom goes this far up it: over the bar an iPhone draws there. */
+  private foot = 0;
   touch = false;
   /** WINNER STAYS: each side's perks as badges; `at` is when it last did something. */
   badges: [Badge[], Badge[]] | null = null;
@@ -422,6 +424,7 @@ export class Renderer {
     this.canvas.height = Math.round(h * dpr);
     this.ui = hudScale(w, h);
     this.inn = edges();
+    this.foot = Math.max(0, this.inn.b - 4);
     if (this.gl) {
       this.gl.gl.resize(w, h, this.fine() * this.glk);
       this.gl.W = w;
@@ -1656,20 +1659,20 @@ export class Renderer {
         g.textAlign = 'left';
         g.textBaseline = 'middle';
         g.fillStyle = '#ffd23f';
-        g.fillText('PLAY OF THE GAME', 18 * this.ui, bar / 2 + 1);
+        g.fillText('PLAY OF THE GAME', this.inn.l + 18 * this.ui, bar / 2 + 1);
         g.font = `italic ${Math.round(13 * this.ui)}px ${FONT}`;
         g.fillStyle = '#fff';
-        g.fillText(v.potg, 18 * this.ui, H - bar / 2);
+        g.fillText(v.potg, this.inn.l + 18 * this.ui, H - bar / 2);
       } else if (Math.sin(v.t * 6) > -0.3) {
         g.font = `italic ${Math.round(20 * this.ui)}px ${FONT}`;
         g.textAlign = 'left';
         g.textBaseline = 'middle';
         g.fillStyle = '#ff3b30';
         g.beginPath();
-        g.arc(22 * this.ui, bar / 2, 6 * this.ui, 0, Math.PI * 2);
+        g.arc(this.inn.l + 22 * this.ui, bar / 2, 6 * this.ui, 0, Math.PI * 2);
         g.fill();
         g.fillStyle = '#fff';
-        g.fillText('REPLAY', 36 * this.ui, bar / 2 + 1);
+        g.fillText('REPLAY', this.inn.l + 36 * this.ui, bar / 2 + 1);
       }
       g.font = `${Math.round(11 * this.ui)}px ${FONT}`;
       g.textAlign = 'right';
@@ -2744,7 +2747,7 @@ export class Renderer {
     const bw = Math.min(250 * ui, W * 0.32);
     const bh = 12 * ui;
     const bx = W / 2 - bw / 2;
-    const by = H - 24 * ui;
+    const by = H - 24 * ui - this.foot;
     const [lo, hi] = perfectWin(v.s.P[p.id] ?? {});
     const good = c >= lo && c <= hi;
     const late = c > hi;
@@ -3138,7 +3141,7 @@ export class Renderer {
       g.fillText(word, x, y - r - 13 * ui);
     }
     // the way out: which side to slide it
-    const y = this.H - 27 * ui;
+    const y = this.H - 27 * ui - this.foot;
     const txt = o > 0.42 ? 'LET IT GO!' : 'AIM WHERE HE ISN\'T';
     g.font = `${Math.round(17 * ui)}px ${FONT}`;
     const w = g.measureText(txt).width + 74 * ui;
@@ -3435,7 +3438,7 @@ export class Renderer {
       const small = 1 - dr * 0.26;
       const bh = (b.big ? 54 : 34) * ui * small;
       const y0 = this.gl ? H * (b.big ? 0.255 : 0.24) : H * (b.big ? 0.28 : 0.25);
-      const y = b.low ? H * 0.83 : y0 + (H - 58 * ui - y0) * dr;
+      const y = b.low ? H * 0.83 : y0 + (H - 58 * ui - this.foot - y0) * dr;
       const tc = lum2(b.color) > 0.62 ? '#111' : '#fff';
       g.font = `italic ${Math.round((b.big ? 42 : 22) * ui)}px ${FONT}`;
       const tw = g.measureText(b.text).width * small;
@@ -3546,7 +3549,7 @@ export class Renderer {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       const tw = g.measureText(v.hint).width + 24 * ui;
-      const hy = this.gl ? H - 20 * ui : 74 * ui;
+      const hy = this.gl ? H - 20 * ui - this.foot : 74 * ui;
       g.fillStyle = 'rgba(12,13,16,0.82)';
       g.fillRect(W / 2 - tw / 2, hy - 13 * ui, tw, 26 * ui);
       g.fillStyle = '#ffe14a';

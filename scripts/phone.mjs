@@ -86,6 +86,20 @@ function android() {
     // (the keyboard goes over the top: src/ui/typing.ts gets things out of its way)
     ['            android:launchMode="singleTask"\n', '            android:launchMode="singleTask"\n            android:screenOrientation="sensorLandscape"\n            android:windowSoftInputMode="adjustNothing"\n'],
   ]);
+  // links of ours open it: concretelax://party (src/links.ts)
+  change(man, [
+    [
+      '            </intent-filter>\n',
+      `            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="concretelax" />
+            </intent-filter>
+`,
+    ],
+  ]);
   if (ads) change(man, [['    </application>', `        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${ads}" />\n    </application>`]]);
 
   // dark from the first moment, and out past the camera hole
@@ -241,6 +255,9 @@ function ios() {
     const was = new RegExp(`(<key>${k.replace(/[~]/g, '\\$&')}</key>\\s*)(<true/>|<false/>|<string>[^<]*</string>|<array>[\\s\\S]*?</array>)`);
     s = was.test(s) ? s.replace(was, (_, key) => key + xml(v)) : s.replace(/<\/dict>\s*<\/plist>\s*$/, () => `\t<key>${k}</key>\n\t${xml(v)}\n</dict>\n</plist>\n`);
   }
+  // links of ours open it: concretelax://party (src/links.ts)
+  if (!s.includes('CFBundleURLTypes'))
+    s = s.replace(/<\/dict>\s*<\/plist>\s*$/, () => '\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>app.concretelax</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>concretelax</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n</dict>\n</plist>\n');
   if (ads && !s.includes('SKAdNetworkItems'))
     s = s.replace(/<\/dict>\s*<\/plist>\s*$/, () => '\t<key>SKAdNetworkItems</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>SKAdNetworkIdentifier</key>\n\t\t\t<string>cstr6suwn9.skadnetwork</string>\n\t\t</dict>\n\t</array>\n</dict>\n</plist>\n');
   put(info, s);

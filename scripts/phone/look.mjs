@@ -42,18 +42,24 @@ const phone = {
     start() {
       if (!again) quiet('adb', 'shell', 'pm', 'clear', APP);
       quiet('adb', 'logcat', '-c');
-      const log = spawn('adb', ['logcat', '-v', 'brief', '*:I']);
       setTimeout(() => note(String(quiet('adb', 'shell', 'am', 'start', '-W', '-n', `${APP}/app.concretelax.MainActivity`)).trim()), 1000);
-      return log;
+      return spawn('adb', ['logcat', '-v', 'brief', '*:I']);
+    },
+    // (a pretend phone this busy drops the line now and then: ring it back, and carry on from the last thing it said)
+    again() {
+      quiet('adb', 'wait-for-device');
+      return spawn('adb', ['logcat', '-v', 'brief', '-T', '1', '*:I']);
     },
     shot: (f) => writeFileSync(f, quiet('adb', 'exec-out', 'screencap', '-p')),
     back: () => quiet('adb', 'shell', 'input', 'keyevent', '4'),
+    link: (url) => quiet('adb', 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', APP),
     tap: (x, y, k) => quiet('adb', 'shell', 'input', 'tap', String(Math.round(x * k)), String(Math.round(y * k))),
     stop: () => quiet('adb', 'shell', 'am', 'force-stop', APP),
   },
   ios: {
     start: () => spawn('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-running-process', 'booted', APP]),
     shot: (f) => quiet('xcrun', 'simctl', 'io', 'booted', 'screenshot', f),
+    link: (url) => quiet('xcrun', 'simctl', 'openurl', 'booted', url),
     // (no BACK on an iPhone, and no hand here to touch it with)
     back() {},
     tap() {},
@@ -64,7 +70,8 @@ const phone = {
 let n = 0;
 let rest = '';
 let over = false;
-const log = phone.start();
+let drops = 0;
+let log = phone.start();
 const end = (why) => {
   if (over) return;
   over = true;
@@ -95,10 +102,22 @@ const hear = (b) => {
     const [k, ...a] = say.split(' ');
     if (k === 'shot') phone.shot(join(out, `${String(++n).padStart(2, '0')}-${a[0]}.png`));
     else if (k === 'back') phone.back();
+    else if (k === 'link') phone.link(a[0]);
     else if (k === 'tap') phone.tap(+a[0], +a[1], +a[2]);
     else if (k === 'done') end('done');
   }
 };
-log.stdout.on('data', hear);
-log.stderr.on('data', hear);
-log.on('close', () => end('IT STOPPED TALKING'));
+const listen = () => {
+  log.stdout.on('data', hear);
+  log.stderr.on('data', hear);
+  log.on('close', () => {
+    if (over) return;
+    if (!phone.again || ++drops > 8) return end('IT STOPPED TALKING');
+    note(`(lost the line, ringing back: ${drops})`);
+    setTimeout(() => {
+      log = phone.again();
+      listen();
+    }, 2000);
+  });
+};
+listen();
