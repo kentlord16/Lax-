@@ -1,6 +1,7 @@
 // A goal kept for later: the last few seconds of the floor, who did what, and how it gets cut together as a clip.
 import type { Rule } from '../party';
-import { BM, Cfg, GOAL_X, TeamDef } from '../sim/types';
+import { leapU } from '../sim/air';
+import { BM, Cfg, GOAL_X, PS, TeamDef } from '../sim/types';
 import type { Arena } from './arenas';
 import { Cam, bestCam } from './cine';
 import type { RB, RP } from './render';
@@ -78,6 +79,9 @@ export function tailOf(f: Frame[], pos: number) {
   return f.slice(a, k + 1).map((q) => ({ x: q.ball.x, y: q.ball.y, z: q.ball.z, hot: q.ball.hot }));
 }
 
+/** Down on the floor after a dive, or nearly. */
+export const landing = (p: { st: number; stT: number }) => p.st === PS.DOWN || (p.st === PS.LEAP && leapU(p) > 0.7);
+
 /** The frame the shot that went in at `at` left the stick. */
 export function release(f: Frame[], at: number): number {
   let i = Math.min(at, f.length - 1);
@@ -145,7 +149,7 @@ function beats(c: Clip, cut: CutId, tall: boolean): Beat[] {
   const d = c.f[at].ball.x < 0 ? -1 : 1;
   const best = (cams: [Cam, number][]) => bestCam(cams, c.f, rel, at, c.p, d, tall);
   const party: Beat = { cam: 'hero', a: Math.min(end - 2, at + 20), b: end, v: [1, 1, 1], hold: 0 };
-  const again = best(c.air ? [['line', 0]] : [['net', 0]]);
+  const again = best(c.air ? [['lens', 0], ['line', 1.8]] : [['net', 0]]);
   const live = best(tall ? [['chase', 0], ['fence', 0.7], ['wing', 1.2]] : [['fence', 0], ['chase', 0.6], ['wing', 0.8]]);
   // from in close there's no flight to ride: he'd fill the picture
   const b0 = c.f[rel].ball;

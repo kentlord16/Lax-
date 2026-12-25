@@ -3,9 +3,9 @@
 // turned into a file a frame at a time.
 import { ballById, blastById, headById, trailById } from '../data/gear';
 import { createState } from '../sim/sim';
-import { GOAL_X, PH, S } from '../sim/types';
+import { GOAL_X, PH, PS, S } from '../sim/types';
 import { Cine } from './cine';
-import { Clip, CutId, Plan, plan, stepAt, tailOf, tween } from './clip';
+import { Clip, CutId, Plan, landing, plan, stepAt, tailOf, tween } from './clip';
 import { LookId, overlay } from './clipart';
 import { Fx } from './fx';
 import { blastAt, blastShow } from './gearfx';
@@ -217,7 +217,7 @@ export class Theatre {
       const own = q.ball.owner;
       const on = now.pos >= c.rel ? (b.cam === 'chase' || b.cam === 'ball' ? from : man) : own >= 0 && q.P[own] ? q.P[own] : q.ball;
       const mv = on as { vx?: number; vy?: number };
-      const v = this.cine.go(b.cam as Exclude<typeof b.cam, 'hero'>, q.ball, on === from ? on : { x: on.x, y: on.y, vx: (mv.vx || 0) * spd, vy: (mv.vy || 0) * spd }, d, b.sd ?? (from.y > 0 ? 1 : -1), tall, this.vt, dtc);
+      const v = this.cine.go(b.cam as Exclude<typeof b.cam, 'hero'>, q.ball, on === from ? on : { x: on.x, y: on.y, vx: (mv.vx || 0) * spd, vy: (mv.vy || 0) * spd, low: on === man && landing(man) }, d, b.sd ?? (from.y > 0 ? 1 : -1), tall, this.vt, dtc);
       if (gl) gl.cine = v;
       r.follow(q.ball.x, q.ball.y, dtc, true, 2, on);
     }

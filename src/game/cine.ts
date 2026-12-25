@@ -4,10 +4,10 @@ import type { V3 } from './gl3';
 
 /**
  * wing: up on the side of the floor. chase: over the shooter's shoulder, the net dead ahead. net: from behind the cage,
- * looking out at him. line: down on the goal line, beside the post. ball: riding the ball in. fence: a mate with a
- * camcorder up against the glass.
+ * looking out at him. line: down on the goal line, beside the post. lens: on the floor by the far post, him flying at your
+ * face. ball: riding the ball in. fence: a mate with a camcorder up against the glass.
  */
-export type Cam = 'wing' | 'chase' | 'net' | 'line' | 'ball' | 'fence';
+export type Cam = 'wing' | 'chase' | 'net' | 'line' | 'lens' | 'ball' | 'fence';
 
 /** What the lens sees: from where, at what, how wide top to bottom (radians), what's sharp and how soft the rest is. */
 export interface View {
@@ -20,6 +20,8 @@ export interface View {
 interface Pt {
   x: number;
   y: number;
+  /** He's on the floor. */
+  low?: boolean;
 }
 
 /** Smooth-damp toward a target (critically damped), carrying velocity in v between frames. */
@@ -75,6 +77,18 @@ function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tal
     const e: V3 = [gx - d * (tall ? 9.5 : 10), 3.1, sd * -(tall ? 21 : 18)];
     return { e, c: [gx - d * (tall ? 5.6 : 5), tall ? 4.4 : 3.8, 0], f: (tall ? 58 : 38) * deg, at: [mix(gx - d * 5, m.x, 0.5), 4, m.y * 0.5], k: 8 };
   }
+  if (cam === 'lens') {
+    const e: V3 = [gx + d * 0.8, tall ? 1.9 : 1.6, sd * -(tall ? 5.8 : 6.4)];
+    const x = d * Math.max(m.x * d, GOAL_X - 26);
+    // (and when he's come down he's lying at your feet, looking up to see if it's in)
+    if (m.low) {
+      const y = e[2] - sd * 4.2;
+      // (his face is a good yard nearer than the middle of him)
+      const n: V3 = [mix(m.x, gx + d * 1.6, 0.36), 1.5, mix(m.y, y, 0.36)];
+      return { e: [gx + d * 1.6, 1.3, y], c: n, f: (tall ? 56 : 40) * deg, at: n, k: 12 };
+    }
+    return { e, c: [mix(gx, x, 0.75), tall ? 4.9 : 4.4, m.y * 0.85 - sd * 0.5], f: (tall ? 62 : 44) * deg, at: [m.x, 4.6, m.y], k: 7 };
+  }
   if (cam === 'ball') {
     // alongside it rather than right behind (that's where he's standing), and pulling up short of the crease
     const s = 2.6 * sd;
@@ -107,7 +121,8 @@ export function mess(cam: Cam, f: Look[], rel: number, at: number, p: number, d:
   const from = f[rel].P[p];
   for (const [i, w] of [[rel - 16, 0.6], [rel - 7, 1], [rel, 1.4], [at, 0.8]]) {
     const q = f[Math.max(0, Math.min(f.length - 1, i))];
-    const on = i === at;
+    // (from the floor it's his face you're there for, not the net)
+    const on = i === at && cam !== 'lens';
     const m = cam === 'chase' && i >= rel ? from : q.P[p];
     const { e } = want(cam, q.ball, m, d, sd, tall, 0);
     // his chest; then the mouth of the cage
@@ -127,7 +142,7 @@ export function mess(cam: Cam, f: Look[], rel: number, at: number, p: number, d:
       // the nearer the lens he is, the more of the picture he takes
       const wide = 1.5 + 1.6 * (1 - k);
       const hit = cl((wide + 1.1 - off) / 1.8, 0, 1) * cl(1 - over / 1.2, 0, 1) * (al < 9 ? 1.7 : 1);
-      sum += hit * w * (o.gk ? 0.3 : 1);
+      sum += hit * w * (o.gk ? (cam === 'lens' ? 0.6 : 0.3) : 1);
     });
   }
   return sum;
@@ -151,7 +166,7 @@ export function bestCam(cams: [Cam, number][], f: Look[], rel: number, at: numbe
 }
 
 /** How quickly each catches up with what it's following. */
-const LAG: Record<Cam, number> = { wing: 0.5, chase: 0.3, net: 0.28, line: 0.3, ball: 0.12, fence: 0.24 };
+const LAG: Record<Cam, number> = { wing: 0.5, chase: 0.3, net: 0.28, line: 0.3, lens: 0.2, ball: 0.12, fence: 0.24 };
 
 /** A camera operator: give them the play each frame and they give you the shot. */
 export class Cine {
@@ -168,7 +183,7 @@ export class Cine {
   /** `m` can carry how fast he's going (as the picture shows it): the camera leads him, so he doesn't outrun it. */
   go(cam: Cam, b: Pt & { z: number }, m: Pt & { vx?: number; vy?: number }, d: number, sd: number, tall: boolean, t: number, dt: number): View {
     const L = LAG[cam] * 0.85;
-    const w = want(cam, b, { x: m.x + (m.vx || 0) * L, y: m.y + (m.vy || 0) * L }, d, sd, tall, t);
+    const w = want(cam, b, { x: m.x + (m.vx || 0) * L, y: m.y + (m.vy || 0) * L, low: m.low }, d, sd, tall, t);
     const o = this.v;
     if (!o) {
       this.eV = [0, 0, 0];

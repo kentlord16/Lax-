@@ -29,7 +29,7 @@ import type { V3 } from './gl3';
 import { SKIES, skyName } from '../weather';
 import { type Mouth, VOICES } from '../talk';
 import { Cam, Cine, bestCam } from './cine';
-import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
+import { Clip, Frame, landing, release, replaySpeed, tailOf, tween, untilReset } from './clip';
 import { Controls, Labels, type Pad } from './input';
 import { RapidHud } from './rapidhud';
 import { GradeHud } from './gradehud';
@@ -1344,7 +1344,7 @@ export class Match {
     const q = f[rel].P[p] || f[rel].P[0];
     const d = f[Math.min(at, f.length - 1)].ball.x < 0 ? -1 : 1;
     const air = f.slice(rel - 4 < 0 ? 0 : rel - 4, rel + 3).some((x) => x.P[p]?.st === PS.LEAP);
-    const cams: [Cam, number][] = air ? [['line', 0], ['net', 0.4], ['chase', 0.6]] : [['net', 0], ['wing', 0], ['chase', 0], ['fence', 0]];
+    const cams: [Cam, number][] = air ? [['lens', -0.4], ['line', 1], ['net', 1.5], ['chase', 1.7]] : [['net', 0], ['wing', 0], ['chase', 0], ['fence', 0]];
     // the one you've just had goes to the back of the queue
     for (const c of cams) c[1] += c[0] === this.camWas ? 2.5 : Math.random() * 0.8;
     const { cam, sd } = this.r.gl ? bestCam(cams, f, rel, at, q.id, d, false) : { cam: 'wing' as Cam, sd: q.y > 0 ? 1 : -1 };
@@ -1907,7 +1907,7 @@ export class Match {
       // before he shoots it's about whoever has it; after, it's about him
       const on = q && (q.pos >= q.rel || ball.owner < 0 ? q.p : ball.owner);
       const m = P[on!] as RP | undefined;
-      r.gl.cine = q ? this.cine.go(q.cam, ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt) : null;
+      r.gl.cine = q ? this.cine.go(q.cam, ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate, low: landing(m) } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt) : null;
     }
     if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade ? 1.25 : 1, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
     r.follow(tx, ty, dt, false, mode, focus);

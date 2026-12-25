@@ -190,6 +190,8 @@ interface Pose {
   hy: number;
   /** How far his head's hung. */
   nod: number;
+  /** Laid out flat: how far he's got his chin up, to see where he's going. */
+  chin: number;
   /** Longest dodge time seen this dodge: a wall spin starts longer. */
   dm: number;
   /** How far the lower hand has let go of the stick, 0..1. */
@@ -466,7 +468,7 @@ export class Scene3 {
     public fx: Fx,
     bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0, sw: 0, kick: 0, sit: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, chin: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0, sw: 0, kick: 0, sit: 0 });
     this.li = lightFor(arena);
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
@@ -1957,7 +1959,7 @@ export class Scene3 {
       : 0.04;
     m.open += (loud - m.open) * Math.min(1, dt * 14);
     const b = (v.t * 0.3 + p.id * 0.377) % 1;
-    m.blink = p.st === PS.DOWN ? 0.8 : b < 0.036 ? Math.sin((b / 0.036) * Math.PI) : lost ? 0.25 : 0;
+    m.blink = p.st === PS.DOWN && !(this.pose[p.id].chin > 0.2) ? 0.8 : b < 0.036 ? Math.sin((b / 0.036) * Math.PI) : lost ? 0.25 : 0;
     const bx = v.ball.x - p.x;
     const by = v.ball.y - p.y;
     if (has && this.mirror) {
@@ -2079,6 +2081,7 @@ export class Scene3 {
     // how high his hips are when he's in the air, and whether his legs are out behind him
     let hipH = -1;
     let trail = 0;
+    let chin = 0;
     const Q = this.pose[p.id];
     const foC = s.phase === PH.FACEOFF && !p.gk && Math.hypot(p.x, p.y) < 5;
     // the cup over his head, both hands on the handles, pumping it to the crowd
@@ -2127,6 +2130,8 @@ export class Scene3 {
         B = [0.95, 5.3, 0.1 * h];
         d = [0.15, 1, 0.12 * h];
         trail = 1;
+        // (did it go in?)
+        chin = 0.85;
         if (e - dt <= 0.3) this.fx.thud(p.x, p.y, 12, this.arena.dust);
         if (sp > 4 && Math.random() < dt * 30) this.fx.dust(p.x - Math.sign(p.vx) * 2.4, p.y - Math.sign(p.vy), 1, this.arena.dust);
       }
@@ -2163,6 +2168,7 @@ export class Scene3 {
       hipH = (4.1 * (1 - land) + 0.75 * land) * hs + leapZ(p);
       lean = -0.12;
       trail = 1;
+      chin = Math.max(0, Math.min(1, (-tilt - 0.35) / 0.9));
       // (the low hand stays out in front of his chin: behind his head, the arm would have to go through it)
       if (has) {
         B = [0.72, 5.3, 0.12 * h];
@@ -2289,6 +2295,7 @@ export class Scene3 {
       d = [0.15, 1, 0.1];
       crouch = 0.1;
       lean = 0;
+      chin = 0.55;
     } else if (p.st === PS.HIT) {
       Z = drive(Math.max(0, (0.34 - p.stT) / 0.34));
       zl = 0.3;
@@ -2707,10 +2714,21 @@ export class Scene3 {
       }
       P.hy += (want * (1 - nod) - P.hy) * Math.min(1, dt * 6);
       P.nod += (nod - P.nod) * Math.min(1, dt * 4);
+      P.chin += (chin - P.chin) * Math.min(1, dt * 11 + (dt > 0 ? 0 : 1));
     }
     const neck: V3 = [C[0] + 0.05, C[1] + 0.1, C[2]];
     // he keeps his head up and level however far over the rest of him goes
     const head: V3 = [C[0] + 0.14 + lean * 0.2 + P.nod * 0.44, C[1] + 0.8 - P.nod * 0.16 + (moving ? 0 : Math.sin(v.t * 2.3 + p.id) * 0.03), C[2] * 0.9];
+    if (P.chin > 0.01) {
+      // (the neck comes forward as it goes back, or the back of his head would be in his collar)
+      const a = 0.98 * P.chin;
+      const hx = head[0] - neck[0];
+      const hy = head[1] - neck[1];
+      neck[0] += 0.24 * P.chin;
+      neck[1] += 0.1 * P.chin;
+      head[0] = neck[0] + hx * Math.cos(a) - hy * Math.sin(a);
+      head[1] = neck[1] + hy * Math.cos(a) + hx * Math.sin(a);
+    }
     // stick, then the arms out to it
     const b0 = P.b.slice() as V3;
     b0[1] += hipY - 3.05 + crouch * 0.4;
