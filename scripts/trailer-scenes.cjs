@@ -341,7 +341,10 @@ const SCENES = {
         r.ringerScreen();
       });
       await until(() => !!document.querySelector('.rgx') && !!window.__m, null, 60);
-      await p.evaluate(() => window.__skip(2400));
+      await p.evaluate(() => {
+        window.__skip(2400);
+        document.querySelector('.rgbar span').textContent = '9:41 PM';
+      });
     },
   },
 

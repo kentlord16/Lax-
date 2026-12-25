@@ -10706,61 +10706,74 @@ video.reel {
   text-align: center;
 }
 .scr.live.yohow {
-  background: linear-gradient(180deg, rgba(9, 10, 13, 0.62) 0%, rgba(9, 10, 13, 0.12) 30%, rgba(9, 10, 13, 0.55) 100%);
+  background: linear-gradient(180deg, rgba(9, 10, 13, 0.86) 0%, rgba(9, 10, 13, 0.7) 40%, rgba(9, 10, 13, 0.82) 100%);
 }
 .yostyles {
   position: absolute;
-  inset: calc(76px + var(--sat)) calc(22px + var(--sar)) calc(16px + var(--sab)) calc(22px + var(--sal));
+  inset: calc(100px + var(--sat)) calc(22px + var(--sar)) calc(16px + var(--sab)) calc(22px + var(--sal));
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 330px));
+  grid-template-rows: minmax(0, 330px);
   justify-content: center;
   align-content: center;
-  gap: 14px;
+  gap: 16px;
 }
+/* him, doing it: the same cut as a perk's card */
 .yostyle {
+  --cut: 50%;
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  max-height: 100%;
-  padding: 13px 15px 14px;
+  padding: 0;
   border: 0;
-  border-top: 5px solid var(--tc);
   cursor: pointer;
   text-align: left;
   color: #fff;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 24%, #14151a) 0%, #14151a 52%);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  background: #14151a;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.45);
   animation: deal 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  transition: transform 0.14s;
+}
+.yostyle > .pword {
+  position: absolute;
+  inset: calc(var(--cut) - 14px) 0 0 0;
+  z-index: 3;
+  padding: 17px 14px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
 }
 .yostyle:active {
   transform: scale(0.97);
 }
 .yostyle h3 {
   margin: 0;
-  font: italic 400 25px/1 var(--head);
+  font: italic 400 26px/1 var(--head);
 }
 .yostyle p {
   margin: 0;
-  min-height: 34px;
   font-size: 13px;
-  line-height: 1.3;
-  color: #c6cad3;
+  line-height: 1.2;
+  color: #d5d8df;
 }
 .yobars {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
 }
 .yobars > div {
-  display: grid;
-  grid-template-columns: 50px 1fr;
-  align-items: center;
-  gap: 8px;
+  --tc: #aab0bc;
+}
+.yobars > .hi {
+  --tc: var(--rc);
 }
 .yobars small {
-  font: 400 10.5px var(--head);
-  letter-spacing: 0.7px;
+  display: block;
+  font: 400 9.5px/1.5 var(--head);
+  letter-spacing: 0.4px;
   color: #9da2ad;
+}
+.yobars .hi small {
+  color: #fff;
 }
 .yobars .bar,
 .yonight .bar {
@@ -10776,7 +10789,7 @@ video.reel {
   background: var(--tc, var(--y));
 }
 .yotr {
-  margin-top: auto;
+  min-height: 45px;
 }
 .yotr b {
   display: block;
@@ -10785,9 +10798,35 @@ video.reel {
   color: var(--tc);
 }
 .yotr span {
+  display: block;
   font-size: 11.5px;
   line-height: 1.25;
   color: #aeb3be;
+}
+@media (max-width: 740px) {
+  .yostyle {
+    --cut: 45%;
+  }
+  .yostyle > .pword {
+    padding: 16px 12px 8px;
+  }
+  .yostyle h3 {
+    font-size: 23px;
+  }
+  .yostyle p {
+    font-size: 11px;
+    white-space: nowrap;
+    letter-spacing: -0.2px;
+  }
+  .yotr span {
+    font-size: 10.5px;
+    line-height: 1.2;
+  }
+}
+.yostyle.took .pah {
+  animation: none;
+  transform: scale(1.12);
+  transition: transform 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
 .yostyles.out .yostyle:not(.took) {
   opacity: 0;
@@ -11116,11 +11155,11 @@ button.plate:active {
     height: 34px;
   }
   .yostyles {
-    top: 130px;
+    top: 150px;
+    grid-template-rows: minmax(0, 470px);
   }
-  .yostyle {
-    padding: 20px 22px;
-    gap: 12px;
+  .yostyle > .pword {
+    padding: 26px 22px 20px;
   }
   .yostyle h3 {
     font-size: 34px;
@@ -11128,9 +11167,6 @@ button.plate:active {
   .yostyle p,
   .yotr span {
     font-size: 16px;
-  }
-  .yobars > div {
-    grid-template-columns: 66px 1fr;
   }
   .yobars small {
     font-size: 13px;

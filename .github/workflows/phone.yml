@@ -91,6 +91,7 @@ jobs:
           node scripts/phone/look.mjs android pack
           (cd android && ./gradlew assembleDebug --console=plain -q)
           bash scripts/phone/emulator.sh
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
           node scripts/phone/look.mjs android pictures/android
       - uses: actions/upload-artifact@v4

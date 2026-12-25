@@ -110,8 +110,8 @@ export interface PlayStyle {
   a: Attrs;
 }
 export const STYLES: PlayStyle[] = [
-  { id: 'gun', name: 'SHARPSHOOTER', d: 'Give him an inch and it’s in the corner.', pos: 'F', trait: 'sniper', a: { spd: 67, sht: 77, pow: 74, stk: 71, def: 55, tgh: 58, gk: 40 } },
-  { id: 'jet', name: 'SHOWMAN', d: 'Ankles, dimes and gone. Try and keep up.', pos: 'T', trait: 'burner', a: { spd: 79, sht: 66, pow: 60, stk: 77, def: 63, tgh: 58, gk: 40 } },
+  { id: 'gun', name: 'SHARPSHOOTER', d: 'Give him an inch. It’s in.', pos: 'F', trait: 'sniper', a: { spd: 67, sht: 77, pow: 74, stk: 71, def: 55, tgh: 58, gk: 40 } },
+  { id: 'jet', name: 'SHOWMAN', d: 'Ankles, dimes and gone.', pos: 'T', trait: 'burner', a: { spd: 79, sht: 66, pow: 60, stk: 77, def: 63, tgh: 58, gk: 40 } },
   { id: 'tank', name: 'BRUISER', d: 'Goes through people. Then scores.', pos: 'F', trait: 'enforcer', a: { spd: 66, sht: 67, pow: 78, stk: 67, def: 68, tgh: 80, gk: 40 } },
 ];
 /** This is how he plays now. */

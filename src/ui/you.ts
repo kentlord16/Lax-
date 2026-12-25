@@ -1,7 +1,7 @@
 // YOU: the one in the crew who's you. Making him (the first thing after the drills), his card, and what tonight did for his
 // career.
 import { careerOf, lastMark, nextMark, usual } from '../career';
-import { type PlayStyle, STYLES, overall, playStyle, rollName, shortName } from '../data/teams';
+import { type PlayStyle, STYLES, TEAMS, overall, playStyle, rollName, shortName } from '../data/teams';
 import { audio } from '../game/audio';
 import { gradeAt } from '../grade';
 import { SKIN, portrait } from '../game/render';
@@ -14,6 +14,7 @@ import { soloStage } from './game';
 import { letterOf } from './gradeui';
 import { soon } from './gearpic';
 import { DICE, mirror } from './mirror';
+import { perkPic } from './perkpic';
 import { picture } from './photo';
 
 const swatches = (cols: string[], cur: () => number, on: (i: number) => void) => {
@@ -170,12 +171,15 @@ export function whoScreen(then: () => void, fresh = true) {
     let took = false;
     const card = (s: PlayStyle, k: number) => {
       const T = TRAITS[s.trait];
-      const bar = (n: string, v: number) => h('div', null, h('small', null, n), h('div', { class: 'bar' }, h('i', { style: `width:${((v - 45) / 40) * 100}%` })));
+      const bar = (n: string, v: number) => h('div', { class: v > 73 ? 'hi' : '' }, h('small', null, n), h('div', { class: 'bar' }, h('i', { style: `width:${((v - 45) / 40) * 100}%` })));
+      const back = h('canvas', { class: 'pab' });
+      const him = h('canvas', { class: 'pah' });
+      soon(() => him.isConnected && perkPic('s:' + s.id, back, him, crew, slot, TEAMS[2], slot));
       const c: HTMLButtonElement = h(
         'button',
         {
           class: 'yostyle',
-          style: `--tc:${T.color};animation-delay:${0.08 + k * 0.09}s`,
+          style: `--tc:${T.color};--rc:${T.color};animation-delay:${0.08 + k * 0.09}s`,
           onclick: () => {
             if (took) return;
             took = true;
@@ -185,10 +189,15 @@ export function whoScreen(then: () => void, fresh = true) {
             armband();
           },
         },
-        h('h3', null, s.name),
-        h('p', null, s.d),
-        h('div', { class: 'yobars' }, bar('SPEED', s.a.spd), bar('SHOT', s.a.sht), bar('POWER', s.a.pow), bar('HANDS', s.a.stk), bar('TOUGH', s.a.tgh)),
-        h('div', { class: 'yotr' }, h('b', null, `★ ${T.name}`), h('span', null, T.desc)),
+        h('i', { class: 'part' }, h('i', { class: 'pabox' }, back), him),
+        h(
+          'div',
+          { class: 'pword' },
+          h('h3', null, s.name),
+          h('p', null, s.d),
+          h('div', { class: 'yobars' }, bar('SPEED', s.a.spd), bar('SHOT', s.a.sht), bar('POWER', s.a.pow), bar('HANDS', s.a.stk), bar('TOUGH', s.a.tgh)),
+          h('div', { class: 'yotr' }, h('b', null, `★ ${T.name}`), h('span', null, T.desc)),
+        ),
       );
       return c;
     };

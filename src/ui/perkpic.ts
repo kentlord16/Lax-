@@ -702,6 +702,49 @@ const PICS: Record<string, Pic> = {
     front: (g, r) => sparks(g, r, 125, 70, 14, 100, '#fffbe0', 2.6),
   },
 
+  // -------------------------------------------------------------- three kinds of player
+  's:gun': {
+    act: { ...ACTS.shoot, to: [-0.26, 0] }, who: 'sht', c: ['#35ec86', '#03382a'],
+    back: (g) => {
+      // the top corner, and it's in the sights
+      g.lineWidth = 8;
+      for (const [R, a] of [[78, 0.22], [54, 0.45], [31, 0.85]]) {
+        g.strokeStyle = A('#d9ffe9', a);
+        g.beginPath();
+        g.arc(202, 46, R, 0, TAU);
+        g.stroke();
+      }
+      g.fillStyle = '#d9ffe9';
+      for (const a of [0, 1, 2, 3]) {
+        g.save();
+        g.translate(202, 46);
+        g.rotate((a * Math.PI) / 2);
+        g.fillRect(20, -2.5, 72, 5);
+        g.restore();
+      }
+    },
+    front: (g, r) => {
+      streaks2(g, 202, 46, 96, 21, 2.72, ['rgba(160,255,205,0.8)', 'rgba(240,255,248,0.95)']);
+      ball(g, 202, 46, 11);
+      sparks(g, r, 196, 50, 11, 32, '#ffffff');
+    },
+  },
+  's:jet': {
+    act: ACTS.cut, who: 'spd', c: ['#35c9ff', '#062c5c'],
+    back: (g, r) => streaks(g, r, '#ffffff', 24, -0.12, 6),
+    ghosts: [3, 24, 1],
+    foes: [{ act: ACTS.sat, at: [60, 100, 0.92] }],
+  },
+  's:tank': {
+    act: { ...ACTS.hit, face: 0.4 }, who: 'tgh', c: ['#ff5340', '#470410'],
+    back: (g, r) => {
+      burst(g, r, 150, 74, 122, 15, 'rgba(255,190,90,0.95)');
+      burst(g, r, 150, 74, 88, 15, 'rgba(255,255,255,0.95)');
+    },
+    front: (g, r) => sparks(g, r, 182, 72, 16, 50, '#fff1b8', 3),
+    foes: [{ act: ACTS.flung, at: [202, 68, 1], turn: 0.12 }],
+  },
+
   // -------------------------------------------------------------- and one for each way to play
   'm:circuit': {
     act: ACTS.cradle, who: 'spd', c: ['#4a9bff', '#071a4e'],
@@ -939,8 +982,9 @@ function pick(team: TeamDef, k: keyof Attrs, cap: number, hand = 0): number {
   return [0, 1, 2, 3, 4].reduce((b, i) => (v(i) > v(b) ? i : b), 0);
 }
 
-/** Paints one. `back` and `him` are the same size on the card; `him` can stick out of the top of it. */
-export function perkPic(id: string, back: HTMLCanvasElement, him: HTMLCanvasElement, team: TeamDef, cap: number, foe: TeamDef) {
+/** Paints one. `back` and `him` are the same size on the card; `him` can stick out of the top of it. `man`: him and nobody
+ *  else, whoever'd be better at it. */
+export function perkPic(id: string, back: HTMLCanvasElement, him: HTMLCanvasElement, team: TeamDef, cap: number, foe: TeamDef, man?: number) {
   const P = PICS[id];
   if (!P) return;
   const dpr = dense();
@@ -987,8 +1031,10 @@ export function perkPic(id: string, back: HTMLCanvasElement, him: HTMLCanvasElem
     portrait(c, foe, (i + 1) % 5, false, false, f.act.face, 'body', [w, h], f.act);
     return [c, f] as const;
   });
-  const idx = pick(team, P.who, cap, P.act.hand);
-  portrait(cv, team, idx, false, false, P.act.face, 'body', [w, h], P.act);
+  const idx = man ?? pick(team, P.who, cap, P.act.hand);
+  // (the picture's composed for the one hand: he can hold it that way for the camera)
+  const who = man === undefined || !P.act.hand ? team : { ...team, roster: team.roster.map((q, i) => (i === man ? { ...q, hand: (P.act.hand! < 0 ? -1 : 1) as 1 | -1 } : q)) };
+  portrait(cv, who, idx, false, false, P.act.face, 'body', [w, h], P.act);
   him.width = cv.width;
   him.height = cv.height;
   const g = him.getContext('2d')!;
