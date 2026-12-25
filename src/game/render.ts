@@ -265,6 +265,9 @@ export class Renderer {
   lesson: Card | null = null;
   /** RAPID FIRE: its own points and its own clock. */
   rapid: RapidHud | null = null;
+  /** Their captain: his name and his face. And what he's saying right now. */
+  foe: { name: string; pic: HTMLCanvasElement } | null = null;
+  yap: { t: number; text: string; life: number; L?: string[] } | null = null;
   private cardAt = { key: '', t: 0 };
   /** Spell out how the draw works (the first few games only). */
   tips = true;
@@ -2093,7 +2096,9 @@ export class Renderer {
     g.textAlign = 'left';
     g.font = `${Math.round(9.5 * ui)}px ${FONT}`;
     g.fillStyle = won ? '#0b3517' : '#ff8cc8';
-    g.fillText(won ? 'DARE DONE' : 'I DARE YOU', -w / 2 + 11 * ui, -h / 2 + 10 * ui);
+    const him = this.foe ? `${this.foe.name} DARES YOU` : 'I DARE YOU';
+    if (!won) while (g.measureText(him).width > w - 48 * ui && parseFloat(g.font) > 7 * ui) g.font = `${(parseFloat(g.font) - 0.5).toFixed(1)}px ${FONT}`;
+    g.fillText(won ? 'DARE DONE' : him, -w / 2 + 11 * ui, -h / 2 + 10 * ui);
     g.textAlign = 'right';
     g.font = `${Math.round(13 * ui)}px ${FONT}`;
     g.fillStyle = won ? '#fff' : '#2bd65b';
@@ -2113,6 +2118,105 @@ export class Renderer {
       g.fillRect(-w / 2 + 4 * ui, h / 2 - 3 * ui, w - 4 * ui, 3 * ui);
       g.fillStyle = hot && Math.sin(v.t * 12) > 0 ? '#ff4a3a' : '#ff3fa4';
       g.fillRect(-w / 2 + 4 * ui, h / 2 - 3 * ui, (w - 4 * ui) * f, 3 * ui);
+    }
+    g.restore();
+  }
+
+  /** Their captain with something to say about it: his face in the corner, and a bubble. */
+  private yapCard(v: RView) {
+    const y = this.yap;
+    const f = this.foe;
+    if (!y || !f || v.replay) return;
+    const age = v.t - y.t;
+    if (age > y.life) {
+      this.yap = null;
+      return;
+    }
+    const g = this.ctx;
+    const ui = this.ui;
+    const inn = 1 - (1 - Math.min(1, age * 5)) ** 3;
+    const out = Math.min(1, (y.life - age) * 6);
+    const M = 44 * ui;
+    const sd = this.lefty ? -1 : 1;
+    const rows = this.badges ? Math.ceil(this.badges[1].length / 5) : 0;
+    const top = 48 * ui + Math.max(0, rows - 1) * 22 * ui;
+    const edge = sd > 0 ? this.W - 9 * ui : 9 * ui;
+    const mx = edge - (sd > 0 ? M : 0) + sd * (1 - inn) * (M + 20 * ui);
+    g.save();
+    g.globalAlpha = out;
+    // his picture, in his colours, nodding along while he talks
+    const jaw = age < y.text.length / 42 + 0.1 ? Math.abs(Math.sin(age * 21)) * 1.6 * ui : 0;
+    const { c1, c2 } = this.teams[1];
+    g.fillStyle = c1;
+    g.fillRect(mx, top, M, M);
+    g.save();
+    g.beginPath();
+    g.rect(mx, top, M, M);
+    g.clip();
+    g.drawImage(f.pic, mx - 1.5 * ui, top - 1.5 * ui - jaw, M + 3 * ui, M + 3 * ui + jaw * 0.6);
+    g.restore();
+    g.lineWidth = 2 * ui;
+    g.strokeStyle = '#fff';
+    g.strokeRect(mx, top, M, M);
+    g.fillStyle = c2;
+    g.fillRect(mx, top + M, M, 3 * ui);
+    // the bubble, as wide as it needs to be
+    const pop = Math.min(1, Math.max(0, age - 0.1) * 7);
+    if (pop > 0) {
+      const fs = Math.round(12.5 * ui);
+      g.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+      const max = Math.min(232 * ui, this.W * 0.5 - 96 * ui);
+      const wrap = (room: number) => {
+        const L: string[] = [''];
+        for (const w of y.text.split(' ')) {
+          const t = L[L.length - 1] ? `${L[L.length - 1]} ${w}` : w;
+          if (g.measureText(t).width > room && L[L.length - 1]) L.push(w);
+          else L[L.length - 1] = t;
+        }
+        return L;
+      };
+      if (!y.L) {
+        // as narrow as it goes without taking another line, so the last one isn't a word on its own
+        y.L = wrap(max);
+        for (let m = max * 0.94, L; y.L.length > 1 && m > max * 0.4 && (L = wrap(m)).length === y.L.length; m *= 0.94) y.L = L;
+      }
+      const L = y.L;
+      const tw = Math.max(...L.map((l) => g.measureText(l).width));
+      const bw = tw + 20 * ui;
+      const lh = 15.5 * ui;
+      const bh = L.length * lh + 11 * ui;
+      const bx = sd > 0 ? mx - 9 * ui - bw : mx + M + 9 * ui;
+      const by = top + Math.max(0, (M - bh) / 2 - 3 * ui);
+      const px = sd > 0 ? bx + bw : bx;
+      const e = 1 + 0.12 * Math.sin(pop * Math.PI);
+      g.translate(px, by + bh / 2);
+      g.scale(pop * e, pop * e);
+      g.translate(-px, -(by + bh / 2));
+      g.beginPath();
+      g.roundRect?.(bx, by, bw, bh, 7 * ui);
+      if (!g.roundRect) g.rect(bx, by, bw, bh);
+      g.moveTo(px - sd * 1, by + bh / 2 - 6 * ui);
+      g.lineTo(px + sd * 8 * ui, by + bh / 2 + 1 * ui);
+      g.lineTo(px - sd * 1, by + bh / 2 + 6 * ui);
+      g.closePath();
+      g.shadowColor = 'rgba(0,0,0,0.45)';
+      g.shadowBlur = 7 * ui;
+      g.shadowOffsetY = 2 * ui;
+      g.fillStyle = '#fff';
+      g.fill();
+      g.shadowColor = 'transparent';
+      g.shadowBlur = 0;
+      g.shadowOffsetY = 0;
+      // it comes out as fast as he can say it
+      let left = Math.ceil(Math.max(0, age - 0.12) * 46);
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#14151a';
+      L.forEach((l, i) => {
+        if (left <= 0) return;
+        g.fillText(l.slice(0, left), bx + 10 * ui, by + 5.5 * ui + (i + 0.5) * lh);
+        left -= l.length + 1;
+      });
     }
     g.restore();
   }
@@ -3077,6 +3181,7 @@ export class Renderer {
       this.hud(v);
       this.perkRow(v);
       this.dareChip(v);
+      this.yapCard(v);
       this.jobChip(v);
       this.radar(v);
     }
@@ -3372,6 +3477,7 @@ export class Renderer {
       this.hud(v);
       this.perkRow(v);
       this.dareChip(v);
+      this.yapCard(v);
       this.jobChip(v);
       if (!v.replay) this.radar(v);
     }

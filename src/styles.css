@@ -5028,7 +5028,6 @@ input.codein {
 .hright {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 7px;
   min-width: 0;
   overflow-y: auto;
@@ -11902,4 +11901,113 @@ button.plate:active {
 .skygot span:not(.ic) {
   font-size: 12px;
   color: #d5d8de;
+}
+
+/* ---- rivals with something to say ---- */
+.bub {
+  position: relative;
+  padding: 7px 11px 8px;
+  border-radius: 9px;
+  background: #fff;
+  color: #14151a;
+  font: 700 13px/1.28 var(--body, Inter, system-ui, sans-serif);
+  text-align: left;
+  text-wrap: balance;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+  transform-origin: 0 60%;
+  animation: sayin 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+}
+.bub::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  margin-top: -7px;
+  border: 7px solid transparent;
+  border-left-width: 0;
+  border-right: 9px solid #fff;
+}
+.bub b {
+  display: block;
+  font: 400 10.5px/1.2 var(--head);
+  letter-spacing: 0.8px;
+  color: var(--c1, #333);
+}
+@keyframes sayin {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+/* on the card before a game it hangs off his head */
+.versus .bub.vsay {
+  position: absolute;
+  z-index: 2;
+  right: calc(10px + var(--sar));
+  top: 21%;
+  width: max-content;
+  max-width: min(27%, 220px);
+  font-size: clamp(12px, 3.6vh, 17px);
+  animation-delay: 0.62s;
+}
+.saysc {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 2px 0;
+}
+.saysc .saypic {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  background: var(--c1);
+  border: 2px solid #fff;
+  box-shadow: 0 3px 0 var(--c2);
+}
+.saysc .bub {
+  flex: 0 1 auto;
+  animation-delay: 0.7s;
+}
+.nemesis .nface {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  background: var(--c1);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+.nemesis q {
+  display: block;
+  font: 600 11px/1.2 var(--body, Inter, system-ui, sans-serif);
+  color: #c9ccd8;
+  quotes: '“' '”';
+}
+/* the man who's got next has his say over his shoulder */
+.nextup .bub.nsay {
+  position: absolute;
+  z-index: 2;
+  left: calc(27% + var(--sal));
+  top: calc(4.5% + var(--sat));
+  width: max-content;
+  max-width: min(18%, 250px);
+  font-size: clamp(11.5px, 3.4vh, 18px);
+  animation-delay: 0.5s;
+}
+.nextup .bub.nsay::before {
+  top: 100%;
+  left: 12px;
+  margin-top: -3px;
+  border: 0 solid transparent;
+  border-right: 13px solid transparent;
+  border-top: 13px solid #fff;
+}
+.rover .saysc {
+  padding: 0;
+}
+.cupnext .skyb,
+.cupnext .skyb b {
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.cupnext .skyb {
+  overflow: visible;
 }

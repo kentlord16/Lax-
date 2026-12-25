@@ -43,7 +43,9 @@ import { poachScreen } from './poach';
 import { mainMenu } from './menus';
 import { playbookText } from './playbook';
 import { playSetup } from './quick';
+import { bubble, helloFrom, partingFrom, saysCard } from './says';
 import { skyBadge, skyLine, skyPanel, tonight } from './sky';
+import { Mouth, mouthOf, talks } from '../talk';
 import { slapOn, sticker } from './stickers';
 import { p2p } from '../game/p2p';
 import { hangUp, onlineScreen, rematch, rematchDirect } from './online';
@@ -425,6 +427,8 @@ export function play(spec: Spec, again = false) {
       { class: `side ${k}`, style: `background:${t.c1};color:${tc(t.c1)};--c1:${t.c1};--c2:${t.c2}` },
       h('div', { class: 'mark' }, t.abbr),
       cv,
+      // the one with the mouth on him gets the first word in
+      k === 'b' && spec.kind !== 'online' && !again ? bubble(helloFrom(t, a), 'vsay') : null,
       h('div', { class: 'who' }, h('div', { class: 'o' }, h('b', null, String(teamOverall(t))), h('small', null, 'OVR')), h('div', null, h('div', { class: 'hood' }, t.hood), h('h2', null, t.name), traitLine(t))),
     );
   };
@@ -505,6 +509,7 @@ export function begin(spec: Spec) {
     party: spec.night ? [spec.night.big, spec.night.small] : undefined,
     // bets from the stands, once somebody knows their way round
     dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe || spec.night ? 2 : 4, spec.foe || spec.night ? 14 : 22),
+    mouth: spec.online || spec.moment || !talks(spec.teams[1].id) || !st.chirp ? undefined : { m: new Mouth(spec.teams[1].id, save.stats.games, Math.random, spec.foe || spec.night ? 3 : 6), who: mouthOf(spec.teams[1]) },
     you: spec.shootout ? undefined : { i: myMan(), g: careerOf(save.crew.roster[myMan()]).g },
     job: spec.kind === 'circuit' ? { i: spec.stage ?? 0, had: !!(blockStars(spec.stage ?? 0) & 4) } : undefined,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
@@ -821,6 +826,7 @@ function postGame(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'rr' },
+          spec.kind === 'online' || r.forfeit ? null : saysCard(b, partingFrom(b, mine), won ? '' : 'up'),
           pay.turf ? turfPanel(pay.turf) : null,
           skyPanel(pay.sky),
           nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),

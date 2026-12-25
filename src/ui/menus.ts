@@ -34,6 +34,7 @@ import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 import { applySettings, goFull, settingsScreen } from './settings';
 import { newsCard, newsDue } from './news';
+import { faceOf, helloFrom } from './says';
 import { roughest } from './sky';
 import { SKIES, skyName } from '../weather';
 
@@ -121,6 +122,7 @@ export function mainMenu(floor?: Arena) {
   const c = save.crew;
   const star = c.roster[best];
   const next = nextThing();
+  const nem = nemesisRow();
   const rough = roughest(ARENAS.filter(arenaUnlocked));
   const cashEl = h('div', { class: 'hstat cash' }, `$${save.cash}`);
   if (seenCash >= 0 && save.cash > seenCash) roll(cashEl, seenCash, save.cash, 450, 900);
@@ -173,12 +175,14 @@ export function mainMenu(floor?: Arena) {
         'div',
         { class: 'hright' },
         h('div', { class: 'chips' }, dropChip(mainMenu), bagChip(mainMenu)),
+        nem,
         passStrip(() => passScreen(mainMenu)),
         h(
           'div',
           { class: 'panel hb' },
           h('h3', null, 'BOUNTIES', h('em', null, `${save.bounties.list.filter((b) => b.done).length}/${save.bounties.list.length}`)),
-          save.bounties.list.map((b) =>
+          // (the two nearest, when there's somebody to settle a score with as well)
+          (nem ? save.bounties.list.filter((b) => !b.done).sort((a, b) => b.prog / b.goal - a.prog / a.goal).slice(0, 2) : save.bounties.list).map((b) =>
             h(
               'div',
               { class: 'bounty' + (b.done ? ' done' : '') },
@@ -188,7 +192,6 @@ export function mainMenu(floor?: Arena) {
             ),
           ),
         ),
-        nemesisRow(),
         bannerSlot(),
       ),
     ),
@@ -312,8 +315,8 @@ function nemesisRow() {
         playSetup();
       },
     },
-    h('span', { class: 'sw', style: `background:linear-gradient(${t.c1} 60%, ${t.c2} 60%)` }),
-    h('span', { class: 'grow' }, h('small', null, 'NEMESIS'), t.name, h('b', null, ` ${n.l}–${n.w}`)),
+    faceOf(t, 'nface'),
+    h('span', { class: 'grow' }, h('small', null, `NEMESIS · UP ${n.l}–${n.w}`), t.name, h('q', null, helloFrom(t))),
     h('em', null, h('small', null, 'PAYBACK'), `+$${paybackFor(n.key)}`),
   );
 }

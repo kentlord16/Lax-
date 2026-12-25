@@ -19,6 +19,7 @@ import { brag, btn, h, mount, scr, topBar } from './dom';
 import { lockerScreen } from './locker';
 import { DIFFS, Spec, begin, countUp, partyStage } from './game';
 import { mainMenu } from './menus';
+import { partingFrom, saysCard } from './says';
 
 const nextGuest = () => guestFor(partyState(), save.stats.games, teamOverall(save.crew));
 export const tonight = () => nightFor(dayKey(), ARENAS.length);
@@ -200,6 +201,7 @@ export function partyResult(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'pside' },
+        r.forfeit ? null : saysCard(spec.teams[1], partingFrom(spec.teams[1], r.score[0] - r.score[1])),
         nightPanel(pay.me, () => cardScreen(again)),
         reelCard(again),
         h('div', { class: 'panel' }, h('h3', null, 'TONIGHT', h('em', null, `${p.w} W · ${p.l} L${p.best ? ` · BEST +${p.best}` : ''}`)), track(p.w, won), got.newBest ? h('div', { class: 'pnb' }, `BIGGEST WIN TONIGHT · +${got.best}`) : null),

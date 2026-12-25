@@ -27,6 +27,7 @@ import { Fx } from './fx';
 import { blastAt, blastShow, skyShow } from './gearfx';
 import type { V3 } from './gl3';
 import { SKIES, skyName } from '../weather';
+import { type Mouth, VOICES } from '../talk';
 import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
 import { Controls, Labels, type Pad } from './input';
@@ -99,6 +100,8 @@ export interface MatchOpts {
   goal?: string;
   /** WINNER STAYS: both sides' perks for the HUD, and what the opening card says. */
   run?: { mine: Badge[]; theirs: Badge[]; title: string; sub: string };
+  /** Whoever does the talking for them, and which of them he is. */
+  mouth?: { m: Mouth; who: number };
   /** BLOCK PARTY: tonight's two rules. */
   party?: Rule[];
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
@@ -352,6 +355,14 @@ export class Match {
     if (!this.quiet) {
       this.o.audio.crowd(true, 0.25 + this.o.arena.crowd * 0.75);
       this.o.audio.music(this.o.gameMusic === false ? '' : 'game');
+      const M = this.o.mouth;
+      if (M)
+        setTimeout(() => {
+          if (this.done) return;
+          const cv = document.createElement('canvas');
+          portrait(cv, this.o.teams[1], M.who, false, false, 0.45, 'mug', [112, 112]);
+          this.r.foe = { name: shortName(this.o.teams[1].roster[M.who].name).toUpperCase(), pic: cv };
+        }, 500);
       this.o.audio.weather(this.o.arena.wx || '');
       const w = this.o.arena.wx && SKIES[this.o.arena.wx];
       if (w?.say && this.r.foCard) setTimeout(() => !this.done && !this.paused && this.o.audio.say(w.say), 700);
@@ -1579,6 +1590,7 @@ export class Match {
       this.fx.update(dt);
       this.ambient(dt);
     }
+    this.yap();
     this.render(dt);
     this.o.onFrame?.(dt);
     if (this.film) {
@@ -1899,6 +1911,42 @@ export class Match {
       const g = r.ctx;
       g.fillStyle = 'rgba(0,0,0,0.45)';
       g.fillRect(0, 0, r.W, r.H);
+    }
+  }
+
+  /** What their captain wants to say, once there's a moment for it, and how far through saying it he is. */
+  private yapNext: { at: number; text: string } | null = null;
+  private yapQ = 1;
+  private yapI = 0;
+  private yapAt(e: 'goal' | 'quarter', team?: number, him?: boolean) {
+    const o = this.o.mouth;
+    if (!o || this.quiet || this.s.so) return;
+    const s = this.s;
+    const text = o.m.hear(e, { t: this.t, us: s.score[0], them: s.score[1], team, him, q: s.q });
+    if (text) this.yapNext = { at: this.t + (e === 'goal' ? 1.4 : 0.3), text };
+  }
+  private yap() {
+    const o = this.o.mouth;
+    if (!o || !this.r.foe) return;
+    const s = this.s;
+    if (s.phase === PH.FACEOFF && s.q !== this.yapQ) {
+      this.yapQ = s.q;
+      this.yapAt('quarter');
+    }
+    const n = this.yapNext;
+    if (n && this.t >= n.at && !this.replay && !this.fight && !this.ask && (s.phase === PH.FACEOFF || s.phase === PH.PLAY)) {
+      this.yapNext = null;
+      this.yapI = -1;
+      if (this.t - n.at < 14) this.r.yap = { t: this.t, text: n.text, life: 2.3 + n.text.length * 0.032 };
+    }
+    const y = this.r.yap;
+    if (!y) return;
+    // a syllable for every few letters, as they come up
+    const k = Math.floor((this.t - y.t - 0.12) / 0.085);
+    if (k > this.yapI && k >= 0 && k * 3.6 < y.text.length) {
+      this.yapI = k;
+      const V = VOICES[o.m.id];
+      if (/[^ .,!?]/.test(y.text[Math.floor(k * 3.6)] || '')) this.o.audio.play('talk', { vol: 0.34 * V.loud, rate: V.pitch * (0.9 + Math.random() * 0.24) });
     }
   }
 
@@ -2251,6 +2299,7 @@ export class Match {
             if (e.s?.includes('gold')) ft.goldg++;
             if (e.s?.includes('rage')) ft.rgoal = (ft.rgoal || 0) + 1;
           }
+          this.yapAt('goal', t, t === 1 && this.o.mouth?.who === e.p! % 6);
           const links = +(/sty(\d)/.exec(e.s || '')?.[1] || 0);
           if (t === 0 && links) ft.sty = Math.max(ft.sty || 0, links);
           ft.down = Math.max(ft.down, s.score[1] - s.score[0]);

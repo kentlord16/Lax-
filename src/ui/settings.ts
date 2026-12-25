@@ -87,7 +87,7 @@ const level = (k: Num, min: number, max: number, end?: () => void) =>
     end,
   );
 
-type Bit = 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights' | 'broadcast' | 'flash' | 'saver';
+type Bit = 'vibrate' | 'lefty' | 'autoSprint' | 'replays' | 'hints' | 'gameMusic' | 'fights' | 'chirp' | 'broadcast' | 'flash' | 'saver';
 function flip(on: boolean, set: (v: boolean) => void) {
   const el = h(
     'button',
@@ -236,6 +236,7 @@ const PAGES: Record<Tab, () => Kid[]> = {
       row('GOAL REPLAYS', '', bit('replays')),
       row('HINTS', 'What to press, while you’re finding your feet', bit('hints')),
       row('FIGHTS', 'Off, and nobody squares up to you', bit('fights')),
+      row('BACK CHAT', 'Their captain has plenty to say while you play', bit('chirp')),
       canNudge()
         ? row(
             'GIVE ME A SHOUT',

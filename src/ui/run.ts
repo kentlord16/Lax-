@@ -21,6 +21,7 @@ import { rateMoment } from './nudges';
 import { slapOn } from './stickers';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
+import { bubble, helloFrom, partingFrom, saysCard } from './says';
 import { drawn, skyBadge } from './sky';
 
 /** The picture on a perk's card: the paint, and your man in front of it with his head out of the top. */
@@ -179,6 +180,7 @@ export function nextUp() {
       h('b', null, shortName(star.name).toUpperCase()),
       star.trait ? h('small', { style: `color:${TRAITS[star.trait].color}` }, `★ ${TRAITS[star.trait].name}`) : h('small', null, `${overall(star)} OVR`),
     ),
+    bubble(helloFrom(t), 'nsay'),
     h(
       'div',
       { class: 'ninfo' },
@@ -333,6 +335,7 @@ function overScreen(r: MatchResult | null, f: Foe, got: number) {
     h(
       'div',
       { class: 'body obody' },
+      r && saysCard(t, partingFrom(t, r.score[0] - r.score[1])),
       run.back
         ? h('p', { class: 'note' }, 'You already bought back in once this run.')
         : h(

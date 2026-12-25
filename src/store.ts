@@ -38,6 +38,8 @@ export interface Settings {
   hints: boolean;
   gameMusic: boolean;
   fights: boolean;
+  /** Their captain gives you some lip while you play. */
+  chirp: boolean;
   broadcast: boolean;
   gfx: 'auto' | 'high' | 'smooth';
   server: string;
@@ -84,7 +86,8 @@ export interface Save {
   league?: League;
   daily: { day: string; streak: number; best: number };
   /** Head-to-head records: computer crews by team id, online players as 'p:' + their id. */
-  rivals: Record<string, { n: string; w: number; l: number }>;
+  /** Your record against each of them; `k` times met in any mode, `m` your margin last time, `r` how many on the trot (yours +, theirs −). */
+  rivals: Record<string, { n: string; w: number; l: number; k?: number; m?: number; r?: number }>;
   /** A side bet riding on the game in progress; gone if the game never finishes. */
   escrow: number;
   /** Online id from a friend's shared link, added on the next trip online. */
@@ -185,7 +188,7 @@ function fresh(): Save {
     bench: [],
     circuit: 0,
     stats: { games: 0, wins: 0, losses: 0, goals: 0, hits: 0, streak: 0, best: 0, onW: 0, onL: 0 },
-    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, broadcast: true, gfx: 'auto', server: '', crowd: 0.7, shake: calm() ? 0.4 : 1, flash: true, saver: false },
+    settings: { sfx: 0.9, music: 0.5, voice: 0.8, vibrate: true, lefty: false, autoSprint: true, zoom: 1, replays: true, hints: true, gameMusic: true, fights: true, chirp: true, broadcast: true, gfx: 'auto', server: '', crowd: 0.7, shake: calm() ? 0.4 : 1, flash: true, saver: false },
     bounties: { day: '', list: [] },
     online: { id: rid(12), secret: rid(24) },
     last: { team: 'mine', opp: 'rats', arena: 'lot', diff: 0, qlen: 60, street: false },
@@ -592,13 +595,20 @@ export function dropEscrow(): number {
   return a;
 }
 
-function rivalry(x: SettleX, won: boolean) {
+function rivalry(x: SettleX, won: boolean, m = 0) {
   if (!x.opp) return;
-  const k = x.opp.key;
-  const rv = save.rivals[k] || (save.rivals[k] = { n: x.opp.name, w: 0, l: 0 });
-  rv.n = x.opp.name;
+  const rv = met(x.opp.key, x.opp.name, won, m);
   if (won) rv.w++;
   else rv.l++;
+}
+/** They'll remember this. (A run's games don't go on the record between you, but nobody forgets them either.) */
+function met(k: string, n: string, won: boolean, m: number) {
+  const rv = save.rivals[k] || (save.rivals[k] = { n, w: 0, l: 0 });
+  rv.n = n;
+  rv.k = (rv.k ?? rv.w + rv.l) + 1;
+  rv.m = m;
+  rv.r = won ? Math.max(0, rv.r || 0) + 1 : Math.min(0, rv.r || 0) - 1;
+  return rv;
 }
 
 /** A room code from a shared ?join= link: the title screen sends you straight into that room. */
@@ -863,7 +873,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   const me = x.so ? undefined : careers(lines, r, won);
   betLines(lines, won, kind, x);
-  rivalry(x, won);
+  rivalry(x, won, r.score[0] - r.score[1]);
   const rep = climb(lines, r, kind, diff, streakBefore, x);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
@@ -1155,6 +1165,7 @@ export function runGame(r: MatchResult, foe: Foe, sky?: Sky) {
   const cur = R.cur!;
   const pay = settle(r, 'quick', foe.diff, false, 0, { run: foe.game, qLen: 60, sky });
   cur.cash += pay.total;
+  if (!r.quit) met(foe.team, TEAMS.find((t) => t.id === foe.team)?.name || '', r.winner === 0, r.score[0] - r.score[1]);
   // walking off mid-game is a loss
   const res = bankGame(cur, r.winner === 0 && !r.quit ? Math.max(r.score[0], r.score[1] + 1) : Math.min(r.score[0], r.score[1]), r.winner === 0 && !r.quit ? r.score[1] : Math.max(r.score[1], r.score[0] + 1));
   if (res === 'on') {

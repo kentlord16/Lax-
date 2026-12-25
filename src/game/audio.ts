@@ -391,6 +391,17 @@ export class AudioSys {
       case 'win':
         [392, 523, 659, 784].forEach((f, i) => this.tone('sawtooth', f, f, 0.3, 0.16 * v, i * 0.13, this.drive));
         break;
+      case 'talk': {
+        // one syllable of somebody mouthing off: a buzz with a shape round it
+        const f = c.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = (420 + Math.random() * 1100) * this.pk;
+        f.Q.value = 2.2;
+        f.connect(this.sfx);
+        this.tone('sawtooth', 158 * j, 122 * j, 0.075, 0.55 * v, 0, f);
+        this.tone('square', 161 * j, 126 * j, 0.065, 0.2 * v, 0, f);
+        break;
+      }
       case 'thunder': {
         // the crack, if it was close, then the sky rolling over
         const near = Math.max(0, v - 0.45);
