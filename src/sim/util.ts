@@ -117,6 +117,17 @@ export function partySpot(f: { x: number; y: number; team: number }) {
   return { x: dir * Math.min(dir * f.x, GOAL_X - 17), y: f.y };
 }
 
+/** Where the i'th of his n mates ends up round the man who scored it (`f` is his partySpot, `dir` the way they're shooting):
+ *  on the net side of him, so a camera out in the rink sees all of them. */
+export function mobSpot(f: { x: number; y: number }, i: number, n: number, dir: number): [number, number] {
+  const a = n > 1 ? ((i / (n - 1)) * 2 - 1) * 1.35 : 0.8;
+  const gx = GOAL_X * dir;
+  const x = Math.max(-HL + 5, Math.min(HL - 5, f.x + Math.cos(a) * 6 * dir));
+  const y = Math.max(-HW + 4, Math.min(HW - 4, f.y + Math.sin(a) * 6));
+  // not through the back of the net
+  return Math.abs(x - gx) < 6 && Math.abs(y) < 5.5 ? [gx - 6.5 * dir, f.y + Math.sin(a) * 6.5] : [x, y];
+}
+
 /** Runners may not stand in either crease (the half-disc in front of each goal line). */
 export function pushFromCrease(o: { x: number; y: number }, r: number): boolean {
   for (let side = -1; side <= 1; side += 2) {

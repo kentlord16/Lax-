@@ -174,6 +174,7 @@ interface Replay {
   cam: Cam;
   d: number;
   sd: number;
+  st: number;
   in?: boolean;
 }
 
@@ -1546,13 +1547,19 @@ export class Match {
     const cams: [Cam, number][] = air ? [['lens', -0.4], ['line', 1], ['net', 1.5], ['chase', 1.7]] : [['net', 0], ['wing', 0], ['chase', 0], ['fence', 0]];
     // the one you've just had goes to the back of the queue
     for (const c of cams) c[1] += c[0] === this.camWas ? 2.5 : Math.random() * 0.8;
-    const { cam, sd } = this.r.gl ? bestCam(cams, f, rel, at, q.id, d, false) : { cam: 'wing' as Cam, sd: q.y > 0 ? 1 : -1 };
+    const { cam, sd, st } = this.r.gl ? bestCam(cams, f, rel, at, q.id, d, false) : { cam: 'wing' as Cam, sd: q.y > 0 ? 1 : -1, st: 0 };
     this.camWas = cam;
     this.cine.cut();
+    // on the floor by the post, it's done when he starts getting up: the next thing he'd do is walk through the lens
+    if (cam === 'lens') {
+      const down = f.findIndex((x, i) => i > rel && x.P[p]?.st === PS.DOWN);
+      const up = down < 0 ? -1 : f.findIndex((x, i) => i > down && x.P[p]?.st !== PS.DOWN);
+      if (up > at) f = f.slice(0, up);
+    }
     // it hasn't gone in yet: nothing in the air from when it did
     this.fx.parts.length = this.fx.flares.length = 0;
     this.flarePend = null;
-    this.replay = { f, pos: 0, t: 0, rel, at, p, cam, d, sd };
+    this.replay = { f, pos: 0, t: 0, rel, at, p, cam, d, sd, st };
     this.r.zoomMul = 1.22;
   }
   private camWas: Cam | null = null;
@@ -2023,11 +2030,50 @@ export class Match {
       if (p.gk || p.st === PS.BOX || p.id === s.ball.owner) continue;
       const d = Math.hypot(p.x - ball.x, p.y - ball.y);
       const mine = this.me >= 0 && p.id === s.ctrl[0] && d < reach;
-      if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -5 && d < 58)) continue;
-      pts.push([p.x, p.y, 0], [p.x, p.y, 7]);
+      // (one of yours down in the corner where the buttons are: round far enough to have him out from under them, if there's room)
+      const m = p.team === 0 && this.me >= 0 && d < 58 ? this.clearOf(p) : 0;
+      if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -5 && d < 58)) {
+        if (m && p.team === bt) pts.push([p.x, p.y, 0, m, 1]);
+        continue;
+      }
+      pts.push(m ? [p.x, p.y, 0, m] : [p.x, p.y, 0], [p.x, p.y, 7]);
     }
     if (bt >= 0 && ball.x * dir > 25) pts.push([GOAL_X * dir, 4, 6], [GOAL_X * dir, -4, 6], [GOAL_X * dir, 0, 0]);
     return pts;
+  }
+
+  /** How far over a man may stand before he's behind the buttons, in half-screens from the middle (left is minus), if he's
+   *  as far down the glass as they are; 0 when he can stand where he likes. */
+  private clearOf(p: { x: number; y: number }): number {
+    const c = this.ctl.corner();
+    if (!c || !this.r.W) return 0;
+    const y = this.r.pt(p.x, p.y, 0)[1];
+    const k = Math.max(0, Math.min(1, (y - c[1] - 4) / (0.1 * this.r.H)));
+    if (!k || y > this.r.H * 1.04) return 0;
+    const left = this.ctl.lefty;
+    const in_ = Math.abs((c[0] / this.r.W) * 2 - 1) - (0.05 * this.r.H) / this.r.W;
+    return (0.92 + (in_ - 0.92) * k) * (left ? -1 : 1);
+  }
+
+  /** Tell the buttons who they're on top of. */
+  private behind(P: RP[], ball: RB, passTo: number) {
+    const r = this.r;
+    const s = this.s;
+    const out: number[][] = [];
+    if (this.me >= 0 && s.phase === PH.PLAY && !this.replay && this.ctl.touchUsed) {
+      const ids = new Set([s.ctrl[0], ball.owner, passTo, s.ball.mode === BM.PASS ? s.ball.tgt : -1]);
+      for (const i of ids) {
+        const p = P[i];
+        if (!p || p.st === PS.BOX) continue;
+        const q = r.pt(p.x, p.y, 3.6);
+        if (q[2] > 0) out.push([q[0], q[1], q[2] * 3.4]);
+      }
+      if (ball.owner < 0) {
+        const q = r.pt(ball.x, ball.y, ball.z);
+        if (q[2] > 0) out.push([q[0], q[1], 0]);
+      }
+    }
+    this.ctl.men = out;
   }
 
   private render(dt: number) {
@@ -2135,9 +2181,9 @@ export class Match {
       // before he shoots it's about whoever has it; after, it's about him
       const on = q && (q.pos >= q.rel || ball.owner < 0 ? q.p : ball.owner);
       const m = P[on!] as RP | undefined;
-      r.gl.cine = q ? this.cine.go(q.cam, ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate, low: landing(m) } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt) : null;
+      r.gl.cine = q ? this.cine.go(q.cam, ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate, low: landing(m) } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt, q.st) : null;
     }
-    if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade ? 1.25 : 1, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
+    if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade ? 1.25 : 1, clr: this.me >= 0 ? this.clearOf(ball) : 0, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
     if (this.front) {
       r.part = this.paused || this.freeze > 0 ? 1 : pv.a;
       const held = this.o.barrage!.run.waiting;
@@ -2282,6 +2328,7 @@ export class Match {
         this.ctl.hot.b = (live && d < 4.6 && me!.cdCheck <= 0) || lane || dive;
         this.ctl.hot.c = live && d < 7.5 && me!.cdHit <= 0 && !bo!.gk;
       }
+      this.behind(P, ball, passTo);
       // after the final horn there's nothing to press: let the celebration have the screen
       if (s.phase !== PH.FINAL) this.ctl.draw(r.ctx, this.labels(), s.grit[0], s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / (s.rage[0] ? RAGE_TIME : GRIT_TIME), !!s.rage[0], s.gritT[0]);
       r.ctx.globalAlpha = 1;

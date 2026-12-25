@@ -3,6 +3,7 @@ import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../data/looks';
 import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, SNAP, TeamDef } from '../sim/types';
+import { mobSpot } from '../sim/util';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, at as floorAt, buildFloor } from './arenas';
 import { View, damp } from './cine';
@@ -292,7 +293,7 @@ export class Scene3 {
   private orbitS = 0;
   private orbitCk = 0;
   /** Everyone, as last drawn: the goal camera looks for a gap between them. */
-  private men: readonly { id: number; x: number; y: number; team: number }[] = [];
+  private men: readonly { id: number; x: number; y: number; team: number; st?: number; gk?: boolean }[] = [];
   /** The scorer turning to play to the lens. */
   private showS = 0;
   private mateS: number[] = new Array(12).fill(0);
@@ -1518,8 +1519,10 @@ export class Scene3 {
   /** The goal camera framed for a clip: how high it looks, how high it stands and how far off it starts. */
   shot: { at: number; eye: number; far: number } | null = null;
   /** In open play: where the ball is, and everybody and everything that has to stay in the picture round it ([x, y, height]).
-   *  The lens closes in as far as they'll let it. No points and it stays as near as it's got. */
-  keep: { x: number; y: number; pts: number[][] | null; hi?: number } | null = null;
+   *  The lens closes in as far as they'll let it. No points and it stays as near as it's got. A fourth number (and `clr` for
+   *  the ball) is how far over they'd sooner be, in half-screens, right or left (minus): it goes to that side for them if it
+   *  can, and doesn't back off for it. (With a fifth, that's all they want: they needn't be in it at all.) */
+  keep: { x: number; y: number; pts: number[][] | null; hi?: number; clr?: number } | null = null;
   private near = 1;
   private slide = 0;
   private closing = false;
@@ -1545,9 +1548,12 @@ export class Scene3 {
       this.orbit = 0;
       this.orbitS = 0;
       this.orbitTo = 0;
-      this.orbitTo = this.clearSwing(f);
-      this.orbitS = this.orbitTo * this.jump;
-      this.orbitCk = 0.5;
+      // from in behind the cage or off his shoulder there's no swinging round to see his face: a clean cut, from anywhere
+      const cut = this.wasMode === 5 || this.wasMode === 6;
+      this.orbitTo = this.clearSwing(f, cut);
+      this.orbitS = this.orbitTo * (cut ? 1 : this.jump);
+      this.orbitCk = cut ? 9 : 0.5;
+      snap ||= cut;
     }
     this.wasGoal = goal;
     if (goal) {
@@ -1733,11 +1739,21 @@ export class Scene3 {
     // left and right: how far over it has to stand (at least, and at most) goes up and down in a straight line with how near
     // it is. [at least: base, slope, margin; at most: the same]. The ball's man first, out from under either thumb
     const S: number[][] = [[0, -br - 0.56 * bf, 0.56, 0, -br + 0.64 * bf, 0.64]];
+    // out from behind the buttons as well, for the asking: [who, slope], as above
+    const over: number[][] = [];
+    const under: number[][] = [];
+    const ask = (m: number | undefined, af: number, ar: number) => {
+      if (m! > 0) over.push([ar - m! * af, -br - m! * bf]);
+      else if (m! < 0) under.push([ar - m! * af, -br - m! * bf]);
+    };
+    ask(q.clr, 0, 0);
     for (const p of q.pts!) {
       const P: V3 = [p[0] - q.x, p[2], p[1] - q.y];
       const af = dot(P, F);
       const ar = dot(P, R) * gx;
       const au = dot(P, U) * gy;
+      ask(p[3], af, ar);
+      if (p[4]) continue;
       const edge = (a: number, b: number, m: number) => (a - m * af) / Math.max(1e-3, m * bf + b);
       k = Math.max(k, edge(au, bu, 0.78), edge(-au, -bu, 0.88));
       S.push([ar - 0.92 * af, -br - 0.92 * bf, 0.92, ar + 0.92 * af, -br + 0.92 * bf, 0.92]);
@@ -1751,7 +1767,10 @@ export class Scene3 {
       most = Math.min(most, a[3] + k * a[4]);
     }
     // no more to the side than it has to be; and if they won't all go in, the ball's man will
-    const to = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, 0));
+    let to = 0;
+    for (const a of over) to = Math.max(to, a[0] + k * a[1]);
+    for (const a of under) to = Math.min(to, a[0] + k * a[1]);
+    to = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, to));
     return [k, Math.max(k * S[0][1], Math.min(k * S[0][4], to)) / gx];
   }
 
@@ -1762,16 +1781,27 @@ export class Scene3 {
 
   /** How far to swing round the scorer (radians, either way) for the cleanest look at him: nobody in the road, room
    *  behind the lens, the net and his crew at his back. */
-  private clearSwing(f: { x: number; y: number }): number {
+  private clearSwing(f: { x: number; y: number }, all = false): number {
     let me = -1;
     if (this.star >= 0) me = this.star;
     else for (const o of this.men) if (Math.hypot(o.x - f.x, o.y - f.y) < 0.6) me = o.id;
     const dir = me >= 0 ? (me < 6 ? 1 : -1) : f.x > 0 ? 1 : -1;
     const wantSd = f.y > 0 ? -1 : 1;
+    // his mates are on their way round him: it's where they'll be that counts. And the other lot are off
+    const mates = this.men.filter((o) => o.team === (me < 6 ? 0 : 1) && o.id !== me && o.st === PS.CELEB && !o.gk).sort((a, b) => a.y - b.y || a.id - b.id);
+    const men = this.men.map((o) => {
+      const i = me < 0 ? -1 : mates.indexOf(o);
+      if (i >= 0) {
+        const [x, y] = mobSpot(f, i, mates.length, dir);
+        return { id: o.id, x, y, off: 0 };
+      }
+      return { id: o.id, x: o.x, y: o.y, off: me >= 0 && o.team !== (me < 6 ? 0 : 1) && !o.gk ? 1.4 : 0 };
+    });
     let best = -1e9;
     let pick = wantSd * 1.5;
-    for (let k = -13; k <= 13; k++) {
-      if (Math.abs(k) < 2) continue;
+    const most = all ? 17 : 13;
+    for (let k = -most; k <= most; k++) {
+      if (Math.abs(k) < 2 && !all) continue;
       const sw = k * 0.18;
       let v = 0;
       for (const drift of [0, 0.3 * Math.sign(sw)]) {
@@ -1785,12 +1815,12 @@ export class Scene3 {
         const ux = (f.x - ex) / room;
         const uy = (f.y - ey) / room;
         let clear = 4.5;
-        for (const o of this.men) {
+        for (const o of men) {
           if (o.id === me) continue;
           const al = (o.x - ex) * ux + (o.y - ey) * uy;
           if (al < -1 || al > room + 1) continue;
           // the lens sees a wedge: the nearer to it, the more a man gets in the way
-          const off = Math.abs((o.x - ex) * -uy + (o.y - ey) * ux);
+          const off = Math.abs((o.x - ex) * -uy + (o.y - ey) * ux) + o.off;
           clear = Math.min(clear, off + (al / room) * 1.2);
         }
         // the cage counts as well
@@ -1799,13 +1829,26 @@ export class Scene3 {
         if (gl > 0 && gl < room) clear = Math.min(clear, Math.max(0, Math.abs((gx - ex) * -uy - ey * ux) - 2.5));
         v += clear * 1.1 + Math.min(1, room / D) * 3 + ux * dir * 1.4;
       }
-      v = v / 2 - Math.abs(Math.abs(sw) - 1.4) * 0.5 + (Math.sign(sw) === wantSd ? 0.3 : 0) + (Math.abs(sw - this.orbitTo) < 0.1 ? 1 : 0);
+      v = v / 2 - (all ? 0 : Math.abs(Math.abs(sw) - 1.4) * 0.5) + (Math.sign(sw) === wantSd ? 0.3 : 0) + (Math.abs(sw - this.orbitTo) < 0.1 ? 1 : 0);
       if (v > best) {
         best = v;
         pick = sw;
       }
     }
     return pick;
+  }
+
+  /** How much of a light to show, `w` ft across at `at` and going to nothing at `to`: from in or near it it's only a
+   *  coloured screen, so it's gone by the time it would take up most of the picture. */
+  private offBeam(at: V3, to: V3, w: number): number {
+    let big = 0;
+    for (const k of [1, 0.55]) {
+      const p = mix(to, at, k);
+      const q = this.project(p[0], p[2], p[1], this.prj);
+      if (q[2] <= 0) return 0;
+      big = Math.max(big, (q[2] * w * k) / this.H);
+    }
+    return Math.max(0, Math.min(1, (0.8 - big) / 0.35));
   }
 
   /** Which way the lens will point across the floor (sim x, y; unit length) at that moment of a goal swing, or now. */
@@ -2027,9 +2070,13 @@ export class Scene3 {
     const m = (this.mugs[p.id] ??= { open: 0, blink: 0, gx: 0, gy: 0, mad: 0.3 });
     const s = v.s;
     const sp = Math.hypot(p.vx, p.vy);
-    const lost = s.phase === PH.GOAL && s.lastScorer >= 0 && v.P[s.lastScorer]?.team !== p.team;
+    // (shown again, nobody knows it's going in till it has)
+    const scored = s.phase === PH.GOAL && s.lastScorer >= 0 && (!v.replay || Math.abs(v.ball.x) > GOAL_X - 1);
+    const lost = scored && v.P[s.lastScorer]?.team !== p.team;
+    // (flat on his face with the ball in the net is as good as it gets)
+    const glad = celeb || (scored && !lost && p.st === PS.DOWN);
     const loud =
-      celeb ? 0.78 + 0.3 * Math.sin(v.t * 8 + p.id * 2)
+      glad ? 0.78 + 0.3 * Math.sin(v.t * 8 + p.id * 2)
       : p.st === PS.LEAP || p.st === PS.HIT ? 1
       : p.st === PS.DOWN ? 0.7
       : p.st === PS.CHECK || p.st === PS.STAGGER ? 0.6
@@ -2039,7 +2086,7 @@ export class Scene3 {
       : 0.04;
     m.open += (loud - m.open) * Math.min(1, dt * 14);
     const b = (v.t * 0.3 + p.id * 0.377) % 1;
-    m.blink = p.st === PS.DOWN && !(this.pose[p.id].chin > 0.2) ? 0.8 : b < 0.036 ? Math.sin((b / 0.036) * Math.PI) : lost ? 0.25 : 0;
+    m.blink = p.st === PS.DOWN && !glad && !(this.pose[p.id].chin > 0.2) ? 0.8 : b < 0.036 ? Math.sin((b / 0.036) * Math.PI) : lost ? 0.25 : 0;
     const bx = v.ball.x - p.x;
     const by = v.ball.y - p.y;
     if (has && this.mirror) {
@@ -2051,7 +2098,7 @@ export class Scene3 {
     const e = Math.min(1, dt * 16);
     m.gx += (Math.max(-0.36, Math.min(0.36, Math.sin(at) * 0.9)) - m.gx) * e;
     m.gy += (has ? 0 : Math.max(-0.2, Math.min(0.2, ((v.ball.z - 7) / Math.max(4, Math.hypot(bx, by))) * 0.8)) - m.gy) * e;
-    const mad = celeb || lost ? -0.6 : s.rage?.[p.team] || p.st === PS.HIT || p.st === PS.CHECK ? 1 : this.teams[p.team].roster[p.id % 6].trait === 'enforcer' ? 0.8 : 0.4;
+    const mad = glad || lost ? -0.6 : s.rage?.[p.team] || p.st === PS.HIT || p.st === PS.CHECK ? 1 : this.teams[p.team].roster[p.id % 6].trait === 'enforcer' ? 0.8 : 0.4;
     m.mad += (mad - m.mad) * Math.min(1, dt * 8);
     return m;
   }
@@ -3785,7 +3832,7 @@ export class Scene3 {
     }
     for (const p of v.P) {
       let want = 1;
-      if ((follow || close) && !this.camOverride && p.id !== ex.ctrl && p.id !== ex.passTo && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
+      if ((follow || close) && !this.camOverride && (close || (p.id !== ex.ctrl && p.id !== ex.passTo)) && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
         const q = this.project(p.x, p.y, 3, this.prj);
         if (q[2] > 0) {
           const big = (q[2] * 6) / this.H; // body height as a share of the screen
@@ -4123,10 +4170,10 @@ export class Scene3 {
       const gm = this.mdl?.m.prop_glight;
       if (gm) this.prop(top, gm, sd * HL, 0, 0, [rgba('#5a5f66'), lamp, rgba('#18191c'), lamp, lamp, lamp, lamp], 1, 6, CLOCK_Z);
       else r.abox(G(lx, 0, 10.1), 0.7, 0.8, 0.7, lamp, UNLIT);
-      if (on) {
+      if (on && !gl.motes) {
         const a = v.t * 9;
         const tip = G(lx - sd * 30, Math.sin(a) * 26, 10.1 + Math.cos(a) * 8);
-        r.tube(G(lx, 0, 10.1), tip, null, 0.6, 0.6, 6, 6, [1, 0.25, 0.12, 0.35 * Math.min(1, rip * 2)], 8, false, UNLIT, [1, 0.25, 0.12, 0]);
+        r.tube(G(lx, 0, 10.1), tip, null, 0.6, 0.6, 6, 6, [1, 0.25, 0.12, 0.35 * Math.min(1, rip * 2) * this.offBeam(tip, G(lx, 0, 10.1), 12)], 8, false, UNLIT, [1, 0.25, 0.12, 0]);
       }
     }
     gl.upload(this.rings, r);
@@ -4335,6 +4382,19 @@ export class Scene3 {
     }
 
     this.flashes(M, dt);
+    // it's in: the lamp's round and round behind it
+    for (const sd of [-1, 1]) {
+      const rip = this.fx.net[sd < 0 ? 0 : 1];
+      if (rip <= 0.02 || this.front) continue;
+      const on = Math.min(1, rip * 2);
+      const at = G(sd * (HL - 0.4), 0, 10.1);
+      for (const k of [0, Math.PI]) {
+        const a = t * 9 + k;
+        const tip = G(sd * (HL - 34), Math.sin(a) * 30, 10.1 + Math.cos(a) * 9);
+        M.tail(tip, at, 8.5, 0.8, 0, 1, [2.6, 0.34, 0.12], [4, 0.7, 0.3], 0, 0.34 * on * this.offBeam(tip, at, 17));
+      }
+      M.glow(at, 9, [3, 0.35, 0.12], 0.5 * on * (0.75 + 0.25 * Math.sin(t * 18)) * this.offBeam(at, at, 14));
+    }
     const show = this.cups;
     if (show && show.mode !== 'lift' && this.cupB?.n) {
       // the light it stands in, and what comes back off it
@@ -4483,7 +4543,6 @@ export class Scene3 {
     }
 
     // a goal: the lamp behind the glass throws red
-    for (const sd of [-1, 1]) if (fx.net[sd < 0 ? 0 : 1] > 0.02) M.glow(G(sd * (HL - 1), 0, 10.2), 9, [3, 0.35, 0.12], 0.5 * Math.min(1, fx.net[sd < 0 ? 0 : 1] * 2));
 
     // what's falling
     const fall: Fall[] = [];

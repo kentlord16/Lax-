@@ -1,5 +1,5 @@
 // Where the camera goes when a play's being shown again: replays in the game, and the clips you send to your friends.
-import { GOAL_X, HL, HW } from '../sim/types';
+import { GOAL_X, HL, HW, PS } from '../sim/types';
 import type { V3 } from './gl3';
 
 /**
@@ -43,11 +43,18 @@ const deg = Math.PI / 180;
 const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
+/** The spots round the net worth setting up in: how far behind the goal line, how high, how far across from him. The keeper's
+ *  always between you and the shooter from the first of them, until he moves; the others see over him or round him. */
+const NETS: V3[] = [[10.4, 7.6, 2.4], [9.8, 13, 4.5], [8.6, 10.6, 11]];
+const LOWS: V3[] = [[0.8, 1.6, 6.4], [-2.6, 1.7, 9.6], [3.4, 1.6, 9.2]];
+/** How many there are to choose from. */
+const seats = (cam: Cam) => (cam === 'net' || cam === 'lens' ? NETS.length : 1);
+
 /**
  * `b` the ball, `m` the man it's about, `d` which end they're shooting at (1 or -1), `sd` which side of the floor he let
- * it go from (1 or -1), `tall` when the picture's upright.
+ * it go from (1 or -1), `tall` when the picture's upright, `st` which of the camera's seats it's in.
  */
-function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tall: boolean, t: number): View {
+function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tall: boolean, t: number, st = 0): View {
   const gx = d * GOAL_X;
   const goal: V3 = [gx, 2.4, 0];
   // from the net out to him
@@ -69,7 +76,8 @@ function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tal
   }
   if (cam === 'net') {
     // across the cage from him, so it's coming at you and not past you
-    const e: V3 = [gx + d * 10.4, tall ? 8.8 : 7.6, sd * -2.4 - m.y * 0.08];
+    const [bk, up, wd] = NETS[st];
+    const e: V3 = [gx + d * bk, up + (tall ? 1.2 : 0), sd * -wd - m.y * 0.08];
     return { e, c: [mix(gx - d * 5, m.x, 0.6), tall ? 3.4 : 3.6, mix(0, m.y, 0.6)], f: (tall ? 54 : 40) * deg, at: [m.x, 4, m.y], k: 9 };
   }
   if (cam === 'line') {
@@ -78,11 +86,12 @@ function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tal
     return { e, c: [gx - d * (tall ? 5.6 : 5), tall ? 4.4 : 3.8, 0], f: (tall ? 58 : 38) * deg, at: [mix(gx - d * 5, m.x, 0.5), 4, m.y * 0.5], k: 8 };
   }
   if (cam === 'lens') {
-    const e: V3 = [gx + d * 0.8, tall ? 1.9 : 1.6, sd * -(tall ? 5.8 : 6.4)];
+    const [bk, up, wd] = LOWS[st];
+    const e: V3 = [gx + d * bk, up + (tall ? 0.3 : 0), sd * -(tall ? wd - 0.6 : wd)];
     const x = d * Math.max(m.x * d, GOAL_X - 26);
     // (and when he's come down he's lying at your feet, looking up to see if it's in)
     if (m.low) {
-      const y = e[2] - sd * 4.2;
+      const y = -sd * ((tall ? LOWS[0][2] - 0.6 : LOWS[0][2]) + 4.2);
       // (his face is a good yard nearer than the middle of him)
       const n: V3 = [mix(m.x, gx + d * 1.6, 0.36), 1.5, mix(m.y, y, 0.36)];
       return { e: [gx + d * 1.6, 1.3, y], c: n, f: (tall ? 56 : 40) * deg, at: n, k: 12 };
@@ -111,20 +120,22 @@ function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tal
 
 /** One moment of a play, as far as a camera cares. */
 interface Look {
-  P: { x: number; y: number; gk?: boolean }[];
+  P: { x: number; y: number; gk?: boolean; st?: number; stT?: number }[];
   ball: Pt & { z: number };
 }
 
 /** How much of him, and of it going in, is behind somebody else from there. 0 is a clean look. */
-export function mess(cam: Cam, f: Look[], rel: number, at: number, p: number, d: number, sd: number, tall: boolean): number {
+export function mess(cam: Cam, f: Look[], rel: number, at: number, p: number, d: number, sd: number, tall: boolean, st = 0): number {
   let sum = 0;
   const from = f[rel].P[p];
-  for (const [i, w] of [[rel - 16, 0.6], [rel - 7, 1], [rel, 1.4], [at, 0.8]]) {
+  // a dive's not over till he's down: his face on the floor with the net behind it is half the picture
+  const down = cam === 'lens' ? f.findIndex((q, i) => i > rel && q.P[p]?.st === PS.DOWN) : -1;
+  for (const [i, w] of [[rel - 16, 0.6], [rel - 7, 1], [rel, 1.4], [at, 0.8], ...(down > 0 ? [[down + 3, 1.6]] : [])]) {
     const q = f[Math.max(0, Math.min(f.length - 1, i))];
     // (from the floor it's his face you're there for, not the net)
     const on = i === at && cam !== 'lens';
     const m = cam === 'chase' && i >= rel ? from : q.P[p];
-    const { e } = want(cam, q.ball, m, d, sd, tall, 0);
+    const { e } = want(cam, q.ball, down > 0 && i > down ? { x: m.x, y: m.y, low: true } : m, d, sd, tall, 0, st);
     // his chest; then the mouth of the cage
     const to = on ? { x: d * GOAL_X, y: 0, z: 3 } : { x: m.x, y: m.y, z: 4 };
     const room = Math.hypot(to.x - e[0], to.y - e[2]) || 1;
@@ -142,7 +153,8 @@ export function mess(cam: Cam, f: Look[], rel: number, at: number, p: number, d:
       // the nearer the lens he is, the more of the picture he takes
       const wide = 1.5 + 1.6 * (1 - k);
       const hit = cl((wide + 1.1 - off) / 1.8, 0, 1) * cl(1 - over / 1.2, 0, 1) * (al < 9 ? 1.7 : 1);
-      sum += hit * w * (o.gk ? (cam === 'lens' ? 0.6 : 0.3) : 1);
+      // (the keeper belongs in it; just not all over the man who's shooting)
+      sum += hit * w * (o.gk ? (cam === 'lens' || cam === 'net' ? 0.9 : 0.3) : 1);
     });
   }
   return sum;
@@ -150,18 +162,19 @@ export function mess(cam: Cam, f: Look[], rel: number, at: number, p: number, d:
 
 /** The camera with the best look at it, from either side. Each comes with a handicap: how much worse a look it's worth
  *  having anyway. */
-export function bestCam(cams: [Cam, number][], f: Look[], rel: number, at: number, p: number, d: number, tall: boolean): { cam: Cam; sd: number } {
+export function bestCam(cams: [Cam, number][], f: Look[], rel: number, at: number, p: number, d: number, tall: boolean): { cam: Cam; sd: number; st: number } {
   const own = f[rel].P[p].y > 0 ? 1 : -1;
-  let best = { cam: cams[0][0], sd: own };
+  let best = { cam: cams[0][0], sd: own, st: 0 };
   let low = Infinity;
   for (const [cam, edge] of cams)
-    for (const sd of [own, -own]) {
-      const v = mess(cam, f, rel, at, p, d, sd, tall) + edge + (sd === own ? 0 : 0.35);
-      if (v < low) {
-        low = v;
-        best = { cam, sd };
+    for (const sd of [own, -own])
+      for (let st = 0; st < seats(cam); st++) {
+        const v = mess(cam, f, rel, at, p, d, sd, tall, st) + edge + (sd === own ? 0 : 0.35) + st * 0.12;
+        if (v < low) {
+          low = v;
+          best = { cam, sd, st };
+        }
       }
-    }
   return best;
 }
 
@@ -181,9 +194,9 @@ export class Cine {
   }
 
   /** `m` can carry how fast he's going (as the picture shows it): the camera leads him, so he doesn't outrun it. */
-  go(cam: Cam, b: Pt & { z: number }, m: Pt & { vx?: number; vy?: number }, d: number, sd: number, tall: boolean, t: number, dt: number): View {
+  go(cam: Cam, b: Pt & { z: number }, m: Pt & { vx?: number; vy?: number }, d: number, sd: number, tall: boolean, t: number, dt: number, st = 0): View {
     const L = LAG[cam] * 0.85;
-    const w = want(cam, b, { x: m.x + (m.vx || 0) * L, y: m.y + (m.vy || 0) * L, low: m.low }, d, sd, tall, t);
+    const w = want(cam, b, { x: m.x + (m.vx || 0) * L, y: m.y + (m.vy || 0) * L, low: m.low }, d, sd, tall, t, st);
     const o = this.v;
     if (!o) {
       this.eV = [0, 0, 0];

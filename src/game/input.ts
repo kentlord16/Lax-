@@ -50,6 +50,10 @@ export class Controls {
   snap = -1;
   /** And it's one of theirs about to let go: his ring's the colour of the one on the floor. */
   foe = false;
+  /** Where on the glass everybody who counts is standing ([x, y, half his height]): a button on top of one of them goes
+   *  thin enough to see him through. */
+  men: number[][] = [];
+  private thin: Partial<Record<Btn['id'], number>> = {};
   private drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
   /** BARRAGE: no buttons, the whole glass is one stick. `near`: is there something just here to go straight to? */
   whole: { near(x: number, y: number): boolean } | null = null;
@@ -111,6 +115,20 @@ export class Controls {
       ...(['b', 'a', 'c', 'g'] as const).map((id) => ({ id, ...this.spot(id), down: keep(id) })),
       { id: 'pause', x: this.lefty ? 26 * ui + sl : W - 26 * ui - sr, y: 24 * ui, r: 18 * ui, down: false },
     ];
+  }
+
+  /** The corner of the glass the buttons have got: how far across it starts, and how far down. Null with nothing there. */
+  corner(): [number, number] | null {
+    if (!this.touchUsed || !this.W) return null;
+    let x = this.lefty ? 0 : this.W;
+    let y = this.H;
+    for (const b of this.btns) {
+      if (b.id === 'pause' || b.id === 'g') continue;
+      x = this.lefty ? Math.max(x, b.x + b.r) : Math.min(x, b.x - b.r);
+      y = Math.min(y, b.y - b.r);
+    }
+    // (somebody's own idea of where they go may be anywhere at all)
+    return [this.lefty ? Math.min(this.W * 0.34, x) : Math.max(this.W * 0.66, x), Math.max(this.H * 0.4, y)];
   }
 
   private inset = 0;
@@ -585,6 +603,10 @@ export class Controls {
     for (const b of this.btns) {
       if (b.id === 'pause') continue;
       let label = b.id === 'a' ? lab.a : b.id === 'b' ? lab.b : b.id === 'c' ? lab.c : 'GRIT';
+      const on = !this.teach && this.men.some(([x, y, h]) => Math.hypot(b.x - x, Math.max(0, Math.abs(b.y - y) - h)) < b.r + 6 * ui);
+      const was = this.thin[b.id] || 0;
+      const thin = (this.thin[b.id] = was + ((on ? 1 : 0) - was) * 0.16);
+      const see = 1 - thin * 0.62;
       if (b.id === 'g') {
         if (!gritReady && !gritOn) continue;
         const pulse = 1 + Math.sin(t * (rage ? 16 : 10)) * (rage ? 0.11 : 0.08);
@@ -593,7 +615,9 @@ export class Controls {
         g.lineWidth = 4 * ui;
         g.beginPath();
         g.arc(b.x, b.y, b.r * (gritOn ? 1 : pulse), 0, Math.PI * 2);
+        g.globalAlpha = base * (1 - thin * 0.5);
         g.fill();
+        g.globalAlpha = base;
         g.stroke();
         if (gritOn) {
           // time left, burning down round the rim
@@ -617,12 +641,13 @@ export class Controls {
         // the main action wears the team colour; the rest stay quiet
         const main = b.id === 'b';
         const rr = b.r * (b.down ? 0.93 : 1);
+        g.globalAlpha = base * see;
         g.fillStyle = 'rgba(0,0,0,0.28)';
         g.beginPath();
         g.arc(b.x, b.y + 3 * ui, rr, 0, Math.PI * 2);
         g.fill();
         g.fillStyle = main ? color : 'rgba(16,18,24,0.62)';
-        g.globalAlpha = base * (main ? (b.down ? 1 : 0.88) : 1);
+        g.globalAlpha = base * see * (main ? (b.down ? 1 : 0.88) : 1);
         g.beginPath();
         g.arc(b.x, b.y, rr, 0, Math.PI * 2);
         g.fill();

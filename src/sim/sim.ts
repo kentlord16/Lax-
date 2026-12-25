@@ -66,6 +66,7 @@ import {
   laneOpen,
   lifter,
   lone,
+  mobSpot,
   partySpot,
   nearestMate,
   nearestOpp,
@@ -2918,6 +2919,15 @@ export function step(s: S, inp: [Input, Input]) {
           const to = partySpot(p);
           if (Math.abs(to.x - p.x) > 1) steerTo(p, to.x, to.y, 19);
         }
+        // the other lot: a second to take it in, then they'd sooner be anywhere else
+        const by = s.P[s.lastScorer];
+        if (!p.gk && p.st === PS.FREE && by && by.team !== p.team && !s.so && !s.cfg.shootout) {
+          if (s.pt < (s.cfg.first ? 3.4 : 4.2) - 0.35 - p.slot * 0.06) {
+            const c = partySpot(by);
+            trudge(p, c.x, c.y);
+            continue;
+          }
+        }
         if (p.st !== PS.LEAP) {
           p.vx *= 0.93;
           p.vy *= 0.93;
@@ -3027,17 +3037,8 @@ function mobScorer(s: S, p: P) {
   const dir = dirOf(p.team);
   const mates = s.P.filter((o) => o.team === p.team && !o.gk && o.id !== s.lastScorer).sort((a, b) => a.y - b.y || a.id - b.id);
   const i = mates.indexOf(p);
-  const n = mates.length;
   // spread by where they already are, top to bottom, so nobody crosses
-  const a = n > 1 ? ((i / (n - 1)) * 2 - 1) * 1.35 : 0.8;
-  let tx = clamp(f.x + Math.cos(a) * 6 * dir, -HL + 5, HL - 5);
-  let ty = clamp(f.y + Math.sin(a) * 6, -HW + 4, HW - 4);
-  // not through the back of the net
-  const gx = GOAL_X * dir;
-  if (Math.abs(tx - gx) < 6 && Math.abs(ty) < 5.5) {
-    tx = gx - 6.5 * dir;
-    ty = f.y + Math.sin(a) * 6.5;
-  }
+  const [tx, ty] = mobSpot(f, i, mates.length, dir);
   const late = 0.15 + i * 0.09;
   if (s.pt > t0 - late) {
     p.vx *= 0.93;
@@ -3112,10 +3113,7 @@ function finalTick(s: S) {
   });
   const g = goalieOf(s, w);
   if (g.st !== PS.BOX && s.pt > 0.25) g.st = PS.CELEB;
-  // the losers: heads down, off toward their bench, and quicker about it while they're in the way of the pile
-  let bx = (1 - w === 0 ? -1 : 1) * 24;
-  if (Math.hypot(bx - cx, HW - 6 - cy) < 30) bx = cx > 0 ? -34 : 34;
-  s.P.forEach((p, i) => {
+  s.P.forEach((p) => {
     if (p.team === w || p.gk || p.st === PS.BOX || p.st === PS.LEAP) return;
     if (p.st === PS.DOWN) {
       p.stT -= DT;
@@ -3123,20 +3121,27 @@ function finalTick(s: S) {
       return;
     }
     if (p.st === PS.CELEB) p.st = PS.FREE;
-    const tx = bx + ((i % 6) - 2) * 4 - p.x;
-    const ty = HW - 6 - p.y;
-    const L = Math.hypot(tx, ty);
-    const d = Math.hypot(p.x - cx, p.y - cy) || 0.01;
-    const ox = (p.x - cx) / d;
-    const oy = (p.y - cy) / d;
-    const near = clamp((23 - d) / 8, 0, 1);
-    let ux = L > 0.6 ? tx / L : 0;
-    let uy = L > 0.6 ? ty / L : 0;
-    const out = near * (1.3 - Math.min(0, ux * ox + uy * oy));
-    ux += ox * out;
-    uy += oy * out;
-    steerTo(p, clamp(p.x + ux * 8, -HL + 5, HL - 5), clamp(p.y + uy * 8, -HW + 4, HW - 4), 5.5 + 9 * near);
+    trudge(p, cx, cy);
   });
+}
+
+/** Beaten: head down, off toward his bench, and quicker about it while he's in the way of the pile round (cx, cy). */
+function trudge(p: P, cx: number, cy: number) {
+  let bx = (p.team === 0 ? -1 : 1) * 24;
+  if (Math.hypot(bx - cx, HW - 6 - cy) < 30) bx = cx > 0 ? -34 : 34;
+  const tx = bx + (p.slot - 2) * 4 - p.x;
+  const ty = HW - 6 - p.y;
+  const L = Math.hypot(tx, ty);
+  const d = Math.hypot(p.x - cx, p.y - cy) || 0.01;
+  const ox = (p.x - cx) / d;
+  const oy = (p.y - cy) / d;
+  const near = clamp((23 - d) / 8, 0, 1);
+  let ux = L > 0.6 ? tx / L : 0;
+  let uy = L > 0.6 ? ty / L : 0;
+  const out = near * (1.3 - Math.min(0, ux * ox + uy * oy));
+  ux += ox * out;
+  uy += oy * out;
+  steerTo(p, clamp(p.x + ux * 8, -HL + 5, HL - 5), clamp(p.y + uy * 8, -HW + 4, HW - 4), 5.5 + 9 * near);
 }
 
 /** Shootout: the next shooter walks out. Each side goes down its runners, best shot first. */

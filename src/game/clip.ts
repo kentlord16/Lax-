@@ -119,8 +119,9 @@ interface Beat {
   /** Speed on the run-up, while the ball's in the air, and after. */
   v: [number, number, number];
   hold?: number;
-  /** Which side of the floor it's shot from, when that isn't left to the side he let it go from. */
+  /** Which side of the floor it's shot from, when that isn't left to the side he let it go from; and from which seat. */
   sd?: number;
+  st?: number;
   /** Flows on from the last one rather than cutting. */
   on?: boolean;
 }

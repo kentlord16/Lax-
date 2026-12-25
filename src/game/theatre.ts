@@ -217,7 +217,7 @@ export class Theatre {
       const own = q.ball.owner;
       const on = now.pos >= c.rel ? (b.cam === 'chase' || b.cam === 'ball' ? from : man) : own >= 0 && q.P[own] ? q.P[own] : q.ball;
       const mv = on as { vx?: number; vy?: number };
-      const v = this.cine.go(b.cam as Exclude<typeof b.cam, 'hero'>, q.ball, on === from ? on : { x: on.x, y: on.y, vx: (mv.vx || 0) * spd, vy: (mv.vy || 0) * spd, low: on === man && landing(man) }, d, b.sd ?? (from.y > 0 ? 1 : -1), tall, this.vt, dtc);
+      const v = this.cine.go(b.cam as Exclude<typeof b.cam, 'hero'>, q.ball, on === from ? on : { x: on.x, y: on.y, vx: (mv.vx || 0) * spd, vy: (mv.vy || 0) * spd, low: on === man && landing(man) }, d, b.sd ?? (from.y > 0 ? 1 : -1), tall, this.vt, dtc, b.st);
       if (gl) gl.cine = v;
       r.follow(q.ball.x, q.ball.y, dtc, true, 2, on);
     }

@@ -1333,6 +1333,9 @@ export class Renderer {
     g.restore();
   }
 
+  /** Whose name is under his feet instead of over his head. */
+  private tagLow = -1;
+
   private overhead(v: RView) {
     if (v.me < 0 || v.replay) return;
     const s = v.s;
@@ -1389,7 +1392,7 @@ export class Renderer {
     const def = this.teams[p.team].roster[p.id % 6];
     const q = this.pt(p.x, p.y, this.gl ? 9.6 : 8.4);
     const x = q[0];
-    const y = q[1];
+    let y = q[1];
     const ui = this.ui;
     g.font = `${Math.round(11 * ui)}px ${FONT}`;
     g.textAlign = 'center';
@@ -1398,6 +1401,13 @@ export class Renderer {
     // a small dark pill, like the pass tag, so the name reads over busy floors and bodies
     const tw = g.measureText(name).width + 10 * ui;
     const th = 14 * ui;
+    // away up the other end his name would be all over the scoreboard: under his feet instead
+    const off = Math.abs(x - this.W / 2) - tw / 2;
+    // (and there it stays till it's well clear again, or it hops up and down on the edge of it)
+    const more = this.tagLow === p.id ? 14 * ui : 0;
+    const low = !!this.gl && ((off < 132 * ui + more && y - th < 40 * ui + more) || (off < 42 * ui + more && y - th < 74 * ui + more));
+    this.tagLow = low ? p.id : -1;
+    if (low) y = this.pt(p.x, p.y, 0)[1] + th + 10 * ui;
     g.fillStyle = 'rgba(14,15,18,0.78)';
     g.fillRect(x - tw / 2, y - th - 1 * ui, tw, th);
     g.fillStyle = '#ffe14a';
@@ -1405,9 +1415,10 @@ export class Renderer {
     g.fillStyle = '#fff';
     g.fillText(name, x, y - 3 * ui);
     g.beginPath();
-    g.moveTo(x - 5 * ui, y);
-    g.lineTo(x + 5 * ui, y);
-    g.lineTo(x, y + 6 * ui);
+    const [y0, y1] = low ? [y - th - 1 * ui, y - th - 7 * ui] : [y, y + 6 * ui];
+    g.moveTo(x - 5 * ui, y0);
+    g.lineTo(x + 5 * ui, y0);
+    g.lineTo(x, y1);
     g.closePath();
     g.fillStyle = '#ffe14a';
     g.fill();
@@ -1580,6 +1591,8 @@ export class Renderer {
       if (y < 62 * u) continue; // (no room left under the scoreboard: it's had its moment)
       put.push({ x: q[0], y, w, h });
       const old = y < y0 - 1;
+      // (and it doesn't hang about: what's just happened is what there is to read)
+      if (old) p.life = Math.min(p.life, 0.34);
       const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size * (old ? 0.86 : 1);
       const a = (k > 0.75 ? (1 - k) / 0.25 : 1) * (old ? 0.85 : 1);
       g.save();
