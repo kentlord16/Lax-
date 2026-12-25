@@ -85,7 +85,9 @@ jobs:
           name: concrete-lax-android
           path: out
       # from here on it's only to see whether it works
+      # (it's a very slow phone: one that never gets round doesn't hold up the real ones)
       - name: Go round it on a pretend phone
+        continue-on-error: true
         timeout-minutes: 28
         run: |
           node scripts/phone/look.mjs android pack
@@ -154,8 +156,12 @@ jobs:
             id=$(pick "$kind")
             name=$([[ $kind == iPhone* ]] && echo iphone || echo ipad)
             echo "== $name $id"
+            # (on its side, the way it's held to play: an iPad stood up shows the game in a band across the middle)
+            defaults write com.apple.iphonesimulator DevicePreferences -dict-add "$id" '<dict><key>SimulatorWindowOrientation</key><string>LandscapeRight</string><key>SimulatorWindowRotationAngle</key><real>90</real></dict>' || true
             xcrun simctl boot "$id"
             xcrun simctl bootstatus "$id" -b | tail -1
+            open -a Simulator --args -CurrentDeviceUDID "$id" || true
+            sleep 8
             xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
             node scripts/phone/look.mjs ios "pictures/$name" || true
             xcrun simctl shutdown "$id"

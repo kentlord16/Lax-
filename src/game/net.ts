@@ -1,5 +1,6 @@
 // Client side of the online lobby (see server/server.mjs).
 import { fixLook } from '../data/looks';
+import { native } from '../shell';
 import { TRAITS, isTrait } from '../sim/traits';
 import type { TeamDef } from '../sim/types';
 import type { NetLink } from './match';
@@ -35,6 +36,8 @@ type Handler = (m: any) => void;
 export function defaultServer(): string {
   const env = (import.meta as any).env?.VITE_SERVER_URL as string | undefined;
   if (env) return env;
+  // (in the phone app everything's off the phone itself, which calls itself localhost)
+  if (native()) return '';
   const h = location.hostname;
   if (h === 'localhost' || h === '127.0.0.1') return 'ws://' + h + ':8787';
   return '';

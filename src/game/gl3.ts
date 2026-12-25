@@ -830,6 +830,7 @@ export class GL3 {
       this.chain = [];
       this.blur = [];
       this.tq = -1;
+      this.seen = this.blank = 0;
       this.init();
       this.gen++;
       this.lost = false;
@@ -839,6 +840,46 @@ export class GL3 {
 
   /** Goes up each time the context is lost and comes back with nothing in it. */
   gen = 0;
+
+  /** What it draws to before it's on the glass: 0 as good as it gets, 1 nothing brighter than white, 2 no smoothing of edges
+   *  either, 3 nothing: straight onto the glass. Down a step whenever a phone turns out not to be able to. */
+  private how = 0;
+  private seen = 0;
+  private blank = 0;
+  private worse() {
+    const g = this.g2!;
+    this.how += this.how === 0 && this.hdr[0] === g.RGBA8 ? 2 : 1;
+    if (this.how > 0) this.hdr = [g.RGBA8, g.RGBA, g.UNSIGNED_BYTE];
+    if (this.how > 2) {
+      this.direct = true;
+      this.smOn = false;
+      this.motes = null;
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+    }
+    this.tq = -1;
+    this.seen = this.blank = 0;
+    this.canvas.dataset.how = String(this.how);
+    console.warn('3D: down to', this.how);
+  }
+
+  /** The first few pictures: is there anything in them? There are phones that say they can do all this, and then it's all one
+   *  colour. (Looked at once, and that's the last of it: asking for a picture back holds everything up.) */
+  private check() {
+    if (this.seen < 0 || (++this.seen !== 4 && this.seen !== 14)) return;
+    const g = this.g2!;
+    const row = new Uint8Array(this.W * 4);
+    // (edges, that is: grain and darker corners go over the top of anything)
+    let edges = 0;
+    for (const y of [0.3, 0.55, 0.8]) {
+      g.readPixels(0, Math.floor(this.H * y), this.W, 1, g.RGBA, g.UNSIGNED_BYTE, row);
+      const v = (i: number) => row[i] + row[i + 1] + row[i + 2];
+      for (let i = 16; i < row.length; i += 16) if (Math.abs(v(i) - v(i - 16)) > 27) edges++;
+    }
+    if (edges > 7) {
+      this.seen = -1;
+      this.canvas.dataset.how = String(this.how);
+    } else if (++this.blank > 1) this.worse();
+  }
 
   /** Take in the players' meshes. Safe to call again with the same pack. */
   setCrew(pack: CrewPack | null) {
@@ -903,7 +944,7 @@ export class GL3 {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.tri);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       // brighter-than-white targets where the device can draw to them; plain 8-bit otherwise
-      if (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) this.hdr = [g2.RGBA16F, g2.RGBA, g2.HALF_FLOAT];
+      if (!this.how && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) this.hdr = [g2.RGBA16F, g2.RGBA, g2.HALF_FLOAT];
       else this.hdr = [g2.RGBA8, g2.RGBA, g2.UNSIGNED_BYTE];
     }
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -1070,7 +1111,8 @@ export class GL3 {
     const H = (this.th = this.H);
     this.tq = this.q;
     const ok = g.getInternalformatParameter(g.RENDERBUFFER, this.hdr[0], g.SAMPLES) as Int32Array | null;
-    const n = Math.min(4, ok && ok.length ? ok[0] : 0);
+    const n = this.how > 1 ? 0 : Math.min(4, ok && ok.length ? ok[0] : 0);
+    const whole = () => g.checkFramebufferStatus(g.FRAMEBUFFER) === g.FRAMEBUFFER_COMPLETE;
     const col = g.createRenderbuffer()!;
     g.bindRenderbuffer(g.RENDERBUFFER, col);
     g.renderbufferStorageMultisample(g.RENDERBUFFER, n, this.hdr[0], W, H);
@@ -1082,6 +1124,7 @@ export class GL3 {
     g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, col);
     g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_STENCIL_ATTACHMENT, g.RENDERBUFFER, dep);
     this.ms = { fb, col, dep };
+    const good = whole();
     const r = this.target(W, H);
     const dt = g.createTexture()!;
     g.bindTexture(g.TEXTURE_2D, dt);
@@ -1091,6 +1134,12 @@ export class GL3 {
     g.bindFramebuffer(g.FRAMEBUFFER, r.fb);
     g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_STENCIL_ATTACHMENT, g.TEXTURE_2D, dt, 0);
     this.res = { ...r, dep: dt };
+    if (!good || !whole()) {
+      // (not a phone that can: something plainer)
+      this.worse();
+      if (!this.direct) this.targets();
+      return;
+    }
     let w = W;
     let h = H;
     if (this.q > 0)
@@ -1205,7 +1254,7 @@ export class GL3 {
     this.view = vp;
     if (!this.direct && g2) {
       this.targets();
-      g2.bindFramebuffer(g2.FRAMEBUFFER, this.ms!.fb);
+      g2.bindFramebuffer(g2.FRAMEBUFFER, this.direct ? null : this.ms!.fb);
     }
     const cl = o.clear || li.fog;
     gl.viewport(0, 0, this.W, this.H);
@@ -1416,6 +1465,7 @@ export class GL3 {
     T();
     g.depthMask(true);
     g.enable(g.DEPTH_TEST);
+    this.check();
   }
 
   private shM: M4 = new Float32Array(16);

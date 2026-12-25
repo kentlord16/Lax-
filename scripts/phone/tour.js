@@ -46,6 +46,18 @@
   // (a pretend phone draws everything the hard way: left to itself the game keeps it so busy that nothing else gets a turn, the
   // picture taking least of all. So it's a few frames a second, but for when they're being counted)
   let gap = 150;
+  // (no graphics chip to speak of on a pretend Android: the plainest picture, and a lot less of it, or we're here all day)
+  let slow = 1;
+  {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const x = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    if (/swiftshader|llvmpipe|software/i.test(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '')) {
+      localStorage.setItem('concrete-lax-gfx', '0');
+      slow = 5;
+      gap *= slow;
+    }
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
   {
     const raf = window.requestAnimationFrame.bind(window);
     const q = new Map();
@@ -93,12 +105,6 @@
       requestAnimationFrame(f);
     });
 
-  // (no graphics chip to speak of on a pretend phone: the plainest picture, or we're here all day)
-  {
-    const gl = document.createElement('canvas').getContext('webgl');
-    const x = gl && gl.getExtension('WEBGL_debug_renderer_info');
-    if (/swiftshader|llvmpipe|software/i.test(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '')) localStorage.setItem('concrete-lax-gfx', '0');
-  }
   const KEY = 'concrete-lax-save-v1';
   const at = +(sessionStorage.getItem('tour') || 0);
   window.addEventListener('error', (e) => say('ERROR', e.message, e.filename, e.lineno));
@@ -136,12 +142,124 @@
     );
   }
 
+  /** Shadows: every way there is of asking a depth picture whether something's behind something else, tried on a tiny one with a
+   *  thing in front of its left half. Right is `0 255`: behind it on the left, clear on the right. */
+  function shadows() {
+    const g = document.createElement('canvas').getContext('webgl2');
+    if (!g) return 'no webgl2';
+    const ext = ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear'].filter((n) => g.getExtension(n));
+    const prog = (v, f) => {
+      const p = g.createProgram();
+      for (const [t, s] of [[g.VERTEX_SHADER, v], [g.FRAGMENT_SHADER, f]]) {
+        const o = g.createShader(t);
+        g.shaderSource(o, '#version 300 es\nprecision highp float;precision highp sampler2D;precision highp sampler2DShadow;\n' + s);
+        g.compileShader(o);
+        if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(o));
+        g.attachShader(p, o);
+      }
+      g.linkProgram(p);
+      if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p));
+      return p;
+    };
+    const quad = (x0, x1) => {
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
+      g.bufferData(g.ARRAY_BUFFER, new Float32Array([x0, -1, x1, -1, x0, 1, x1, 1]), g.STATIC_DRAW);
+      g.enableVertexAttribArray(0);
+      g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    };
+    const tex = (i, f, t, w) => {
+      const x = g.createTexture();
+      g.bindTexture(g.TEXTURE_2D, x);
+      g.texImage2D(g.TEXTURE_2D, 0, i, w, w, 0, f, t, null);
+      for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
+      for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST);
+      return x;
+    };
+    const VS = 'layout(location=0) in vec2 a;out vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,-.4,1.);}';
+    const out = tex(g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, 8);
+    const ofb = g.createFramebuffer();
+    const go = (name, o) => {
+      try {
+        const W = 64;
+        const fb = g.createFramebuffer();
+        const d = tex(g[o.d], g.DEPTH_COMPONENT, g[o.t], W);
+        if (o.lin) for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR);
+        if (!o.raw && !o.col) {
+          g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE);
+          g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_FUNC, g.LEQUAL);
+        }
+        g.bindFramebuffer(g.FRAMEBUFFER, fb);
+        g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, d, 0);
+        let c = null;
+        if (o.col || o.also) {
+          c = o.col ? tex(g[o.col[0]], g[o.col[1]], g[o.col[2]], W) : tex(g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, W);
+          g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, c, 0);
+          g.drawBuffers([g.COLOR_ATTACHMENT0]);
+        } else {
+          g.drawBuffers([g.NONE]);
+          g.readBuffer(g.NONE);
+        }
+        const st = g.checkFramebufferStatus(g.FRAMEBUFFER);
+        g.viewport(0, 0, W, W);
+        g.enable(g.DEPTH_TEST);
+        g.depthFunc(g.LEQUAL);
+        g.clearColor(1, 1, 1, 1);
+        g.clear(g.DEPTH_BUFFER_BIT | (c ? g.COLOR_BUFFER_BIT : 0));
+        // (0.3 deep)
+        g.useProgram(prog(VS, o.col ? 'out vec4 c;in vec2 v;void main(){c=vec4(gl_FragCoord.z);}' : 'out vec4 c;void main(){c=vec4(1.);}'));
+        quad(-1, 0);
+        g.disable(g.DEPTH_TEST);
+        g.bindFramebuffer(g.FRAMEBUFFER, ofb);
+        g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, out, 0);
+        g.drawBuffers([g.COLOR_ATTACHMENT0]);
+        g.viewport(0, 0, 8, 8);
+        const p = prog(VS, `uniform ${o.raw || o.col ? 'sampler2D' : 'sampler2DShadow'} s;uniform float r;in vec2 v;out vec4 c;void main(){${o.f || (o.raw || o.col ? 'float t=texture(s,v).r;c=vec4(step(r,t),t,0.,1.);' : 'c=vec4(texture(s,vec3(v,r)),0.,0.,1.);')}}`);
+        g.useProgram(p);
+        g.bindTexture(g.TEXTURE_2D, o.col ? c : d);
+        g.uniform1i(g.getUniformLocation(p, 's'), 0);
+        g.uniform1f(g.getUniformLocation(p, 'r'), 0.5);
+        quad(-1, 1);
+        const px = new Uint8Array(4);
+        const at = (x) => (g.readPixels(x, 4, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px), [...px]);
+        const a = at(1);
+        const b = at(6);
+        const e = g.getError();
+        say('shadow', name + ':', a[0], b[0], a[0] === 0 && b[0] === 255 ? 'right' : 'WRONG', o.raw || o.col ? `(${a[1]} ${b[1]})` : '', st === g.FRAMEBUFFER_COMPLETE ? '' : 'fb ' + st, e ? 'err ' + e : '');
+      } catch (e) {
+        say('shadow', name + ':', 'NO', String(e.message).replace(/\s+/g, ' ').slice(0, 160));
+      }
+    };
+    const D24 = { d: 'DEPTH_COMPONENT24', t: 'UNSIGNED_INT' };
+    const D16 = { d: 'DEPTH_COMPONENT16', t: 'UNSIGNED_SHORT' };
+    const D32 = { d: 'DEPTH_COMPONENT32F', t: 'FLOAT' };
+    go('24 smooth (ours)', { ...D24, lin: 1 });
+    go('24 plain', D24);
+    go('24 smooth, colour too', { ...D24, lin: 1, also: 1 });
+    go('16 smooth', { ...D16, lin: 1 });
+    go('16 plain', D16);
+    go('32f smooth', { ...D32, lin: 1 });
+    go('32f plain', D32);
+    go('24 lod', { ...D24, lin: 1, f: 'c=vec4(textureLod(s,vec3(v,r),0.),0.,0.,1.);' });
+    go('24 grad', { ...D24, lin: 1, f: 'c=vec4(textureGrad(s,vec3(v,r),vec2(0.),vec2(0.)),0.,0.,1.);' });
+    go('24 proj', { ...D24, lin: 1, f: 'c=vec4(textureProj(s,vec4(v,r,1.)),0.,0.,1.);' });
+    go('24 raw', { ...D24, raw: 1 });
+    go('16 raw', { ...D16, raw: 1 });
+    go('32f raw', { ...D32, raw: 1 });
+    go('24 raw fetch', { ...D24, raw: 1, f: 'float t=texelFetch(s,ivec2(v*64.),0).r;c=vec4(step(r,t),t,0.,1.);' });
+    go('r32f', { ...D24, col: ['R32F', 'RED', 'FLOAT'] });
+    go('r16f', { ...D24, col: ['R16F', 'RED', 'HALF_FLOAT'] });
+    go('rgba8', { ...D24, col: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'] });
+    return ext.join(' ') || 'no float extras';
+  }
+
   /** Somebody who's never seen it before. */
   async function fresh() {
     localStorage.removeItem(KEY);
     await until(() => $('.scr.title.up .tap'));
     say('title up after', Math.round(performance.now()), 'ms');
     await facts();
+    say('float:', shadows());
     await shot('title');
     $('.scr.title').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await until(() => $('.schoolui'));
@@ -183,7 +301,7 @@
       await sleep(1500);
     }
     say('at', where());
-    say('home', await frames(4000));
+    say('home', await frames(4000), 'picture', $('#game3d').dataset.how || 0);
     await shot('home');
     for (const t of ['RAPID FIRE', 'MY CREW', 'ONLINE']) {
       if (press(t)) {
@@ -200,7 +318,7 @@
     press('DROP THE BALL');
     await until(() => !$('.scr') || $('.vwho'));
     await until(() => !$('.vwho') && !$('.scr'));
-    gap = 60;
+    gap = 60 * slow;
     await sleep(9000);
     const [W, H] = [innerWidth, innerHeight];
     point('pointerdown', 1, W * 0.2, H * 0.72);

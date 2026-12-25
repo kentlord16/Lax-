@@ -23,7 +23,7 @@ booted() { [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr
 up=
 for gpu in swiftshader_indirect swiftshader auto; do
   say "starting it ($gpu)"
-  nohup emulator -avd lax -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -camera-front none -gpu "$gpu" -memory 4096 -cores 4 >"$LOG" 2>&1 &
+  nohup emulator -avd lax -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -camera-front none -gpu "$gpu" -memory 4096 -cores 3 >"$LOG" 2>&1 &
   me=$!
   for _ in $(seq 1 150); do
     if booted; then up=1; break; fi
@@ -46,7 +46,14 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell svc power stayon true
 adb shell input keyevent 82
-# (a small screen: there's no graphics chip here)
-adb shell wm size 540x1170
-adb shell wm density 225
+# (a very small screen: there's no graphics chip here, and every dot of it's work)
+adb shell wm size 360x780
+adb shell wm density 150
+# (Google's own things have a great deal to do on a new phone, and we've no use for them)
+for p in com.google.android.gms com.google.android.googlequicksearchbox com.google.android.apps.messaging com.google.android.apps.wellbeing; do
+  adb shell pm disable-user --user 0 "$p" >/dev/null 2>&1 || true
+done
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
+say 'letting it settle'
+sleep 45
+say 'ready'
