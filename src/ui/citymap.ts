@@ -12,6 +12,7 @@ import { adOffer } from './adoffer';
 import { btn, cut, h, mount, roll, scr, toast, topBar } from './dom';
 import { DIFFS, cityStage, play, startDemo } from './game';
 import { mainMenu } from './menus';
+import { skyBadge, tonight } from './sky';
 
 /** Who's on a block, once `n` of them are yours. */
 export function lookOf(i: number, n = save.circuit): BlockLook {
@@ -29,7 +30,7 @@ export const starRow = (m: number, cls = '') => h('span', { class: 'bstars ' + c
 
 /** A game for a block: theirs, on their floor. Or yours, with them at the door. */
 export function playBlock(i: number, war = false) {
-  play({ kind: 'circuit', teams: [save.crew, TEAMS[i]], arena: arenaById(STAGE_ARENA[i]), diff: war ? raidDiff(i) : STAGE_DIFF[i], hard: hardOf(i, war), qLen: war ? 60 : BLOCK_QLEN, street: war, stage: i, raid: war });
+  play({ kind: 'circuit', teams: [save.crew, TEAMS[i]], arena: tonight(arenaById(STAGE_ARENA[i])), diff: war ? raidDiff(i) : STAGE_DIFF[i], hard: hardOf(i, war), qLen: war ? 60 : BLOCK_QLEN, street: war, stage: i, raid: war });
 }
 
 /** What the home screen says about it. */
@@ -391,7 +392,7 @@ function blockCard(i: number, on: () => void, defend: () => void, go: (i: number
       'div',
       { class: 'chd ' + st, style: `--c1:${t.c1};--c2:${t.c2}` },
       pic,
-      h('div', { class: 'cname' }, h('small', null, `${i + 1} · ${t.hood}`), h('h2', { class: t.name.length > 13 ? 'long' : '' }, t.name), h('p', null, `${arenaById(STAGE_ARENA[i]).name} · ${diff}`)),
+      h('div', { class: 'cname' }, h('small', null, `${i + 1} · ${t.hood}`), h('h2', { class: t.name.length > 13 ? 'long' : '' }, t.name), h('p', null, `${arenaById(STAGE_ARENA[i]).name} · ${diff}`, st === 'locked' ? null : skyBadge(tonight(arenaById(STAGE_ARENA[i]))))),
     ),
     h('p', { class: 'cnote' + (war ? ' war' : '') }, note),
     h(

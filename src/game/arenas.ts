@@ -2,6 +2,7 @@
 // no image assets to ship. Opus/art pass: these are the knobs to turn.
 import { HL, HW } from '../sim/types';
 import { mulberry } from '../data/teams';
+import type { Sky } from '../weather';
 
 export interface Arena {
   id: string;
@@ -27,6 +28,8 @@ export interface Arena {
   tags: string[];
   dust: string;
   stage: number; // circuit stage that unlocks it (0 = from the start)
+  /** What it's doing out there tonight (see weather.ts). Nothing: the way the place usually looks. */
+  wx?: Sky;
   /** BLOCK PARTY's on: after dark, mirror ball, tube men, the lot. */
   party?: boolean;
 }
@@ -148,7 +151,7 @@ export function buildFloor(a: Arena): HTMLCanvasElement {
       g.stroke();
     }
   }
-  if (a.weather === 'dust') {
+  if (a.id === 'lot' || a.id === 'barn') {
     // ninety years of feet: worn through to the sand round both creases, at the draw and along the boards
     const worn = (x: number, y: number, rx: number, ry: number, k: number) => {
       g.save();

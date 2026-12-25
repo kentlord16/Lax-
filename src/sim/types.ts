@@ -302,6 +302,8 @@ export interface Cfg {
   goldStart?: boolean;
   /** BLOCK PARTY: tonight's silly rules. */
   house?: House;
+  /** What the weather's doing to the floor. */
+  wx?: Wx;
   /** The first-minute drills: a script moves everyone but you, there are no clocks, and your shots go in. */
   drill?: {
     think(s: S, p: P, it: Intent): void;
@@ -313,6 +315,16 @@ export interface Cfg {
   /** RAPID FIRE: one chance after another. No clocks and no whistles, men can be told what to do for a second or two (true
    *  if this one has been), and a good look goes in while a bad one doesn't, near enough every time. */
   rapid?: { think(s: S, p: P, it: Intent): boolean };
+}
+
+/** The weather, the same for both sides: how well shoes bite, how soon the floor stops a ball and how high it comes back up
+ *  (all × a dry floor); wind on a ball nobody has (ft/s² at its worst); and what a shot from range gains by coming out of the murk. */
+export interface Wx {
+  grip: number;
+  roll: number;
+  hop: number;
+  gust?: number;
+  haze?: number;
 }
 
 /** House rules, the same for both sides. Everything is optional and off means the ordinary game. */

@@ -1,13 +1,15 @@
 // Play Now: both captains out on the floor you've picked, squared up, and everything you can change round the edge of them.
 import { teamOverall } from '../data/teams';
-import { ARENAS } from '../game/arenas';
+import { ARENAS, type Arena } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { TeamDef } from '../sim/types';
 import { BETS, betOdds } from '../league';
 import { persist, save } from '../store';
-import { btn, cut, cycler, h, scr, mount, toast, topBar } from './dom';
+import { SKIES, type Sky, canBe, skyAt, skyName, under } from '../weather';
+import { btn, cut, cycler, h, ico, scr, mount, toast, topBar } from './dom';
 import { DIFFS, duoStage, play, topMan } from './game';
 import { allTeams, arenaUnlocked, mainMenu } from './menus';
+import { tonight, turnsIn } from './sky';
 
 /** What a crew's made of, for comparing: its runners' average, and the goalie's own. */
 const TALE: [string, (t: TeamDef) => number][] = [
@@ -27,14 +29,17 @@ const RULES: [string, string, string][] = [
 ];
 const MINS: [string, number][] = [['1 MIN', 60], ['2 MIN', 120], ['3 MIN', 180], ['4 MIN', 240]];
 
-export function playSetup() {
+export function playSetup(there?: Arena) {
   const teams = allTeams();
   const L = save.last;
   let a = Math.max(0, teams.findIndex((t) => t.id === L.team));
   let b = Math.max(0, teams.findIndex((t) => t.id === L.opp));
   if (b === a) b = (a + 1) % teams.length;
   const open = ARENAS.filter(arenaUnlocked);
-  let arena = open.find((x) => x.id === L.arena) || open[0];
+  let floor = open.find((x) => x.id === (there?.id ?? L.arena)) || open[0];
+  // what's forecast, unless they've called something else up
+  let ask: Sky | null = null;
+  let arena = tonight(floor);
   let bet = 0;
   let m = duoStage(teams[a], teams[b], arena);
 
@@ -97,6 +102,8 @@ export function playSetup() {
   // (a floor takes a moment to build: wait till they've stopped tapping)
   let at = 0;
   const lay = () => {
+    arena = ask ? under(floor, ask) : tonight(floor);
+    drawSky();
     clearTimeout(at);
     at = window.setTimeout(() => {
       if (!el.isConnected) return;
@@ -105,9 +112,31 @@ export function playSetup() {
       }, '#07080a', 140);
     }, 420);
   };
-  const wc = cycler('WHERE', open.map((x) => x.name), open.indexOf(arena), (i) => {
-    arena = open[i];
-    say(arena.sub + (open.length < ARENAS.length ? `  ·  ${ARENAS.length - open.length} MORE IN THE CIRCUIT` : ''));
+  // ---- the weather: the forecast, or anything you've already won in
+  const sky = h('button', { class: 'qsky', onclick: () => callUp() });
+  const drawSky = () => {
+    const on = !!arena.wx;
+    sky.classList.toggle('gone', !on);
+    if (!on) return;
+    const w = SKIES[arena.wx!];
+    sky.style.setProperty('--k', w.color);
+    sky.replaceChildren(ico(w.id), h('b', null, skyName(arena)), ...(ask ? [h('small', null, 'YOUR CALL')] : w.pay ? [h('em', null, `WINS +${Math.round(w.pay * 100)}%`)] : []));
+  };
+  function callUp() {
+    const mine = (save.skies || []).filter((k) => canBe(floor.id, k));
+    audio.play(mine.length ? 'click' : 'back');
+    const now = skyAt(floor.id, Date.now());
+    // round the ones you own, then back to whatever it's really doing
+    const all: (Sky | null)[] = [null, ...mine.filter((k) => k !== now), ...(now === 'clear' ? [] : ['clear' as Sky])];
+    if (!mine.length) return say(`${SKIES[now].d} Changes in ${turnsIn().toLowerCase()}. Win in rough weather and you can call it up here.`);
+    ask = all[(all.indexOf(ask) + 1) % all.length];
+    lay();
+    say(ask ? `${SKIES[ask].d} Your call, so no extra pay.` : `Tonight's forecast. ${SKIES[now].d} Changes in ${turnsIn().toLowerCase()}.`);
+  }
+  const wc = cycler('WHERE', open.map((x) => x.name), open.indexOf(floor), (i) => {
+    floor = open[i];
+    if (ask && !canBe(floor.id, ask)) ask = null;
+    say(floor.sub + (open.length < ARENAS.length ? `  ·  ${ARENAS.length - open.length} MORE IN THE CIRCUIT` : ''));
     lay();
   }, 'wide');
   const dc = cycler('DIFFICULTY', DIFFS, L.diff, (i) => {
@@ -138,10 +167,10 @@ export function playSetup() {
   const start = () => {
     L.team = teams[a].id;
     L.opp = teams[b].id;
-    L.arena = arena.id;
+    L.arena = floor.id;
     persist();
     clearTimeout(at);
-    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, diff: L.diff, qLen: L.qlen, street: L.street || !!L.three || !!L.so, three: !!L.three && !L.so, shootout: !!L.so, bet, odds: odds() });
+    play({ kind: 'quick', teams: [teams[a], teams[b]], arena, skyAsked: !!ask, diff: L.diff, qLen: L.qlen, street: L.street || !!L.three || !!L.so, three: !!L.three && !L.so, shootout: !!L.so, bet, odds: odds() });
   };
   /** Somebody, somewhere: names go round, then he turns up. */
   let rolling = false;
@@ -178,8 +207,11 @@ export function playSetup() {
       draw();
       audio.play('bighit', { vol: 0.6 });
       say(`${teams[b].name}, ${fl.name}, ${RULES[r][0].toLowerCase()} rules.`);
-      if (fl !== arena) {
-        arena = fl;
+      if (fl !== floor) {
+        floor = fl;
+        ask = null;
+        arena = tonight(fl);
+        drawSky();
         wc.set(open.indexOf(fl));
         cut(() => {
           if (el.isConnected) (m = duoStage(teams[a], teams[b], arena)).swapTeam(1, { ...teams[b] }, topMan(teams[b]));
@@ -211,11 +243,13 @@ export function playSetup() {
     grab(1),
     ...plates,
     h('b', { class: 'qvs' }, 'VS'),
+    sky,
     h('button', { class: 'qdice', onclick: shuffle }, h('i', null, h('u'), h('u'), h('u'), h('u'), h('u')), h('span', null, 'SURPRISE ME')),
     hint,
     h('div', { class: 'qbar' }, h('div', { class: 'qchips' }, wc.el, dc.el, rc.el, mc.el, bc.el), btn('DROP THE BALL ▶', start, 'pri big')),
   );
   if (a === b) toast('PICK TWO DIFFERENT CREWS');
   draw();
+  drawSky();
   mount(el);
 }

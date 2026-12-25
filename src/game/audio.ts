@@ -391,6 +391,18 @@ export class AudioSys {
       case 'win':
         [392, 523, 659, 784].forEach((f, i) => this.tone('sawtooth', f, f, 0.3, 0.16 * v, i * 0.13, this.drive));
         break;
+      case 'thunder': {
+        // the crack, if it was close, then the sky rolling over
+        const near = Math.max(0, v - 0.45);
+        if (near > 0) {
+          this.nz('highpass', 1800, 700, 0.6, 0.16, 0.7 * near);
+          this.nz('bandpass', 900 * j, 260, 0.8, 0.5, 0.8 * near, 0.03);
+        }
+        this.nz('lowpass', 420 * j, 60, 0.8, 1.5, 0.85 * v, 0.02, 0.05 + (1 - v) * 0.4);
+        this.nz('lowpass', 170, 55, 1.2, 2.6, 0.7 * v, 0.55 + Math.random() * 0.3, 0.5);
+        this.nz('lowpass', 240 * j, 70, 0.9, 1.6, 0.4 * v, 1.5 + Math.random() * 0.7, 0.35);
+        break;
+      }
       case 'lose':
         [330, 277, 233, 175].forEach((f, i) => this.tone('sawtooth', f, f, 0.35, 0.14 * v, i * 0.18, this.drive));
         break;
@@ -429,6 +441,68 @@ export class AudioSys {
       }
       this.crowdG.gain.value = 0;
     }
+  }
+
+  // ------------------------------------------------------------ the weather
+
+  private outG: GainNode | null = null;
+  private outSrc: AudioBufferSourceNode[] = [];
+  private windG: GainNode | null = null;
+  private windF: BiquadFilterNode | null = null;
+  private windK = 0;
+  /** What it's doing outside, under everything else: rain on the floor, and the wind (see `blow`). '' for a roof over it. */
+  weather(sky: string) {
+    for (const s of this.outSrc)
+      try {
+        s.stop();
+      } catch {
+        /* already stopped */
+      }
+    this.outSrc = [];
+    this.outG?.disconnect();
+    this.outG = this.windG = this.windF = null;
+    const c = this.ctx;
+    const wet = sky === 'rain' ? 0.8 : sky === 'storm' ? 1.15 : 0;
+    this.windK = sky === 'wind' ? 1 : sky === 'storm' ? 0.75 : sky === 'snow' ? 0.5 : 0;
+    if (!c || (!wet && !this.windK)) return;
+    const out = (this.outG = c.createGain());
+    out.gain.setValueAtTime(0.0001, c.currentTime);
+    out.gain.linearRampToValueAtTime(1, c.currentTime + 1.2);
+    out.connect(this.sfx);
+    const bed = (type: BiquadFilterType, f: number, q: number, vol: number, rate: number) => {
+      const s = c.createBufferSource();
+      s.buffer = this.noise;
+      s.loop = true;
+      s.playbackRate.value = rate;
+      const b = c.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = f;
+      b.Q.value = q;
+      const g = c.createGain();
+      g.gain.value = vol;
+      s.connect(b);
+      b.connect(g);
+      g.connect(out);
+      s.start(0, Math.random() * 1.5);
+      this.outSrc.push(s);
+      return { b, g };
+    };
+    if (wet) {
+      bed('highpass', 3200, 0.4, 0.03 * wet, 1);
+      bed('bandpass', 1150, 0.5, 0.032 * wet, 0.83);
+    }
+    if (this.windK) {
+      const w = bed('bandpass', 300, 1.7, 0, 0.61);
+      this.windG = w.g;
+      this.windF = w.b;
+    }
+  }
+  /** How hard it's blowing right now, 0..1. */
+  blow(k: number) {
+    if (!this.ctx || !this.windG || !this.windF) return;
+    const t = this.ctx.currentTime;
+    this.windG.gain.setTargetAtTime(0.32 * this.windK * k * k + 0.02 * this.windK, t, 0.3);
+    this.windF.frequency.setTargetAtTime(210 + 420 * k, t, 0.35);
   }
 
   /** hype 0..1 from the match. */

@@ -137,6 +137,8 @@ export interface Fall {
   snow: boolean;
   col: [number, number, number, number];
   n: number;
+  /** So two lots of it don't fall in step. */
+  off?: number;
 }
 
 const lin = new Map<string, V3>();
@@ -372,7 +374,7 @@ export class Motes {
     gl.uniform3fv(u.uC, c);
     gl.uniform3f(u.uB, 150, 46, 110);
     gl.uniform3fv(u.uV, f.v);
-    gl.uniform1f(u.uT, t % 900);
+    gl.uniform1f(u.uT, (t % 900) + (f.off ?? 0));
     gl.uniform3fv(u.uEye, this.eye);
     gl.uniform3f(u.uS, f.w, f.l, f.snow ? 1 : 0);
     gl.uniform3fv(u.uRt, this.rt);

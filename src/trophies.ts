@@ -80,6 +80,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'cup', name: 'NAME ON IT', text: 'Win the Street Cup, any of them', cash: 150, test: () => false },
   { id: 'rfgold', name: 'SIXTY SECONDS', text: 'Gold in RAPID FIRE', cash: 150, test: () => false },
   { id: 'rfrow', name: 'CAN’T MISS', text: 'Eleven on the trot in RAPID FIRE', cash: 150, test: () => false },
+  { id: 'sky', name: 'ALL WEATHER', text: 'Win in the rain, the snow, the fog, the wind and a storm', cash: 250, test: () => false },
   { id: 'ice', name: 'STONE COLD', text: 'All three stars on ten Clutch Moments', cash: 200, test: () => false },
   { id: 'book', name: 'BY THE BOOK', text: 'Pull off every move in the Playbook', cash: 300, test: () => false },
   { id: 'goals100', name: 'CENTURY', text: 'Score 100 goals', cash: 200, test: (c) => c.career.goals >= 100, prog: (k) => [Math.min(k.goals, 100), 100] },

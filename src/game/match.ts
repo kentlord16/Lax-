@@ -26,6 +26,7 @@ import { Fight } from './fight';
 import { Fx } from './fx';
 import { blastAt, blastShow, skyShow } from './gearfx';
 import type { V3 } from './gl3';
+import { SKIES, skyName } from '../weather';
 import { Cam, Cine, bestCam } from './cine';
 import { Clip, Frame, release, replaySpeed, tailOf, tween, untilReset } from './clip';
 import { Controls, Labels, type Pad } from './input';
@@ -293,6 +294,9 @@ export class Match {
       this.r.badges = [o.run.mine, o.run.theirs];
       this.r.foCard = [o.run.title, o.run.sub];
     }
+    // rough out there: the first draw says so, and what it does
+    const w = o.arena.wx && SKIES[o.arena.wx];
+    if (w?.pay && !o.run && !o.party && !o.tips && !o.stage && !o.rapid && !o.school && o.mode !== 'demo') this.r.foCard = [skyName(o.arena), w.d.toUpperCase()];
     if (o.party) {
       this.r.rules = o.party;
       this.r.gl?.setRules(o.party.map((q) => q.id));
@@ -348,6 +352,16 @@ export class Match {
     if (!this.quiet) {
       this.o.audio.crowd(true, 0.25 + this.o.arena.crowd * 0.75);
       this.o.audio.music(this.o.gameMusic === false ? '' : 'game');
+      this.o.audio.weather(this.o.arena.wx || '');
+      const w = this.o.arena.wx && SKIES[this.o.arena.wx];
+      if (w?.say && this.r.foCard) setTimeout(() => !this.done && !this.paused && this.o.audio.say(w.say), 700);
+      const st = this.r.gl?.storm;
+      if (st)
+        st.boom = (far) => {
+          if (this.paused || this.done) return;
+          this.o.audio.play('thunder', { vol: 1 - far * 0.62 });
+          if (far < 0.35 && this.o.vibrate !== false) this.o.audio.buzz(35);
+        };
     }
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
@@ -362,7 +376,10 @@ export class Match {
     window.removeEventListener('orientationchange', this.resize);
     this.ctl.destroy();
     this.r.destroy();
-    if (!this.quiet) this.o.audio.crowd(false);
+    if (!this.quiet) {
+      this.o.audio.crowd(false);
+      this.o.audio.weather('');
+    }
     this.done = true;
   }
 
@@ -1605,7 +1622,10 @@ export class Match {
       if ((p.st === PS.DODGE || p.st === PS.LEAP) && (s.tick & 3) === 0) fx.ghosts.push({ id: p.id, x: p.x, y: p.y, face: p.face, run: p.run, life: 0.3 });
       else if (p.st === PS.FREE && Math.hypot(p.vx, p.vy) > 24 && Math.random() < dt * 9) fx.dust(p.x, p.y, 1, this.o.arena.dust);
     }
-    if (!this.quiet) this.o.audio.setHype(fx.hype);
+    if (!this.quiet) {
+      this.o.audio.setHype(fx.hype);
+      if (this.r.gl) this.o.audio.blow(this.r.gl.wind[2]);
+    }
     // hints
     if (this.o.hints && this.me >= 0) {
       this.hintT -= dt;

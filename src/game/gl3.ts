@@ -307,6 +307,7 @@ uniform vec3 uFog; uniform vec3 uTop; uniform vec3 uFogR; uniform float uShF; un
 uniform float uRef; uniform float uK; uniform float uFloor; uniform vec4 uFl; uniform float uGlow; uniform float uT; uniform float uQ;
 uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS;
 uniform vec4 uSpot[4]; uniform float uDark; uniform float uDisco; uniform vec4 uLow;
+uniform vec4 uWx; uniform sampler2D uTrk; // snow lying about, snow on this floor, wet through, cloud over; where the snow's been run through
 #ifdef GL2
 uniform sampler2DShadow uSM; uniform mat4 uSMm; uniform float uSMt;
 #endif
@@ -377,8 +378,13 @@ void main(){
     col = mix(uFog, uTop, pow(h, 0.7));
     vec2 p = d.xz / (max(d.y, 0.0) + 0.22);
     float cl = texture2D(uNz, p * 0.07 + uT * 0.0012).b * 0.65 + texture2D(uNz, p * 0.19 - uT * 0.002).b * 0.35;
-    cl = smoothstep(0.42, 0.78, cl) * smoothstep(0.0, 0.18, d.y);
+    cl = smoothstep(0.42 - uWx.w * 0.3, 0.78 - uWx.w * 0.12, cl) * smoothstep(0.0, 0.18, d.y);
     col = mix(col, mix(uFog * 1.25, uTop * 1.6, h) + uSun * 0.02, cl * 0.55);
+    if (uWx.w > 0.0) {
+      // a lid on the place: the bellies of the clouds, darker where they hang lowest
+      float b = texture2D(uNz, p * 0.05 + vec2(uT * 0.0036, uT * 0.0014)).b * 0.62 + texture2D(uNz, p * 0.17 - uT * 0.0026).b * 0.38;
+      col *= 1.0 + uWx.w * smoothstep(0.02, 0.3, d.y) * (0.45 - 1.15 * smoothstep(0.3, 0.72, b));
+    }
   } else if (fl < 0.5 || fl > 2.5) {
     vec3 n = nn;
     vec3 v = normalize(uEye - vW);
@@ -386,6 +392,7 @@ void main(){
     float shin = 10.0; float ks = 0.02; float env = 0.0; float wrap = 0.0;
     vec3 alb = col;
     float wet = 0.0;
+    float snow = 0.0; float pack = 0.0;
     bool cloth = fl > 5.5 && fl < 6.5;
     if (uFloor > 0.5) {
       vec4 nz = texture2D(uNz, vW.xz * 0.13);
@@ -393,17 +400,40 @@ void main(){
       vec4 nf = texture2D(uNz, vW.xz * 0.61);
       float pud = texture2D(uNz, vW.xz * 0.011 + 0.37).b * 0.7 + nz.b * 0.3;
       wet = smoothstep(0.96 - uFl.x, 1.2 - uFl.x, pud);
+      vec2 rut = vec2(0.0);
+      if (uWx.y > 0.0) {
+        // settled deep along the boards, thin where the wind gets at it, gone where they've been running
+        vec2 tu = vW.xz / vec2(208.0, 96.0) + 0.5;
+        vec2 px = vec2(1.0 / 1024.0, 1.0 / 512.0);
+        float tr = texture2D(uTrk, tu).r;
+        rut = vec2(texture2D(uTrk, tu + vec2(px.x, 0.0)).r, texture2D(uTrk, tu + vec2(0.0, px.y)).r) - vec2(texture2D(uTrk, tu - vec2(px.x, 0.0)).r, texture2D(uTrk, tu - vec2(0.0, px.y)).r);
+        float e = clamp(max(abs(vW.x) / 100.0, abs(vW.z) / 42.5), 0.0, 1.0);
+        e *= e; e *= e; e *= e;
+        float q = texture2D(uNz, vW.xz * 0.0173 + 0.21).b * 0.5 + texture2D(uNz, vec2(vW.z + vW.x * 0.3, vW.z * 0.3 - vW.x) * 0.041).b * 0.3 + nf.a * 0.2;
+        float lie = mix(0.5, 1.0, smoothstep(0.34, 0.6, q + uWx.y * 0.5 - 0.3 + e * 0.35)) * smoothstep(0.0, 0.25, uWx.y);
+        // the first boot packs it down, the ones after go through to the floor
+        pack = smoothstep(0.05, 0.45, tr);
+        snow = lie * smoothstep(1.0, 0.42, tr);
+        rut *= lie;
+      }
       n = normalize(n + vec3(nz.r - 0.5, 0.0, nz.g - 0.5) * uFl.w * (1.0 - wet * 0.93) + vec3(nf.r - 0.5, 0.0, nf.g - 0.5) * uFl.w * fade * (1.0 - wet));
       alb *= 0.86 + 0.28 * nz.a;
       alb *= 1.0 + (nf.a - 0.5) * 0.5 * fade * (1.0 - wet);
       alb *= 1.0 - 0.3 * wet;
+      if (uWx.y > 0.0) {
+        // what's been trodden is dark and wet; what hasn't is white, with a lip pushed up either side of every track
+        alb *= 0.8;
+        alb = mix(alb, mix(vec3(0.63, 0.675, 0.76), vec3(0.4, 0.45, 0.56), pack) * (0.92 + 0.16 * nf.a), snow);
+        n = normalize(mix(n, vec3(nz.r - 0.5 + (nf.r - 0.5) * 0.7, 1.0, nz.g - 0.5 + (nf.g - 0.5) * 0.7), snow) + vec3(rut.x, 0.0, rut.y) * 1.5);
+        wet *= 1.0 - snow;
+      }
       if (uFl.x > 0.4 && wet > 0.02) {
         // rain keeps the puddles shivering
         vec4 rp = texture2D(uNz, vW.xz * 0.21 + vec2(uT * 0.05, -uT * 0.037));
         vec4 rq = texture2D(uNz, vW.zx * 0.27 - vec2(uT * 0.043, uT * 0.06));
         n = normalize(n + vec3(rp.r + rq.g - 1.0, 0.0, rp.g + rq.r - 1.0) * 0.16 * wet);
       }
-      shin = mix(uFl.y, 260.0, wet); ks = mix(uFl.z, 0.05, wet); env = 0.25 * uFl.z / 0.04 + wet * 0.9;
+      shin = mix(uFl.y, 260.0, wet); ks = mix(uFl.z, 0.05, wet); env = (0.25 * uFl.z / 0.04) * (1.0 - snow) + wet * 0.9;
     }
     else if (fl > 2.5 && fl < 3.5) { shin = 60.0; ks = 0.55; env = 0.7; alb *= 0.55; }
     else if (fl > 3.5 && fl < 4.5) { shin = 130.0; ks = 0.05; env = 1.0; }
@@ -413,6 +443,18 @@ void main(){
     }
     bool plate = fl > 6.5 && fl < 7.5;
     if (plate) { alb *= 0.16; shin = 90.0; ks = 0.4; }
+    if (uFloor < 0.5 && !plate) {
+#ifdef CREW
+      // rained on: darker, and it catches the light
+      if (uWx.z > 0.0) { alb *= 1.0 - 0.16 * uWx.z; ks += 0.035 * uWx.z; shin = max(shin, 38.0 * uWx.z); env = max(env, 0.35 * uWx.z); }
+      float sn = smoothstep(0.62, 0.99, n.y) * 0.5 * uWx.x;
+#else
+      if (uWx.z > 0.0 && !crowd) { ks += 0.03 * uWx.z; shin = max(shin, 44.0 * uWx.z); env = max(env, (0.25 + 0.5 * max(n.y, 0.0)) * uWx.z); }
+      float sn = 0.0;
+      if (uWx.x > 0.0) sn = smoothstep(0.28, 0.6, n.y + (texture2D(uNz, vW.xz * 0.063 + vW.y * 0.01).b - 0.5) * 0.7) * uWx.x * (crowd ? 0.55 : 1.0);
+#endif
+      if (sn > 0.0) { alb = mix(alb, vec3(0.63, 0.675, 0.76), sn); ks = mix(ks, 0.03, sn); shin = mix(shin, 12.0, sn); env *= 1.0 - sn; }
+    }
     float nl = dot(n, uL);
     float sh = 1.0;
 #ifdef GL2
@@ -484,12 +526,16 @@ void main(){
 #ifdef CREW
     col += heat.rgb * heat.a * (0.05 + 1.3 * edge);
 #endif
-    if (uFloor > 0.5 && uK > 0.0) al = max(0.0, 1.0 - uK * (0.3 + 0.7 * wet) * clamp(0.35 + f5 * 2.0, 0.0, 1.0));
+    if (uFloor > 0.5 && uK > 0.0) al = max(0.0, 1.0 - uK * (1.0 - snow) * (0.3 + 0.7 * wet) * clamp(0.35 + f5 * 2.0, 0.0, 1.0));
     if (uFloor > 0.5 && uK < 0.0) al = 1.0;
   }
   if (!skyF) {
     float fg = clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
-    fg = max(fg, (1.0 - exp(-max(vD - 40.0, 0.0) * uFogR.z)) * (fl > 0.5 && fl < 1.5 ? 0.0 : 1.0));
+    float hz = uFogR.z;
+    // real fog comes in banks, and they drift
+    // and lies thickest along the ground
+    if (hz > 0.005) hz *= (0.45 + 1.1 * texture2D(uNz, vW.xz * 0.0037 + vec2(uT * 0.009, uT * 0.004)).b) * mix(1.25, 0.6, smoothstep(1.0, 46.0, vW.y));
+    fg = max(fg, (1.0 - exp(-max(vD - 40.0, 0.0) * hz)) * (fl > 0.5 && fl < 1.5 ? (uFogR.z > 0.005 ? 0.8 : 0.0) : 1.0));
     col = mix(col, uFog, fg);
   }
   if (uRef > 0.5) {
@@ -620,6 +666,10 @@ export interface Light {
   spots?: [number, number, number, number][];
   /** Mirror-ball spots all over the place. */
   disco?: number;
+  /** Weather, 0..1 each: snow lying on whatever faces up, snow on the floor, everybody wet through, cloud over. */
+  wx?: [number, number, number, number];
+  /** How much of the near haze gets between you and the men (1 all of it). */
+  mist?: number;
   /** Lamp light dies out this quickly with height, down to this much of the key light (and the light map is squared:
    *  half grey is still 1x, but there's room at the dark end for a night). */
   low?: [number, number, number, number];
@@ -642,7 +692,7 @@ interface Tgt {
 
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a: number[] };
 
-const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv'];
+const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv', 'uWx', 'uTrk'];
 
 const LMX = 200; // the light map covers this far each way from centre floor
 const LMY = 130;
@@ -719,6 +769,8 @@ export class GL3 {
   private most = 1;
   private white!: WebGLTexture;
   private grey!: WebGLTexture;
+  private black!: WebGLTexture;
+  private trk: WebGLTexture | null = null;
   private noise!: WebGLTexture;
   private tri!: WebGLBuffer;
   private lm: WebGLTexture | null = null;
@@ -765,7 +817,7 @@ export class GL3 {
       this.lost = true;
     });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.ms = this.res = this.sm = this.lm = null;
+      this.ms = this.res = this.sm = this.lm = this.trk = null;
       this.chain = [];
       this.blur = [];
       this.tq = -1;
@@ -855,6 +907,7 @@ export class GL3 {
       return t;
     };
     this.white = px([255, 255, 255, 255]);
+    this.black = px([0, 0, 0, 255]);
     this.grey = px([128, 128, 128, 255]);
     this.noise = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.noise);
@@ -915,6 +968,29 @@ export class GL3 {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.lm = t;
+  }
+
+  /** Where the snow's been run through: a byte a texel, 208 ft by 96 ft round centre floor. Rows `lo` to `hi` have changed. */
+  setTrack(d: Uint8Array | null, w = 0, h = 0, lo = 0, hi = h) {
+    const gl = this.gl;
+    if (!d) {
+      if (this.trk) gl.deleteTexture(this.trk);
+      this.trk = null;
+      return;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+    if (this.trk) {
+      gl.bindTexture(gl.TEXTURE_2D, this.trk);
+      if (hi > lo) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, lo, w, hi - lo, gl.LUMINANCE, gl.UNSIGNED_BYTE, d.subarray(lo * w, hi * w));
+      return;
+    }
+    this.trk = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.trk);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, d);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
   }
 
   batch(g: Geo, tex: WebGLTexture | null = null, dynamic = false): Batch {
@@ -1141,6 +1217,8 @@ export class GL3 {
     gl.bindTexture(gl.TEXTURE_2D, this.noise);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.lm || this.grey);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, this.trk || this.black);
     if (g2) {
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.smOn ? this.sm!.tex : this.noSm());
@@ -1174,7 +1252,9 @@ export class GL3 {
     gl.uniform3fv(u.uLampC, li.lampC);
     gl.uniform3fv(u.uFog, li.fog);
     gl.uniform3fv(u.uTop, li.top);
-    gl.uniform3fv(u.uFogR, li.fogR);
+    gl.uniform3f(u.uFogR, li.fogR[0], li.fogR[1], li.fogR[2] * (pr === this.cmain ? li.mist ?? 1 : 1));
+    gl.uniform4fv(u.uWx, li.wx || [0, 0, 0, 0]);
+    gl.uniform1i(u.uTrk, 7);
     gl.uniform4f(u.uFl, li.wet, li.shin, li.ks, li.bump);
     gl.uniform1f(u.uGlow, li.glow);
     gl.uniform1f(u.uDark, li.dark || 0);
@@ -1240,10 +1320,10 @@ export class GL3 {
   }
 
   /** Smoke, sparks, rain: over the solid things, behind whatever stands in front of them. */
-  air(vp: M4, amb: V3, t: number, fall?: Fall, at?: V3) {
+  air(vp: M4, amb: V3, t: number, fall: Fall[] = [], at: V3 = [0, 0, 0]) {
     if (!this.motes) return;
     this.motes.load();
-    if (fall && at) this.motes.fall(fall, vp, at, t);
+    for (const f of fall) this.motes.fall(f, vp, at, t);
     this.motes.draw(vp, amb, this.noise);
   }
 
@@ -1340,11 +1420,13 @@ export class GL3 {
   }
 
   /** The ground past the boards: shaded like the floor, with puddles and polish of its own, and gone by its edges. */
-  ground(b: Batch, fl: [number, number, number, number]) {
+  ground(b: Batch, fl: [number, number, number, number], snow = this.li.wx?.[0] ?? 0) {
     const gl = this.gl;
     const u = this.main.u;
     const li = this.li;
+    const wx = li.wx;
     gl.uniform4f(u.uFl, ...fl);
+    if (wx) gl.uniform4f(u.uWx, wx[0], snow, wx[2], wx[3]);
     gl.uniform1f(u.uFloor, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1353,6 +1435,7 @@ export class GL3 {
     gl.disable(gl.BLEND);
     gl.uniform1f(u.uFloor, 0);
     gl.uniform4f(u.uFl, li.wet, li.shin, li.ks, li.bump);
+    if (wx) gl.uniform4fv(u.uWx, wx);
   }
 
   /** A batch somewhere other than where it was built. (Its shading turns with it only as far as the eye can tell.) */

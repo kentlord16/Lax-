@@ -5,6 +5,7 @@ import { clearOff, newOff } from './spacing';
 import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapOk, leapProb, leapU, leapZ } from './air';
 import { BUZZER_AT, DEEP_AT, Mods, NOMODS } from './mods';
 import { clutchOn, isPerfect } from './traits';
+import { gust } from '../weather';
 import {
   BM,
   Ball,
@@ -1559,12 +1560,13 @@ function ballTick(s: S) {
   b.y += b.vy * DT;
   b.z += b.vz * DT;
   const H = s.cfg.house;
+  const W = s.cfg.wx;
   if (b.mode !== BM.SHOT) b.vz -= 32 * (H?.grav ?? 1) * DT;
   if (b.z < 0.2) {
     b.z = 0.2;
     if (b.vz < -5) {
       const soft = (H?.ball ?? 1) > 1.5 || H?.rubber;
-      b.vz = -b.vz * (soft ? 0.76 : 0.5);
+      b.vz = -b.vz * (soft ? 0.76 : 0.5 * (W?.hop ?? 1));
       b.vx *= soft ? 0.94 : 0.86;
       b.vy *= soft ? 0.94 : 0.86;
       ev(s, { k: 'bounce', v: 0, x: b.x, y: b.y });
@@ -1572,9 +1574,14 @@ function ballTick(s: S) {
     if (b.mode === BM.PASS) b.mode = BM.LOOSE;
   }
   if (b.mode === BM.LOOSE && b.z <= 0.21) {
-    const f = 1 - (H?.rubber ? 0.3 : 1.5) * DT;
+    const f = 1 - (H?.rubber ? 0.3 : 1.5 * (W?.roll ?? 1)) * DT;
     b.vx *= f;
     b.vy *= f;
+  }
+  if (W?.gust && b.mode === BM.LOOSE) {
+    const [gx, gy, k] = gust(s.tick * DT);
+    b.vx += gx * k * W.gust * DT;
+    b.vy += gy * k * W.gust * DT;
   }
   if (b.mode === BM.LOOSE && s.cfg.mods)
     for (let t = 0; t < 2; t++) {
@@ -1897,7 +1904,7 @@ function movePlayer(s: S, p: P, live: boolean) {
   // cut hard: turning against your own momentum bites harder than speeding up
   const sp0 = Math.hypot(p.vx, p.vy);
   const along = sp0 > 1 && mag > 0.1 ? (p.vx * mx + p.vy * my) / (sp0 * mag) : 1;
-  const acc = (p.gk ? 110 : mag > 0.1 ? 78 * (1 + Math.max(0, 0.35 - along) * 0.55) : 84) * (p.gk ? 1 : s.cfg.house?.grip ?? 1) * DT;
+  const acc = (p.gk ? 110 : mag > 0.1 ? 78 * (1 + Math.max(0, 0.35 - along) * 0.55) : 84) * (p.gk ? 1 : (s.cfg.house?.grip ?? 1) * (s.cfg.wx?.grip ?? 1)) * DT;
   if (dl > acc) {
     dvx = (dvx / dl) * acc;
     dvy = (dvy / dl) * acc;

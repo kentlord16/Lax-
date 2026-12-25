@@ -34,6 +34,8 @@ import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 import { applySettings, goFull, settingsScreen } from './settings';
 import { newsCard, newsDue } from './news';
+import { roughest } from './sky';
+import { SKIES, skyName } from '../weather';
 
 /** However long it takes to get here, up to a point. */
 const cityIn = (ms: number) => Promise.race([getCity(), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
@@ -119,6 +121,7 @@ export function mainMenu(floor?: Arena) {
   const c = save.crew;
   const star = c.roster[best];
   const next = nextThing();
+  const rough = roughest(ARENAS.filter(arenaUnlocked));
   const cashEl = h('div', { class: 'hstat cash' }, `$${save.cash}`);
   if (seenCash >= 0 && save.cash > seenCash) roll(cashEl, seenCash, save.cash, 450, 900);
   seenCash = save.cash;
@@ -152,7 +155,7 @@ export function mainMenu(floor?: Arena) {
           h('i', { class: 'go' }, '▶'),
         ),
         partyCard(),
-        btn('QUICK GAME', playSetup, 'qg', 'any crew, any floor'),
+        btn('QUICK GAME', () => playSetup(rough || undefined), 'qg', rough ? `${skyName(rough).toLowerCase()} at ${rough.name} · wins +${Math.round(SKIES[rough.wx!].pay * 100)}%` : 'any crew, any floor'),
       ),
       h(
         'div',

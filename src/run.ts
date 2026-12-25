@@ -165,6 +165,8 @@ export interface Foe {
   clock: number;
   /** Past the top difficulty they just keep getting better: added to shots, hits and legs. */
   extra: number;
+  /** What the weather's drawn from, 0..1. */
+  sky: number;
 }
 
 const DIFF = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2];
@@ -207,6 +209,7 @@ export function foeFor(r: Run): Foe {
     first: twist === 'race' ? 3 : twist === 'long' ? 7 : 5,
     clock: twist === 'race' ? 60 : twist === 'long' ? 110 : 80,
     extra: Math.max(0, g - 11) * 0.012,
+    sky: (hash(r.seed, g, 23) >>> 0) / 4294967296,
   };
 }
 

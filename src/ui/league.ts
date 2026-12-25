@@ -9,16 +9,17 @@ import { DIFFS, bestMan, duoStage, play, standOn } from './game';
 import { STAGE_ARENA } from '../turf';
 import { arenaUnlocked, mainMenu } from './menus';
 import { rankBadge, seasonCard } from './rank';
+import { skyBadge, tonight } from './sky';
 
 export const leagueTeam = (id: string): TeamDef => (id === 'mine' ? save.crew : teamById(id) || TEAMS[0]);
 
 /** Home games on your usual floor; away games on theirs once you've unlocked it. */
 function venue(L: League, k: number) {
   const g = myGame(L, k)!;
-  if (g.a === 0) return arenaById(save.last.arena);
+  if (g.a === 0) return tonight(arenaById(save.last.arena));
   const id = L.ids[g.a];
   const a = arenaById(STAGE_ARENA[TEAMS.findIndex((t) => t.id === id)] || 'lot');
-  return arenaUnlocked(a) ? a : arenaById('lot');
+  return tonight(arenaUnlocked(a) ? a : arenaById('lot'));
 }
 
 /** One line for the menu button: where you stand. */
@@ -90,11 +91,11 @@ export function leagueScreen() {
       { class: 'lgnext' },
       h('small', null, `ROUND ${k + 1} OF ${L.rounds.length} · ${g.a === 0 ? 'HOME' : 'AWAY'}`),
       h('h2', { class: opp.name.length > 14 ? 'long' : '' }, h('i', null, 'V'), opp.name),
-      h('p', null, h('b', null, `${teamOverall(opp)} OVR`), ` · ${ar.name} · ${DIFFS[diff]}`),
+      h('p', null, h('b', null, `${teamOverall(opp)} OVR`), ` · ${ar.name} · ${DIFFS[diff]}`, skyBadge(ar)),
     );
     foot = h('div', { class: 'lgfoot' }, bc.el, btn('PLAY ▶', () => play({ kind: 'league', teams: [save.crew, opp], arena: ar, diff, hard, qLen: LEAGUE_QLEN, street: false, bet, odds: odds() }), 'pri big'));
   } else {
-    standOn(save.crew, bestMan(), pos < UP ? 'win' : 'home', arenaById(save.last.arena), -0.2);
+    standOn(save.crew, bestMan(), pos < UP ? 'win' : 'home', tonight(arenaById(save.last.arena)), -0.2);
     head = h('div', { class: 'lgnext' }, h('small', null, 'ALL SEVEN PLAYED'), h('h2', null, `${ordinal(pos + 1).toUpperCase()} PLACE`), h('p', null, `${days === 1 ? 'Last day' : `${days} days to go`}. The table locks Sunday night; prizes and promotion land when you open the game next week.`));
     foot = h('div', { class: 'lgfoot' }, h('p', { class: 'note' }, 'Meanwhile the Circuit, bounties and online all pay.'));
   }

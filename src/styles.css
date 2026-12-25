@@ -11791,3 +11791,115 @@ button.plate:active {
     transform: translateY(-30px);
   }
 }
+
+/* ---------------------------------------------------------------- the weather */
+.skyb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 1px 7px 1px 5px;
+  vertical-align: middle;
+  font-family: var(--head);
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--k);
+  background: rgba(8, 9, 12, 0.62);
+  border-bottom: 2px solid var(--k);
+}
+.skyb .ic,
+.qsky .ic {
+  display: grid;
+}
+.skyb svg {
+  width: 14px;
+  height: 14px;
+}
+.skyb b,
+.versus .where .skyb b {
+  font-weight: 400;
+  color: var(--k);
+}
+.skyb em {
+  font-style: normal;
+  color: var(--g);
+}
+.qsky {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: calc(16px + clamp(30px, 10.5vh, 62px) + var(--sat));
+  transform: translateX(-50%) skewX(-9deg);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px 6px 9px;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: var(--head);
+  color: var(--k);
+  background: rgba(14, 15, 19, 0.86);
+  border-bottom: 3px solid var(--k);
+}
+.qsky svg {
+  width: 18px;
+  height: 18px;
+}
+.qsky b {
+  font-weight: 400;
+  font-size: 13.5px;
+  letter-spacing: 0.8px;
+}
+.qsky em {
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: var(--g);
+}
+.qsky small {
+  font-size: 9.5px;
+  letter-spacing: 0.8px;
+  color: #a4a9b4;
+}
+.qsky:active {
+  background: #24262e;
+}
+.qsky.gone {
+  display: none;
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .qsky b {
+    font-size: 18px;
+  }
+  .qsky em {
+    font-size: 14px;
+  }
+  .skyb {
+    font-size: 14px;
+  }
+}
+.skygot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--k);
+  border-left: 4px solid var(--k);
+}
+.skygot .ic {
+  flex: none;
+  width: 34px;
+}
+.skygot b {
+  display: block;
+  font-family: var(--head);
+  font-weight: 400;
+  letter-spacing: 0.5px;
+}
+.skygot span:not(.ic) {
+  font-size: 12px;
+  color: #d5d8de;
+}

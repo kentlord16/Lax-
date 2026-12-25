@@ -13,6 +13,7 @@ import { STAGE_ARENA } from '../turf';
 import { btn, h, mount, scr, sting, topBar } from './dom';
 import { DIFFS, Spec, cupStage, play } from './game';
 import { arenaUnlocked, mainMenu } from './menus';
+import { seeded, skyBadge } from './sky';
 import { takePhoto } from './photo';
 
 const crew = (id: string): TeamDef => (id === ME ? save.crew : TEAMS.find((t) => t.id === id) || save.crew);
@@ -177,7 +178,7 @@ const arenaOf = (c: Cup) => {
   // the final's on their floor if it's open to you, the earlier rounds anywhere you've unlocked
   const open = ARENAS.filter((a) => arenaUnlocked(a));
   const home = ARENAS.find((a) => a.id === STAGE_ARENA[TEAMS.findIndex((t) => t.id === opp)]);
-  return c.round === 2 && home && arenaUnlocked(home) ? home : open[(c.seed + c.round) % open.length] || ARENAS[0];
+  return seeded(c.round === 2 && home && arenaUnlocked(home) ? home : open[(c.seed + c.round) % open.length] || ARENAS[0], c.seed, c.round);
 };
 const best = (t: TeamDef) => [0, 1, 2, 3, 4].reduce((a, k) => (overall(t.roster[k]) > overall(t.roster[a]) ? k : a), 0);
 
@@ -206,7 +207,7 @@ function draw(c: Cup) {
           'div',
           { class: 'cupnext', style: `--c1:${opp.c1}` },
           pic,
-          h('div', null, h('small', null, `${ROUND_NAMES[c.round]} · ${arena.name}`), h('b', null, opp.name.toUpperCase()), h('span', null, `#${star.num} ${shortName(star.name).toUpperCase()}`, star.trait ? h('em', { style: `color:${TRAITS[star.trait].color}` }, ` ★ ${TRAITS[star.trait].name}`) : null)),
+          h('div', null, h('small', null, `${ROUND_NAMES[c.round]} · ${arena.name}`, skyBadge(arena)), h('b', null, opp.name.toUpperCase()), h('span', null, `#${star.num} ${shortName(star.name).toUpperCase()}`, star.trait ? h('em', { style: `color:${TRAITS[star.trait].color}` }, ` ★ ${TRAITS[star.trait].name}`) : null)),
           h('div', { class: 'npay' }, h('small', null, 'WIN PAYS'), h('b', null, `+$${L.prize[c.round]}`)),
         ),
         h('div', { class: 'cupgo' }, btn('WALK AWAY', () => (cupDrop(), sting(() => shelf(c.lvl))), 'ghost'), btn(`PLAY THE ${ROUND_NAMES[c.round]} ▶`, go, 'pri big')),

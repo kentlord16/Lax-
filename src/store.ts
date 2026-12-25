@@ -22,6 +22,7 @@ import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, rankOf, recordRound, repDelta, rollLeague } from './league';
+import { ROUGH, SKIES, SKY_IDS, type Sky, skyPay } from './weather';
 import type { Trait } from './sim/traits';
 import type { Attrs, PlayerDef, TeamDef } from './sim/types';
 
@@ -92,6 +93,8 @@ export interface Save {
   askedInstall?: boolean;
   /** Friend challenges already beaten (each pays once). */
   chBeat?: string[];
+  /** The kinds of weather you've won in. */
+  skies?: Sky[];
   /** Goal celebration the scorer pulls out, and the ones bought. */
   celly?: string;
   cellys?: string[];
@@ -459,6 +462,8 @@ export interface Payout {
   xp?: { slot: number; v: number; up: boolean }[];
   /** Your own night, and what it did for your career. */
   me?: MyNight;
+  /** First win in this kind of weather: it can be called up in Play Now from here on. */
+  sky?: Sky;
 }
 
 export interface PassGain {
@@ -494,6 +499,10 @@ export interface SettleX {
   party?: boolean;
   /** A turf war: they came to you. */
   raid?: boolean;
+  /** What it was doing outside. */
+  sky?: Sky;
+  /** They asked for it: no extra for that. */
+  skyAsked?: boolean;
 }
 
 /** Into the trophy case: whatever this game earned that isn't there yet, paid as payout lines. */
@@ -612,6 +621,7 @@ export interface Challenge {
   d: number;
   q: number;
   r: number; // 0 league rules, 1 street, 2 three on three
+  w?: Sky; // what it was doing outside
   m: number; // their margin
   g: number;
   ga: number;
@@ -679,6 +689,7 @@ function parseChallenge(raw: string): Challenge | null {
       g: num(j.g, 0, 60),
       ga: num(j.ga, 0, 60),
     };
+    if (SKY_IDS.includes(j.w)) c.w = j.w;
     return c.id && c.o && c.a ? c : null;
   } catch {
     return null;
@@ -806,6 +817,10 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   else if (x.so) lines.push([won ? 'SHOOTOUT WIN' : 'SHOOTOUT', won ? 30 + diff * 15 : 10]);
   else if (x.party) lines.push([won ? 'BLOCK PARTY WIN' : 'BLOCK PARTY', won ? 45 + diff * 25 : 15]);
   else lines.push([won ? 'WIN' : 'TOUGH LOSS', won ? 60 + diff * 40 : 20]);
+  const rough = won && x.sky && SKIES[x.sky].pay > 0 ? x.sky : undefined;
+  if (rough && !x.skyAsked) lines.push([SKIES[rough].won, skyPay(lines[0][1], rough)]);
+  const newSky = rough && !(save.skies || []).includes(rough) ? rough : undefined;
+  if (newSky) (save.skies ||= []).push(newSky);
   if (kind === 'league') leagueLines(lines, r);
   if (x.cup) cupLines(lines, r);
   const night = x.party ? partyLines(lines, r) : undefined;
@@ -854,8 +869,9 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   save.cash += total;
   const bag = won ? bagWin() : undefined;
   const xp = x.so ? undefined : crewXp(r, won);
+  if (newSky && ROUGH.every((k) => save.skies!.includes(k))) award('sky');
   persist();
-  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me, sky: newSky };
 }
 
 // ---------------------------------------------------------------- the map
@@ -1134,10 +1150,10 @@ export function runStart(daily = false): Run {
 export const dailyOpen = () => runState().daily?.day !== today();
 
 /** Bank a run game: the money, the count, and what it means for the run. */
-export function runGame(r: MatchResult, foe: Foe) {
+export function runGame(r: MatchResult, foe: Foe, sky?: Sky) {
   const R = runState();
   const cur = R.cur!;
-  const pay = settle(r, 'quick', foe.diff, false, 0, { run: foe.game, qLen: 60 });
+  const pay = settle(r, 'quick', foe.diff, false, 0, { run: foe.game, qLen: 60, sky });
   cur.cash += pay.total;
   // walking off mid-game is a loss
   const res = bankGame(cur, r.winner === 0 && !r.quit ? Math.max(r.score[0], r.score[1] + 1) : Math.min(r.score[0], r.score[1]), r.winner === 0 && !r.quit ? r.score[1] : Math.max(r.score[1], r.score[0] + 1));

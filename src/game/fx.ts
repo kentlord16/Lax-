@@ -11,7 +11,7 @@ export interface Particle {
   max: number;
   size: number;
   color: string;
-  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire, 7 paint, 8 a star off a rocket
+  kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire, 7 paint, 8 a star off a rocket, 9 water
   grav: number;
 }
 
@@ -295,6 +295,12 @@ export class Fx {
   dust(x: number, y: number, n: number, color: string) {
     for (let i = 0; i < n; i++)
       this.add({ x, y, z: 0.2, vx: (this.r() - 0.5) * 9, vy: (this.r() - 0.5) * 9, vz: this.r() * 3, life: 0.35 + this.r() * 0.4, size: 0.5 + this.r() * 0.7, color, kind: 2, grav: -1 });
+  }
+
+  /** A boot through a puddle. */
+  spray(x: number, y: number, vx: number, vy: number, k: number) {
+    if (this.parts.length > 420) return;
+    this.add({ x, y, z: 0.15, vx: vx + (this.r() - 0.5) * 6 * k, vy: vy + (this.r() - 0.5) * 6 * k, vz: 4 + this.r() * 5 * k, life: 0.22 + this.r() * 0.22, size: 0.1 + this.r() * 0.07, color: '#b8cce0', kind: 9, grav: 44 });
   }
 
   /** A body landing: a ring of dust thrown out along the floor from under him. */

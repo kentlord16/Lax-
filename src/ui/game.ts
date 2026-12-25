@@ -29,6 +29,7 @@ import { type BlockLook, City, cityNow } from '../game/city3';
 import { sharedGL } from '../game/gl3';
 import { cfgForDifficulty, defaultCfg, ease, step } from '../sim/sim';
 import { starText } from '../turf';
+import { SKIES, skyName, under } from '../weather';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { DIVS, ordinal, rankOf, standings } from '../league';
@@ -42,6 +43,7 @@ import { poachScreen } from './poach';
 import { mainMenu } from './menus';
 import { playbookText } from './playbook';
 import { playSetup } from './quick';
+import { skyBadge, skyLine, skyPanel, tonight } from './sky';
 import { slapOn, sticker } from './stickers';
 import { p2p } from '../game/p2p';
 import { hangUp, onlineScreen, rematch, rematchDirect } from './online';
@@ -82,6 +84,8 @@ export interface Spec {
   foe?: Foe;
   /** BLOCK PARTY: what's on tonight. */
   night?: Night;
+  /** The weather's one they asked for, not the forecast. */
+  skyAsked?: boolean;
 }
 
 const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
@@ -89,7 +93,8 @@ const fmtM = (m: number) => (m > 0 ? `+${m}` : String(m));
 /** Someone sent a "beat my score" link: show what they did and offer the same game. */
 export function challengeModal(c: Challenge) {
   const opp = TEAMS.find((t) => t.id === c.o);
-  const arena = ARENAS.find((a) => a.id === c.a);
+  const floor = ARENAS.find((a) => a.id === c.a);
+  const arena = floor && (c.w ? under(floor, c.w) : floor);
   if (!opp || !arena) {
     toast("THAT CHALLENGE DIDN'T COME THROUGH");
     return;
@@ -101,7 +106,7 @@ export function challengeModal(c: Challenge) {
     `${c.n} CHALLENGES YOU`,
     [
       h('p', { class: 'chline' }, `${c.n} ${res}.`),
-      h('p', { class: 'chwhere' }, `${arena.name} · ${DIFFS[c.d]} · ${Math.round(c.q / 60)} MIN QUARTERS · ${rules}`),
+      h('p', { class: 'chwhere' }, `${arena.name}${skyLine(arena) ? ` · ${skyName(arena)}` : ''} · ${DIFFS[c.d]} · ${Math.round(c.q / 60)} MIN QUARTERS · ${rules}`),
       h('div', { class: 'chbar' }, h('span', null, 'BEAT'), h('b', null, fmtM(c.m)), h('span', null, beaten ? 'ALREADY BEATEN' : `WIN BY MORE · +$${chPrize(c)}`)),
       h('p', { class: 'chwhere' }, 'Your crew, their game. Win by more than they did.'),
     ],
@@ -133,6 +138,7 @@ function challengeFor(r: MatchResult, spec: Spec): string | null {
     m: r.score[0] - r.score[1],
     g: r.score[0],
     ga: r.score[1],
+    w: spec.arena.wx,
   });
 }
 
@@ -261,7 +267,7 @@ export function startDemo() {
   cfg.human = [false, false];
   cfg.lvl = [2, 2];
   cfg.qLen = 600;
-  cur = new Match({ canvas, teams: [TEAMS[a], TEAMS[b]], arena: ARENAS[Math.floor(Math.random() * ARENAS.length)], cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast });
+  cur = new Match({ canvas, teams: [TEAMS[a], TEAMS[b]], arena: anyFloor(), cfg, mode: 'demo', audio, replays: false, broadcast: save.settings.broadcast });
   isDemo = true;
   cur.start();
   audio.music('menu');
@@ -304,7 +310,7 @@ function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: A
 
 /** Your man. */
 export const bestMan = myMan;
-const anyFloor = () => ARENAS[Math.floor(Math.random() * ARENAS.length)];
+const anyFloor = () => tonight(ARENAS[Math.floor(Math.random() * ARENAS.length)]);
 /** Somebody from your crew on his own out there, to dress up or cheer on (a copy: nothing sticks until it's saved), with
  *  a gear bag in front of him if there's one to open. The match is handed back so the screen can run it. */
 export function soloStage(o: { id?: number; bag?: number; left: number; far?: number }): Match {
@@ -338,7 +344,7 @@ export const heroJolt = (shake: number, flash: number) => {
 };
 /** Anybody from any crew, on any floor: who you're about to meet, or how a run ended. */
 export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number) {
-  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, left]);
+  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, arena.wx, left]);
   if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left });
 }
 
@@ -361,7 +367,7 @@ export function duoStage(a: TeamDef, b: TeamDef, arena: Arena, x: { left?: numbe
  *  match is handed back so the screen can run it. */
 export function cupStage(mode: CupMode, o: { lvl: number; holders: string[]; left: number; team?: TeamDef; idx?: number; foe?: TeamDef; arena?: Arena; up?: boolean }): Match {
   const t = o.team ?? save.crew;
-  const key = JSON.stringify(['cup', mode, mode === 'shelf' ? 0 : [o.lvl, o.idx, o.foe?.id, o.arena?.id], t.id, t.c1, t.c2, t.abbr, o.holders]);
+  const key = JSON.stringify(['cup', mode, mode === 'shelf' ? 0 : [o.lvl, o.idx, o.foe?.id, o.arena?.id, o.arena?.wx], t.id, t.c1, t.c2, t.abbr, o.holders]);
   if (!(cur && isDemo && heroKey === key)) heroOn({ ...t }, o.idx ?? bestMan(), 'home', o.arena ?? anyFloor(), key, undefined, { left: o.left, cups: { mode, lvl: o.lvl, holders: o.holders, up: o.up } }, o.foe);
   return cur!;
 }
@@ -431,6 +437,7 @@ export function play(spec: Spec, again = false) {
       'div',
       { class: 'where' },
       h('b', null, spec.arena.name),
+      skyBadge(spec.arena, { pay: !spec.skyAsked && !spec.challenge }),
       spec.kind === 'cup' && save.cup
         ? `  ·  ${CUP_LEVELS[save.cup.lvl].name} ${ROUND_NAMES[save.cup.round]}  ·  LEVEL AT THE HORN GOES TO A SHOOTOUT`
         : `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.raid ? `TURF WAR · ${DIFFS[spec.diff]}` : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
@@ -479,6 +486,7 @@ export function begin(spec: Spec) {
   if (spec.three && !spec.night) cfg.three = true;
   if (spec.shootout) cfg.shootout = true;
   if (spec.kind === 'cup') cfg.soTie = true;
+  if (spec.arena.wx) cfg.wx = SKIES[spec.arena.wx].wx;
   const jd = spec.moment ? judge(spec.moment) : null;
   const m = new Match({
     canvas,
@@ -726,7 +734,7 @@ function postGame(r: MatchResult, spec: Spec) {
   const ch = spec.challenge;
   const mine = r.score[0] - r.score[1];
   const chWon = !!ch && !r.forfeit && (mine > ch.m || (mine === ch.m && r.score[0] > ch.g));
-  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup' | 'run' | 'party'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', chWon, circuitDone: first && stage + 1 >= TEAMS.length, raid: spec.raid });
+  const pay = settle(r, spec.kind === 'cup' ? 'quick' : (spec.kind as Exclude<Spec['kind'], 'clutch' | 'cup' | 'run' | 'party'>), spec.diff, first, stage, { bet: spec.bet, odds: spec.odds, opp: rivalKey(spec), qLen: spec.shootout ? 30 : spec.qLen, three: spec.three, so: spec.shootout, cup: spec.kind === 'cup', sky: spec.arena.wx, skyAsked: spec.skyAsked || !!spec.challenge, chWon, circuitDone: first && stage + 1 >= TEAMS.length, raid: spec.raid });
   if (first) {
     save.circuit = stage + 1;
     persist();
@@ -797,7 +805,7 @@ function postGame(r: MatchResult, spec: Spec) {
       h(
         'div',
         { class: 'rl' },
-        h('small', { class: 'rwhere' }, `${spec.arena.name} · ${mode}`),
+        h('small', { class: 'rwhere' }, `${spec.arena.name}${skyLine(spec.arena) ? ` · ${skyName(spec.arena)}` : ''} · ${mode}`),
         h('h1', { class: won ? 'ok' : '' }, head),
         h(
           'div',
@@ -814,6 +822,7 @@ function postGame(r: MatchResult, spec: Spec) {
         'div',
         { class: 'rr' },
           pay.turf ? turfPanel(pay.turf) : null,
+          skyPanel(pay.sky),
           nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),
           won ? null : coachPanel(note, () => (him(), mount(el))),
           reelCard(() => (him(), mount(el))),
@@ -954,6 +963,6 @@ function starPic(t: TeamDef, p: PlayerDef) {
 
 // Dev-only hooks for poking at the game from the console / test scripts.
 if (import.meta.env.DEV) {
-  (window as any).__dev = { play, TEAMS, ARENAS, save, step };
+  (window as any).__dev = { play, TEAMS, ARENAS, save, step, under };
   (window as any).__town = () => town;
 }

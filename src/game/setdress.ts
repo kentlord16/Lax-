@@ -496,8 +496,10 @@ const PLANS: Record<string, Plan> = {
     const west = (a: number) => Math.cos(a) > 0.955;
     d.city(22, 520, 760, ['t0', 't1', 't2'], 150, 420, 0, night, { gap: west, wide: 1.7 });
     d.city(18, 330, 430, ['t0', 't2'], 60, 130, 0, night, { gap: west, wide: 1.3 });
-    d.g.ball([1130, 290, -40], 66, d.lamp('#ffb457', d.a.party ? 1.4 : 3.4), 20, 14, GLOW);
-    d.flare([1120, -40, 290], 420, '#ff9a3c', d.a.party ? 0.35 : 0.9);
+    if (!d.a.wx || d.a.wx === 'clear' || d.a.wx === 'wind') {
+      d.g.ball([1130, 290, -40], 66, d.lamp('#ffb457', d.a.party ? 1.4 : 3.4), 20, 14, GLOW);
+      d.flare([1120, -40, 290], 420, '#ff9a3c', d.a.party ? 0.35 : 0.9);
+    }
 
     // the corner by the net: three cars with their lights on it
     const cols = ['#b3261e', '#2f5fa0', '#d8a028'];

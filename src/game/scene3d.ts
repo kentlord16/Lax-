@@ -2,7 +2,7 @@
 import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../data/looks';
 import { leapU, leapZ } from '../sim/air';
-import { BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
+import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, TeamDef } from '../sim/types';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, buildFloor } from './arenas';
 import { View, damp } from './cine';
@@ -10,6 +10,8 @@ import type { Boxer, Brawl } from './brawl';
 import { CALM, Fx } from './fx';
 import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight } from './light';
+import { Litter, Storm, Tracks } from './sky3';
+import { gust } from '../weather';
 import { Fall, Motes, glow } from './motes3';
 import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, splat, tubeMan } from './partyfx';
 import { paintBall } from './gearfx';
@@ -311,6 +313,66 @@ export class Scene3 {
   /** Who's got the armband on, in each crew. */
   private caps: [number, number] = [-1, -1];
   private slicks: Slick[] = [];
+  /** The weather: snow they've run through, lightning, and what the wind's got hold of. `wind` is which way it's blowing (x, z) and how hard, 0..1. */
+  private tracks: Tracks | null = null;
+  storm: Storm | null = null;
+  private litter: Litter | null = null;
+  /** Which way it's blowing and how hard (0..1) right now. */
+  wind: V3 = [0, 0, 0];
+  private tk = -1;
+  private gale = 0;
+  private wetK = 0;
+  private sky0: { sun: V3; sky: V3; fog: V3; top: V3 } | null = null;
+  private wetFeet: boolean[] = [];
+  private was = -1;
+  /** What's needed for the weather this place is having. */
+  private outside() {
+    const { arena: a, gl, li } = this;
+    const wx = a.wx;
+    if (!wx || wx === 'clear') return;
+    this.gale = wx === 'wind' ? 1 : wx === 'storm' ? 0.8 : wx === 'snow' ? (a.id === 'frost' ? 0.85 : 0.3) : 0.12;
+    this.wetK = wx === 'rain' ? 0.8 : wx === 'storm' ? 1 : 0;
+    if (wx === 'snow') this.tracks = new Tracks(gl.q > 0, a.id === 'frost' ? 7 : 4.2, 1 + Math.floor(Math.random() * 99));
+    if (wx === 'storm') {
+      this.storm = new Storm();
+      this.sky0 = { sun: li.sun, sky: li.sky, fog: li.fog, top: li.top };
+    }
+    if (wx === 'wind' || wx === 'storm') {
+      const leaves = a.id === 'roof' ? ['#ff6ab8', '#58e6ff', '#f2efe4', '#ffe14a'] : a.id === 'frost' ? ['#e8eef2', '#dfe8ee', '#5a4a32'] : a.id === 'docks' ? ['#a8885a', '#8a6a3c', '#d8d2c0'] : ['#c8641e', '#a8481a', '#d89a2a', '#7a3a18', '#e0b040'];
+      this.litter = new Litter(wx === 'wind' ? (gl.q > 0 ? 74 : 40) : 26, leaves.map((c) => glow(c)), wx === 'wind' ? 6 : 3);
+    }
+  }
+  /** One frame on: which way it's blowing now, the lightning, the snow filling back in. */
+  private blow(v: RView, dt: number) {
+    const { gl, li } = this;
+    // the wind that moves the ball is the one that moves the litter, whenever there's a ball being played
+    const now = v.s.tick * DT;
+    const on = now !== this.tk && !v.replay;
+    this.tk = now;
+    const [x, z, k] = gust(on ? now : this.time);
+    const e = Math.min(1, dt * 3);
+    this.wind = [this.wind[0] + (x - this.wind[0]) * e, this.wind[1] + (z - this.wind[1]) * e, this.wind[2] + (k * this.gale - this.wind[2]) * e];
+    this.litter?.update(Math.min(0.05, dt), this.wind[0], this.wind[1], this.wind[2], [this.look[0], this.look[2]]);
+    const st = this.storm;
+    if (st && this.sky0) {
+      // one goes off over the end that's just been scored on
+      if (v.s.phase === PH.GOAL && this.was === PH.PLAY && !v.replay) st.strike(0.06);
+      this.was = v.s.phase;
+      st.update(dt);
+      const f = st.k * CALM.flash;
+      const s0 = this.sky0;
+      li.sun = [s0.sun[0] + 1.5 * f, s0.sun[1] + 1.75 * f, s0.sun[2] + 2.5 * f];
+      li.sky = [s0.sky[0] + 0.85 * f, s0.sky[1] + 0.98 * f, s0.sky[2] + 1.4 * f];
+      li.fog = [s0.fog[0] + 0.2 * f, s0.fog[1] + 0.23 * f, s0.fog[2] + 0.36 * f];
+      li.top = [s0.top[0] + 0.22 * f, s0.top[1] + 0.25 * f, s0.top[2] + 0.4 * f];
+    }
+    const tr = this.tracks;
+    if (tr) {
+      const b = v.ball;
+      if (!v.replay) tr.drag(90, b.owner < 0 && b.z < 0.4 && b.mode !== BM.DEAD, b.x, b.y, 0.34, 0.9);
+      tr.tick(dt, gl);
+    }
+  }
   setRules(ids: string[]) {
     this.rules = ids;
     if (ids.includes('oil')) {
@@ -393,6 +455,7 @@ export class Scene3 {
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
     if (!bare) {
+      this.outside();
       this.build();
       gl.setLightMap(lightMap(arena));
     }
@@ -827,11 +890,56 @@ export class Scene3 {
         fan.sign = side === 2 ? 6 + Math.floor(R() * 2) : side + 2 * Math.floor(R() * 3);
         if (hat) fan.col[3] = hair();
       }
+      if (this.wetK && R() < 0.4) {
+        // a bin bag with holes in it, or the yellow one his mother made him bring
+        fan.col[0] = dim(rgba(['#e8c22a', '#e8c22a', '#26282e', '#3f8fc4', '#c23a2e', '#dfe6ea'][Math.floor(R() * 6)]));
+        if (hat) fan.col[3] = fan.col[0];
+      }
+      if (brolly(x, y, z, f[0], f[1], row)) fan.still = true;
       seats.push(fan);
+    };
+    /** An umbrella over whoever's sat here, if he's the sort. */
+    const falling = a.wx === 'rain' || a.wx === 'storm' || (a.wx === 'snow' && a.id !== 'frost');
+    const brolly = (x: number, y: number, z: number, fx: number, fy: number, row: number): boolean => {
+      if (!falling || row > 8 || R() > (a.wx === 'snow' ? 0.07 : 0.15)) return false;
+      const g = og();
+      const pick = R();
+      const c1 = rgba(pick < 0.34 ? this.kits[0].c1 : pick < 0.6 ? this.kits[1].c1 : ['#1b1d22', '#1b1d22', '#b3261e', '#e8c22a', '#2f6fb0', '#2f7d4f'][Math.floor(R() * 6)]);
+      const c2 = R() < 0.55 ? c1 : pick < 0.6 ? rgba(pick < 0.34 ? this.kits[0].c2 : this.kits[1].c2) : rgba('#f2efe4');
+      const flag = 10 + Math.floor(R() * 40);
+      // held a bit in front, tipped whichever way he's stopped caring about
+      const cx = x + fx * 0.5;
+      const cy = y + fy * 0.5;
+      const h = z + 5.3 + R() * 0.7;
+      const [tx, ty] = [(R() - 0.5) * 0.34, (R() - 0.5) * 0.34];
+      const r = 1.75 + R() * 0.45;
+      const up = norm([tx, 1, ty]);
+      const at = (rr: number, an: number, drop: number): V3 => {
+        const [ox, oz] = [Math.cos(an) * rr, Math.sin(an) * rr];
+        return [cx + ox, h - drop - ox * tx - oz * ty, cy + oz];
+      };
+      const N = 8;
+      for (let i = 0; i < N; i++) {
+        const [a0, a1] = [(i / N) * Math.PI * 2, ((i + 1) / N) * Math.PI * 2];
+        const am = (a0 + a1) / 2;
+        const c = i & 1 ? c2 : c1;
+        const nr = norm([Math.cos(am) * 0.75 + up[0], 1, Math.sin(am) * 0.75 + up[2]]);
+        const top = g.vert(at(0, 0, 0), up, -1, -1, c, flag);
+        const m0 = g.vert(at(r * 0.62, a0, 0.22), nr, -1, -1, c, flag);
+        const m1 = g.vert(at(r * 0.62, a1, 0.22), nr, -1, -1, c, flag);
+        const e0 = g.vert(at(r, a0, 0.68), nr, -1, -1, mul(c, 0.8), flag);
+        const e1 = g.vert(at(r, a1, 0.68), nr, -1, -1, mul(c, 0.8), flag);
+        g.tri(top, m0, m1);
+        g.tri(m0, e0, e1);
+        g.tri(m0, e1, m1);
+      }
+      g.tube([cx, h + 0.2, cy], [cx + tx * 3, h - 2.6, cy + ty * 3], null, 0.04, 0.04, 0.04, 0.04, rgba('#3a3d44'), 4, false, flag);
+      return true;
     };
     const full = live ? Math.min(0.97, a.crowd + 0.18) : a.crowd;
     const fan = (x: number, y: number, z: number, row = 0) => {
       if (live) return sit(x, y, z, row);
+      brolly(x, y, z, 0, -Math.sign(y) || 1, row);
       const g = og();
       const q = R();
       const col = q < 0.62 ? dull[Math.floor(R() * dull.length)] : q < 0.82 ? rgba(this.kits[0].c1) : rgba(this.kits[1].c1);
@@ -1227,8 +1335,8 @@ export class Scene3 {
       q.on = q.at(this.time, q.m);
       if (q.on) gl.moved(q.b, q.m);
     }
-    gl.ground(S.ground, S.wet);
-    if (S.water) gl.ground(S.water, [-1, 26, 0.16, 1.6]);
+    gl.ground(S.ground, this.wetK ? [Math.max(0.74, S.wet[0]), Math.max(38, S.wet[1]), Math.max(0.055, S.wet[2]), S.wet[3]] : S.wet);
+    if (S.water) gl.ground(S.water, [-1, 26, 0.16, 1.6], 0);
   }
 
   /** Knotted string, four diamonds to a side. */
@@ -2511,6 +2619,26 @@ export class Scene3 {
       this.rigid(g, this.mdl!.m.prop_cup, [mid[0], mid[1] - (1.22 - this.up * 0.24) * k, mid[2]], [k, 0, 0], [0, k, 0], [0, 0, k], Wd, S, O, cupCols(this.cupLvl, kit.c1), -1, CUP_MAT);
     }
     this.pocket[p.id] = W(add(add(hb, sc(dn, hl * 0.6)), sc(Zf, cr3 ? -0.12 : 0)));
+    if ((this.tracks || this.wetK) && dt > 0 && !v.replay) {
+      const fell = p.st === PS.DOWN || (p.st === PS.HIT && !!p.lay);
+      legs.forEach((l, i) => {
+        const f = W(l[2]);
+        const id = p.id * 4 + i;
+        const on = f[1] < base * S + 0.16;
+        if (this.tracks) this.tracks.drag(id, on, f[0], f[2], p.gk ? 0.95 : 0.56, 1);
+        else if (on && !this.wetFeet[id] && sp > 9) {
+          // straight through a puddle
+          for (let n = 0; n < 2; n++) this.fx.spray(f[0], f[2], p.vx * 0.35, p.vy * 0.35, 1 + sp * 0.07);
+        }
+        this.wetFeet[id] = on;
+      });
+      if (this.tracks) {
+        const m = W([0, hipY, 0]);
+        this.tracks.drag(p.id * 4 + 2, fell && m[1] < 1.9, m[0], m[2], 1.15, 1);
+        if (fell) this.tracks.drag(p.id * 4 + 3, m[1] < 1.9, ...((q: V3): [number, number] => [q[0], q[2]])(W(C)), 1.0, 1);
+        else this.tracks.drag(p.id * 4 + 3, false, 0, 0, 1);
+      }
+    }
     {
       // the head of it leaves a streak in the air when he really lets go
       const a = (this.arcs[p.id] ??= []);
@@ -2526,6 +2654,12 @@ export class Scene3 {
       const cl = (this.sway[p.id] ??= { p: [0, 0, 0], v: [0, 0, 0] });
       const e = Math.min(0.05, Math.max(0, dt));
       const to = [-p.vx * 0.009, moving ? Math.sin(ph * TAU * 2) * 0.03 : 0, -p.vy * 0.009];
+      const wk = this.wind[2];
+      if (wk > 0.05) {
+        const fl = 1 + 0.45 * Math.sin(v.t * 13 + p.id * 2.1) + 0.25 * Math.sin(v.t * 21 + p.id);
+        to[0] += this.wind[0] * wk * 0.13 * fl;
+        to[2] += this.wind[1] * wk * 0.13 * fl;
+      }
       for (let i = 0; i < 3; i++) {
         cl.v[i] += ((to[i] - cl.p[i]) * 130 - cl.v[i] * 8) * e;
         cl.p[i] = Math.max(-0.24, Math.min(0.24, cl.p[i] + cl.v[i] * e));
@@ -3624,6 +3758,7 @@ export class Scene3 {
       hi[2] = Math.max(hi[2], c[0].y + 4);
     }
     const shown = [this.bagB, this.cupB].filter((q): q is Batch => !!q?.n);
+    if (this.arena.wx) this.blow(v, dt);
     const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB, ...shown], v.t);
     // close cameras get a shallow focus, like a long lens at floor level
     // sharp on the man himself, even while he's still running to where the camera's looking
@@ -3635,7 +3770,8 @@ export class Scene3 {
     for (const s of this.plain) gl.draw(s);
     if (this.set) this.around(this.set);
     if (this.crowd) gl.crowd(this.crowd, this.mood(v, dt));
-    const gloss = this.refl ? (this.slicks.length ? 0.95 : GLOSS[this.arena.surface]) : 0;
+    const shine = GLOSS[this.arena.surface];
+    const gloss = this.refl ? (this.slicks.length ? 0.95 : this.wetK ? Math.max(0.86, shine) : this.tracks ? Math.min(0.5, Math.max(0.3, shine)) : shine) : 0;
     if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5], ...shown.map((q): [Batch, number] => [q, 7])], gloss);
     else gl.floor(this.floorB);
     gl.draw(this.aoB, true);
@@ -3697,7 +3833,7 @@ export class Scene3 {
           const y = sd * (HW + 19);
           const l = Math.hypot(x * 0.4, y);
           const p = G(x - (x * 0.4 * 2.6) / l, y - (y * 2.6) / l, 47.3);
-          M.star(p, 15 + this.arena.dark * 14, sc(c, k), 0.8);
+          M.star(p, (15 + this.arena.dark * 14) * (this.arena.wx === 'fog' ? 2.1 : this.wetK || this.tracks ? 1.35 : 1), sc(c, k), 0.8);
         }
     }
 
@@ -3941,6 +4077,7 @@ export class Scene3 {
         const c = glow(p.color);
         for (let i = 3; i >= 0; i--) M.drop(G(p.x - p.vx * 0.013 * i, p.y - p.vy * 0.013 * i, Math.max(0.05, p.z - p.vz * 0.013 * i)), p.size * (0.6 - i * 0.13), c, 1);
       }
+      else if (k === 9) M.streak(G(p.x - p.vx * 0.022, p.y - p.vy * 0.022, Math.max(0, p.z - p.vz * 0.022)), G(p.x, p.y, p.z), p.size * 1.3, [0.8 + amb[0] * 0.9, 0.9 + amb[1] * 0.9, 1.05 + amb[2] * 0.9], Math.min(1, a * 2) * 0.85);
       else if (k === 6) M.fire(G(p.x, p.y, p.z), p.size * (0.75 + (1 - a) * 1.25), (1 - a) * 0.95, 1.15, (p.max * 9.7 + p.size * 2.3) % 1);
     }
 
@@ -3948,12 +4085,34 @@ export class Scene3 {
     for (const sd of [-1, 1]) if (fx.net[sd < 0 ? 0 : 1] > 0.02) M.glow(G(sd * (HL - 1), 0, 10.2), 9, [3, 0.35, 0.12], 0.5 * Math.min(1, fx.net[sd < 0 ? 0 : 1] * 2));
 
     // what's falling
-    let fall: Fall | undefined;
+    const fall: Fall[] = [];
     const hi = gl.q > 0;
+    const wx = this.arena.wx;
+    this.storm?.draw(M);
+    this.litter?.draw(M, amb);
     if (w === 'rain') {
       const g = 0.25 + 0.75 * out;
-      fall = { v: [-7, -66, 6], w: 0.035, l: 1.7, snow: false, col: [0.5 * g, 0.6 * g, 0.74 * g, 0.4], n: hi ? 900 : 450 };
-      const n = hi ? 90 : 45;
+      const st = wx === 'storm';
+      fall.push({ v: st ? [-15, -76, 24] : [-7, -66, 6], w: st ? 0.042 : 0.036, l: st ? 2.5 : 1.9, snow: false, col: [0.5 * g, 0.6 * g, 0.74 * g, st ? 0.46 : 0.42], n: hi ? (st ? 1700 : 1150) : st ? 800 : 520 });
+      if (wx)
+        for (const p of v.P) {
+          // it bounces off them
+          if (p.st === PS.BOX || p.st === PS.LEAP) continue;
+          for (let i = 0; i < (hi ? 5 : 2); i++) {
+            const q = t / 0.17 + i * 0.41 + p.id * 0.173;
+            const c = Math.floor(q);
+            const e = q - c;
+            const h1 = Math.abs(Math.sin(c * 12.9898 + i * 78.233 + p.id) * 43758.5453) % 1;
+            const h2 = Math.abs(Math.sin(c * 39.346 + i * 11.135 + p.id) * 24634.6345) % 1;
+            const an = h1 * 6.28;
+            const top = i % 3 === 0;
+            const r0 = top ? 0.4 : 1.0;
+            const [ox, oy] = [Math.cos(an) * (r0 + e * 0.7), Math.sin(an) * (r0 + e * 0.7)];
+            const z0 = (top ? 7.4 : 5.9) * (p.st === PS.DOWN ? 0.3 : 1) + h2 * 0.2;
+            M.glow(G(p.x + ox, p.y + oy, z0 + e * (0.9 - e) * 1.6), 0.16, [0.8 * g, 0.9 * g, 1.05 * g], (1 - e) * 0.75);
+          }
+        }
+      const n = (hi ? 90 : 45) * (st ? 1.5 : 1);
       for (let i = 0; i < n; i++) {
         const q = t / 0.4 + i * 0.618;
         const c = Math.floor(q);
@@ -3962,16 +4121,61 @@ export class Scene3 {
         const h2 = Math.sin(c * 39.346 + i * 11.135) * 24634.6345;
         const x = lx + ((h1 - Math.floor(h1)) * 2 - 1) * 52;
         const y = lz + ((h2 - Math.floor(h2)) * 2 - 1) * 38;
-        if (Math.abs(x) < HL - 1 && Math.abs(y) < HW - 1) M.ring(x, y, 0.12 + e * 0.75, [0.7 * g, 0.8 * g, 0.95 * g], (1 - e) * 0.5);
+        if (Math.abs(x) >= HL - 1 || Math.abs(y) >= HW - 1) continue;
+        M.ring(x, y, 0.12 + e * 0.75, [0.7 * g, 0.8 * g, 0.95 * g], (1 - e) * 0.5);
+        // and a little crown of it, for the first instant
+        if (wx && e < 0.3 && i % 3 === 0) M.streak([x, 0.02, y], [x, 0.18 + e * 1.5, y], 0.07, [0.8 * g, 0.9 * g, 1.05 * g], 1 - e * 3);
       }
-    } else if (w === 'snow') fall = { v: [4, -7.5, 2.5], w: 0.17, l: 0, snow: true, col: [0.95, 0.98, 1.05, 0.85], n: hi ? 800 : 400 };
-    else if (w === 'dust') {
+    } else if (w === 'snow') {
+      const bl = wx && this.arena.id === 'frost';
+      fall.push({ v: bl ? [15, -11, 17] : [4, -7.5, 2.5], w: bl ? 0.15 : 0.17, l: 0, snow: true, col: [0.95, 0.98, 1.05, bl ? 0.8 : 0.85], n: hi ? (bl ? 1100 : wx ? 1200 : 800) : bl ? 600 : 480 });
+      // and in a blizzard, the rest of it coming at you sideways
+      if (bl) fall.push({ v: [24, -17, 40], w: 0.1, l: 0.75, snow: false, col: [0.95, 0.98, 1.05, 0.5], n: hi ? 1300 : 500, off: 41 });
+    } else if (w === 'dust') {
       const k = 0.35 + out * 0.65;
-      fall = { v: [1.4, -0.35, -0.9], w: 0.075, l: 0, snow: true, col: [li.lampC[0] * 0.75 * k, li.lampC[1] * 0.75 * k, li.lampC[2] * 0.75 * k, 0.5], n: hi ? 320 : 160 };
+      fall.push({ v: wx === 'wind' ? [9, -0.8, 17] : [1.4, -0.35, -0.9], w: 0.075, l: 0, snow: true, col: [li.lampC[0] * 0.75 * k, li.lampC[1] * 0.75 * k, li.lampC[2] * 0.75 * k, 0.5], n: hi ? 320 : 160 });
+    }
+    if (wx && this.wind[2] > 0.04 && (wx === 'wind' || wx === 'storm' || this.arena.id === 'frost')) this.gusts(M, t, amb, lx, lz);
+    if (wx === 'fog') {
+      // banks of it coming across
+      const c: V3 = [li.fog[0] / Math.max(0.05, amb[0]), li.fog[1] / Math.max(0.05, amb[1]), li.fog[2] / Math.max(0.05, amb[2])];
+      const n = gl.q > 1 ? 7 : gl.q ? 4 : 0;
+      for (let i = 0; i < n; i++) {
+        const q = (t * 0.012 + i * 0.381) % 1;
+        const x = lx - 46 + ((i * 37.7 + Math.floor(t * 0.012 + i * 0.381) * 61) % 104);
+        const y = lz + (q - 0.5) * 150;
+        M.puff(G(x, y, 4 + (i % 3) * 3), 15 + (i % 4) * 3, sc(c, 1.12), Math.sin(Math.PI * q) * 0.2, (i * 0.27) % 1, i + t * 0.02);
+      }
     }
     // quick off the mark, quick to go
     gl.flash = fx.flash > 0 ? [...glow(fx.flashColor), Math.min(1, fx.flash * fx.flash * 1.7) * CALM.flash] : [0, 0, 0, 0];
     gl.air(this.vp, amb, t, fall, [lx + (this.look[0] - this.eye[0]) * 0.1, 23, lz + (this.look[2] - this.eye[2]) * 0.1]);
+  }
+
+  /** Wind you can see: thin lines of it tearing across low down, and what it lifts off the floor. */
+  private gusts(M: Motes, t: number, amb: V3, lx: number, lz: number) {
+    const [wx, wz, k] = this.wind;
+    const cold = this.arena.id === 'frost';
+    const n = this.gl.q > 0 ? 15 : 8;
+    for (let i = 0; i < n; i++) {
+      const q = t * (0.42 + (i % 5) * 0.07) + i * 0.618;
+      const c = Math.floor(q);
+      const e = q - c;
+      const h1 = Math.abs(Math.sin(c * 12.9898 + i * 78.233) * 43758.5453) % 1;
+      const h2 = Math.abs(Math.sin(c * 39.346 + i * 11.135) * 24634.6345) % 1;
+      const go = (e - 0.5) * (74 + 40 * k);
+      const x0 = lx + (h1 - 0.5) * 92 + wx * go;
+      const y0 = lz + (h2 - 0.5) * 44 + wz * go;
+      const z = 0.5 + ((h1 * 7) % 1) ** 2 * 7;
+      const a = Math.sin(Math.PI * e) * Math.max(0, k - 0.12) * (cold ? 0.36 : 0.24);
+      if (a < 0.01) continue;
+      // a line with a lazy bend in it
+      const at = (u: number): V3 => G(x0 - wx * u * 15 - wz * Math.sin(u * 2.4 + i + t) * 1.5, y0 - wz * u * 15 + wx * Math.sin(u * 2.4 + i + t) * 1.5, z + Math.sin(u * 3 + i) * 0.4);
+      for (let j = 0; j < 4; j++) M.tail(at(1 - j / 4), at(1 - (j + 1) / 4), 0.1 + j * 0.05, 0.15 + j * 0.05, j / 4, (j + 1) / 4, [0.4 + amb[0] * 0.5, 0.4 + amb[1] * 0.5, 0.42 + amb[2] * 0.5], [0.4 + amb[0] * 0.5, 0.4 + amb[1] * 0.5, 0.42 + amb[2] * 0.5], 0, a);
+      if (i % 2) continue;
+      const c2 = cold ? [1.25, 1.3, 1.4] : glow(this.arena.dust.replace(/rgba\((\d+),(\d+),(\d+).*/, (_, r, g, b) => `#${[r, g, b].map((q: string) => (+q).toString(16).padStart(2, '0')).join('')}`), 0.9);
+      M.puff(G(x0, y0, 0.6 + e * 1.6), 1.4 + e * 3.4, c2 as V3, a * (cold ? 1.1 : 0.7), h1, i + t * 0.6);
+    }
   }
 
   /** What a ball in flight drags behind it: a comet in your colours for a shot, a thin line for a pass, fire if it's hot. */

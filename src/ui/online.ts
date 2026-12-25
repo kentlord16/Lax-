@@ -11,6 +11,7 @@ import { brag, btn, h, modal, mount, picker, root, scr, seg, toast, topBar } fro
 import { endWarmUp, play, startDemo } from './game';
 import { circuitScreen } from './citymap';
 import { allTeams, mainMenu } from './menus';
+import { seeded } from './sky';
 import { rankBadge } from './rank';
 
 let tab: 'quick' | 'friends' | 'find' | 'top' = 'quick';
@@ -122,7 +123,7 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
     started = true;
     const stake = Math.max(0, Math.floor(info.stake || 0));
     const r = info.rules;
-    play({ kind: 'online', teams: [mine, theirs], arena: arenaById(info.arena), diff: 2, qLen: 90, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p } });
+    play({ kind: 'online', teams: [mine, theirs], arena: seeded(arenaById(info.arena), info.seed, 0), diff: 2, qLen: 90, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p } });
   };
   link.onMsg = (m) => {
     if (m?.t === 'team') {

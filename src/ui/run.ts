@@ -21,6 +21,7 @@ import { rateMoment } from './nudges';
 import { slapOn } from './stickers';
 import { STAGE_ARENA } from '../turf';
 import { mainMenu } from './menus';
+import { drawn, skyBadge } from './sky';
 
 /** The picture on a perk's card: the paint, and your man in front of it with his head out of the top. */
 function perkArt(p: Perk, foe: TeamDef) {
@@ -149,8 +150,8 @@ function perkCard(p: Perk, open: boolean) {
 // ---------------------------------------------------------------- who's got next
 
 function arenaFor(f: Foe) {
-  if (f.king) return ARENAS.find((a) => a.id === STAGE_ARENA[TEAMS.findIndex((t) => t.id === f.team)]) || ARENAS[0];
-  return ARENAS[f.arena] || ARENAS[0];
+  const a = (f.king ? ARENAS.find((q) => q.id === STAGE_ARENA[TEAMS.findIndex((t) => t.id === f.team)]) : ARENAS[f.arena]) || ARENAS[0];
+  return drawn(a, f.sky);
 }
 
 /** The card before each game: them, what they carry, the house rule and what you carry. */
@@ -184,7 +185,7 @@ export function nextUp() {
       ladder(run),
       h('small', { class: 'ngame' }, f.king ? '♛ THE KING OF THE FLOOR' : `GAME ${f.game} · WHO'S GOT NEXT`),
       h('h1', null, t.name.toUpperCase()),
-      h('div', { class: 'nline' }, `${teamOverall(t)} OVR TO YOUR ${ours} · ${DIFFS[f.diff]} · ${a.name}`),
+      h('div', { class: 'nline' }, `${teamOverall(t)} OVR TO YOUR ${ours} · ${DIFFS[f.diff]} · ${a.name}`, skyBadge(a)),
       f.twist ? h('div', { class: 'ntwist' }, h('b', null, TWISTS[f.twist].name), TWISTS[f.twist].d) : null,
       theirs.length ? h('div', { class: 'nperks' }, h('small', null, 'THEY CARRY'), h('div', { class: 'pks named' }, Object.keys(f.perks).map((id) => h('span', null, perkIcon(perkById(id)!, '', f.perks[id]), perkById(id)!.name)))) : null,
       h('div', { class: 'nperks you' }, h('small', null, 'YOU CARRY'), h('div', { class: 'pks' }, run.order.length ? rowOf(run.perks, run.order) : h('span', { class: 'dim' }, 'Nothing yet. Win this one and take your pick.'))),
@@ -205,7 +206,7 @@ export function nextUp() {
 // ---------------------------------------------------------------- after a game
 
 export function runResult(r: MatchResult, f: Foe) {
-  const { res, pay } = runGame(r, f);
+  const { res, pay } = runGame(r, f, arenaFor(f).wx);
   if (!r.quit) gamePlayed();
   audio.play(res === 'on' ? 'win' : 'lose');
   if (res === 'on') rateMoment({ won: true, streak: f.game, big: f.game % 5 === 0 });

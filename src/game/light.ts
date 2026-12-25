@@ -6,6 +6,7 @@ import type { Arena } from './arenas';
 import { LM_HALF, Light, V3, norm } from './gl3';
 import { soft } from './setart';
 import { POOLS } from './setdress';
+import type { Sky } from '../weather';
 
 type Rig = Omit<Light, 'lamps'> & {
   /** Lamp light away from the pools, and at their middle, as a share of the key light. */
@@ -73,10 +74,86 @@ const RIGS: Record<string, Rig> = {
   },
 };
 
+/** The same four places in the weather: only what changes. (The two with roofs on never find out.) */
+const UNDER: Record<string, Partial<Record<Sky, Partial<Rig>>>> = {
+  lot: {
+    // the sun's gone in and the lamps have come on early
+    rain: {
+      sun: [1.2, 1.24, 1.42], sky: [0.44, 0.51, 0.68], gnd: [0.2, 0.21, 0.25], r1c: [2.5, 1.45, 0.55], r2c: [0.42, 0.66, 1.25],
+      lampC: [3.8, 2.6, 1.3], fog: [0.105, 0.13, 0.175], top: [0.045, 0.056, 0.082], fogR: [300, 1150, 0.0026], exp: 1.3, lift: [0.0, 0.008, 0.022], gain: [1.0, 1.0, 1.02],
+      con: 0.36, sat: 1.04, bloom: 0.24, glow: 6, wet: 0.74, shin: 40, ks: 0.055, bump: 0.4, base: 0.64, pool: 1.28, out: 0.5, far: 0.34, shaft: [0.05, 0.036, 0.018], wx: [0, 0, 1, 1],
+    },
+    storm: {
+      sun: [0.92, 0.98, 1.24], sky: [0.33, 0.4, 0.62], gnd: [0.15, 0.16, 0.21], r1c: [2.6, 1.45, 0.5], r2c: [0.45, 0.62, 1.5],
+      lampC: [4.2, 2.8, 1.3], fog: [0.05, 0.064, 0.105], top: [0.016, 0.02, 0.036], fogR: [240, 980, 0.0034], exp: 1.38, lift: [0.0, 0.006, 0.026], gain: [0.99, 1.0, 1.04],
+      con: 0.4, sat: 1.04, bloom: 0.28, glow: 7, wet: 0.88, shin: 46, ks: 0.06, bump: 0.4, base: 0.58, pool: 1.3, out: 0.4, far: 0.22, shaft: [0.06, 0.042, 0.022], wx: [0, 0, 1, 1],
+    },
+    snow: {
+      sun: [1.35, 1.27, 1.24], sky: [0.56, 0.63, 0.84], gnd: [0.46, 0.5, 0.6], r1c: [2.4, 1.45, 0.65], r2c: [0.42, 0.7, 1.35],
+      lampC: [3.0, 2.1, 1.15], fog: [0.23, 0.265, 0.35], top: [0.11, 0.135, 0.195], fogR: [230, 900, 0.0038], exp: 0.92, lift: [0.0, 0.008, 0.024], gain: [1.0, 1.0, 1.02],
+      con: 0.36, sat: 1.1, bloom: 0.2, glow: 5, wet: 0.4, shin: 40, ks: 0.05, bump: 0.35, base: 0.74, pool: 1.24, out: 0.6, far: 0.42, shaft: [0.04, 0.032, 0.02], wx: [1, 0.86, 0, 1],
+    },
+    // the sun trying to burn it off
+    fog: {
+      sun: [1.75, 1.52, 1.28], sky: [0.56, 0.58, 0.66], gnd: [0.28, 0.27, 0.27], r1c: [2.6, 1.6, 0.85], r2c: [0.5, 0.6, 0.95],
+      lampC: [2.8, 1.9, 1.0], fog: [0.44, 0.43, 0.44], top: [0.37, 0.38, 0.42], fogR: [130, 560, 0.0098], exp: 1.06, con: 0.36, sat: 1.12, bloom: 0.26,
+      wet: 0.34, base: 0.8, pool: 1.14, far: 0.6, shaft: [0.06, 0.04, 0.02], wx: [0, 0, 0.25, 0.4], mist: 0.45,
+    },
+    wind: { fogR: [320, 1200, 0.0013], fog: [0.9, 0.42, 0.17], shaft: [0.05, 0.035, 0.018], wx: [0, 0, 0, 0.35] },
+  },
+  docks: {
+    clear: { fog: [0.02, 0.036, 0.062], top: [0.008, 0.014, 0.03], fogR: [260, 1100, 0.0009], wet: 0.18 },
+    rain: { wet: 0.74, fogR: [220, 860, 0.0024], shin: 54, ks: 0.045, wx: [0, 0, 1, 0.9] },
+    storm: {
+      sun: [2.3, 1.7, 1.08], sky: [0.2, 0.29, 0.52], fog: [0.022, 0.034, 0.07], top: [0.006, 0.009, 0.02], fogR: [190, 780, 0.0034], exp: 1.3, wet: 0.88, shin: 46, ks: 0.06, bloom: 0.3,
+      shaft: [0.075, 0.045, 0.018], wx: [0, 0, 1, 1],
+    },
+    snow: {
+      sun: [1.75, 1.45, 1.1], sky: [0.27, 0.36, 0.54], gnd: [0.3, 0.33, 0.42], fog: [0.06, 0.073, 0.108], top: [0.022, 0.028, 0.044], fogR: [190, 760, 0.0036], exp: 1.0,
+      wet: 0.36, shaft: [0.07, 0.046, 0.022], wx: [1, 0.88, 0, 1],
+    },
+    fog: {
+      sun: [2.5, 1.75, 1.0], sky: [0.3, 0.29, 0.32], gnd: [0.18, 0.17, 0.16], fog: [0.15, 0.106, 0.07], top: [0.06, 0.05, 0.046], fogR: [110, 520, 0.0112], lampC: [5, 2.8, 1.0], bloom: 0.34,
+      wet: 0.52, shaft: [0.11, 0.066, 0.026], wx: [0, 0, 0.3, 0.5], mist: 0.45,
+    },
+    wind: { fogR: [240, 950, 0.0014], wet: 0.2, wx: [0, 0, 0, 0.5] },
+  },
+  frost: {
+    clear: { sun: [1.95, 1.72, 1.4], sky: [0.46, 0.62, 0.95], fog: [0.42, 0.6, 0.78], top: [0.09, 0.22, 0.48], fogR: [220, 950, 0.0008], exp: 0.72 },
+    snow: {
+      sun: [0.98, 1.0, 1.06], sky: [0.62, 0.72, 0.94], gnd: [0.54, 0.6, 0.72], r1c: [1.3, 1.25, 1.2], r2c: [0.5, 0.8, 1.45], fog: [0.44, 0.52, 0.62], top: [0.34, 0.42, 0.53], fogR: [120, 560, 0.0082],
+      exp: 0.8, sat: 1.18, wx: [1, 1, 0, 0.8], mist: 0.45, wet: 0.2,
+    },
+    fog: { sun: [1.2, 1.12, 1.05], sky: [0.56, 0.66, 0.84], fog: [0.5, 0.57, 0.65], top: [0.44, 0.52, 0.61], fogR: [110, 480, 0.0115], exp: 0.8, sat: 1.12, wx: [0, 0, 0, 0.4], mist: 0.45 },
+    wind: { fogR: [180, 760, 0.0024], wx: [0, 0, 0, 0.4] },
+  },
+  roof: {
+    rain: { sky: [0.3, 0.31, 0.52], fog: [0.052, 0.02, 0.098], top: [0.008, 0.006, 0.02], fogR: [230, 900, 0.0021], wet: 0.86, shin: 70, ks: 0.04, bump: 0.4, bloom: 0.36, wx: [0, 0, 1, 1] },
+    storm: {
+      sun: [2.3, 2.35, 2.45], sky: [0.27, 0.3, 0.56], fog: [0.04, 0.02, 0.09], top: [0.005, 0.005, 0.018], fogR: [200, 820, 0.003], wet: 0.92, shin: 50, ks: 0.065, bump: 0.4, bloom: 0.38,
+      shaft: [0.04, 0.024, 0.062], wx: [0, 0, 1, 1],
+    },
+    snow: {
+      sun: [1.5, 1.52, 1.62], sky: [0.34, 0.35, 0.62], gnd: [0.28, 0.28, 0.42], fog: [0.08, 0.04, 0.145], top: [0.024, 0.016, 0.05], fogR: [200, 800, 0.0032], exp: 1.0, wet: 0.3,
+      shaft: [0.045, 0.028, 0.07], wx: [1, 0.88, 0, 1],
+    },
+    // forty floors up, this is just a cloud
+    fog: {
+      sky: [0.4, 0.31, 0.54], gnd: [0.22, 0.2, 0.32], fog: [0.19, 0.062, 0.26], top: [0.075, 0.036, 0.125], fogR: [110, 520, 0.0112], bloom: 0.4, wet: 0.4, shin: 40, shaft: [0.06, 0.03, 0.09],
+      wx: [0, 0, 0.3, 0.4], mist: 0.45,
+    },
+    wind: { fogR: [240, 940, 0.0014], wx: [0, 0, 0, 0.5] },
+  },
+};
+const rigFor = (a: Arena): Rig => {
+  const r = RIGS[a.id] || RIGS.lot;
+  return a.wx ? { ...r, ...UNDER[a.id]?.[a.wx] } : r;
+};
+
 export type SceneLight = Light & { shaft: V3 };
 
 export function lightFor(a: Arena): SceneLight {
-  const r = RIGS[a.id] || RIGS.lot;
+  const r = rigFor(a);
   const D = a.backdrop;
   const lamps: V3[] =
     D === 'tunnel'
@@ -119,7 +196,7 @@ export function studioLight(edge: V3 = [1, 1, 1]): Light {
 
 /** The light map: lamp light by floor position. Mid grey means "as bright as the key light says". */
 export function lightMap(a: Arena): HTMLCanvasElement {
-  const r = RIGS[a.id] || RIGS.lot;
+  const r = rigFor(a);
   const [mx, my] = LM_HALF;
   const S = 1.8;
   const c = document.createElement('canvas');
