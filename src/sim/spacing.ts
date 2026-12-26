@@ -429,5 +429,29 @@ export function offBall(s: S, p: P, it: Intent) {
       it.my /= m;
     }
   }
+  if (d > 20 && !p.cutOn && c && c.team === p.team) apart(s, p, it, 17, p.ty, (q) => q.ty);
   it.spr = (it.spr || d > 13 || p.cutOn) && p.stam > 0.25;
+}
+
+/**
+ * A crowd running up the floor together is no use to anybody: away from each other first, everybody in a lane of his own.
+ * `gap` is how far apart they want to be, `ty` where across the floor he's headed and `to` where each of the others is, so
+ * they part whichever way round they'll end up.
+ */
+export function apart(s: S, p: P, it: Intent, gap: number, ty: number, to: (q: P) => number) {
+  let push = 0;
+  for (const q of s.P) {
+    if (q.team !== p.team || q === p || q.gk || q.id === s.ball.owner || !able(q)) continue;
+    const dy = p.y - q.y;
+    const r = Math.hypot(p.x - q.x, dy);
+    if (r > gap) continue;
+    const w = ty - to(q);
+    const sg = Math.abs(w) > 6 ? Math.sign(w) : Math.abs(dy) > 0.6 ? Math.sign(dy) : p.id > q.id ? 1 : -1;
+    if (sg * p.y < HW - 6) push += sg * (1 - r / gap) * 1.5;
+  }
+  if (!push) return;
+  it.my += clamp(push, -1.1, 1.1);
+  const m = Math.hypot(it.mx, it.my) || 1;
+  it.mx /= m;
+  it.my /= m;
 }

@@ -133,11 +133,20 @@ export interface RView {
   calm?: number;
   /** The game's done and this is for show: nothing on the glass but the picture. */
   show?: boolean;
+  /** Between quarters: who the picture's of, what he did, how far across it he is, and whether a tap moves it on. */
+  man?: { p: number; say: string; at: number; skip: boolean; on: boolean };
   /** In a replay: where the ball's just been. */
   tail?: { x: number; y: number; z: number; hot: boolean }[];
   /** JUST YOU: where he's wanted (how brightly, and whether it's now or never), and which of theirs is his (-1 none). */
   spot?: { x: number; y: number; a: number; cut: boolean };
   mark?: number;
+}
+
+/** On the way from one shot to another (0..1), in whose colours, with whose name on it. */
+export interface Wipe {
+  k: number;
+  c: [string, string];
+  mark: string;
 }
 
 const LOOK_WHY = { far: 'GET CLOSER', angle: 'NO ANGLE', man: 'MAN ON YOU', lane: 'BODIES IN THE WAY', goalie: "HE'S THERE", '': '' };
@@ -3534,89 +3543,211 @@ export class Renderer {
     this.banners(v);
   }
 
-  /** Between quarters: the score and how the teams stack up, on a card that slides in. */
+  /** Between quarters: the score and how the teams stack up, on a card that slides in. With a man to look at it goes down the
+   *  side of him, and his name goes under him. */
   private breakCard(v: RView) {
     const s = v.s;
     if (s.phase !== PH.QEND || v.replay || v.demo || v.called) return;
+    // (settled: there's a party to get to)
+    if (s.q >= 4 && s.score[0] !== s.score[1]) return;
     const g = this.ctx;
-    const ui = this.ui;
-    const life = 3 - s.pt; // card runs for the 3 s break
-    const inA = Math.min(1, life / 0.35);
-    const outA = Math.min(1, s.pt / 0.3);
-    const a = Math.min(inA, outA);
-    if (a <= 0) return;
+    const u = this.ui;
+    const M = v.man;
+    if (M && !M.on) return;
+    const life = 3 - s.pt - (M ? 0.5 : 0);
+    const inA = Math.min(1, life / 0.32);
+    if (inA <= 0) return;
     const e = 1 - Math.pow(1 - inA, 3);
-    const w = Math.min(this.W * 0.62, 330 * ui);
-    const hgt = 150 * ui;
-    const x = this.W / 2 - w / 2;
-    const y = this.H * 0.5 - hgt / 2 + (1 - e) * 24 * ui;
+    const w = Math.min(this.W * 0.46, 340 * u);
+    const hgt = 172 * u;
+    const x = M ? this.inn.l + this.W * 0.045 - (1 - e) * (w + 90 * u) : this.W / 2 - w / 2;
+    const y = this.H * 0.55 - hgt / 2 + (M ? 0 : (1 - e) * 24 * u);
+    const SK = -0.1;
+    const slab = (sx: number, sy: number, sw: number, sh: number, c: string) => {
+      const o = (yy: number) => (yy - y - hgt / 2) * SK;
+      g.fillStyle = c;
+      g.beginPath();
+      g.moveTo(sx + o(sy), sy);
+      g.lineTo(sx + sw + o(sy), sy);
+      g.lineTo(sx + sw + o(sy + sh), sy + sh);
+      g.lineTo(sx + o(sy + sh), sy + sh);
+      g.fill();
+    };
+    const lean = (yy: number) => (yy - y - hgt / 2) * SK;
+    if (M) this.manCard(M, life);
     g.save();
-    g.globalAlpha = a;
-    g.fillStyle = 'rgba(12,13,17,0.9)';
-    g.fillRect(x, y, w, hgt);
-    g.fillStyle = '#ffe14a';
-    g.fillRect(x, y, w, 4 * ui);
-    const qn = s.q;
-    const head = qn === 2 ? 'HALFTIME' : qn >= 4 ? (s.score[0] === s.score[1] ? 'END OF REGULATION' : 'FINAL HORN') : `END OF Q${qn}`;
-    g.textAlign = 'center';
+    g.globalAlpha = M ? 1 : inA;
     g.textBaseline = 'middle';
-    g.font = `italic ${Math.round(15 * ui)}px ${FONT}`;
-    g.fillStyle = '#ffe14a';
-    g.fillText(head, this.W / 2, y + 18 * ui);
-    // score row with kit chips
-    const tm = this.teams;
-    const ry = y + 48 * ui;
+    const qn = s.q;
+    const head = qn === 2 ? 'HALFTIME' : qn >= 4 ? 'END OF REGULATION' : `END OF Q${qn}`;
+    g.font = `italic ${Math.round(17 * u)}px ${FONT}`;
+    slab(x, y, g.measureText(head).width + 26 * u, 25 * u, '#ffe14a');
+    g.textAlign = 'left';
+    g.fillStyle = '#111';
+    g.fillText(head, x + 12 * u + lean(y + 12 * u), y + 13.5 * u);
+    // the score, on each crew's own colours
+    const sy = y + 29 * u;
+    const sh = 47 * u;
+    const half = (w - 4 * u) / 2;
     for (let t = 0; t < 2; t++) {
       const kit = this.kits[t];
-      const sd = t === 0 ? -1 : 1;
-      const cx = this.W / 2 + sd * w * 0.33;
-      g.fillStyle = kit.c1;
-      g.beginPath();
-      g.moveTo(cx - 26 * ui, ry - 11 * ui);
-      g.lineTo(cx + 30 * ui, ry - 11 * ui);
-      g.lineTo(cx + 26 * ui, ry + 11 * ui);
-      g.lineTo(cx - 30 * ui, ry + 11 * ui);
-      g.fill();
-      g.fillStyle = lum(kit.c1) > 0.62 ? '#111' : '#fff';
-      g.font = `${Math.round(14 * ui)}px ${FONT}`;
-      g.fillText(tm[t].abbr, cx, ry + 1);
-      g.fillStyle = '#fff';
-      g.font = `${Math.round(34 * ui)}px ${FONT}`;
-      g.fillText(String(s.score[t]), this.W / 2 + sd * w * 0.12, ry + 1);
+      const sx = x + t * (half + 4 * u);
+      slab(sx, sy, half, sh, kit.c1);
+      const ink = lum(kit.c1) > 0.62 ? '#111' : '#fff';
+      const my = sy + sh / 2 + 1.5 * u;
+      const o = lean(my);
+      g.fillStyle = ink;
+      g.globalAlpha = (M ? 1 : inA) * 0.8;
+      g.font = `${Math.round(18 * u)}px ${FONT}`;
+      g.textAlign = t ? 'right' : 'left';
+      g.fillText(this.teams[t].abbr, (t ? sx + half - 13 * u : sx + 13 * u) + o, my);
+      g.globalAlpha = M ? 1 : inA;
+      g.font = `${Math.round(38 * u)}px ${FONT}`;
+      g.textAlign = t ? 'left' : 'right';
+      g.fillText(String(s.score[t]), (t ? sx + 14 * u : sx + half - 14 * u) + o, my);
     }
-    g.fillStyle = 'rgba(255,255,255,0.4)';
-    g.font = `${Math.round(18 * ui)}px ${FONT}`;
-    g.fillText('–', this.W / 2, ry);
-    // tug-of-war rows
+    // and who's had the better of what
+    const by = sy + sh + 4 * u;
+    slab(x, by, w, y + hgt - by, 'rgba(12,13,17,0.88)');
     const rows: [string, number, number][] = [
       ['SHOTS', s.ts[0].shots, s.ts[1].shots],
       ['HITS', s.ts[0].hits, s.ts[1].hits],
       ['LOOSE BALLS', s.ts[0].lb, s.ts[1].lb],
     ];
     rows.forEach(([l, p, q], i) => {
-      const yy = y + 80 * ui + i * 22 * ui;
-      const k = Math.min(1, Math.max(0, (life - 0.3 - i * 0.12) / 0.4));
+      const yy = by + 15 * u + i * 29 * u;
+      const k = Math.min(1, Math.max(0, (life - 0.25 - i * 0.12) / 0.4));
       const tot = p + q;
       const f = tot > 0 ? p / tot : 0.5;
-      const bw = w * 0.5;
-      const bx = this.W / 2 - bw / 2;
-      g.font = `${Math.round(11 * ui)}px ${FONT}`;
-      g.fillStyle = 'rgba(255,255,255,0.6)';
-      g.fillText(l, this.W / 2, yy);
+      const bw = w - 88 * u;
+      const bx = x + 44 * u + lean(yy + 9 * u);
+      g.textAlign = 'center';
+      g.font = `${Math.round(11 * u)}px ${FONT}`;
+      g.fillStyle = 'rgba(255,255,255,0.65)';
+      g.fillText(l, x + w / 2 + lean(yy), yy);
       // the split eases from even to the real share
-      const fk = 0.5 + (f - 0.5) * k;
+      const fk = 0.5 + (f - 0.5) * (1 - (1 - k) ** 3);
       g.fillStyle = this.kits[0].c1;
-      g.fillRect(bx, yy + 7 * ui, bw * fk - 1 * ui, 4 * ui);
+      g.fillRect(bx, yy + 8 * u, Math.max(0, bw * fk - 1 * u), 5 * u);
       g.fillStyle = this.kits[1].c1;
-      g.fillRect(bx + bw * fk + 1 * ui, yy + 7 * ui, bw * (1 - fk) - 1 * ui, 4 * ui);
+      g.fillRect(bx + bw * fk + 1 * u, yy + 8 * u, Math.max(0, bw * (1 - fk) - 1 * u), 5 * u);
       g.fillStyle = '#ffffff';
-      g.font = `${Math.round(15 * ui)}px ${FONT}`;
-      g.globalAlpha = a * (p >= q ? 1 : 0.55);
-      g.fillText(String(p), x + 26 * ui, yy + 6 * ui);
-      g.globalAlpha = a * (q >= p ? 1 : 0.55);
-      g.fillText(String(q), x + w - 26 * ui, yy + 6 * ui);
-      g.globalAlpha = a;
+      g.font = `${Math.round(17 * u)}px ${FONT}`;
+      g.globalAlpha = (M ? 1 : inA) * (p >= q ? 1 : 0.5);
+      g.fillText(String(p), x + 23 * u + lean(yy + 6 * u), yy + 6 * u);
+      g.globalAlpha = (M ? 1 : inA) * (q >= p ? 1 : 0.5);
+      g.fillText(String(q), x + w - 23 * u + lean(yy + 6 * u), yy + 6 * u);
+      g.globalAlpha = M ? 1 : inA;
     });
+    g.restore();
+  }
+
+  /** Whose quarter it was, under him: his number and name, and what he did. */
+  private manCard(M: NonNullable<RView['man']>, life: number) {
+    const g = this.ctx;
+    const u = this.ui;
+    const t = M.p < 6 ? 0 : 1;
+    const def = this.teams[t].roster[M.p % 6];
+    const kit = this.kits[t];
+    const k = Math.min(1, Math.max(0, (life - 0.12) / 0.34));
+    if (k <= 0) return;
+    const e = 1 - (1 - k) ** 3;
+    const cx = this.W * M.at + (1 - e) * this.W * 0.3;
+    const base = this.H - this.inn.b - 14 * u;
+    const dark = g.createLinearGradient(0, base - 120 * u, 0, this.H);
+    dark.addColorStop(0, 'rgba(6,7,10,0)');
+    dark.addColorStop(1, `rgba(6,7,10,${0.72 * k})`);
+    g.fillStyle = dark;
+    g.fillRect(0, base - 120 * u, this.W, this.H);
+    g.save();
+    g.globalAlpha = k;
+    g.translate(cx, base);
+    g.transform(1, 0, -0.1, 1, 0, 0);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    // what he did
+    g.font = `${Math.round(16 * u)}px ${FONT}`;
+    g.fillStyle = '#ffe14a';
+    g.fillText(M.say, 0, -9 * u);
+    // who he is
+    g.font = `italic ${Math.round(33 * u)}px ${FONT}`;
+    const name = shortName(def.name).toUpperCase();
+    const no = `#${def.num}`;
+    const wn = g.measureText(name).width;
+    g.font = `italic ${Math.round(20 * u)}px ${FONT}`;
+    const wo = g.measureText(no).width;
+    const x0 = -(wn + wo + 8 * u) / 2;
+    g.textAlign = 'left';
+    g.fillStyle = lum(kit.c1) < 0.6 ? shade(kit.c1, 0.6) : kit.c1;
+    g.fillText(no, x0, -34 * u);
+    g.fillStyle = '#fff';
+    g.font = `italic ${Math.round(33 * u)}px ${FONT}`;
+    g.fillText(name, x0 + wo + 8 * u, -36 * u);
+    // and what that makes him
+    const tag = t ? 'WATCH THIS ONE' : 'MAN OF THE QUARTER';
+    g.font = `${Math.round(11 * u)}px ${FONT}`;
+    const wt = g.measureText(tag).width + 18 * u;
+    g.fillStyle = t ? '#ff4a3a' : kit.c1;
+    g.fillRect(-wt / 2, -72 * u, wt, 16 * u);
+    g.textAlign = 'center';
+    g.fillStyle = !t && lum(kit.c1) > 0.62 ? '#111' : '#fff';
+    g.fillText(tag, 0, -63.5 * u);
+    g.restore();
+    if (M.skip && life > 0.6) {
+      g.font = `${Math.round(11 * u)}px ${FONT}`;
+      g.textAlign = 'right';
+      g.fillStyle = `rgba(255,255,255,${0.6 * Math.min(1, (life - 0.6) * 3)})`;
+      g.fillText('TAP TO SKIP', this.W - this.inn.r - 16 * u, this.H - this.inn.b - 12 * u);
+    }
+  }
+
+  /** From one shot to another: two bands in somebody's colours across the glass, and it's changed behind them. `k` runs 0 to 1
+   *  and there's nothing to be seen but them at .4. */
+  wipe(w: Wipe) {
+    const g = this.ctx;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const { W, H } = this;
+    const sl = H * 0.32;
+    const full = W + sl;
+    const ease = (x: number) => x * x * (3 - 2 * x);
+    // the front edge and the back edge
+    const a = full * ease(Math.min(1, w.k / 0.36));
+    const b = full * ease(Math.max(0, (w.k - 0.44) / 0.56));
+    if (a <= b) return;
+    const band = (x0: number, x1: number, c: string) => {
+      if (x1 <= x0) return;
+      g.fillStyle = c;
+      g.beginPath();
+      g.moveTo(x0, 0);
+      g.lineTo(x1, 0);
+      g.lineTo(x1 - sl, H);
+      g.lineTo(x0 - sl, H);
+      g.fill();
+    };
+    g.save();
+    const t = W * 0.07;
+    band(b, a, w.c[1]);
+    band(b + (b > 0 ? t : 0), a - (a < full ? t : 0), w.c[0]);
+    // the crew's letters, going the same way and not quite as quick
+    g.beginPath();
+    g.moveTo(b, 0);
+    g.lineTo(a, 0);
+    g.lineTo(a - sl, H);
+    g.lineTo(b - sl, H);
+    g.clip();
+    // (a darker stripe or two in it, so it isn't only a sheet of paint)
+    const dark = lum(w.c[0]) > 0.62 ? 'rgba(0,0,0,0.07)' : 'rgba(0,0,0,0.16)';
+    for (let i = -1; i < 4; i++) {
+      const x = W * (i * 0.34 + w.k * 0.3);
+      band(x, x + W * (i % 2 ? 0.1 : 0.17), dark);
+    }
+    g.fillStyle = Math.abs(lum(w.c[1]) - lum(w.c[0])) > 0.25 ? w.c[1] : lum(w.c[0]) > 0.62 ? '#111' : '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `italic ${Math.round(H * 0.34)}px ${FONT}`;
+    const tw = g.measureText(w.mark).width;
+    if (tw > W * 0.8) g.font = `italic ${Math.round((H * 0.34 * W * 0.8) / tw)}px ${FONT}`;
+    g.fillText(w.mark, W * (0.36 + 0.36 * w.k), H * 0.53);
     g.restore();
   }
 

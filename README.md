@@ -82,7 +82,7 @@ your bit at the other end, and watch your grade move with everything you do.
   margin; they play it with their crew and try to beat it
 - Dives over the crease, alley-oops, one-on-ones where you pick which way your goalie goes, penalty shots, behind-the-back
   shots, lay-out shot blocks, lob passes over a man in the lane, dodges that sit a man down, wall spins off the boards, power
-  plays, fights after a big hit, goal replays and a play of the game, a GRIT meter (save two bars for a RAMPAGE), signature
+  plays, fights after a big hit, goal replays, a man of the quarter and a play of the game, a GRIT meter (save two bars for a RAMPAGE), signature
   traits that light up when they kick in, style chains (string different moves together for a SHOWTIME goal), daily bounties
 - The players, the crowds, the scenery and the city are built in Blender from scripts (`tools/blender/`); everything else you see
   and hear is generated in code. There are no art or audio files to license.

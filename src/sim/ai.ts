@@ -2,7 +2,7 @@
 import { lvlOf } from './heart';
 import { AIM_REACH, BM, DT, GOAL_HALF, GOAL_X, Intent, P, PS, RAGE_AT, S, dirOf } from './types';
 import { leapOk, leapProb } from './air';
-import { offBall, offOver, offThink } from './spacing';
+import { apart, offBall, offOver, offThink } from './spacing';
 import { able, ballTeam, bestAim, blockLane, boardDist, clamp, dist, goalieOf, inCrease, laneOpen, lone, nearestOpp, rnd, rung, shotProb } from './util';
 
 const LV = {
@@ -454,6 +454,8 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   const lim = press > 0 ? 22 : press < 0 ? -6 : 6;
   if (dir * tx > lim) tx = dir * lim;
   const d = go(it, p, tx, ty, 2);
+  // (running back, not the lot of them down the one lane)
+  if (!onBall && d > 15) apart(s, p, it, 12, m.y, (q) => (q.mark >= 0 ? s.P[q.mark].y : q.y));
   it.spr = d > 9 && p.stam > 0.2;
   if (s.phase === 1 && p.cdHit <= 0 && p.stam > 0.2 && b.owner >= 0 && s.P[b.owner].charge > 0.25) {
     // somebody's winding up: a man in his lane might sell out and lay down in front of it

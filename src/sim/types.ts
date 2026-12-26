@@ -437,6 +437,9 @@ export interface S {
   idle: [number, number];
   stats: PStat[];
   ts: [TStat, TStat];
+  /** Between quarters: the man everybody's looking at (-1 nobody). And everybody's numbers as they were at the last horn. */
+  man: number;
+  was: PStat[];
   winner: number;
   slide: [number, number];
   off: [Off, Off];

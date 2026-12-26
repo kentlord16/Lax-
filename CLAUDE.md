@@ -84,7 +84,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | Shielding | `resolveCheck`: checker in front of carrier +0.05, behind −0.08 (not while winding up) |
 | Input buffers | `humanIntent`: `bufA` 0.25 s for a pass pressed while dodging/staggered, `bufC` 0.2 s for dodge |
 | Call for the ball | `it.call` (PASS or SHOOT off the ball): any teammate carrier passes unless mid-shot/move; SHOOT held → one-timer on arrival (needs < 45 ft) |
-| The five spots, cuts and picks | `SPOTS`, `bestSpots`, `offThink` in `src/sim/spacing.ts` |
+| The five spots, cuts and picks | `SPOTS`, `bestSpots`, `offThink` in `src/sim/spacing.ts`. `apart` gives everybody a lane of his own on a long run, both sides (`spacing.test.ts` counts the heaps) |
 | Dive: how far out, how long, when he can let go | `src/sim/air.ts` |
 | Hits: nudge, down, off his feet, head over heels | `resolveHit` (force over 54 / 92 / 107) |
 | Accuracy / wide shots, shot speed, outcomes | `shotWide` in `util.ts`, `doShot` in `src/sim/sim.ts` |
@@ -170,7 +170,7 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **Getting harder**: `src/flow.ts`. `save.form` is how far they've outgrown the level they play quick games at; `levelFor` adds up to
   half a level for it, and at 1 the results screen says STEP UP. `save.beat`: the hardest level beaten (each pays once).
 - **After a goal**: `mobScorer` (sim) runs the crew in on the net side; `Fx.flare` smoke goes up on the wall behind him as the goal
-  camera will frame it; `Match.potg*` scores each goal and replays the best after the horn. **Final horn**: `finalTick` in `PH.FINAL`.
+  camera will frame it; `Match.potg*` scores each goal and replays the best after the horn. **Between quarters** (`PH.QEND`, 3 s): `sim/notice.ts` picks the man of the quarter (`S.man`, sent with the `horn` event), `breather` brings his nearest two over and sends the rest off, and from half a second after the horn the picture's of him (`Match.his`, camera 3 cut to with `Scene3.hard`, a third of the screen right of the middle with `off`) with the score card down the other side (`Renderer.breakCard`, `manCard`). A tap moves it on. A game that's settled doesn't stop for any of it: 0.6 s after the last horn it's `PH.FINAL`. **Wipes**: `Match.wipeTo(at, team)` sends two bands in a crew's colours across the glass so that the picture can change behind them (into and out of replays and breaks; off with reduced flashes). **Final horn**: `finalTick` in `PH.FINAL`.
 - **MASK OFF** (`src/game/maskoff.ts`): four past the other goalie without an answer and his mask comes off, and it's yours if they were
   playing hard enough (`STAKE` in `data/masks.ts`, `maskStake` in store.ts). All of it runs in `Match` off the goal events, not in the
   sim: `MaskOff` counts, `launch` and `looseAt` say where the mask is at any moment, so the replay and the clip can ask too. It ends up

@@ -6,6 +6,7 @@ import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapOk, leapProb, leapU, leapZ } f
 import { BUZZER_AT, DEEP_AT, LATE_AT, Mods, NOMODS } from './mods';
 import { heart, lift, lvlOf } from './heart';
 import { clutchOn, isPerfect } from './traits';
+import { deeds, manOfIt } from './notice';
 import { gust } from '../weather';
 import {
   BM,
@@ -231,6 +232,8 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     idle: [0, 0],
     stats: P.map(() => ({ g: 0, a: 0, sh: 0, sv: 0, hit: 0, lb: 0, ta: 0 })),
     ts: [tstat(), tstat()],
+    man: -1,
+    was: [],
     winner: -1,
     slide: [-1, -1],
     off: [newOff(), newOff()],
@@ -2737,14 +2740,20 @@ function faceoffTick(s: S, inp: [Input, Input]) {
 
 function endQuarter(s: S) {
   s.phase = PH.QEND;
-  s.pt = 3;
+  // (settled, there's only the horn to wait for)
+  const over = s.q >= 4 && s.score[0] !== s.score[1];
+  s.pt = over ? 0.6 : 3;
   for (const p of s.P) {
     p.charge = 0;
     p.aiCharge = 0;
     p.qg = 0;
     p.hot = false;
   }
-  ev(s, { k: 'horn', v: s.q });
+  s.man = over ? -1 : manOfIt(s);
+  ev(s, { k: 'horn', v: s.q, p: s.man, s: s.man < 0 ? '' : deeds(s, s.man) });
+  s.was = s.stats.map((x) => ({ ...x }));
+  // nobody's catching that now
+  if (s.ball.mode === BM.PASS) s.ball.mode = BM.LOOSE;
 }
 
 /** A Clutch Moment's starting picture: clock, score, who's in the box and who has the ball. */
@@ -2987,9 +2996,13 @@ export function step(s: S, inp: [Input, Input]) {
           continue;
         }
         if (p.st === PS.DOWN && (p.stT -= DT) <= 0) p.st = PS.FREE;
-        p.vx *= 0.9;
-        p.vy *= 0.9;
+        if (p.st === PS.FREE && !p.gk) breather(s, p);
+        else {
+          p.vx *= 0.9;
+          p.vy *= 0.9;
+        }
       }
+      spare(s);
       if (s.pt <= 0) {
         if (s.q >= 4 && s.score[0] !== s.score[1]) finish(s);
         else if (s.q >= 4 && s.cfg.soTie) {
@@ -3027,6 +3040,63 @@ function steerTo(p: P, tx: number, ty: number, vmax: number) {
   const v = Math.hypot(p.vx, p.vy);
   if (v > 1.5) p.face = Math.atan2(p.vy, p.vx);
   p.run += v * DT;
+}
+
+/** Between quarters: whoever had the best of it is left where he is, his nearest two come over to him, and everybody else goes
+ *  for a drink. Nothing here touches the play either. */
+function breather(s: S, p: P) {
+  const on = s.P[s.man] as P | undefined;
+  if (!on || s.pt > 2.75 - p.slot * 0.05) {
+    // pulling up
+    p.vx *= 0.94;
+    p.vy *= 0.94;
+    p.x += p.vx * DT;
+    p.y += p.vy * DT;
+    clampRink(p, PR);
+    return;
+  }
+  const near = s.P.filter((o) => o.team === on.team && !o.gk && o.id !== on.id && o.st !== PS.BOX)
+    .sort((a, b) => dist(a, on) - dist(b, on) || a.id - b.id)
+    .slice(0, 2)
+    .sort((a, b) => a.y - b.y || a.id - b.id);
+  const i = near.indexOf(p);
+  // (off the boards, so there's room to stand back and look at him)
+  if (p.id === on.id) steerTo(p, clamp(p.x, -HL + 24, HL - 24), clamp(p.y, -HW + 11, HW - 11), 6);
+  else if (i >= 0) {
+    const sd = near.length < 2 ? (p.y < on.y ? -1 : 1) : i ? 1 : -1;
+    steerTo(p, clamp(on.x + dirOf(on.team) * (on.gk ? 1.5 : 3.6), -HL + 5, HL - 5), clamp(on.y + sd * (on.gk ? 6 : 5), -HW + 4, HW - 4), 13);
+    if (Math.hypot(p.vx, p.vy) < 4) p.face += angDiff(Math.atan2(on.y - p.y, on.x - p.x), p.face) * Math.min(1, DT * 6);
+  } else trudge(p, on.x, on.y);
+  for (const o of s.P) {
+    const d = dist(p, o);
+    if (o.id === p.id || d > 2.7 || d < 0.01 || o.st === PS.BOX) continue;
+    p.x += ((p.x - o.x) / d) * (2.7 - d) * 0.25;
+    p.y += ((p.y - o.y) / d) * (2.7 - d) * 0.25;
+  }
+  clampRink(p, PR);
+}
+
+/** And the ball, that nobody wants: with whoever has it, or rolling to a stop. */
+function spare(s: S) {
+  const b = s.ball;
+  if (b.mode === BM.HELD) return ballTick(s);
+  if (b.mode !== BM.LOOSE) return;
+  b.x += b.vx * DT;
+  b.y += b.vy * DT;
+  b.z += b.vz * DT;
+  b.vz -= 32 * DT;
+  if (b.z < 0.2) {
+    b.z = 0.2;
+    b.vz = b.vz < -5 ? -b.vz * 0.5 : 0;
+    b.vx *= 0.97;
+    b.vy *= 0.97;
+  }
+  const n = clampRink(b, 0.35);
+  const dot = n ? b.vx * n[0] + b.vy * n[1] : 0;
+  if (n && dot < 0) {
+    b.vx = (b.vx - 2 * dot * n[0]) * 0.6;
+    b.vy = (b.vy - 2 * dot * n[1]) * 0.6;
+  }
 }
 
 /** A goal's gone in: the crew run to the man who scored it and bounce around him, on the net side so a camera out in

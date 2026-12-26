@@ -17,6 +17,7 @@ import { Grade, type GradeNews, type Mark } from '../grade';
 import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, LIFT, LIFT_REACH, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, SNAP, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
+import { inWords } from '../sim/notice';
 import { ballTeam, bestAim, blockLane, lone, lookWhy, partySpot, pickAt, sharp, shotProb, shotWide, shotWorth, snapWin, steered } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
@@ -25,7 +26,7 @@ import { BagShow } from './bagshow';
 import { CupSet, CupShow, getBelt, prizeLook } from './cupshow';
 import { Brawl } from './brawl';
 import { Fight } from './fight';
-import { Fx } from './fx';
+import { CALM, Fx } from './fx';
 import { letGo, shed, shower } from './bits';
 import { type Drop, Loot } from './loot';
 import { LOOT_GRIT, lootFor, monthOf } from '../season';
@@ -45,7 +46,7 @@ import { SixNet } from '../six';
 import { GradeHud } from './gradehud';
 import type { Named } from './plates';
 import { MaskOff, PARKED, STRAIGHT, facing, launch, looseAt, thumps } from './maskoff';
-import { Badge, FONT, RB, RP, RView, Renderer, SAVER, portrait } from './render';
+import { Badge, FONT, RB, RP, RView, Renderer, SAVER, type Wipe, portrait } from './render';
 import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T } from './stance';
 import { RAR_COL } from '../data/perkart';
 
@@ -220,6 +221,9 @@ const bestSide = bestAim;
 const DUO = 3.05;
 /** How long the camera stays with a goalie who's just lost his mask before it goes to the man who did it. */
 const MASK_SHOT = 2.7;
+/** Between quarters: how long after the horn the picture goes to the man of it, and how far across he stands. */
+const BREAK_AT = 0.55;
+const BREAK_X = 0.69;
 
 export class Match {
   s: S;
@@ -280,6 +284,11 @@ export class Match {
   private coach = false;
   private ctlA = 1;
   private replayAt = -1;
+  /** Between quarters: who had the best of it, what he did, and when the horn went. */
+  private his: { p: number; say: string; at: number } | null = null;
+  private hisOn = false;
+  /** The picture's changing to something else: when, and in whose colours. */
+  private cut: { at: number; t: number } | null = null;
   private goalAt = -9;
   private goalIdx = 0;
   /** Play of the game: the best goal's frames, kept to show after the final horn (local games only). */
@@ -453,6 +462,7 @@ export class Match {
       if (this.replay) {
         if (this.replay.t > (this.potgOn ? 0.6 : 0.35)) this.endReplay();
       } else if (this.me >= 0 && this.s.phase === PH.GOAL && this.t - this.goalAt > 1.7) this.getOn();
+      else if (this.hisOn && this.canSkip() && this.t - this.his!.at > 1.1) this.s.pt = Math.min(this.s.pt, 0.16);
     };
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -1726,10 +1736,12 @@ export class Match {
       const up = down < 0 ? -1 : f.findIndex((x, i) => i > down && x.P[p]?.st !== PS.DOWN);
       if (up > at) f = f.slice(0, up);
     }
+    // sat at the net there's nothing to see till they get there: straight to it. (The others follow it all the way up.)
+    const from = Math.max(0, rel - (cam === 'lens' || cam === 'line' ? 34 : cam === 'net' ? 46 : 84));
     // it hasn't gone in yet: nothing in the air from when it did
     this.fx.parts.length = this.fx.flares.length = 0;
     this.flarePend = null;
-    this.replay = { f, pos: 0, t: 0, rel, at, p, cam, d, sd, st };
+    this.replay = { f, pos: from, t: 0, rel, at, p, cam, d, sd, st };
     this.r.zoomMul = 1.22;
   }
   private camWas: Cam | null = null;
@@ -1841,6 +1853,7 @@ export class Match {
   }
 
   private endReplay() {
+    this.wipeTo(this.t, this.replay ? this.s.P[this.replay.p]?.team ?? 0 : 0);
     this.replay = null;
     this.frames.length = 0;
     this.r.zoomMul = 1;
@@ -1850,9 +1863,17 @@ export class Match {
       this.finish({});
     } else this.getOn();
   }
+  /** Change the picture for another one `at` then, behind a wipe in a crew's colours. */
+  private wipeTo(at: number, t: number) {
+    if (this.r.gl && CALM.flash > 0.5) this.cut = { at, t };
+  }
+  private canSkip() {
+    const o = this.o;
+    return o.mode !== 'host' && o.mode !== 'guest' && !o.school && !o.stage;
+  }
   /** Seen enough of that goal: line them up again. (Not online, where there's somebody else watching.) */
   private getOn() {
-    if (this.s.phase !== PH.GOAL || this.o.mode === 'host' || this.o.mode === 'guest' || this.o.school || this.o.stage) return;
+    if (this.s.phase !== PH.GOAL || !this.canSkip()) return;
     if (this.clipPend) this.keepClip();
     this.replayAt = -1;
     this.s.pt = Math.min(this.s.pt, 0.02);
@@ -2079,10 +2100,13 @@ export class Match {
           if (o.mode === 'host') o.net?.send({ t: 'fin', ts: s.ts, stats: s.stats });
         }
       }
-      if (this.endAt > 0 && this.t >= this.endAt && !this.result) {
+      if (this.endAt > 0 && this.t >= this.endAt - 0.17 && !this.result) {
         const pg = this.potg;
         // the best goal of the night once more before the results; an overtime winner just replayed is not shown twice
-        if (pg && o.mode === 'local' && o.replays !== false && !o.run && !o.party && !this.lift && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n)) {
+        const more = !!pg && o.mode === 'local' && o.replays !== false && !o.run && !o.party && !this.lift && !(s.q > 4 && pg.n === this.goalN && this.shownN === pg.n);
+        if (this.t < this.endAt) {
+          if (more && !(this.cut && this.cut.at >= this.t)) this.wipeTo(this.endAt, s.P[pg.p]?.team ?? 0);
+        } else if (more) {
           this.endAt = Infinity;
           this.potgOn = true;
           this.showAgain(pg.f, pg.at, pg.p);
@@ -2391,6 +2415,16 @@ export class Match {
     this.ctl.men = out;
   }
 
+  /** How far across the wipe is, if there's one going. */
+  private wiping(): Wipe | null {
+    const c = this.cut;
+    if (!c) return null;
+    const k = (this.t - c.at + 0.16) / 0.42;
+    if (k >= 1) this.cut = null;
+    if (k <= 0 || k >= 1) return null;
+    const kit = this.r.kits[c.t];
+    return { k, c: [kit.c1, kit.c2], mark: this.o.teams[c.t].name.toUpperCase() };
+  }
   private render(dt: number) {
     const s = this.s;
     const r = this.r;
@@ -2473,16 +2507,26 @@ export class Match {
     // a win: down to the pile on the last scorer
     const winCam = !this.replay && !liftCam && s.phase === PH.FINAL && s.winner === 0 && this.me >= 0 && P[s.lastScorer]?.team === 0 && !P[s.lastScorer].gk && !s.so;
     const goalCam = (!this.replay && s.phase === PH.GOAL && s.lastScorer >= 0 && !this.o.rapid) || liftCam || winCam;
+    // the man of the quarter, and what's come of the crew round him
+    const his = !this.replay && s.phase === PH.QEND && this.his && this.t >= this.his.at + BREAK_AT && P[this.his.p] ? this.his : null;
+    if (r.gl && !!his !== this.hisOn) {
+      this.hisOn = !!his;
+      r.gl.hard = !!his;
+      r.gl.off = his ? [BREAK_X * 2 - 1, 0] : [0, 0];
+      r.gl.shot = his ? { at: 4.6, eye: 5.0, far: P[his.p].gk ? 27 : 23 } : null;
+    }
+    if (his && s.pt < 0.17 && !(this.cut && this.cut.at > this.t)) this.wipeTo(this.t + s.pt, P[his.p].team);
     const big = this.big();
     // a goal out of a dive or a one-on-one plays out in the shot it happened in, then cuts to the party
     if (big && !this.replay) this.bigCam = { mode: big === 1 ? 5 : 6, who: big === 1 ? s.ctrl[0] : s.du!.p };
     else if (s.phase !== PH.GOAL && !(s.phase === PH.PLAY && s.ball.mode === BM.SHOT)) this.bigCam = null;
     const bc = this.bigCam;
     const stay = !!r.gl && !!bc && !this.replay && s.phase === PH.GOAL && s.lastScorer === bc.who && (bc.mode === 5 ? P[bc.who].st === PS.LEAP || P[bc.who].st === PS.DOWN : s.pt > (s.cfg.first ? 3.4 : 4.2) - 0.6);
-    const mode = this.front ? 8 : this.replay || off ? 2 : stay ? bc!.mode : goalCam ? 3 : s.phase === PH.FACEOFF ? 4 : big === 1 ? 5 : big === 2 && !!r.gl ? 6 : this.o.rapid && !this.resting && three ? 7 : ballTeam(s) === 1 ? 1 : 0;
+    const mode = this.front ? 8 : this.replay || off ? 2 : stay ? bc!.mode : goalCam || his ? 3 : s.phase === PH.FACEOFF ? 4 : big === 1 ? 5 : big === 2 && !!r.gl ? 6 : this.o.rapid && !this.resting && three ? 7 : ballTeam(s) === 1 ? 1 : 0;
     let focus: { x: number; y: number } | undefined;
     const fid = this.potgOn && this.potg ? this.potg.p : liftCam ? this.hoist : s.lastScorer;
-    if (off) focus = P[11];
+    if (his) focus = P[his.p];
+    else if (off) focus = P[11];
     else if (stay) focus = P[bc!.who];
     else if ((this.replay || goalCam) && fid >= 0 && P[fid]) focus = this.replay || s.phase !== PH.GOAL ? P[fid] : partySpot(P[fid]);
     else if (mode === 5) {
@@ -2494,7 +2538,7 @@ export class Match {
       ty = P[this.hoist].y * 0.92;
     }
     if (r.gl) {
-      r.gl.star = mode === 3 && !liftCam ? s.lastScorer : -1;
+      r.gl.star = his ? his.p : mode === 3 && !liftCam ? s.lastScorer : -1;
       r.gl.loot = this.loot && !this.replay && !this.fight ? this.loot.list : null;
     }
     if (this.o.hero) this.heroCam(dt);
@@ -2544,7 +2588,7 @@ export class Match {
         this.fx.flare(pts, fp.cols);
       } else this.fx.flare([{ x: fp.end * (HL - 1), y: -17 }, { x: fp.end * (HL - 1), y: 17 }], fp.cols);
     }
-    const v: RView = { s, P, ball, me: this.front ? -1 : this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, on: off || (this.replay && P[11]?.mk !== undefined && P[11].mk! < PARKED) ? 11 : undefined, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ...this.wanted(dt) };
+    const v: RView = { s, P, ball, me: this.front ? -1 : this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, on: off || (this.replay && P[11]?.mk !== undefined && P[11].mk! < PARKED) ? 11 : his ? his.p : undefined, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, man: this.his && s.phase === PH.QEND ? { ...this.his, on: !!his, at: BREAK_X, skip: this.canSkip() } : undefined, ...this.wanted(dt) };
     if (this.orbit) this.flyRound(v, dt);
     {
       // the moment to hit it: a pass landing on your man, or one of theirs about to let go within reach of him
@@ -2641,7 +2685,7 @@ export class Match {
       }
       r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
       // controls step back while the play is dead so the celebration owns the screen
-      const quiet = this.o.rapid ? 1 : s.phase === PH.GOAL || s.phase === PH.FINAL ? 0 : s.phase === PH.QEND ? 0.25 : 1;
+      const quiet = this.o.rapid ? 1 : s.phase === PH.GOAL || s.phase === PH.FINAL ? 0 : s.phase === PH.QEND ? (this.hisOn ? 0 : 0.25) : 1;
       this.ctlA += (quiet - this.ctlA) * Math.min(1, DT * 8);
       r.ctx.globalAlpha = this.ctlA;
       {
@@ -2662,6 +2706,8 @@ export class Match {
       if (s.phase !== PH.FINAL) this.ctl.draw(r.ctx, this.labels(), s.grit[0], s.gritT[0] > 0, c ? c.charge : 0, this.t, r.kits[0].c1, s.gritT[0] / (s.rage[0] ? RAGE_TIME : GRIT_TIME), !!s.rage[0], s.gritT[0]);
       r.ctx.globalAlpha = 1;
     }
+    const w = this.wiping();
+    if (w) r.wipe(w);
     if (this.paused) {
       const g = r.ctx;
       g.fillStyle = 'rgba(0,0,0,0.45)';
@@ -3112,6 +3158,7 @@ export class Match {
           const t = e.t!;
           const kit = kits[t];
           const gx = dirOf(t) * GOAL_X;
+          let later: (() => void) | null = null;
           this.goalAt = this.t;
           const off = this.maskGoal(t, e.p!);
           // (everything that's for the man who scored waits for the camera to get to him)
@@ -3134,7 +3181,14 @@ export class Match {
           // and the net's full of whatever the month is
           if (t === 0 || this.me < 0) {
             const M = this.r.gl?.mon;
-            if (M) this.cues.push({ at: this.t + hold, f: () => shower(fx, M, gx - dirOf(t) * 4, 0, bl === 'std' ? 34 : 16, -dirOf(t)) });
+            if (M) {
+              this.cues.push({ at: this.t + hold, f: () => shower(fx, M, gx - dirOf(t) * 4, 0, bl === 'std' ? 34 : 16, -dirOf(t)) });
+              // (and again round the lot of them, once they've got to him)
+              later = () => {
+                const to = partySpot(s.P[e.p!]);
+                shower(fx, M, to.x, to.y, bl === 'std' ? 30 : 16);
+              };
+            }
             if (t === 0 && !s.so) this.loot?.burst(dirOf(0), 2);
           }
           // flares off the end wall behind their net, in the scorers' colours
@@ -3224,12 +3278,16 @@ export class Match {
               };
             }
           }
+          if (later) this.cues.push({ at: this.t + hold + 0.95, f: later });
           this.slow = off ? 1.15 : 0.5;
           this.slowK = off ? 0.36 : 0.32;
           this.goalIdx = this.frames.length;
           // a run keeps moving: only the pretty ones and the winner get a second look
           const worth = !(this.o.run || this.o.party) || pretty0 || s.q > 4 || s.score[t] >= (s.cfg.first || 99);
-          if (worth && this.o.replays !== false && this.o.mode !== 'demo') this.replayAt = this.t + (this.r.gl ? 2.4 + (off ? MASK_SHOT - 1 : 0) : 1.5);
+          if (worth && this.o.replays !== false && this.o.mode !== 'demo') {
+            this.replayAt = this.t + (this.r.gl ? 2.4 + (off ? MASK_SHOT - 1 : 0) : 1.5);
+            this.wipeTo(this.replayAt, e.t ?? 0);
+          }
           if (off) say(pick(['Off comes the mask!', 'He knocked it clean off him!', 'His mask is gone!']), true);
           else say(g === 3 ? 'Hat trick!' : pick(GOAL_SAY), true);
           buzz(off ? [30, 30, 160, 60, 60] : t === 0 ? [60, 40, 120] : 80);
@@ -3669,6 +3727,12 @@ export class Match {
           sfx('buzzer');
           const qn = e.v || 1;
           const txt = qn === 2 ? 'HALFTIME' : qn >= 4 ? (s.score[0] === s.score[1] ? 'END OF REGULATION' : 'FINAL HORN') : `END OF Q${qn}`;
+          this.his = null;
+          if (this.r.gl && this.me >= 0 && p && !this.o.stage && !this.verdict && !this.quiet) {
+            // down to whoever's quarter it was
+            this.his = { p: p.id, say: inWords(e.s || ''), at: this.t };
+            this.wipeTo(this.t + BREAK_AT, p.team);
+          }
           // the 3D view shows a break card instead
           if (!this.r.gl || this.me < 0) fx.banner(txt, `${this.o.teams[0].abbr} ${s.score[0]}  –  ${s.score[1]} ${this.o.teams[1].abbr}`, '#16171b', '#ffe14a', false, 2.4);
           break;
@@ -3686,6 +3750,8 @@ export class Match {
           const w = e.t!;
           const so = s.so && !s.cfg.shootout ? soTally(s) : null;
           fx.roar(w, 2);
+          // (a moment's been called already, and for more than who won)
+          if (this.verdict) break;
           if (w === 0 && this.o.trophy && this.me >= 0) {
             // a moment to lose their minds in, then everybody in: your top scorer lifts it
             let best = -1;

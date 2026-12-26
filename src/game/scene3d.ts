@@ -305,6 +305,8 @@ export class Scene3 {
   private men: readonly { id: number; x: number; y: number; team: number; st?: number; gk?: boolean }[] = [];
   /** The scorer turning to play to the lens. */
   private showS = 0;
+  /** Whose quarter it was, while he's turned to the lens. */
+  private hisT = -1;
   private mateS: number[] = new Array(12).fill(0);
   private wasGoal = false;
   private time = 0;
@@ -1601,13 +1603,26 @@ export class Scene3 {
   private wasMode = -1;
   /** How far off centre to put the picture, in half screens: right and up. */
   off: [number, number] = [0, 0];
+  /** The next goal camera's a cut, not a swing down to him. */
+  hard = false;
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
   diveSd = -1;
+
+  /** Cut to another moment: everybody's already in whatever pose he's in there, not getting up out of the last one. */
+  private afresh() {
+    for (const P of this.pose) {
+      P.init = false;
+      P.tilt = P.piv = P.fly = P.roll = P.kn = P.k1 = P.sit = P.kick = P.sw = P.ax = P.ay = 0;
+    }
+  }
 
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
     const fx = this.fx;
     const replay = mode === 2;
-    if (replay !== this.wasReplay) snap = true;
+    if (replay !== this.wasReplay) {
+      snap = true;
+      this.afresh();
+    }
     this.wasReplay = replay;
     let e: V3;
     let c: V3;
@@ -1619,7 +1634,7 @@ export class Scene3 {
       this.orbitS = 0;
       this.orbitTo = 0;
       // from in behind the cage or off his shoulder there's no swinging round to see his face: a clean cut, from anywhere
-      const cut = this.wasMode === 5 || this.wasMode === 6;
+      const cut = this.hard || this.wasMode === 5 || this.wasMode === 6;
       this.orbitTo = this.clearSwing(f, cut);
       this.orbitS = this.orbitTo * (cut ? 1 : this.jump);
       this.orbitCk = cut ? 9 : 0.5;
@@ -1678,6 +1693,7 @@ export class Scene3 {
         // they lined up while you were looking at something else: straight there, a step further back, and move in. (Flying
         // down from the other net takes up all the time there is to get your thumb ready.)
         snap = false;
+        this.afresh();
         this.eye = [-50, 34, -34];
         this.look = [2, 0, -1];
         this.eV = [30, -19, 21];
@@ -1871,6 +1887,7 @@ export class Scene3 {
     let best = -1e9;
     let pick = wantSd * 1.5;
     const most = all ? 17 : 13;
+    const keeper = this.hard && !!this.men[this.star]?.gk;
     for (let k = -most; k <= most; k++) {
       if (Math.abs(k) < 2 && !all) continue;
       const sw = k * 0.18;
@@ -1898,7 +1915,8 @@ export class Scene3 {
         const gx = GOAL_X * dir + 2 * dir;
         const gl = (gx - ex) * ux - ey * uy;
         if (gl > 0 && gl < room) clear = Math.min(clear, Math.max(0, Math.abs((gx - ex) * -uy - ey * ux) - 2.5));
-        v += clear * 1.1 + Math.min(1, room / D) * 3 + ux * dir * 1.4;
+        // (a goalie's seen from out on the floor, not through the back of his net)
+        v += clear * 1.1 + Math.min(1, room / D) * 3 + ux * dir * (keeper ? -7 : 1.4);
       }
       v = v / 2 - (all ? 0 : Math.abs(Math.abs(sw) - 1.4) * 0.5) + (Math.sign(sw) === wantSd ? 0.3 : 0) + (Math.abs(sw - this.orbitTo) < 0.1 ? 1 : 0);
       if (v > best) {
@@ -2162,10 +2180,10 @@ export class Scene3 {
     m.blink = p.st === PS.DOWN && !glad && !(this.pose[p.id].chin > 0.2) ? 0.8 : b < 0.036 ? Math.sin((b / 0.036) * Math.PI) : lost ? 0.25 : 0;
     const bx = v.ball.x - p.x;
     const by = v.ball.y - p.y;
-    if (has && this.mirror) {
-      // looking himself in the eye, and pleased with it
+    if ((has && this.mirror) || (s.phase === PH.QEND && v.mode === 3 && v.on === p.id)) {
+      // looking himself in the eye, and pleased with it (or you, between quarters)
       const a = Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x) - p.face - hy;
-      return Object.assign(m, { gx: Math.max(-0.36, Math.min(0.36, Math.sin(a) * 0.9)), gy: 0, open: this.popT > 0 ? 0.5 : 0, mad: 0.15 });
+      return Object.assign(m, { gx: Math.max(-0.36, Math.min(0.36, Math.sin(a) * 0.9)), gy: 0, open: this.popT > 0 ? 0.5 : has && this.mirror ? 0 : 0.14 + 0.1 * Math.sin(v.t * 3.6), mad: 0.15 });
     }
     const at = has ? Math.sin(v.t * 0.9 + p.id) * 0.2 : Math.atan2(-Math.sin(p.face) * bx + Math.cos(p.face) * by, Math.cos(p.face) * bx + Math.sin(p.face) * by) - hy;
     const e = Math.min(1, dt * 16);
@@ -2669,8 +2687,53 @@ export class Scene3 {
       free = null;
       sway = tw = kick = 0;
     }
-    // it went in, or it's all over, and not for them
+    // between quarters: the man it was all about plays to the lens, and whoever's come over to him gets his breath back
     let nod = 0;
+    const his = s.phase === PH.QEND && v.mode === 3 && v.on === p.id && !v.replay && !down && !leap;
+    if (his && !p.gk) {
+      const br = Math.sin(v.t * 3.6) * 0.03;
+      const way = (p.id + s.q) % 3;
+      crouch = 0.03;
+      lean = br - 0.02;
+      sway = tw = kick = 0;
+      if (way === 0) {
+        // stick over his shoulder, a glove on his hip
+        B = [0.6, 4.45 + br, 0.42 * h];
+        d = [-0.66, 0.72, 0.3 * h];
+        free = [0.12, 3.5, -1.3 * h];
+      } else if (way === 1) {
+        // you
+        B = [0.3, 3.05, 0.95 * h];
+        d = [0.42, -0.85, 0.3 * h];
+        free = [1.6, 4.75 + br, -0.85 * h];
+        tw = 0.25 * h;
+      } else {
+        // the stick across the back of his neck, an arm hung over each end of it
+        B = [-0.12, 5.95 + br, 1.5 * h];
+        d = [-0.05, 0.03, -1 * h];
+        free = [-0.12, 5.95 + br, -1.45 * h];
+      }
+      nod = 0.12 + 0.1 * Math.sin(v.t * 2.3);
+    } else if (s.phase === PH.QEND && !v.replay && !moving && !has && !p.gk && !down && !leap && p.st === PS.FREE) {
+      const br = Math.sin(v.t * 4.5 + p.id) * 0.045;
+      sway = tw = kick = 0;
+      if (p.id % 2) {
+        // bent over, hands on his knees
+        B = [0.75, 2.85 + br, -0.25 * h];
+        d = [0.55, -0.75, 0.35 * h];
+        crouch = 0.5;
+        lean = 0.78 + br;
+        free = null;
+      } else {
+        // stood tall, stick on the floor
+        B = [0.75, 3.5 + br, 0.6 * h];
+        d = [0.12, -1, 0.12 * h];
+        free = [0.12, 3.5, -1.3 * h];
+        lean = 0.04 + br;
+        crouch = 0.05;
+      }
+    }
+    // it went in, or it's all over, and not for them
     if (!v.replay && !has && !down && !leap && (p.st === PS.FREE || (p.gk && s.phase !== PH.PLAY && p.st !== PS.CELEB && p.st !== PS.BOX))) {
       const by = v.P[s.lastScorer];
       const sunk = s.phase === PH.FINAL ? s.winner === 1 - p.team : s.phase === PH.GOAL && !!by && by.team !== p.team && s.pt < (s.cfg.first ? 2.7 : 3.5);
@@ -2830,12 +2893,25 @@ export class Scene3 {
       const w = ce < 0.05 ? -this.showS : Math.atan2(Math.sin(a - this.showS), Math.cos(a - this.showS)) * Math.min(1, dt * 4.5);
       this.showS += w;
       spin = this.showS;
-    } else if (v.mode === 3 && celeb && s.phase === PH.FINAL && this.hoist < 0 && !this.camOverride && !p.gk) {
-      // and at the end so does everybody round him, near enough
-      const a = Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x) - p.face + (p.id % 2 ? 0.4 : -0.4);
-      this.mateS[p.id] = ce < 0.05 ? 0 : this.mateS[p.id] + Math.atan2(Math.sin(a - this.mateS[p.id]), Math.cos(a - this.mateS[p.id])) * Math.min(1, dt * 3.5);
+    } else if (v.mode === 3 && celeb && this.hoist < 0 && !this.camOverride && !p.gk) {
+      // and once they've got to him so does everybody round him, near enough: as far towards him as still shows their faces
+      const star = s.P[s.lastScorer];
+      const lens = Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x);
+      let to = p.id % 2 ? 0.4 : -0.4;
+      if (star && s.phase !== PH.FINAL) {
+        const w = Math.atan2(star.y - p.y, star.x - p.x) - lens;
+        to = Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(w), Math.cos(w))));
+      }
+      const a = s.phase === PH.FINAL || sp < 5 ? lens + to - p.face : 0;
+      this.mateS[p.id] = ce < 0.05 ? 0 : this.mateS[p.id] + Math.atan2(Math.sin(a - this.mateS[p.id]), Math.cos(a - this.mateS[p.id])) * Math.min(1, dt * (s.phase === PH.FINAL ? 3.5 : 5));
       spin = this.mateS[p.id];
     }
+    if (his) {
+      const a = Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x) - p.face + 0.12 * h;
+      this.showS += Math.atan2(Math.sin(a - this.showS), Math.cos(a - this.showS)) * (this.hisT === p.id ? Math.min(1, dt * 6) : 1);
+      this.hisT = p.id;
+      spin = this.showS;
+    } else if (this.hisT === p.id) this.hisT = -1;
     if (cel === 'spin') spin += (1 - (1 - Math.min(1, ce / 1.3)) ** 2) * Math.PI * 4;
     if (lift) {
       // turn to the camera to show it off
@@ -2945,12 +3021,12 @@ export class Scene3 {
       const by = (gone ? gone[1] : v.ball.y) - p.y;
       const lx = Math.cos(p.face) * bx + Math.sin(p.face) * by;
       const lz = -Math.sin(p.face) * bx + Math.cos(p.face) * by;
-      let want = down || celeb ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
+      let want = down || celeb || his ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
       if (has) {
         // eyes up: the net when he's facing it, a look over his shoulder when he isn't
         const [gx, gz] = from(p.team === 0 ? GOAL_X : -GOAL_X, 0);
         const a = Math.atan2(gz, gx);
-        want = this.mirror || p.gk || down || celeb ? 0 : Math.max(-0.8, Math.min(0.8, a)) * (Math.abs(a) > 1.9 ? Math.max(0, Math.sin(v.t * 1.7 + p.id)) : 0.8);
+        want = this.mirror || p.gk || down || celeb || his ? 0 : Math.max(-0.8, Math.min(0.8, a)) * (Math.abs(a) > 1.9 ? Math.max(0, Math.sin(v.t * 1.7 + p.id)) : 0.8);
       }
       P.hy += (want * (1 - nod) - P.hy) * Math.min(1, dt * 6);
       P.nod += (nod - P.nod) * Math.min(1, dt * 4);
@@ -3991,9 +4067,11 @@ export class Scene3 {
       if (v.P[star]) at(v.P[star].x, v.P[star].y, 3);
       at(this.look[0], this.look[2], this.look[1]);
     }
+    // (between quarters his own lot can stand where they like round him, as long as it isn't in front of him)
+    const rest = v.mode === 3 && v.s.phase === PH.QEND;
     for (const p of v.P) {
       let want = 1;
-      if ((follow || close) && !this.camOverride && (close || (p.id !== ex.ctrl && p.id !== ex.passTo)) && p.id !== v.ball.owner && p.st !== PS.BOX && !(close && p.id === star)) {
+      if ((follow || close) && !this.camOverride && (close || (p.id !== ex.ctrl && p.id !== ex.passTo)) && (p.id !== v.ball.owner || rest) && p.st !== PS.BOX && !(close && p.id === star)) {
         const q = this.project(p.x, p.y, 3, this.prj);
         if (q[2] > 0) {
           const big = (q[2] * 6) / this.H; // body height as a share of the screen
@@ -4011,15 +4089,18 @@ export class Scene3 {
             // and in a clip nobody at all gets between him and the lens
             // (somebody right up against it fills the picture however faint he is)
             if (big > 1.15) want = 0;
+            // (nor on his way past it to join in)
+            if (v.mode === 3 && seen.length && q[2] > seen[0][1] * 1.2) want *= 1 - Math.max(0, Math.min(1, (big - 0.8) / 0.2));
             // (and there's nothing to see of anybody else while a goalie's looking for his mask)
-            if (v.on !== undefined && seen.length && q[2] > seen[0][1] * 1.04) want = 0;
-            if (this.shot && v.mode === 3 && seen.length && q[2] > seen[0][1] * 1.03 && Math.abs(q[0] - seen[0][0]) / q[2] < 2.6) want = 0;
+            if (rest && seen.length) want = q[2] > seen[0][1] * (p.team === (star < 6 ? 0 : 1) ? 1.4 : 1.04) || (q[2] > seen[0][1] * 1.05 && Math.abs(q[0] - seen[0][0]) / q[2] < 1.7) ? 0 : 1;
+            else if (v.on !== undefined && seen.length && q[2] > seen[0][1] * 1.04) want = 0;
+            if (this.shot && !rest && v.mode === 3 && seen.length && q[2] > seen[0][1] * 1.03 && Math.abs(q[0] - seen[0][0]) / q[2] < 2.6) want = 0;
           }
         }
       }
       // nothing can touch him: you can see it in him
       const q0 = v.replay ? null : v.s.P[p.id];
-      if (q0 && q0.gho > 0.08 && q0.st !== PS.DODGE && !p.gk) want = Math.min(want, 0.46 + 0.12 * Math.sin(v.t * 11 + p.id));
+      if (q0 && q0.gho > 0.08 && v.s.phase === PH.PLAY && q0.st !== PS.DODGE && !p.gk) want = Math.min(want, 0.46 + 0.12 * Math.sin(v.t * 11 + p.id));
       // BARRAGE: you're looking over his shoulder, and he's not to be in the way of what's coming at him
       if (this.front && p.id === ME) want = this.front.R.over || this.front.face ? 1 : 0.52;
       const a = cutTo ? want : (this.ghA[p.id] ??= 1);
