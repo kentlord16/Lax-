@@ -250,6 +250,11 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **Your man**: `crew.cap` is the one who's you. He's the captain on every card, keeps a career (`src/career.ts`) and has a card of his
   own (`ui/cardart.ts`). Everybody levels up by playing (`src/level.ts`).
 - **Gear bags** `src/bag.ts` (three sorts in `save.bags`: plain, elite, legend: `kindTier`), **Street Pass** `src/pass.ts`, **The Drop** `src/drop.ts`, **stickers** `src/trophies.ts` + `data/stickers.ts`.
+- **The months**: `src/season.ts` is all twelve (name, colours, what's in the air, what falls out of people, which ball, trail and hat). The
+  drawing's in `data/seasonart.ts` (the sign), `game/bits.ts` (small things: in the air, underfoot, off a shot) and `game/monthset.ts` (the
+  rope, the big pieces, banners, paint; `tools/blender/season.py` makes the pieces). `ui/month.ts` is the page you get once a month, and only
+  if you've got the pass. What's knocked loose is `game/loot.ts`: outside the sim, so solo games only, and it can't change who wins except by
+  a little GRIT. Look at another month with `?month=oct`, at none with `?month=0`. The TV pictures and films go by today's date too.
 - **Sharing**: a goal as a video (`ui/clips.ts`), the cup photo (`ui/photo.ts`), your card, a challenge link (`?ch=`: that exact game).
 - **Looking after them**: the save is copied to IndexedDB (`keep.ts`) and can be sent as text (`backup.ts`); reminders are planned in
   `nudge.ts` (one a day at most, never at night, only once they've said yes); the phone's five stars in `rate.ts`; `data/news.ts` is the

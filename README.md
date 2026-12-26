@@ -59,7 +59,10 @@ your bit at the other end, and watch your grade move with everything you do.
   player card of your own
 - **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
   dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
-- **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass**, **The Drop** every four hours,
+- **Every month has a name**: Deep Freeze, Heartbreakers, All Fools, Trick Shots, Lit Up... Lights or flags go up round the glass, something
+  big turns up in every corner, and presents (or candies, or ducks) fall out of people who get hit. Run over them before the other lot do
+- **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass** with a ball, a trail and a hat that are
+  only on it while the month lasts, **The Drop** every four hours,
   fifty-eight **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
 - **Your goals as videos**: pick one, pick how it's cut, send it
 

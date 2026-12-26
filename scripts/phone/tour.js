@@ -30,7 +30,7 @@
     await sleep(500);
     hold = true;
     say('shot', n);
-    await sleep(took++ ? 7000 : 25000);
+    await sleep(took++ ? 9000 : 25000);
     hold = false;
     await sleep(400);
   };
@@ -463,7 +463,8 @@
     }
     localStorage.setItem(
       KEY,
-      JSON.stringify({ seenIntro: true, made: true, news: 99, cash: 900, name: 'SAM', stats: { games: 12, wins: 8, losses: 4, goals: 40, hits: 80, streak: 2, best: 3 } }),
+      // (98: he's heard all the news there'll ever be, but nobody's told him what month it is)
+      JSON.stringify({ seenIntro: true, made: true, news: 98, cash: 900, name: 'SAM', stats: { games: 12, wins: 8, losses: 4, goals: 40, hits: 80, streak: 2, best: 3 } }),
     );
     sessionStorage.setItem('tour', '1');
     // (the save's written on the way out: this one has the last word)
@@ -476,8 +477,14 @@
     await until(() => $('.scr.title .tap'));
     await sleep(1500);
     $('.scr.title').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    await until(() => $('.tiles') || $('.over'));
+    await until(() => $('.tiles') || $('.over') || $('.monthx'));
     await sleep(2500);
+    if ($('.monthx')) {
+      await shot('month');
+      press('LET’S GO');
+      await until(() => $('.tiles') || $('.over'));
+      await sleep(2500);
+    }
     // (the daily card, and whatever else has landed)
     for (let i = 0; i < 4 && $('.over'); i++) {
       if (!i) await shot('daily');

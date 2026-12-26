@@ -3,6 +3,9 @@
 //   node scripts/store-shots.cjs [ids, e.g. 1,2,3 | all] [dir] [phone | pad | play]
 // phone: 2796 x 1290 (6.7 and 6.9 inch), pad: 2752 x 2064 (13 inch iPad), play: 1024 x 500 (Google Play's banner, one picture).
 // About a minute each. The order's the order they go up in: the first is the one people see in a search.
+//   node scripts/store-shots.cjs event [dir] [months, e.g. oct,dec | all]
+// a month's cards for both stores' events, with nothing written on them: <month>-card.jpg 1920 x 1080, -page.jpg 1080 x 1920,
+// -square.jpg 1080 x 1080.
 const fs = require('fs');
 const path = require('path');
 const { launch, stage, tick } = require('./rig.cjs');
@@ -24,6 +27,10 @@ const SHOTS = {
   10: { of: 'end', at: 0.95, say: 'LIFT *IT.*', cls: 'right still' },
 };
 const SIZE = { phone: { w: 932, h: 430, dpr: 3 }, pad: { w: 1376, h: 1032, dpr: 2 }, play: { w: 1024, h: 500, dpr: 1 } };
+/** The three a month's event wants, and how far into the scene they're taken. */
+const EVENT = { card: { w: 960, h: 540 }, page: { w: 540, h: 960 }, square: { w: 540, h: 540 } };
+const EVENT_AT = 1.12;
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const FPS = 30;
 
 /** Written out at exactly the size the shop asks for, or it's turned away: a tablet's page is blown up to fit, and can come out a dot short. */
@@ -44,6 +51,25 @@ async function write(b, png, w, h, out) {
   const ids = kind === 'play' ? ['play'] : which === 'all' ? Object.keys(SHOTS) : which.split(',');
   fs.mkdirSync(dir, { recursive: true });
   const b = await launch();
+  if (which === 'event') {
+    for (const mon of !process.argv[4] || process.argv[4] === 'all' ? MONTHS : process.argv[4].split(',')) {
+      // (set up on a page the size of a stamp, which is quick, and grown for each of the three)
+      const { p, ctx } = await stage(b, 'event', { w: 320, h: 180, dpr: 2, qs: `?month=${mon}` });
+      let i = 0;
+      for (const n = Math.round(EVENT_AT * FPS) - 3; i < n; i++) await tick(p, i, 1000 / FPS, true);
+      for (const [k, Z] of Object.entries(EVENT)) {
+        await p.setViewportSize({ width: Z.w, height: Z.h });
+        await p.evaluate(() => window.__frame());
+        for (const n = i + 2; i < n; i++) await tick(p, i, 1000 / FPS);
+        const out = path.join(dir, `${mon}-${k}.jpg`);
+        await write(b, await p.screenshot({ timeout: 90000 }), Z.w * 2, Z.h * 2, out);
+        console.log(out, fs.statSync(out).size);
+      }
+      await ctx.close();
+    }
+    await b.close();
+    return;
+  }
   for (const id of ids) {
     // (the banner is the end of the film: the cup, the crew and the name)
     const S = id === 'play' ? { of: 'end', at: 2.4 } : SHOTS[id];

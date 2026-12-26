@@ -85,6 +85,9 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 >
 > REAL WEATHER. Rain, snow, fog, wind and thunderstorms, changing every few hours, the same for everybody.
 >
+> A NEW LOOK EVERY MONTH. Lights go up, floors ice over, somebody leaves a giant duck in the corner. Hit people hard enough and
+> presents fall out of them. Every month has its own ball, its own trail and a hat you’ll be asked about, and you earn them by playing.
+>
 > TEN CREWS, ALL TALK. Every captain's got something to say, and he remembers how it went last time.
 >
 > And there's more: a weekly league with playoffs for a title belt, a knockout cup, clutch moments, a block party with new daft rules every
@@ -92,6 +95,32 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > four-letter code. Most of it plays with no signal at all.
 >
 > Paid for by ads. Nothing to buy, and nothing that sells you a win.
+
+## Events: one a month, already made
+
+Both stores put what's on in a game on a card of its own: in search, on the game's page, and on the front page if they like it. The game
+has a new one on the first of every month without anybody touching it (`src/season.ts`), so all that's needed is the card. On the App
+Store it's *In-App Events*: badge **New Season**, from the 1st to the last day (31 days is the most they allow), published up to 14 days
+before, link `concretelax://pass`. Google Play calls it *Promotional content*: the short line is the tagline, and it wants sending in
+at least 14 days ahead to be thought about for the front page.
+
+| Month | Name (30 max) | Short (50 max) | Long (120 max) |
+|---|---|---|---|
+| January | Deep Freeze | Ice on the ropes. Mittens all over the floor. | Every floor has iced over. Knock the mittens out of people, grab them, and earn the earflaps before the thaw. |
+| February | Heartbreakers | Flowers for nobody. Goals for everybody. | Hit them hard enough and candy hearts fall out. Scoop them up and earn a halo you haven’t deserved. |
+| March | Lucky Ones | Knock the luck right out of them. | Clovers underfoot, a pot of gold in every corner, and lucky coins for whoever gets to them first. |
+| April | All Fools | There’s a giant duck. Nobody will say why. | Bubbles in the air, googly eyes on the ball, and small ducks knocked loose with every big hit. |
+| May | In Bloom | Something’s growing through the concrete. | Petals on every floor and flowers falling out of the toughest people in the city. Go and pick some. |
+| June | School’s Out | That’s everybody’s homework, coming down. | Paper all over the floor, water balloons in everybody’s pockets, and a graduation cap to earn. |
+| July | Big Bang | Stand back. No, further than that. | Lights round the glass, rockets in every corner, and firecrackers knocked loose with every big hit. |
+| August | Dog Days | Too hot to run. Everybody’s running. | Ice pops all over the floor and a dropped cone for a hat. It’s the hottest month on the block. |
+| September | First Bell | Class is in. Bring a pencil and a stick. | Paper planes over every floor, apples falling out of people, and a pencil to wear if you earn it. |
+| October | Trick Shots | Half of these aren’t masks. | Bats in the air, a pumpkin in every corner, and candy that falls out when you hit somebody hard enough. |
+| November | All Gravy | There’s always seconds. There’s often thirds. | Leaves on every floor, drumsticks for whoever gets to them first, and a hat that’s still warm. |
+| December | Lit Up | Every light on the block, and most of next door’s. | A tree in every corner, presents knocked out of people, and antlers that light up if you earn them. |
+
+**The pictures**: `node scripts/store-shots.cjs event store/events oct` makes a month's two (1920 x 1080 for the card, 1080 x 1920 for the page
+behind it) and a square one for Google. No words on them: neither store wants any.
 
 ## Before submitting (needs a person)
 

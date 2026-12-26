@@ -278,6 +278,61 @@ const SCENES = {
   },
 
   // ---------------------------------------------------------------- only for the stills
+  // the month's own picture (open it with ?month=oct): your man in its hat with his stick in the air, the big thing beside him,
+  // and what falls out of people falling all round him
+  event: {
+    still: true,
+    beats: 3,
+    async setup(p, until) {
+      await home(p, until);
+      await p.evaluate(() => window.__skip(1500));
+      await p.evaluate(async () => {
+        const [{ MONTHS }, { shower }, ui] = await Promise.all(['/src/season.ts', '/src/game/bits.ts', '/src/ui/game.ts'].map((f) => import(f)));
+        const M = MONTHS.find((x) => x.id === new URLSearchParams(location.search).get('month')) || MONTHS[11];
+        // where, and what he does about it (whatever leaves that month's hat to be seen)
+        const [where, celly, when] = { jan: ['frost', 'mix', 1], feb: ['roof', 'shush', 1], mar: ['barn', 'mix', 1], apr: ['lot', 'axe', 0.8], may: ['lot', 'axe', 0.8], jun: ['docks', 'axe', 0.8], jul: ['roof', 'axe', 0.8], aug: ['docks', 'axe', 0.8], sep: ['lot', 'axe', 0.8], oct: ['docks', 'mix', 1], nov: ['barn', 'axe', 0.8], dec: ['lot', 'axe', 0.8] }[M.id];
+        const d = window.__dev;
+        const floor = d.ARENAS.find((x) => x.id === where);
+        const crew = d.save.crew;
+        const who = M.n % 5;
+        d.save.celly = celly;
+        crew.roster[who].look.top = M.hat;
+        ui.standOn(crew, who, 'home', where === 'docks' ? d.under(floor, 'clear') : floor, 0, { k: 'event' });
+        const m = window.__m;
+        for (let i = 0; i < 200 && !m.r.gl?.monthly; i++) window.__skip(50), await window.__wait(20);
+        window.__skip(900);
+        await window.__wait(300);
+        const gl = m.r.gl;
+        const h = m.s.P[who];
+        // (stood where he's stood: `r` to his left as you look at him, `f` towards you, `z` up)
+        const A = 0.3;
+        const at = (r, f) => [h.x + Math.cos(A) * f + Math.sin(A) * r, h.y + Math.sin(A) * f - Math.cos(A) * r];
+        const fix = (o, k, v) => Object.defineProperty(o, k, { configurable: true, get: () => v, set() {} });
+        window.__frame = () => {
+          const wide = innerWidth / innerHeight;
+          const tall = wide < 0.8;
+          const [hx, hy] = at(tall ? 4 : wide < 1.4 ? 5.6 : 7.4, tall ? -8 : -4.5);
+          const [ex, ey] = at(tall ? 0.6 : 1.4, tall ? 16 : wide < 1.4 ? 15.5 : 13.5);
+          const [cx, cy] = at(tall ? 1 : wide < 1.4 ? 2.2 : 3.4, 0);
+          fix(gl.monthly, 'home', { x: hx, y: hy, f: 0.12, k: 1 });
+          fix(gl, 'camOverride', { e: [ex, 2.7, ey], c: [cx, tall ? 4.6 : 6.2, cy] });
+          fix(gl, 'focus', [h.x, 5, h.y]);
+          fix(gl, 'lens', tall ? 1.1 : 0.9);
+          const [a, b] = at(tall ? 2.4 : 11.6, tall ? 4.4 : 1);
+          if (m.loot) Object.assign(m.loot.list[6], { x: a, y: b });
+        };
+        window.__frame();
+        const fall = [[-5.4, -1, 9.4], [3.4, -2, 11.6], [-2.6, 0, 12.4], [12.4, -6, 11], [-7.4, -3, 5], [-3.8, 3, 0], [11.6, 1, 0], [-6.8, -1, 0], [0.6, -7, 15], [15, -8, 6], [-10.5, -7, 11], [-5, 3.4, 4.6], [8.6, -9, 15.4], [-11.6, -4, 0]];
+        m.loot = { n: 0, step: () => [], sweep: () => 0, burst() {}, spill() {}, list: fall.map(([r, f, z], i) => ({ x: at(r, f)[0], y: at(r, f)[1], z, vx: 0, vy: 0, vz: 0, f: i * 2.4, w: 0, t: 1, who: -1, up: 0 })) };
+        for (const [t, r, f, n] of [[0.1, -5, -3, 40], [0.3, 9, -5, 40], [0.45, 2, -8, 40]]) window.__at(t, () => shower(m.fx, M, ...at(r, f), n));
+        m.s.lastScorer = who;
+        window.__at(1.12 - when, () => m.show());
+        document.getElementById('ui').style.visibility = 'hidden';
+        document.getElementById('rotate').style.display = 'none';
+        document.getElementById('game').style.visibility = 'hidden';
+      });
+    },
+  },
   // it's on its way, he's wound up for it, and the ring's just gone green
   snap: {
     still: true,

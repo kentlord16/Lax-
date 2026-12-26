@@ -16104,3 +16104,16 @@ button.plate:active {
 .pgot .btn { flex: none; margin-left: auto; }
 .pgot .btn.done { background: transparent; border-left-color: var(--g); color: var(--g); box-shadow: none; pointer-events: none; }
 .pgot b { line-height: 1.15; }
+.passx .season { padding: 6px 4px 6px 8px; margin: -6px 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.passx .season u { text-decoration: none; font: 400 13px/1 var(--head); color: var(--m1); }
+.passx .season:active { opacity: .7; }
+.mnyear { position: absolute; right: calc(20px + var(--sar)); bottom: calc(16px + var(--sab)); display: flex; flex-direction: column; align-items: flex-end; gap: 7px; padding: 8px 10px 8px 12px; background: rgba(12, 13, 17, .72); animation: mnin .4s 1.3s both; pointer-events: none; }
+.mnyear small { font: 400 11.5px/1 var(--head); letter-spacing: 1.3px; color: #b4b8c3; }
+.mnyear small b { color: var(--y); }
+.mnyear div { display: flex; gap: 4px; }
+.mnq { position: relative; width: 20px; height: 20px; color: #757a87; opacity: .5; }
+.mnq.on, .mnq.now { opacity: 1; }
+.mnq.on { color: var(--m1); }
+.mnq.now::after { content: ''; position: absolute; left: 1px; right: 1px; bottom: -5px; height: 2px; background: var(--y); }
+@media (max-width: 740px) { .mnyear { padding: 7px 8px 8px 10px; } .mnq { width: 16px; height: 16px; } .mnyear div { gap: 3px; } }
+@media (min-width: 1000px) and (min-height: 600px) { .mnq { width: 30px; height: 30px; } .mnyear small { font-size: 15px; } .mnyear div { gap: 7px; } }

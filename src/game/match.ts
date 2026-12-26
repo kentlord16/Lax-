@@ -2,7 +2,7 @@
 // guest), and turning sim events into sound, effects and banners.
 import { goalCall } from '../career';
 import { GearKind, HEADS, TRAILS, ballById, blastById, headById, trailById } from '../data/gear';
-import { TOP, putOn } from '../data/looks';
+import { TOP, TOPS, putOn } from '../data/looks';
 import { MASKS } from '../data/masks';
 import { shortName } from '../data/teams';
 import { leapOk, leapProb, leapU } from '../sim/air';
@@ -991,6 +991,7 @@ export class Match {
   /** The camera right up at his face (the mirror), or back where it was. */
   private nearTo = 0;
   private nearK = 0;
+  private upK = -1;
   mirror(on: boolean, quick = false) {
     this.nearTo = on ? 1 : 0;
     if (quick) this.nearK = this.nearTo;
@@ -1074,6 +1075,11 @@ export class Match {
     // (dressing him up: he stands a little lower, clear of the title)
     // (stood further back, there's something along the bottom to keep his feet out of)
     const c: V3 = [p.x + sx * off, sky ? 5.5 : back ? 2.9 : this.o.hero!.solo || q ? 4.8 : 4.2, p.y - cx * off];
+    // (a big man in a tall hat: look up a little)
+    const lk = this.o.teams[0].roster[id]?.look;
+    const up = Math.max(0, 1.2 * (lk?.build ?? 1) * (6.1 + (id === 5 ? 0 : TOPS[lk?.top ?? 0]?.high ?? 0)) - 8.5) * 0.8;
+    this.upK = this.upK < 0 ? up : this.upK + (up - this.upK) * Math.min(1, dt * 5);
+    c[1] += this.upK;
     if (gl.float) {
       gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
       gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;

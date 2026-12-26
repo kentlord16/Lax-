@@ -81,6 +81,9 @@ function clock() {
 /** The game with nobody's thumbs on it: what the scenes are written with. */
 async function rig(css) {
   const { audio } = await import('/src/game/audio.ts');
+  // (time that goes by without pictures looks like a broken card to the game, and it'd settle for a plainer look)
+  const { GL3 } = await import('/src/game/gl3.ts');
+  GL3.prototype.check = () => {};
   window.__cues = [];
   window.__loud = [];
   audio.play = (n, o = {}) => window.__cues.push({ t: window.__now(), n, vol: o.vol, rate: o.rate });
@@ -225,7 +228,7 @@ async function rig(css) {
   await Promise.all(fonts.map((f) => document.fonts.load(f)));
 }
 
-/** A page with that scene set up and waiting. `o`: w, h, dpr, gfx ('0' | '1' | '2'). */
+/** A page with that scene set up and waiting. `o`: w, h, dpr, gfx ('0' | '1' | '2'), qs (what goes after the address: `?month=oct`). */
 async function stage(b, name, o) {
   const S = SCENES[name];
   const ctx = await b.newContext({ viewport: { width: o.w, height: o.h }, hasTouch: !!S.touch, isMobile: !!S.touch, deviceScaleFactor: o.dpr });
@@ -245,7 +248,7 @@ async function stage(b, name, o) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log(name, 'ERR', e.message, (e.stack || '').split('\n')[1]));
   p.on('console', (m) => m.type() === 'error' && !/8787/.test(m.text()) && console.log(name, 'CON', m.text().slice(0, 200)));
-  await p.goto(URL0);
+  await p.goto(URL0 + (o.qs || ''));
   // (the page's own clock's stopped: the asking has to be done from out here)
   const until = async (f, arg, n = 300) => {
     for (let i = 0; i < n; i++) {

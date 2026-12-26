@@ -12,6 +12,7 @@ import { btn, h, mount, scr, topBar } from './dom';
 import { soloStage } from './game';
 import { bagIcon, gearPic } from './gearpic';
 import { lockerBtn } from './locker';
+import { monthCard } from './month';
 
 /** The thing itself, if it's something to wear. */
 const gear = (r: Reward): Gear | undefined => (r.k === 'cash' || r.k === 'celly' ? undefined : gearOf(r.k, r.id));
@@ -234,7 +235,7 @@ export function passScreen(back: () => void) {
   mount(
     scr(
       'live passx',
-      topBar('STREET PASS', back, h('div', { class: 'grow' }), h('div', { class: 'season', style: `--m1:${M.c1}` }, monthSign(M), h('b', null, M.name), h('small', null, `${M.cal} · ${daysLeft()} DAY${daysLeft() > 1 ? 'S' : ''} LEFT`))),
+      topBar('STREET PASS', back, h('div', { class: 'grow' }), h('button', { class: 'season', style: `--m1:${M.c1}`, 'aria-label': `About ${M.name}`, onclick: () => (audio.play('click'), monthCard(() => passScreen(back), true)) }, monthSign(M), h('b', null, M.name), h('small', null, `${M.cal} · ${daysLeft()} DAY${daysLeft() > 1 ? 'S' : ''} LEFT`), h('u', null, '▸'))),
       h('button', { class: 'cwtap', 'aria-label': 'Show off', onclick: () => tryIt(all[at]) }),
       left,
       card,
