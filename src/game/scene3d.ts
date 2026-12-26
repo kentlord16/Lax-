@@ -3,7 +3,7 @@ import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../data/looks';
 import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, SNAP, TeamDef } from '../sim/types';
-import { mobSpot, pileBack } from '../sim/util';
+import { mobSpot, pileBack, tooFarBack } from '../sim/util';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, at as floorAt, buildFloor } from './arenas';
 import { View, damp } from './cine';
@@ -1568,6 +1568,8 @@ export class Scene3 {
   /** Title / menu backdrop: the face-off camera drifts. */
   demo = false;
   private drift = 0;
+  /** How long each crew's been alight. */
+  private lit = [0, 0];
   camOverride: { e: V3; c: V3 } | null = null;
   /** BARRAGE: what's going on in front of the net. */
   front: NetFront | null = null;
@@ -3199,7 +3201,7 @@ export class Scene3 {
         cl.p[i] = Math.max(-0.24, Math.min(0.24, cl.p[i] + cl.v[i] * e));
       }
       const rage = !!s.rage?.[p.team];
-      const heat: RGBA = rage ? [2.6, 0.32, 0.22, 0.75 + 0.25 * Math.sin(v.t * 14 + p.id)] : grit ? [2.2, 0.8, 0.16, 0.7 + 0.2 * Math.sin(v.t * 10 + p.id)] : hot ? [1.7, 0.75, 0.2, 0.5] : [0, 0, 0, 0];
+      const heat: RGBA = rage ? [2.5, 0.42, 0.06, 0.9 + 0.1 * Math.sin(v.t * 14 + p.id)] : grit ? [2.3, 0.85, 0.1, 0.66 + 0.1 * Math.sin(v.t * 10 + p.id)] : hot ? [1.8, 0.85, 0.16, 0.5] : [0, 0, 0, 0];
       const pop = has && this.popT > 0 ? 0.15 * Math.sin((1 - this.popT / 0.3) * Math.PI) : 0;
       const bare = p.mk !== undefined;
       this.bones(cr3, p.id, p.gk, J, Wd, S, O, heft, headSize(bare ? { ...def.look, top: TOP.BARE } : def.look, p.gk && !bare) * (1 + pop));
@@ -4059,6 +4061,9 @@ export class Scene3 {
     const follow = v.mode === 0 || v.mode === 1 || v.mode === 4 || v.mode === 5;
     const close = v.mode === 2 || v.mode === 3;
     const star = v.on ?? v.s.lastScorer;
+    // somebody's gone off: the whole night heats up with them
+    const fired = v.s.cfg?.house?.rage ? 0 : Math.max(0, ...[0, 1].map((t) => (v.s.gritT?.[t] > 0 ? (v.s.rage?.[t] ? 1 : 0.35) : 0)));
+    gl.hot += (fired - gl.hot) * Math.min(1, dt * 7);
     this.men = v.P;
     // (a cut: whoever's in the way of this one was never there)
     const cutTo = close && Math.hypot(this.eye[0] - this.eyeWas[0], this.eye[1] - this.eyeWas[1], this.eye[2] - this.eyeWas[2]) > 7;
@@ -4239,8 +4244,8 @@ export class Scene3 {
       if (v.s.gritT[p.team] > 0 && calm < 0.98) {
         const rg = !!v.s.rage?.[p.team];
         const pu = 0.5 + 0.5 * Math.sin(v.t * (rg ? 14 : 10) + p.id);
-        this.ring(r, p.x, p.y, 2.0, 3.2 + pu * 0.6, rgba(rg ? '#ff1e3c' : '#ff7a1a', 0.35 + pu * 0.25));
-        if (rg) this.ring(r, p.x, p.y, 3.6 + pu * 0.8, 4.0 + pu * 0.9, rgba('#ffe14a', 0.25 + pu * 0.3));
+        this.pool(r, p.x, p.y, (rg ? 6 : 4.4) + pu * 0.7, rgba(rg ? '#ff3a10' : '#ff8a1a', (rg ? 0.42 : 0.26) + pu * 0.1));
+        this.ring(r, p.x, p.y, 2.0, rg ? 2.5 : 2.35, rgba(rg ? '#ff2410' : '#ff8a1a', 0.7 + pu * 0.25));
       }
       const mods = v.replay || calm > 0.97 ? null : v.s.cfg?.mods;
       if (mods && !p.gk) {
@@ -4276,7 +4281,7 @@ export class Scene3 {
     }
     if (ex.passTo >= 0 && v.P[ex.passTo]) {
       const p = v.P[ex.passTo];
-      this.ring(r, p.x, p.y, 2.3, 2.8, rgba('#3cf0ff', 0.9));
+      this.ring(r, p.x, p.y, 2.3, 2.8, rgba(tooFarBack(v.s, p) ? '#ff5a48' : '#3cf0ff', 0.9));
     }
     if ((ex.snap ?? -1) >= 0 && (ex.snapOn ?? -1) >= 0) {
       // a pass on the way (or one of theirs winding up): a ring closes on him, and the moment to hit it is when it gets there
@@ -4650,6 +4655,28 @@ export class Scene3 {
         for (let i = 0; i < 9; i++) {
           const e = (t * 0.2 + i / 9 + k * 0.17) % 1;
           M.puff(G(bx + Math.sin(t * 0.6 + i * 2 + k) * e * 3, by + e * e * 2, 0.6 + e * 15), 1.2 + e * 4.6, [0.75, 0.8, 0.78], Math.sin(Math.PI * Math.min(1, e * 1.15)) * 0.3, (i * 0.23 + k * 0.41) % 1, i + e * 1.4);
+        }
+      }
+
+    // a crew on a RAMPAGE is alight: it stands up behind each of them and streams off him as he runs. On GRIT it's at his heels
+    for (const k of [0, 1]) this.lit[k] = v.s.gritT?.[k] > 0 ? this.lit[k] + dt : 0;
+    if (!v.s.cfg?.house?.rage)
+      for (const p of v.P) {
+        if (!(v.s.gritT?.[p.team] > 0) || p.st === PS.BOX) continue;
+        const rg = !!v.s.rage?.[p.team];
+        const ex = p.x - this.eye[0];
+        const ey = p.y - this.eye[2];
+        const l = Math.hypot(ex, ey) || 1;
+        // (it doesn't hide the legs of a man running away from you: what's streaming back at the lens is thinner)
+        const a = (this.ghA[p.id] ?? 1) * (rg ? 0.75 : 0.6) * (1 - 0.45 * Math.max(0, Math.min(1, (p.vx * ex + p.vy * ey) / l / 18)));
+        const up = (p.st === PS.LEAP ? leapZ(p) : 0) - 0.3;
+        // (it goes up with a whoosh)
+        const go = v.replay ? 0 : Math.exp(-this.lit[p.team] * 4.5) * Math.min(1, this.lit[p.team] * 12);
+        const h = (rg ? 8.6 : 3.4) * (p.st === PS.DOWN ? 0.45 : 1) * (1 + (rg ? 1.3 : 1.6) * go);
+        for (let i = 0; i < (rg ? 3 : 1); i++) {
+          const o = rg ? (i - 1) * 1.05 : 0;
+          const s = i === 1 || !rg ? 1 : 0.72;
+          M.flame(G(p.x + (ex / l) * 0.8 - (ey / l) * o, p.y + (ey / l) * 0.8 + (ex / l) * o, up), h * s, (rg ? 1.7 : 1.5) * s, t * 1.9 + i * 1.7 + p.id, (p.id * 0.37 + i * 0.29) % 1, 1, a, [-p.vx * 0.15 * s, -p.vy * 0.15 * s]);
         }
       }
 

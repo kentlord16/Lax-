@@ -124,7 +124,7 @@ lefty, in Settings.
 
 Box lacrosse as played in the pro indoor game, trimmed for short arcade quarters:
 30-second shot clock (reset when a shot hits the goalie or pipe), 8 seconds to clear centre,
-over-and-back, a goalie-only crease, face-offs to start quarters and after goals, minor penalties
+over-and-back (once it's been well over halfway), a goalie-only crease, face-offs to start quarters and after goals, minor penalties
 served in the box with power plays (released on a goal), sudden-death overtime.
 **Street rules** turns penalties and over-and-back off.
 

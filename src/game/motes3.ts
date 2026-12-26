@@ -146,7 +146,7 @@ void main(){
     float w = abs(q.y + lick);
     float f = (1.0 - pow(u, 1.6)) * 1.15 - w * (0.95 + u * 1.5) + (n - 0.5) * (0.7 + 2.0 * u);
     float h = clamp(f * 1.15, 0.0, 1.0);
-    a *= smoothstep(0.02, 0.3, f) * (1.0 - smoothstep(0.86, 1.0, w)) * smoothstep(0.0, 0.1, u - q.y * q.y * 0.07);
+    a *= smoothstep(0.02, 0.3, f) * (1.0 - smoothstep(0.86, 1.0, w)) * (1.0 - smoothstep(0.6, 0.98, abs(q.y))) * smoothstep(0.0, 0.13, u - q.y * q.y * 0.17);
     vec3 o = mix(vec3(0.3, 0.02, 0.0), vec3(1.7, 0.34, 0.015), smoothstep(0.0, 0.42, h));
     c = mix(o, vec3(3.0, 1.75, 0.42), smoothstep(0.42, 1.0, h)) * vC.g;
     add = 0.45;

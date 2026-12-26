@@ -10,7 +10,8 @@ import { LEAP_MAX, leapU, leapZ } from '../sim/air';
 import { heart } from '../sim/heart';
 import { RATTLED, ppState } from '../sim/sim';
 import { perfectWin } from '../sim/traits';
-import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef, styLinks } from '../sim/types';
+import { AIM_REACH, BM, CORNER, CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, aimHeight, GOAL_X, GRIT_TIME, HL, HW, PH, PS, RAGE_AT, RAGE_TIME, S, TeamDef, dirOf, styLinks } from '../sim/types';
+import { tooFarBack } from '../sim/util';
 import { Arena, LIGHT_MARGIN, buildChain, buildFloor, buildGrain, buildLights } from './arenas';
 import { CALM, Fx } from './fx';
 import { PERK_ART, RAR_COL } from '../data/perkart';
@@ -1393,7 +1394,10 @@ export class Renderer {
       g.lineTo(mx + w, my - w * 1.2);
       g.lineTo(mx, my);
       g.closePath();
-      g.fillStyle = '#3cf0ff';
+      // (it can't go back over halfway: said before it's thrown, not by the whistle)
+      const no = tooFarBack(s, m);
+      if (no) this.passNameT = Math.max(this.passNameT, 0.3);
+      g.fillStyle = no ? '#ff5a48' : '#3cf0ff';
       g.strokeStyle = 'rgba(0,0,0,0.8)';
       g.lineWidth = 2.5;
       g.stroke();
@@ -1401,7 +1405,7 @@ export class Renderer {
       const na = Math.max(0, Math.min(1, this.passNameT / 0.3));
       if (this.gl && na > 0) {
         const d2 = this.teams[m.team].roster[m.id % 6];
-        const t = `PASS  ${shortName(d2.name).toUpperCase()}`;
+        const t = no ? 'OVER AND BACK' : `PASS  ${shortName(d2.name).toUpperCase()}`;
         g.save();
         g.globalAlpha *= na;
         g.font = `${Math.round(10 * this.ui)}px ${FONT}`;
@@ -1410,7 +1414,7 @@ export class Renderer {
         const tw = g.measureText(t).width + 10 * this.ui;
         g.fillStyle = 'rgba(12,13,16,0.8)';
         g.fillRect(mx - tw / 2, my - w * 1.2 - 16 * this.ui, tw, 14 * this.ui);
-        g.fillStyle = '#3cf0ff';
+        g.fillStyle = no ? '#ff8a7a' : '#3cf0ff';
         g.fillText(t, mx, my - w * 1.2 - 3 * this.ui);
         g.restore();
       }
@@ -1691,9 +1695,10 @@ export class Renderer {
     if (anyGrit) {
       const t = s.gritT[0] > 0 ? 0 : 1;
       const rg = !!s.rage?.[t];
-      const gr = g.createRadialGradient(W / 2, H / 2, H * (rg ? 0.22 : 0.3), W / 2, H / 2, W * 0.7);
-      gr.addColorStop(0, rg ? 'rgba(255,20,50,0)' : 'rgba(255,90,20,0)');
-      gr.addColorStop(1, rg ? `rgba(230,${t === v.me ? 20 : 0},${t === v.me ? 40 : 20},${0.36 + Math.sin(v.t * 14) * 0.08})` : `rgba(255,${t === v.me ? 110 : 40},20,${0.28 + Math.sin(v.t * 10) * 0.06})`);
+      // (only round the edge of it: in the middle everybody's still in their own colours)
+      const gr = g.createRadialGradient(W / 2, H / 2, H * (flat ? (rg ? 0.22 : 0.3) : 0.55), W / 2, H / 2, W * (flat ? 0.7 : 0.62));
+      gr.addColorStop(0, rg ? 'rgba(200,10,10,0)' : 'rgba(220,80,10,0)');
+      gr.addColorStop(1, rg ? `rgba(200,${t === v.me ? 24 : 0},${t === v.me ? 12 : 20},${0.5 + Math.sin(v.t * 14) * 0.1})` : `rgba(230,${t === v.me ? 100 : 40},10,${0.34 + Math.sin(v.t * 10) * 0.07})`);
       g.fillStyle = gr;
       g.fillRect(0, 0, W, H);
     }
@@ -2006,7 +2011,8 @@ export class Renderer {
       const px = s.poss === 0 ? W / 2 - scW / 2 - 7 * ui : W / 2 + scW / 2 + 3 * ui;
       g.fillRect(px, y0 + h + 6 * ui, 4 * ui, 11 * ui);
     }
-    if (!s.crossed && s.poss >= 0 && s.phase === PH.PLAY && s.eight < 5) {
+    const clear = !s.crossed && s.poss >= 0 && s.phase === PH.PLAY && s.eight < 5 && dirOf(s.poss) * s.ball.x < 0;
+    if (clear) {
       under(`CLEAR IT! ${Math.ceil(s.eight)}`, '#ff5a48');
     } else if (s.gold) {
       under('GOLD BALL · COUNTS 2', Math.sin(v.t * 5) > -0.3 ? '#ffd23f' : '#b8901a');
@@ -2016,7 +2022,7 @@ export class Renderer {
       g.font = `${Math.round(10.5 * ui)}px ${FONT}`;
       const txt = '★ ' + v.goal.toUpperCase();
       const tw = g.measureText(txt).width + 16 * ui;
-      const gy = y0 + h + (s.gold || (!s.crossed && s.poss >= 0 && s.eight < 5) ? 44 : 30) * ui;
+      const gy = y0 + h + (s.gold || clear ? 44 : 30) * ui;
       g.fillStyle = 'rgba(12,13,16,0.82)';
       g.fillRect(W / 2 - tw / 2, gy - 8 * ui, tw, 16 * ui);
       g.fillStyle = '#ffd23f';
@@ -3159,7 +3165,7 @@ export class Renderer {
     const g = this.ctx;
     const n = 14;
     const off = (v.t * 2) % 1;
-    g.fillStyle = 'rgba(60,240,255,0.75)';
+    g.fillStyle = tooFarBack(v.s, m) ? 'rgba(255,90,72,0.8)' : 'rgba(60,240,255,0.75)';
     for (let i = 1; i < n; i++) {
       const f = (i + off) / n;
       if (f > 0.92) continue;

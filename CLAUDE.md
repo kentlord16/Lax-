@@ -79,7 +79,9 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | Pump fake | `pumpFake` in `src/sim/sim.ts`: human tap under 0.14 charge; goalie lurches 1.7 ft toward aim side and staggers; reuses `cdCheck` as cooldown |
 | Camera look-ahead | `lead` in `Match` camera block (±9 ft x, ±5 ft y, eased) |
 | Pass target / switching | `s.ptg` sticky target (+0.45/0.6 hysteresis in `passTarget`); `switchCtrl` picks by stick direction when held past 0.55 |
-| Defensive assist | `s.idle`: human defender's stick idle 0.7 s → AI mark movement at 60% |
+| Defensive assist | `s.idle`: human defender's stick idle 0.7 s → AI mark movement at 60% (a loose ball: he goes for it) |
+| A ball nobody's got | `chase` in `sim.ts`: every fifth of a second you're handed over to whoever's best placed for it, if that's by 14 ft or more (`hop`). Never with `cfg.autoSwitch` off or in JUST YOU. The camera hangs back for whoever's running it down (`Match.lag`) |
+| Over and back | `OVER` in `types.ts`: how far past halfway it has to have been before it can't go back (12 ft, so a draw can be won and passed back). `tooFarBack` is a pass the whistle would go for: the aim keeps off it, and its line, ring and tag are red |
 | Lane swing | pick-offs in `ballTick`: a defender mid-CHECK reaches 3.7 ft (vs 2.9) and gets +0.18 |
 | Shielding | `resolveCheck`: checker in front of carrier +0.05, behind −0.08 (not while winding up) |
 | Input buffers | `humanIntent`: `bufA` 0.25 s for a pass pressed while dodging/staggered, `bufC` 0.2 s for dodge |
@@ -151,6 +153,9 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **RAMPAGE**: the GRIT meter runs to `RAGE_AT` (2) if unspent (`addGrit`, slower past one bar). Going off
   at two sets `s.rage[t]` for `RAGE_TIME`: bigger shot, hit and stick-check edges than GRIT, and a goal on it
   empties their meter (goal event `s` gets ` rage`). CPU at lvl 2+ saves up unless it's late (`aiIntent`).
+  What you see: tongues of fire behind each of them (`M.flame` in `Scene3.air`), licks of it up the edges of the men (`heat` in
+  `crew3.ts`: mixed in, never added, or blue shirts go pink), the picture warmer and harder (`GL3.hot`), and a glow round the edges
+  of the glass (`Renderer.post`). GRIT gets a little of each.
 - **Wall spin**: `startDodge` with the ball within 4.2 ft of the boards and moving rolls off them along the
   wall (`boardNormal` in util), staggers whoever is pinning him, adds grit. Event `dodge` with `s: 'wall'`.
 - **Traits**: `traitLive(s, p)` (traits.ts) says when a signature trait is doing something; scene3d draws
@@ -374,7 +379,10 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
 - Camera modes (from `Match.render`, numbers in `Scene3.follow`): 0 attack, 1 defend, 2 replay (`cine.ts`), 3 goal (swings round the
   scorer until the replay at +2.4 s; each replay camera has a few seats, `NETS` and `LOWS`, and takes the first with a clear view), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire, 8 Barrage (from behind your own cage) and Six Down (from out front). `scene.camOverride` puts the
   lens where you like.
-- Screen discipline: big banners (`banners`) are compact slanted plates and hide the small pop-ups while up; controls fade to 30%
+- Tips along the bottom: `TIP_ON` in `match.ts` says which only mean something while you (or they) have the ball; they go when it does.
+  `WHY` is what a whistle was for, said in the first few games.
+- Screen discipline: big banners (`banners`) are compact slanted plates and hide the small pop-ups while up (the front of
+  `fx.banners` is the one that's up and counting; one that's waited more than 1.2 s behind it is never shown); controls fade to 30%
   while play is dead, the HUD and minimap hide during replays, the player name hides outside open play and while charging, and
   buttons with an empty label are not drawn (taps still count). Small print over the crowd goes on a plate.
 

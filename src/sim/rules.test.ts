@@ -219,6 +219,23 @@ describe('box lacrosse rules', () => {
     }
   });
 
+  it('lets it go back over halfway till it has been properly over', () => {
+    for (const [far, called] of [[6, false], [20, true]] as const) {
+      const s = fresh();
+      toPlay(s);
+      const t = s.poss;
+      const d = t === 0 ? 1 : -1;
+      const c = s.P[s.ball.owner];
+      s.crossed = false;
+      for (const x of [far, -9]) {
+        c.x = x * d;
+        c.vx = 0;
+        const seen = runUntil(s, (k) => k.some((e) => e.startsWith('whistle')), 2);
+        expect(seen.includes('whistle:OVER AND BACK')).toBe(x < 0 && called);
+      }
+    }
+  });
+
   it('sends a penalised player to the box and lets him out', () => {
     const s = fresh();
     toPlay(s);

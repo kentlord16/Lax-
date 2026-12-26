@@ -41,6 +41,8 @@ export interface Banner {
   big: boolean;
   /** Along the bottom, out of the way of what's going on. */
   low?: boolean;
+  /** How long it's been behind another one. */
+  wait: number;
 }
 
 export interface Ghost {
@@ -267,10 +269,13 @@ export class Fx {
       p.z += dt * 2.2;
       if (p.life <= 0) this.pops.splice(i, 1);
     }
-    for (let i = this.banners.length - 1; i >= 0; i--) {
-      this.banners[i].life -= dt;
-      if (this.banners[i].life <= 0) this.banners.splice(i, 1);
-      else break; // one at a time
+    // one at a time, in the order they came; and by the time there's room for it, one that's been kept waiting is old news
+    if (this.banners.length) {
+      for (let i = 1; i < this.banners.length; i++) this.banners[i].wait += dt;
+      if ((this.banners[0].life -= dt) <= 0) {
+        this.banners.shift();
+        while (this.banners.length && this.banners[0].wait > 1.2) this.banners.shift();
+      }
     }
     for (let i = this.ghosts.length - 1; i >= 0; i--) {
       this.ghosts[i].life -= dt;
@@ -421,7 +426,7 @@ export class Fx {
 
   banner(text: string, sub: string, color: string, color2: string, big = false, life = 2.2, low = false) {
     if (big) this.banners.length = 0;
-    this.banners.push({ text, sub, color, color2, life, max: life, big, low });
+    this.banners.push({ text, sub, color, color2, life, max: life, big, low, wait: 0 });
     if (this.banners.length > 3) this.banners.splice(1, 1);
   }
 

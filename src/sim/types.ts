@@ -26,6 +26,9 @@ export const DT = 1 / 60;
 export const PR = 1.35; // runner body radius
 export const SHOT_CLOCK = 30;
 export const EIGHT = 8;
+/** How far over halfway it has to have been before it can't go back (a draw's won right on the line: a step over and a pass
+ *  back to start again is nobody's idea of a turnover). */
+export const OVER = 12;
 export const PEN_MINOR = 30; // seconds of real play (scaled, like the game clock)
 
 export const PS = {

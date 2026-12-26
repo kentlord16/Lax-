@@ -208,6 +208,10 @@ interface Replay {
 
 /** What makes a goal count for more than one, as the scoreboard puts it. */
 const WORTH: [string, string][] = [['deep', 'FROM DOWNTOWN'], ['gold', 'GOLD BALL'], ['blood', 'FIRST BLOOD'], ['dish', 'GIVE AND GO'], ['late', 'OVERTIME PAY'], ['b2b', 'BACK TO BACK']];
+/** What the whistle was for, in the first few games. */
+const WHY: Record<string, string> = { 'OVER AND BACK': "ONCE YOU'VE GOT IT OVER HALFWAY IT CAN'T GO BACK", '8 SECONDS': 'EIGHT SECONDS TO GET IT OVER HALFWAY', 'SHOT CLOCK': 'THIRTY SECONDS TO GET A SHOT AWAY' };
+/** Which tips only mean something while your lot have it (1), or while the others do (2). */
+const TIP_ON: Record<string, number> = { shoot: 1, aim: 1, screen: 1, pass: 1, tap: 1, style: 1, qs: 1, snap: 1, dive: 1, fake: 1, dodge: 1, cut: 1, spot: 1, setone: 1, mine: 2, stay: 2, help: 2, block: 2, check: 2, switch: 2, lift: 2 };
 const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 const HIT_WORDS = ['LEVELED!', 'CRUNCH!', 'FLATTENED!', 'WRECKED!', 'TRUCKED!', 'LIGHTS OUT!'];
 const SAVE_WORDS = ['DENIED!', 'ROBBED!', 'NOT TODAY!', 'STONED!'];
@@ -313,6 +317,11 @@ export class Match {
   private result: MatchResult | null = null;
   private hint = '';
   private hintT = 0;
+  private hintK = '';
+  private hintOff = 0;
+  /** How far the picture's hanging back from a ball that's got away from everybody. */
+  private lag = 0;
+  private after = -1;
   private hintSeen = new Set<string>();
   private lastSnap = 0;
   private lastRaw: Input = noInput();
@@ -2203,6 +2212,7 @@ export class Match {
     if (!this.o.loot!.tell) return;
     // the first one there's ever been, this month
     this.o.loot!.tell = false;
+    this.hintK = 'loot';
     this.hint = `${M.loot[1]} FALL OUT OF PEOPLE. RUN OVER THEM BEFORE THEY DO`;
     this.hintT = 5.5;
   }
@@ -2317,7 +2327,16 @@ export class Match {
       this.o.audio.setHype(fx.hype);
       if (this.r.gl) this.o.audio.blow(this.r.gl.wind[2]);
     }
-    // hints
+    // hints. One that's about them having it is no use once you do (or the other way about): off it goes, to come round
+    // again if it was hardly up
+    if (this.hint && TIP_ON[this.hintK]) {
+      const bt = ballTeam(s);
+      this.hintOff = bt >= 0 && bt !== TIP_ON[this.hintK] - 1 ? this.hintOff + dt : 0;
+      if (this.hintOff > 0.6) {
+        if (this.hintT > 2.9) this.hintSeen.delete(this.hintK);
+        this.hintT = this.hintOff = 0;
+      }
+    }
     if ((this.o.hints || this.o.oneTips) && this.me >= 0) {
       this.hintT -= dt;
       if (this.hintT <= 0) {
@@ -2329,6 +2348,7 @@ export class Match {
           if (this.hint || this.hintSeen.has(k)) return;
           this.hintSeen.add(k);
           this.hint = txt;
+          this.hintK = k;
           this.hintT = 4.5;
         };
         const you = this.o.oneTips ? s.P[lone(s, 0)] : undefined;
@@ -2394,7 +2414,7 @@ export class Match {
     for (const p of P) {
       if (p.gk || p.st === PS.BOX || p.id === s.ball.owner) continue;
       const d = Math.hypot(p.x - ball.x, p.y - ball.y);
-      const mine = this.me >= 0 && p.id === s.ctrl[0] && d < reach;
+      const mine = (this.me >= 0 && p.id === s.ctrl[0] && d < reach) || (p.id === this.after && d < 90);
       // (one of yours down in the corner where the buttons are: round far enough to have him out from under them, if there's room)
       const m = p.team === 0 && this.me >= 0 && d < 58 ? this.clearOf(p) : 0;
       if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -5 && d < 58)) {
@@ -2523,6 +2543,20 @@ export class Match {
             ty += (c.y - ty) * w;
           }
         }
+        // it's got away from everybody: hang back far enough to have whoever's after it in the picture as well
+        this.after = -1;
+        if (s.phase === PH.PLAY && s.ball.mode === BM.LOOSE) {
+          let d = 1e9;
+          for (const p of P) {
+            if (p.gk || p.st === PS.BOX) continue;
+            const q = Math.hypot(p.x - ball.x, p.y - ball.y) - (this.me >= 0 && p.id === s.ctrl[0] ? 18 : 0);
+            if (q < d) (d = q), (this.after = p.id);
+          }
+        }
+        const a = this.after >= 0 ? P[this.after] : null;
+        const lag = a ? Math.max(0, Math.min(42, ball.x - a.x - 22)) : 0;
+        this.lag += (lag - this.lag) * Math.min(1, dt * (lag > this.lag ? 4.5 : 2.2));
+        tx -= this.lag;
       }
       ty *= 0.92;
     }
@@ -2599,7 +2633,7 @@ export class Match {
       r.gl.cine = l ? this.cine.go('mask', { x: l[0], y: l[1], z: l[2] }, { x: P[11].x, y: P[11].y, face: mo!.fly!.face }, dirOf(0), mo!.fly!.sd, false, this.t, dt) : q ? this.cine.go(q.cam, up ? { x: up[0], y: up[1], z: up[2], up: true } : ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate, low: landing(m) } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt, q.st) : null;
     }
     if (r.gl && still && r.gl.keep) r.gl.keep.pts = null;
-    else if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade ? 1.25 : 1, clr: this.me >= 0 ? this.clearOf(ball) : 0, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
+    else if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade || this.lag > 4 ? 1.25 : 1, clr: this.me >= 0 ? this.clearOf(ball) : 0, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
     if (this.front) {
       r.part = this.paused || this.freeze > 0 ? 1 : pv.a;
       const held = this.o.barrage!.run.waiting;
@@ -2649,8 +2683,9 @@ export class Match {
       this.ctl.foe = !!L;
       if (L && !this.ringed && L.t > 0.5) {
         this.ringed = true;
-        if (!this.hint && !this.quiet && !this.o.school && !this.did.lift && !this.hintSeen.has('lift')) {
+        if (!this.hint && !this.quiet && !this.o.school && this.o.tips && !this.did.lift && !this.hintSeen.has('lift')) {
           this.hintSeen.add('lift');
+          this.hintK = 'lift';
           this.hint = 'RING ROUND HIS FEET? HIT CHECK AS IT GOES GREEN: UP GOES HIS STICK';
           this.hintT = 4.5;
         }
@@ -3666,7 +3701,9 @@ export class Match {
           sfx('whistle');
           if (e.s !== 'PENALTY') {
             const txt = e.s === 'SHOT CLOCK' ? 'SHOT CLOCK VIOLATION' : e.s === '8 SECONDS' ? '8-SECOND VIOLATION' : e.s || 'WHISTLE';
-            fx.banner(txt, `${this.o.teams[e.t!].name.toUpperCase()} BALL`, '#16171b', kits[e.t!].c1, false, 1.7);
+            // (somebody new to it gets told what that was for)
+            const why = this.o.tips && this.me >= 0 && e.t === 1 ? WHY[e.s!] : undefined;
+            fx.banner(txt, why || `${this.o.teams[e.t!].name.toUpperCase()} BALL`, '#16171b', kits[e.t!].c1, false, why ? 2.6 : 1.7);
           }
           break;
         }
@@ -3884,8 +3921,10 @@ export class Match {
           const rage = e.v === 2;
           if (t === 0) this.feats.grit++;
           fx.roar(t, rage ? 1 : 0.7);
+          // all of them, at once
+          for (const p of s.P) if (p.team === t && !p.gk && p.st !== PS.BOX) fx.wave(p.x, p.y, rage ? 14 : 9, rage ? '#ff4a14' : '#ffa03c', rage ? 1 : 0.7, 0.45);
           if (rage) {
-            fx.banner('RAMPAGE!', `${this.o.teams[t].name.toUpperCase()} CAN'T BE STOPPED`, '#b3001e', '#ffe14a', true, 2.2);
+            fx.banner('RAMPAGE!', `${this.o.teams[t].name.toUpperCase()} CAN'T BE STOPPED`, '#b3001e', '#ffe14a', true, 1.6);
             fx.flash = 0.75;
             fx.flashColor = '#ff1e3c';
             fx.kick(1.3);
@@ -3897,7 +3936,7 @@ export class Match {
             say(t === 0 || this.me < 0 ? 'Rampage! Get out of the way!' : 'Oh no. Rampage.', true);
             buzz([60, 30, 60, 30, 120]);
           } else {
-            fx.banner('GOING OFF!', `${this.o.teams[t].name.toUpperCase()} ARE UNLEASHED`, '#ff5a1f', '#ffe14a', true, 1.8);
+            fx.banner('GOING OFF!', `${this.o.teams[t].name.toUpperCase()} ARE UNLEASHED`, '#ff5a1f', '#ffe14a', true, 1.3);
             fx.flash = 0.5;
             fx.flashColor = '#ff7a1a';
             fx.kick(0.8);

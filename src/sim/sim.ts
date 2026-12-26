@@ -15,6 +15,7 @@ import {
   Cfg,
   DT,
   EIGHT,
+  OVER,
   Ev,
   AIM_REACH,
   GOAL_H,
@@ -79,6 +80,7 @@ import {
   rung,
   shotProb,
   steered,
+  tooFarBack,
 } from './util';
 
 const tstat = (): TStat => ({ shots: 0, sog: 0, hits: 0, ta: 0, fo: 0, lb: 0, saves: 0, pen: 0, ppg: 0 });
@@ -429,7 +431,7 @@ export function setOwner(s: S, pid: number) {
     s.poss = t;
     s.sc = SHOT_CLOCK;
     s.eight = EIGHT;
-    s.crossed = dirOf(t) * p.x > 0;
+    s.crossed = dirOf(t) * p.x > OVER;
     b.assist = -1;
     if (had >= 0) ev(s, { k: 'turnover', t });
   } else if (b.scReset) s.sc = SHOT_CLOCK;
@@ -446,11 +448,23 @@ export function setOwner(s: S, pid: number) {
 }
 
 /** Defending: over to the man nearest the ball (or where it's going) if ours is well out of the play. */
-function hop(s: S, t: number, at: { x: number; y: number }) {
+function hop(s: S, t: number, at: { x: number; y: number }): boolean | void {
   if (!s.cfg.human[t] || !s.cfg.autoSwitch || lone(s, t) >= 0) return;
   const cur = s.P[s.ctrl[t]];
   const near = nearestMate(s, t, at.x, at.y);
-  if (near && near !== cur && (!able(cur) || dist(cur, at) > dist(near, at) + 14)) s.ctrl[t] = near.id;
+  if (near && near !== cur && (!able(cur) || dist(cur, at) > dist(near, at) + 14)) {
+    s.ctrl[t] = near.id;
+    return true;
+  }
+}
+
+/** It's lying about, or rolling: whoever of yours has much the best of it is the one you're running, and a thumb that isn't
+ *  on the stick yet doesn't stop him going for it. Looked at again five times a second for as long as it's nobody's. */
+function chase(s: S) {
+  if (s.tick % 12) return;
+  const b = s.ball;
+  const at = { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35 };
+  for (let t = 0; t < 2; t++) if (hop(s, t, at)) s.idle[t] = 0.71;
 }
 
 /** Stick on stick at the last moment: it's up in the air behind him, and he's stood there holding nothing. */
@@ -582,6 +596,8 @@ export function passTarget(s: S, p: P, mx: number, my: number, keep = -1): P | n
       const ad = Math.abs(angDiff(Math.atan2(m.y - p.y, m.x - p.x), sa));
       sc = -ad * 2.4 - d * 0.012;
       if (ad > 1.4) sc -= 3;
+      // (as good as level with somebody it could go to, never the one it can't)
+      if (tooFarBack(s, m)) sc -= 0.9;
     } else {
       const open = Math.min(nearestOpp(s, m, p.team).d, 10);
       sc = open * 0.1 + dir * (m.x - p.x) * 0.012 - d * 0.012;
@@ -1499,7 +1515,7 @@ function whistle(s: S, why: string, toTeam: number, pen: P | null = null) {
   setOwner(s, r.id);
   s.sc = SHOT_CLOCK;
   s.eight = EIGHT;
-  s.crossed = dirOf(toTeam) * r.x > 0;
+  s.crossed = dirOf(toTeam) * r.x > OVER;
   ev(s, { k: 'whistle', s: why, t: toTeam });
 }
 
@@ -1992,6 +2008,7 @@ function ballTick(s: S) {
     return;
   }
 
+  if (b.mode === BM.LOOSE) chase(s);
   // loose: scoops
   if (b.mode === BM.LOOSE && b.z < 5.5) {
     let best: P | null = null;
@@ -2290,11 +2307,11 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
   if (human) {
     humanIntent(s, p, inp[p.team], s.prev[p.team]);
     // defensive assist: a thumb off the stick for a beat drifts your man back to his mark
-    // at a jog, so a moment's thought doesn't leave a pylon in the lane
+    // at a jog, so a moment's thought doesn't leave a pylon in the lane (and after a ball that's nobody's)
     const t = p.team;
     const bt = ballTeam(s);
     // (JUST YOU: and on the attack, off to where he's wanted)
-    if (!p.gk && bt >= 0 && (bt !== t || (lone(s, t) === p.id && b.owner !== p.id && b.owner >= 0)) && !it.pick && !s.cfg.drill && Math.hypot(it.mx, it.my) < 0.1) {
+    if (!p.gk && (bt >= 0 || (b.mode === BM.LOOSE && lone(s, t) < 0)) && (bt !== t || (lone(s, t) === p.id && b.owner !== p.id && b.owner >= 0)) && !it.pick && !s.cfg.drill && Math.hypot(it.mx, it.my) < 0.1) {
       s.idle[t] += DT;
       if (s.idle[t] > 0.7) {
         resetIntent2();
@@ -2640,8 +2657,9 @@ function rulesTick(s: S) {
   if (b.mode !== BM.SHOT) s.sc -= DT;
   const inOff = dir * b.x > 0;
   if (!s.crossed) {
-    if (inOff && bt === s.poss) s.crossed = true;
-    else if (bt === s.poss) {
+    // the count's only on while it's their own side of the line; and it can go back until it's been properly over
+    if (dir * b.x > OVER && bt === s.poss) s.crossed = true;
+    else if (bt === s.poss && !inOff) {
       s.eight -= DT;
       if (s.eight <= 0) {
         whistle(s, '8 SECONDS', 1 - s.poss);

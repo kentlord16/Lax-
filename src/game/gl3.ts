@@ -807,7 +807,13 @@ void main(){
     }
     if (uDisco > 0.0) col += alb * disco(vW, n) * uDisco * (0.4 + 0.6 * ao);
 #ifdef CREW
-    col += heat.rgb * heat.a * (0.05 + 1.3 * edge);
+    if (heat.a > 0.0) {
+      // he's alight: it licks up the outline of him, and in the middle he's still in his own colours
+      vec2 fq = vec2(dot(vW.xz, vec2(0.33, 0.29)), vW.y * 0.16 - uT * 0.75);
+      float lick = texture2D(uNz, fq).b * 0.6 + texture2D(uNz, fq * 2.4 + vec2(0.37, -uT * 0.5)).b * 0.4;
+      float burn = heat.a * smoothstep(0.5, 1.02, pow(1.0 - nv, 1.25) + (lick - 0.42) * 0.9);
+      col = mix(col, heat.rgb * (0.55 + 0.9 * burn) + vec3(0.9, 0.5, 0.06) * burn * burn * burn, burn * 0.92);
+    }
 #endif
     if (uFloor > 0.5 && uK > 0.0) al = max(0.0, 1.0 - uK * (1.0 - snow) * (0.3 + 0.7 * wet) * clamp(0.35 + f5 * 2.0, 0.0, 1.0));
     if (uFloor > 0.5 && uK < 0.0) al = 1.0;
@@ -1629,8 +1635,8 @@ export class GL3 {
     gl.uniform1f(u.uDirect, this.direct ? 1 : 0);
     gl.uniform1f(u.uExp, li.exp);
     gl.uniform3fv(u.uLift, li.lift);
-    gl.uniform3fv(u.uGain, li.gain);
-    gl.uniform2f(u.uCS, li.con, li.sat);
+    gl.uniform3fv(u.uGain, this.gain(li));
+    gl.uniform2f(u.uCS, li.con + 0.16 * this.hot, li.sat);
     gl.uniform2f(u.uLMr, 1 / (2 * LMX), 1 / (2 * LMY));
     gl.uniform1i(u.uTex, 0);
     gl.uniform1i(u.uNz, 1);
@@ -1747,9 +1753,9 @@ export class GL3 {
     g.uniform2f(u.uNF, this.near, this.far);
     g.uniform1f(u.uExp, li.exp);
     g.uniform3fv(u.uLift, li.lift);
-    g.uniform3fv(u.uGain, li.gain);
-    g.uniform2f(u.uCS, li.con, li.sat);
-    g.uniform2f(u.uVg, 0.42, 0.35);
+    g.uniform3fv(u.uGain, this.gain(li));
+    g.uniform2f(u.uCS, li.con + 0.16 * this.hot, li.sat);
+    g.uniform2f(u.uVg, 0.42 + 0.34 * this.hot, 0.35 + 0.25 * this.hot);
     g.uniform1f(u.uT, this.fr.t);
     g.uniform4fv(u.uFlash, this.flash);
     T();
@@ -1759,6 +1765,13 @@ export class GL3 {
   }
 
   private shM: M4 = new Float32Array(16);
+
+  /** Somebody's gone off (0 not at all, 1 a RAMPAGE): the whole night goes hot and hard round them. */
+  hot = 0;
+  private gain(li: Light): V3 {
+    const h = this.hot;
+    return h > 0 ? [li.gain[0] * (1 + 0.05 * h), li.gain[1] * (1 - 0.05 * h), li.gain[2] * (1 - 0.13 * h)] : li.gain;
+  }
 
   /** The playing surface (its own shading: grain, puddles, lamp streaks). */
   floor(b: Batch) {

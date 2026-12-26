@@ -173,6 +173,9 @@ export function lone(s: S, t: number): number {
   return i === undefined || t || s.so || s.ps || s.P[i].st === PS.BOX ? -1 : i;
 }
 
+/** A pass to him would be over and back: they've had it well over halfway, and he's stood the wrong side of it. */
+export const tooFarBack = (s: S, p: { x: number; team: number }) => s.crossed && !s.cfg.street && !s.so && s.poss === p.team && dirOf(p.team) * p.x < -1.5;
+
 /** Is it somebody's own thumb on this man right now? */
 export const thumbed = (s: S, p: { id: number; team: number }) => s.cfg.human[p.team] && s.ctrl[p.team] === p.id;
 
