@@ -205,6 +205,9 @@ thing worth doing is playing ten games on a real device and adjusting.
   `game/barragehud.ts` the rings and the points. The thumb is `Controls.hand()`: a drag from anywhere, a finger on the ring itself,
   a mouse, keys or a pad. The first two shots of anybody's first go wait for him (`learn`). The goalie gets XP for it (`practice`).
   Today's is the same for everybody; `?bg=` is a friend's.
+- **Pass the Phone**: `src/round.ts` (who's in, whose go it is, the table; the winner goes first next time, because going last means
+  having seen every shot) and `src/ui/round.ts`. The goes are Barrage and Rapid Fire as they are, on one seed, with a `Named` plate on
+  the HUD (`you` in their options). One `Match` for the whole night: `handTo(team, gear)` changes who's on it, `rest` stands him there.
 - **The Circuit**: `src/turf.ts` (ten blocks, three stars each, takings, the nightly raid) on the city map (`ui/citymap.ts`, `game/city3.ts`).
   Beat a crew for the first time and you pick one of theirs (`ui/poach.ts`).
 - **Just You** (`cfg.one` = his slot): you run your captain and nobody else; the CPU has the other four and feeds him when he's open

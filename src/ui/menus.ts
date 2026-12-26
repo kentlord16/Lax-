@@ -7,6 +7,7 @@ import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
 import { clutchLine, clutchScreen } from './clutch';
 import { dareModal, rapidLine, rapidScreen } from './rapid';
+import { roundScreen } from './round';
 import { barrageDareModal, barrageLine } from './barrage';
 import { passScreen, passStrip } from './pass';
 import { bannerSlot, readyAds } from '../ads';
@@ -102,6 +103,7 @@ function follow(p: Place) {
   if (p === 'stays') return sting(runScreen);
   if (p === 'online') return onlineScreen();
   if (p === 'crew') return crewScreen();
+  if (p === 'round') return roundScreen(undefined, mainMenu);
   playSetup();
 }
 
@@ -222,6 +224,7 @@ export function mainMenu(floor?: Arena) {
       titles(save.league) ? h('div', { class: 'hstat ttl', title: 'League titles' }, `★${titles(save.league)}`) : null,
       st.streak > 1 ? h('div', { class: 'hstat hot' }, h('small', null, 'STREAK'), `${st.streak}W`) : null,
       cashEl,
+      iconBtn('hands', 'Pass the phone', () => roundScreen(undefined, mainMenu), st.games >= 4 && !save.pals ? '!' : ''),
       iconBtn('trophy', 'Stickers', trophyScreen, `${trophyCount()}`),
       iconBtn('book', 'Playbook', () => playbook(), save.stats.games >= 3 && !movesDone() ? '!' : ''),
       iconBtn('gear', 'Settings', settingsScreen),

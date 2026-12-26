@@ -29,6 +29,7 @@ import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
 import { site } from './shell';
+import type { House, Pal, Round } from './round';
 import { STAKE, THEIRS, WALL } from './data/masks';
 import { FIRST_PAY, type Form, LEVELS, formAfter } from './flow';
 import { ROUGH, SKIES, SKY_IDS, type Sky, skyPay } from './weather';
@@ -167,6 +168,9 @@ export interface Save {
    *  helmet are on the crew itself). `seen` is everything you've had a look at, so new things can say so. */
   cuts?: number[];
   lids?: number[];
+  /** PASS THE PHONE: who was in last time, and the best anybody's ever done on this phone. */
+  pals?: Pal[];
+  house?: House;
   /** Goalie masks (data/masks), and how many you've knocked off people. */
   masks?: number[];
   offs?: number;
@@ -831,7 +835,7 @@ export function takeLink(q: URLSearchParams): boolean {
 export function takeLinkParam() {
   const q = new URLSearchParams(location.search);
   takeLink(q);
-  const ours = ['join', 'ch', 'rf', 'f', 'go'].filter((k) => q.has(k));
+  const ours = ['join', 'ch', 'rf', 'bg', 'f', 'go'].filter((k) => q.has(k));
   if (!ours.length) return;
   ours.forEach((k) => q.delete(k));
   const rest = q.toString();
@@ -1710,6 +1714,20 @@ export function settleRapid(R: Rapid, kind: 'free' | 'day' | 'dare', dare?: Rapi
 export function rapidToday(): { best: number; med: number; played: boolean } {
   const q = save.rapid;
   return q?.day === today() ? { best: q.dbest || 0, med: q.dmed || 0, played: true } : { best: 0, med: 0, played: false };
+}
+
+// ---------------------------------------------------------------- pass the phone
+
+/** Everybody's had their go: a bit for whoever's phone it is, for each of the others. */
+export function settleRound(N: Round) {
+  const l = N.pals.length;
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: (l - 1) * 8 });
+  const cash = (l - 1) * 10 + pass.got.reduce((n, g) => n + (g.cash || 0), 0);
+  if (l >= 4) award('round4');
+  if (l >= 3 && N.winner === N.order[0]) award('stone');
+  save.cash += cash;
+  persist();
+  return { cash, xp: pass.to - pass.from };
 }
 
 // ---------------------------------------------------------------- barrage

@@ -22,6 +22,7 @@ import { nightLine } from './night';
 import { rateMoment } from './nudges';
 import { rewardName } from './pass';
 import { medal } from './rapid';
+import { passItBtn } from './round';
 import { slapOn } from './stickers';
 
 type Kind = 'free' | 'day' | 'dare';
@@ -32,7 +33,7 @@ const GOALIE = 5;
 const COL = '#9be82b';
 /** It's played under the sky: the ones with a roof on have nothing to get late. */
 const FLOORS = [0, 1, 2, 4].map((i) => ARENAS[i]);
-const floorOf = (seed: number) => at(FLOORS[seed % FLOORS.length], 0);
+export const floorOf = (seed: number) => at(FLOORS[seed % FLOORS.length], 0);
 
 /** How far into the night, in words. */
 const lasted = (n: number): [string, string] => (n <= 1 ? ['GONE BY ', 'SUNDOWN'] : n <= HOURS.length ? ['LASTED TILL ', HOURS[n - 1].at] : ['SAW THE ', 'SUN COME UP']);
@@ -63,7 +64,7 @@ export function barrageScreen() {
   mount(
     scr(
       'live rapidx bgx',
-      topBar('BARRAGE', mainMenu, h('div', { class: 'grow' }), boardsBtn('barrageDay'), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('BARRAGE', mainMenu, h('div', { class: 'grow' }), passItBtn('barrage', barrageScreen), boardsBtn('barrageDay'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },

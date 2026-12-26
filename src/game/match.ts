@@ -37,6 +37,7 @@ import { RapidHud } from './rapidhud';
 import { BarrageHud } from './barragehud';
 import { NetFront } from './netfront';
 import { GradeHud } from './gradehud';
+import type { Named } from './plates';
 import { MaskOff, PARKED, STRAIGHT, facing, launch, looseAt, thumps } from './maskoff';
 import { Badge, FONT, RB, RP, RView, Renderer, SAVER, portrait } from './render';
 import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T } from './stance';
@@ -158,9 +159,9 @@ export interface MatchOpts {
   /** MASK OFF: the one their goalie's got on, whether you've already got it, and what it'd take before he gave it up. */
   mask?: { i: number; own: boolean; need?: string };
   /** RAPID FIRE instead of a game: a minute of chances, and what there is to beat. */
-  rapid?: { run: Rapid; best: number; who?: string };
+  rapid?: { run: Rapid; best: number; who?: string; you?: Named };
   /** BARRAGE: you're the goalie, and what there is to beat. */
-  barrage?: { run: Barrage; best: number; who?: string };
+  barrage?: { run: Barrage; best: number; who?: string; you?: Named };
   /** After every frame's been drawn. */
   onFrame?: (dt: number) => void;
   /** A cup final, and which cup: win it and your top scorer lifts it at the horn. (Or the league's, and it's a belt.) */
@@ -1159,6 +1160,19 @@ export class Match {
     this.r.rekit(this.o.teams);
   }
 
+  /** Somebody else has got the phone: his crew, and whatever they play with. */
+  handTo(team: TeamDef, gear: Pick<MatchOpts, 'celly' | 'trail' | 'head' | 'ball' | 'blast'>) {
+    Object.assign(this.o, gear);
+    this.redress(team);
+    const gl = this.r.gl;
+    this.r.trail = trailById(gear.trail);
+    if (!gl) return;
+    gl.trail = this.r.trail;
+    gl.celly = gear.celly || 'mix';
+    gl.head = headById(gear.head);
+    gl.ball = ballById(gear.ball);
+  }
+
   /** His celebration, right now. */
   celly(id: string) {
     if (this.r.gl) {
@@ -1265,6 +1279,7 @@ export class Match {
     const hud = (this.r.rapid = new RapidHud(q.run));
     hud.best = q.best;
     hud.who = q.who || '';
+    hud.you = q.you;
     hud.onPast = (name) => {
       // a medal's worth, or the best there's been
       const a = this.o.audio;
@@ -1363,6 +1378,7 @@ export class Match {
     const hud = (this.r.barrage = new BarrageHud(R, front));
     hud.best = q.best;
     hud.who = q.who || '';
+    hud.you = q.you;
     hud.onPast = (name) => {
       const a = this.o.audio;
       a.play('grit', { vol: 0.8, rate: 1.2 });

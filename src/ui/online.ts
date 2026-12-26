@@ -13,6 +13,7 @@ import { circuitScreen } from './citymap';
 import { allTeams, mainMenu } from './menus';
 import { seeded } from './sky';
 import { rankBadge } from './rank';
+import { roundScreen } from './round';
 import { site } from '../shell';
 import { shootAround, waitOver } from './wait';
 
@@ -351,7 +352,7 @@ function directPage(): HTMLElement {
       { class: 'rfl' },
       h('h1', null, 'WHO WANTS IT?'),
       h('p', null, 'Their phone against yours, ninety-second quarters.'),
-      h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around till somebody turns up')),
+      h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around while you wait'), btn('PASS THE PHONE', () => ((inLobby = false), roundScreen(undefined, onlineScreen)), '', 'same room?')),
       h(
         'div',
         { class: 'lnfr' },

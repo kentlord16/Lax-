@@ -73,6 +73,22 @@ export function edges(g: G2, W: number, H: number, ui: number, t: number, mult: 
   }
 }
 
+/** Whose go it is, when there's a few of you: his name, and a colour to go with it. */
+export interface Named {
+  n: string;
+  c: string;
+}
+/** That, on a plate of its own that ends at `x`. */
+export function nameplate(g: G2, q: Named, x: number, y: number, h: number, ui: number) {
+  g.font = `italic ${Math.round(17 * ui)}px ${FONT}`;
+  const w = g.measureText(q.n).width + 26 * ui;
+  plate(g, x - w - 2 * ui, y - 2 * ui, w + 4 * ui, h + 4 * ui, INK);
+  plate(g, x - w, y, w, h, q.c);
+  g.textAlign = 'center';
+  g.fillStyle = INK;
+  g.fillText(q.n, x - w / 2, y + h / 2 + 1.5 * ui);
+}
+
 /** A name on a slab that comes in from the side: past a medal, or past the best there's been. `a`: seconds in. False once it's gone. */
 export function slab(g: G2, txt: string, c: string, a: number, ui: number, y: number, left = 0): boolean {
   if (a > 1.7) return false;

@@ -59,6 +59,8 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > KEEP IT OUT. In Barrage you're the one in net, looking out through the back of the cage at five of them with a ball each. Be on
 > the ring when it closes. Three bottles on the crossbar, one thumb, and it only gets later.
 >
+> PASS THE PHONE. Two to six of you, one phone, and exactly the same shots for everybody. Best score takes it. Last place owes.
+>
 > WIN AND STAY ON. First to five goals. Win and you keep the floor and draft a perk: a heavier shot, a goalie on
 > a hot streak, long shots worth two. Carry two that go together and you make a third: sixteen mixes to find. Every fifth
 > game a king shows up. One loss ends it.
@@ -131,8 +133,8 @@ Barrage, Winner Stays and the stickers. In a browser, or without the plugin, non
 | `rep` | REP | never |
 
 All seven are whole numbers, the biggest on top. For the three daily ones pick a recurring one, a day long, starting at midnight where most
-of your players live. The stickers, all fifty-two, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
-the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (935 of the
+of your players live. The stickers, all fifty-four, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
+the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (955 of the
 1,000 there are).
 
 **iPhone**: `@bavrk/capacitor-game-center` is in the app already (MIT, small and new, so it was read through first; it's what keeps us on

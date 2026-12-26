@@ -17,6 +17,8 @@ loud, and a little mean.
 - **Barrage**: you're in net, looking out from behind the cage, and all of them are shooting. One thumb: be on the ring when it
   closes. Three bottles on the crossbar, and every one that gets by you knocks one off. It gets later with every wave, sundown to
   sunrise, and your goalie gets better for it. Today's shots are the same for everybody, and a friend can have yours
+- **Pass the Phone**: two to six of you in a room with one phone. Everybody picks colours, everybody gets exactly the same Barrage
+  or Rapid Fire, and the best score takes it. Whoever comes last owes something daft, and the winner sets the next mark
 - **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block
   and one of their men with you; three stars to win on every block, a cut of the takings every day, and a crew
   that wants theirs back every night
@@ -49,7 +51,7 @@ your bit at the other end, and watch your grade move with everything you do.
 - **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
   dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
 - **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass**, **The Drop** every four hours,
-  fifty-two **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
+  fifty-four **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
 - **Your goals as videos**: pick one, pick how it's cut, send it
 
 **On the floor**
@@ -173,8 +175,8 @@ src/game/     presentation: WebGL and canvas renderers, effects, synth audio, in
 src/ui/       menus (plain DOM), one screen a file
 src/data/     the ten crews, what they text you, looks, gear, celebrations, stickers
 src/store.ts  save data and everything that pays
-src/*.ts      the rules of each mode, pure and tested: run, rapid, barrage, turf (the Circuit), ringer, party, league, cup, clutch, pass,
-              drop, bag, level, career, grade, dares, trophies, moves (the Playbook), coach, school, weather, talk, opens...
+src/*.ts      the rules of each mode, pure and tested: run, rapid, barrage, round (Pass the Phone), turf (the Circuit), ringer, party, league, cup,
+              clutch, pass, drop, bag, level, career, grade, dares, trophies, moves (the Playbook), coach, school, weather, talk, opens...
 src/ads.ts    ad placements (see ADS.md)
 tools/blender/  the Blender scripts that make everything in public/models
 server/       online lobby + relay (Node, ws)

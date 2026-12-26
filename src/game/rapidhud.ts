@@ -1,7 +1,7 @@
 // What's on the glass in RAPID FIRE: the points, the clock and what the streak's worth along the top, the name of each
 // chance as it comes up, and what the last one paid flying off to join the rest.
 import { MEDALS, type Note, type Rapid, STEPS, medalsFor } from '../rapid';
-import { HEAT, INK, back, cl, edges, num, plate, slab, word } from './plates';
+import { HEAT, INK, type Named, back, cl, edges, nameplate, num, plate, slab, word } from './plates';
 import { FONT } from './render';
 
 /** When the points leave the middle of the screen, and how long they take to get there. */
@@ -11,6 +11,8 @@ export class RapidHud {
   /** What there is to beat: your own, or somebody else's. */
   best = 0;
   who = '';
+  /** There's a few of you having a go: this one's his. */
+  you: Named | undefined;
   /** Going past a medal, or past what there was to beat. */
   onPast: (name: string) => void = () => {};
   private shown = 0;
@@ -90,6 +92,7 @@ export class RapidHud {
       {
         const w = 138 * ui;
         const x = cx - mid / 2 - 6 * ui - w;
+        if (this.you) nameplate(g, this.you, x - 7 * ui, y0, h, ui);
         plate(g, x - 2 * ui, y0 - 2 * ui, w + 4 * ui, h + 4 * ui, INK);
         plate(g, x, y0, w, h, '#23252c');
         const s = 1 + this.bump * 0.28;

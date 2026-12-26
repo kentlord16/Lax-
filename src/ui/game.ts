@@ -214,6 +214,9 @@ const mine = () => {
   };
 };
 
+/** What's in the locker is yours: a crew of anybody else's plays in what they came in. */
+export const gearFor = (t: TeamDef) => (t.id === save.crew.id ? { celly: save.celly, trail: save.trail, head: save.head, ball: save.ball, blast: save.blast } : { celly: undefined, trail: undefined, head: undefined, ball: undefined, blast: undefined });
+
 /** The first minute: six drills on a live floor, then `then`. */
 export function beginSchool(then: () => void) {
   stopMatch();
@@ -272,6 +275,7 @@ export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef,
     replays: false,
     fights: false,
     ...mine(),
+    ...gearFor(crew),
     rapid,
     onPause,
     onEnd,
@@ -284,14 +288,14 @@ export function rapidStage(rapid: NonNullable<MatchOpts['rapid']>, foe: TeamDef,
 }
 
 /** BARRAGE on the main canvas: you in net, and all of them having a go. */
-export function barrageStage(barrage: NonNullable<MatchOpts['barrage']>, foe: TeamDef, arena: Arena, onPause: () => void, onEnd: (r: MatchResult) => void): Match {
+export function barrageStage(barrage: NonNullable<MatchOpts['barrage']>, foe: TeamDef, arena: Arena, onPause: () => void, onEnd: (r: MatchResult) => void, crew: TeamDef = save.crew): Match {
   stopMatch();
   mount(null);
   const cfg = cfgForDifficulty(1, 60, true);
   cfg.house = { keeper: 0.9 };
   const m = new Match({
     canvas,
-    teams: [save.crew, foe],
+    teams: [crew, foe],
     arena,
     cfg,
     mode: 'local',
@@ -299,6 +303,7 @@ export function barrageStage(barrage: NonNullable<MatchOpts['barrage']>, foe: Te
     replays: false,
     fights: false,
     ...mine(),
+    ...gearFor(crew),
     barrage,
     onPause,
     onEnd,

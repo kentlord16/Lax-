@@ -13,6 +13,7 @@ import { rapidStage, standOn } from './game';
 import { mainMenu } from './menus';
 import { boardsBtn, postBoards } from './boards';
 import { rateMoment } from './nudges';
+import { passItBtn } from './round';
 import { slapOn } from './stickers';
 import { shootAround } from './wait';
 import { rewardName } from './pass';
@@ -61,7 +62,7 @@ export function rapidScreen() {
   mount(
     scr(
       'live rapidx',
-      topBar('RAPID FIRE', mainMenu, h('div', { class: 'grow' }), btn('SHOOT AROUND', easy, 'sm rfez', 'no clock'), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('RAPID FIRE', mainMenu, h('div', { class: 'grow' }), btn('SHOOT AROUND', easy, 'sm rfez', 'no clock'), passItBtn('rapid', rapidScreen), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },

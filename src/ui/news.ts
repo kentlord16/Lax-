@@ -11,6 +11,7 @@ import { visit } from './opens';
 import { roughest } from './sky';
 import { playbook } from './playbook';
 import { rapidScreen } from './rapid';
+import { roundScreen } from './round';
 import { runScreen } from './run';
 import { whoScreen } from './you';
 
@@ -22,6 +23,7 @@ const GO: Record<NewsItem['go'], () => void> = {
   ring: () => visit('ring'),
   stays: () => sting(runScreen, '#ff5ab4'),
   barrage: () => visit('barrage'),
+  round: () => sting(() => roundScreen(undefined, mainMenu), '#ff9d2e'),
   quick: () => playSetup(roughest(ARENAS.filter(arenaUnlocked)) || undefined),
 };
 
