@@ -3754,6 +3754,8 @@ export class Renderer {
   /** How far the banner's slid down out of the way (0..1), and when it was last looked at. */
   private bDrop = 0;
   private bT = 0;
+  /** How far down the picture the banner comes, while there's one up. */
+  private bLow = 0;
 
   private banners(v: RView) {
     const b = this.fx.banners[0];
@@ -3761,6 +3763,7 @@ export class Renderer {
     const ui = this.ui;
     const W = this.W;
     const H = this.H;
+    this.bLow = 0;
     if (b) {
       const k = 1 - b.life / b.max;
       const age = k * b.max;
@@ -3770,6 +3773,8 @@ export class Renderer {
       // it slams in across the top, then once the camera's down with the scorers it gets out of their faces
       const want = this.gl && b.big && !b.low && v.mode === 3 && age > 0.7 ? 1 : 0;
       if (age < 0.12) this.bDrop = 0;
+      // (a clean cut down to them: it's out of the way already)
+      else if (this.gl?.hard && v.mode === 3 && b.big && !b.low) this.bDrop = 1;
       else this.bDrop += (want - this.bDrop) * (1 - Math.exp(-Math.max(0, Math.min(0.1, v.t - this.bT)) * 9));
       this.bT = v.t;
       const dr = this.bDrop;
@@ -3777,6 +3782,7 @@ export class Renderer {
       const bh = (b.big ? 54 : 34) * ui * small;
       const y0 = this.gl ? H * (b.big ? 0.255 : 0.24) : H * (b.big ? 0.28 : 0.25);
       const y = b.low ? H * 0.83 : y0 + (H - 58 * ui - this.foot - y0) * dr;
+      if (!b.low && b.life > 0.12) this.bLow = y + bh / 2 + (b.sub ? 24 * ui : 4 * ui);
       const tc = lum2(b.color) > 0.62 ? '#111' : '#fff';
       g.font = `italic ${Math.round((b.big ? 42 : 22) * ui)}px ${FONT}`;
       const tw = g.measureText(b.text).width * small;
@@ -3858,7 +3864,9 @@ export class Renderer {
         return;
       }
       const txt = live ? 'DRAW!' : early ? 'TOO EARLY!' : s.fo.wait < 1.2 ? 'SET…' : say ? say[0] : card ? card[0] : 'FACE-OFF';
-      const yy = this.gl ? H * 0.25 : H * 0.34;
+      // (under whatever else is being said, and not to say what they can see for themselves)
+      if (this.bLow && !live && !early) return;
+      const yy = Math.max(this.gl ? H * 0.25 : H * 0.34, this.bLow ? this.bLow + 27 * ui : 0);
       g.strokeText(txt, W / 2, yy);
       g.fillStyle = live ? '#2bd65b' : early ? '#ff4a3a' : say && s.fo.wait >= 1.2 ? say[2] : '#fff';
       g.fillText(txt, W / 2, yy);

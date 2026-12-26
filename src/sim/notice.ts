@@ -31,6 +31,25 @@ export function manOfIt(s: S): number {
   return man;
 }
 
+/** Who the winners pile on at the end: whoever scored last if that was one of theirs, or else their best man of the night (and
+ *  if nobody's done a thing, the one somebody's got hold of). */
+export function heroOf(s: S, w: number): number {
+  const ls = s.P[s.lastScorer];
+  if (ls && ls.team === w && !ls.gk && ls.st !== PS.BOX) return ls.id;
+  let best = -1;
+  let man = -1;
+  for (const p of s.P) {
+    if (p.team !== w || p.gk || p.st === PS.BOX) continue;
+    let v = p.id === s.ctrl[w] ? 0.2 : 0;
+    for (const [k, n] of COUNTS) if (k !== 'sv') v += s.stats[p.id][k] * n;
+    if (v > best) {
+      best = v;
+      man = p.id;
+    }
+  }
+  return man;
+}
+
 /** The two things to say about it, as 'g 2,a 1'. */
 export function deeds(s: S, id: number): string {
   const out: string[] = [];

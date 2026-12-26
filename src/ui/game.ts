@@ -879,7 +879,7 @@ export function ranked(r: MatchResult, spec: Spec) {
     if (s.g) bits.push(`${s.g}G`);
     if (s.a) bits.push(`${s.a}A`);
     if (s.sv) bits.push(`${s.sv} SV`);
-    if (s.hit) bits.push(`${s.hit} HITS`);
+    if (s.hit) bits.push(`${s.hit} HIT${s.hit > 1 ? 'S' : ''}`);
     if (s.ta) bits.push(`${s.ta} TA`);
     list.push({ p, t, i: i % 6, sc, line: bits.slice(0, 3).join(' · ') });
   });

@@ -84,7 +84,7 @@ const end = (why) => {
 const late = setTimeout(() => {
   phone.shot(join(out, '99-stuck.png'));
   end('RAN OUT OF TIME');
-}, 12 * 60e3);
+}, (what === 'ios' ? 12 : 22) * 60e3);
 late.unref();
 const hear = (b) => {
   const lines = (rest + b).split(/\r?\n/);

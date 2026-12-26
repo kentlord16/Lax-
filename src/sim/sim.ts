@@ -6,7 +6,7 @@ import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapOk, leapProb, leapU, leapZ } f
 import { BUZZER_AT, DEEP_AT, LATE_AT, Mods, NOMODS } from './mods';
 import { heart, lift, lvlOf } from './heart';
 import { clutchOn, isPerfect } from './traits';
-import { deeds, manOfIt } from './notice';
+import { deeds, heroOf, manOfIt } from './notice';
 import { gust } from '../weather';
 import {
   BM,
@@ -69,6 +69,7 @@ import {
   lone,
   mobSpot,
   partySpot,
+  pileBack,
   nearestMate,
   nearestOpp,
   pickAt,
@@ -3164,7 +3165,7 @@ function finalTick(s: S) {
   cy = clamp(cy, -HW + 8, HW - 8);
   // round the back of him, open towards the middle of the floor, where a camera has room to see his face. From one side
   // to the other as they come, so nobody has to cross
-  const back = Math.hypot(cx, cy) > 14 ? Math.atan2(cy, cx) : w === 0 ? 0 : Math.PI;
+  const back = pileBack(cx, cy, w);
   const across = (p: P) => (p.y - cy) * Math.cos(back) - (p.x - cx) * Math.sin(back);
   const mates = mob.filter((p) => !(ls && p.id === ls.id && ls.team === w)).sort((a, b) => across(a) - across(b) || a.id - b.id);
   mob.forEach((p) => {
@@ -3259,6 +3260,9 @@ function finish(s: S) {
   s.pt = 0;
   const so = s.so && !s.cfg.shootout ? soTally(s) : null;
   s.winner = so ? (so[0] > so[1] ? 0 : 1) : s.score[0] > s.score[1] ? 0 : 1;
+  // the pile's on one of the winners, whoever it was that scored last
+  const hero = s.so || s.cfg.shootout ? -1 : heroOf(s, s.winner);
+  if (hero >= 0) s.lastScorer = hero;
   ev(s, { k: 'final', t: s.winner });
 }
 

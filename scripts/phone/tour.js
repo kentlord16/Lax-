@@ -62,6 +62,14 @@
     await sleep(2500);
     say('BACK from', from, '->', where());
   };
+  // (all the way back to the front page, however far in it is: an iPhone's got no BACK of its own to press)
+  const home = async () => {
+    for (let i = 0; i < 4 && !$('.tiles'); i++) {
+      press('◀');
+      await sleep(1500);
+    }
+    say('home again:', where());
+  };
   const point = (type, id, x, y) => $('#game').dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 }));
   // (a pretend phone draws everything the hard way: left to itself the game keeps it so busy that nothing else gets a turn, the
   // picture taking least of all. So it's a few frames a second, but for when they're being counted)
@@ -415,8 +423,11 @@
       return void location.reload();
     }
     // (and again as somebody who's played before: on to the front page and a game, to see it move)
+    say('going in');
     $('.scr.title').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    say('touched it');
     await until(() => $('.tiles') || $('.over'), 90000);
+    say('in');
     await sleep(4000);
     for (let i = 0; i < 4 && $('.over'); i++) {
       shown().filter((b) => b.closest('.over')).pop()?.click();
@@ -505,8 +516,7 @@
           await sleep(1200);
         }
         await back(t);
-        if (!$('.tiles')) press('◀');
-        await sleep(1200);
+        await home();
       }
     }
     press('QUICK GAME');

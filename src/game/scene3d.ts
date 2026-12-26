@@ -3,7 +3,7 @@ import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../data/looks';
 import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, SNAP, TeamDef } from '../sim/types';
-import { mobSpot } from '../sim/util';
+import { mobSpot, pileBack } from '../sim/util';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, at as floorAt, buildFloor } from './arenas';
 import { View, damp } from './cine';
@@ -1605,6 +1605,8 @@ export class Scene3 {
   off: [number, number] = [0, 0];
   /** The next goal camera's a cut, not a swing down to him. */
   hard = false;
+  /** It's the end, and this side's piling on the man in the picture (-1: it isn't, or nobody is). */
+  pile = -1;
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
   diveSd = -1;
 
@@ -1888,6 +1890,8 @@ export class Scene3 {
     let pick = wantSd * 1.5;
     const most = all ? 17 : 13;
     const keeper = this.hard && !!this.men[this.star]?.gk;
+    // (the pile at the end: they'll all be round the back of him, seen from the middle of the floor)
+    const back = this.pile >= 0 ? pileBack(f.x, f.y, this.pile) : null;
     for (let k = -most; k <= most; k++) {
       if (Math.abs(k) < 2 && !all) continue;
       const sw = k * 0.18;
@@ -1904,9 +1908,11 @@ export class Scene3 {
         const uy = (f.y - ey) / room;
         let clear = 4.5;
         for (const o of men) {
-          if (o.id === me) continue;
+          if (o.id === me || (back !== null && o.id < 6 === (this.pile === 0) && !this.men[o.id]?.gk)) continue;
           const al = (o.x - ex) * ux + (o.y - ey) * uy;
           if (al < -1 || al > room + 1) continue;
+          // (it won't be moving again, so nobody half in the picture and right up against it either)
+          if (all && al < room * 0.7 && Math.abs((o.x - ex) * -uy + (o.y - ey) * ux) < Math.max(0, al) * 0.72 + 2) v -= 2.5 * (1 - Math.max(0, al) / (room * 0.7)) + 0.5;
           // the lens sees a wedge: the nearer to it, the more a man gets in the way
           const off = Math.abs((o.x - ex) * -uy + (o.y - ey) * ux) + o.off;
           clear = Math.min(clear, off + (al / room) * 1.2);
@@ -1916,7 +1922,7 @@ export class Scene3 {
         const gl = (gx - ex) * ux - ey * uy;
         if (gl > 0 && gl < room) clear = Math.min(clear, Math.max(0, Math.abs((gx - ex) * -uy - ey * ux) - 2.5));
         // (a goalie's seen from out on the floor, not through the back of his net)
-        v += clear * 1.1 + Math.min(1, room / D) * 3 + ux * dir * (keeper ? -7 : 1.4);
+        v += clear * 1.1 + Math.min(1, room / D) * 3 + (back !== null ? Math.cos(a - back) * 9 : ux * dir * (keeper ? -7 : 1.4));
       }
       v = v / 2 - (all ? 0 : Math.abs(Math.abs(sw) - 1.4) * 0.5) + (Math.sign(sw) === wantSd ? 0.3 : 0) + (Math.abs(sw - this.orbitTo) < 0.1 ? 1 : 0);
       if (v > best) {

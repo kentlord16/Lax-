@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
-import { deeds, inWords, manOfIt } from './notice';
+import { deeds, heroOf, inWords, manOfIt } from './notice';
 import { cfgForDifficulty, createState, step } from './sim';
 import { DT, PH, S, noInput } from './types';
 
@@ -87,5 +87,29 @@ describe('between quarters', () => {
     expect(n * DT).toBeLessThan(0.8);
     expect(s.phase).toBe(PH.FINAL);
     expect(s.winner).toBe(0);
+  });
+});
+
+describe('the pile at the end', () => {
+  it("is on one of the winners, even when it's the losers who scored last", () => {
+    const s = game();
+    s.stats[1].g = 1;
+    s.stats[4].g = 2;
+    s.stats[9].g = 2;
+    s.lastScorer = 9;
+    expect(heroOf(s, 0)).toBe(4);
+    expect(heroOf(s, 1)).toBe(9);
+    s.lastScorer = 1;
+    expect(heroOf(s, 0)).toBe(1);
+    s.q = 4;
+    s.score = [3, 2];
+    s.lastScorer = 9;
+    horn(s);
+    for (let n = 0; s.phase === PH.QEND && n < 400; n++) step(s, in0());
+    expect(s.phase).toBe(PH.FINAL);
+    expect(s.lastScorer).toBe(4);
+    for (let n = 0; n < 200; n++) step(s, in0());
+    const near = s.P.filter((p) => p.team === 0 && !p.gk && Math.hypot(p.x - s.P[4].x, p.y - s.P[4].y) < 6).length;
+    expect(near).toBeGreaterThanOrEqual(4);
   });
 });

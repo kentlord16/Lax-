@@ -128,6 +128,10 @@ export function mobSpot(f: { x: number; y: number }, i: number, n: number, dir: 
   return Math.abs(x - gx) < 6 && Math.abs(y) < 5.5 ? [gx - 6.5 * dir, f.y + Math.sin(a) * 6.5] : [x, y];
 }
 
+/** Which way a camera should be looking across the floor to see the winners' pile round (x, y) from its open side: they leave it
+ *  open towards the middle of the floor, where there's room for one. */
+export const pileBack = (x: number, y: number, w: number) => (Math.hypot(x, y) > 14 ? Math.atan2(y, x) : w === 0 ? 0 : Math.PI);
+
 /** Runners may not stand in either crease (the half-disc in front of each goal line). */
 export function pushFromCrease(o: { x: number; y: number }, r: number): boolean {
   for (let side = -1; side <= 1; side += 2) {
