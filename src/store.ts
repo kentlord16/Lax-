@@ -25,6 +25,7 @@ import type { MatchResult } from './game/match';
 import { MOVES } from './moves';
 import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from './rapid';
 import { Barrage, BarrageDare, BarrageSave, DARE_PAY as KEPT_PAY, STEPS as KEPT, bankBarrage, noBarrage, practice } from './barrage';
+import { type Aim, SOLVE_PAY, type SixSave, type Tried, bankRow, bankSix, noSix, solved, spent } from './six';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
@@ -138,6 +139,7 @@ export interface Save {
   rapid?: RapidSave;
   /** BARRAGE: the same, in net. */
   barrage?: BarrageSave;
+  six?: SixSave;
   /** The Playbook: every move you've pulled off in there, and when. And the last one the coach sent you off to look at. */
   moves?: Record<string, number>;
   note?: string;
@@ -748,6 +750,11 @@ const unwrap = (raw: string) => JSON.parse(decodeURIComponent(escape(atob(raw.re
 const cleanName = (n: unknown) => (typeof n === 'string' ? n : '').replace(/[^A-Za-z0-9 .'_-]/g, '').trim().slice(0, 16).toUpperCase() || 'A FRIEND';
 const linkTo = (q: string) => site() + q + (save.name ? `&f=${save.online.id}` : '');
 
+/** Straight to a way to play. */
+export const placeLink = (p: Place) => {
+  const u = linkTo(`?go=${p}`);
+  return u;
+};
 export function challengeLink(c: Challenge) {
   return linkTo(`?ch=${wrap(c)}`);
 }
@@ -1764,6 +1771,34 @@ export function settleBarrage(R: Barrage, kind: 'free' | 'day' | 'dare', dare?: 
 export function barrageToday(): { best: number; med: number; played: boolean } {
   const q = save.barrage;
   return q?.day === today() ? { best: q.dbest || 0, med: q.dmed || 0, played: true } : { best: 0, med: 0, played: false };
+}
+
+// ---------------------------------------------------------------- six down
+
+/** A go at today's keeper (or at whoever's up in the queue): banked as it leaves, whatever happens to the phone before it lands. */
+export function settleSix(l: readonly Aim[], r: readonly Tried[], row = false) {
+  const q = (save.six ||= noSix());
+  const b = row ? bankRow(q, l, r) : bankSix(q, today(), l, r);
+  const lines = b.lines;
+  if (!row && b.won) {
+    award('six');
+    if (b.go === 1) award('sixone');
+  }
+  if (q.st >= 7) award('sixweek');
+  if ((q.rowBest || 0) >= 10) award('sixten');
+  const first = !row && b.go === 1;
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: (first ? 10 : 0) + (b.won ? (row ? 6 : 15) : 0) });
+  for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
+  const total = lines.reduce((n, v) => n + v[1], 0);
+  save.cash += total;
+  persist();
+  return { ...b, total, pass };
+}
+/** Today's: how many goes there've been at him, and whether that's that. */
+export function sixToday(): { goes: number; won: boolean; over: boolean; next: number } {
+  const q = save.six;
+  const on = q?.day === today() ? q : noSix();
+  return { goes: on.goes.length, won: solved(on), over: spent(on), next: SOLVE_PAY[Math.min(SOLVE_PAY.length - 1, on.goes.length)] };
 }
 
 // ---------------------------------------------------------------- clutch moments

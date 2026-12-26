@@ -1721,7 +1721,8 @@ export class Scene3 {
     this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (mode === 8 && this.front && !this.camOverride ? this.front.view.lens : replay ? FOV * 0.92 : FOV);
     const proj = perspective(this.fov, this.W / this.H, 2, 3000);
     // a screen with something down one side of it: the middle of the picture goes in the middle of what's left
-    const [ox, oy] = this.off;
+    const room = mode === 8 && !this.camOverride ? this.front?.view.room : null;
+    const [ox, oy] = room ? [(room.x * 2) / this.front!.view.W, 0] : this.off;
     if (ox || oy) for (let i = 0; i < 4; i++) (proj[i * 4] += ox * proj[i * 4 + 3]), (proj[i * 4 + 1] += oy * proj[i * 4 + 3]);
     this.vp = mmul(proj, lookAt(ey, this.look, [0, 1, 0]));
   }
@@ -2161,7 +2162,8 @@ export class Scene3 {
     const H = s.cfg?.house;
     // (some nights one crew's enormous, or the goalies have shrunk)
     const hs = (H?.size?.[p.team] ?? 1) * (p.gk ? H?.keeper ?? 1 : 1);
-    const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1) * hs;
+    // (whoever's in net while you're the one shooting at it: they're all of a size, so the bar and the bottles are where you'd think)
+    const S = 1.2 * (p.id === ME && this.front?.face ? 1 : def.look.build) * (p.gk ? 1.08 : 1) * hs;
     this.headK = H?.head ?? 1;
     const has = (v.ball.owner === p.id && v.ball.mode === BM.HELD) || !!this.front?.armed[p.id];
     const tend = p.id === ME ? this.front : null;
@@ -2272,6 +2274,11 @@ export class Scene3 {
       kn = 0.82 * lo;
       crouch = 0.46 - 0.3 * hi;
       lean = 0.4 + 0.16 * lo - 0.22 * hi;
+      if (tend.face) {
+        // (right down in it when it's him you're looking at: you want to see his mask, and what's stood on the bar behind him)
+        crouch = 1.2 - 0.62 * hi - 0.3 * lo;
+        lean = 0.62 + 0.06 * lo - 0.4 * hi;
+      }
       tw = -0.32 * Math.max(-1, Math.min(1, sd / 1.4));
       moving = false;
       quick = true;
@@ -3984,7 +3991,7 @@ export class Scene3 {
       const q0 = v.replay ? null : v.s.P[p.id];
       if (q0 && q0.gho > 0.08 && q0.st !== PS.DODGE && !p.gk) want = Math.min(want, 0.46 + 0.12 * Math.sin(v.t * 11 + p.id));
       // BARRAGE: you're looking over his shoulder, and he's not to be in the way of what's coming at him
-      if (this.front && p.id === ME) want = this.front.R.over ? 1 : 0.52;
+      if (this.front && p.id === ME) want = this.front.R.over || this.front.face ? 1 : 0.52;
       const a = cutTo ? want : (this.ghA[p.id] ??= 1);
       this.ghA[p.id] = a + (want - a) * Math.min(1, dt * (want ? 8 : 16));
       const al = this.ghA[p.id];

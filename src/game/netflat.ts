@@ -2,7 +2,7 @@
 import type { Barrage } from '../barrage';
 import { HOURS } from '../run';
 import { CREASE_R, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, PS } from '../sim/types';
-import { BAR, type NetFront, TALL } from './netfront';
+import { type NetFront, TALL } from './netfront';
 
 type G2 = CanvasRenderingContext2D;
 interface Kit {
@@ -13,7 +13,10 @@ interface Kit {
 export function flatNet(g: G2, W: number, H: number, F: NetFront, R: Barrage, kits: readonly Kit[]) {
   const V = F.view;
   const hr = HOURS[Math.min(HOURS.length - 1, Math.max(0, R.n - 1))];
-  const back = V.toGlass(0, 0, HL)[1];
+  /** The far end of it, and which side of him you're on. */
+  const far = HL * V.way;
+  const front = V.way < 0;
+  const back = V.toGlass(0, 0, far)[1];
   // sky, seats, boards, floor
   const sky = g.createLinearGradient(0, 0, 0, back);
   sky.addColorStop(0, '#12141c');
@@ -44,8 +47,8 @@ export function flatNet(g: G2, W: number, H: number, F: NetFront, R: Barrage, ki
     g.strokeStyle = col;
     g.stroke();
   };
-  for (const sd of [-1, 1]) line([[-90, sd * HW, 0], [HL, sd * HW, 0], [HL, sd * HW, 3.6], [-90, sd * HW, 3.6]], 0, '#262932', true);
-  line([[HL, -HW, 0], [HL, HW, 0], [HL, HW, 3.6], [HL, -HW, 3.6]], 0, '#2c303a', true);
+  for (const sd of [-1, 1]) line([[-90 * V.way, sd * HW, 0], [far, sd * HW, 0], [far, sd * HW, 3.6], [-90 * V.way, sd * HW, 3.6]], 0, '#262932', true);
+  line([[far, -HW, 0], [far, HW, 0], [far, HW, 3.6], [far, -HW, 3.6]], 0, '#2c303a', true);
   const ring = Array.from({ length: 25 }, (_, i): [number, number, number] => {
     const a = (i / 24 - 0.5) * Math.PI;
     return [-GOAL_X + Math.cos(a) * CREASE_R, Math.sin(a) * CREASE_R, 0];
@@ -96,7 +99,8 @@ export function flatNet(g: G2, W: number, H: number, F: NetFront, R: Barrage, ki
     g.fill();
     g.restore();
   };
-  for (const m of [...R.men].sort((p, q) => q.x - p.x)) man(m.x, m.y, 0, kits[1], m.st, m.charge, m.ball);
+  // (from out front they're all stood behind you)
+  if (!front) for (const m of [...R.men].sort((p, q) => q.x - p.x)) man(m.x, m.y, 0, kits[1], m.st, m.charge, m.ball);
 
   const balls = (near: boolean) => {
     for (const q of F.fly) {
@@ -125,9 +129,11 @@ export function flatNet(g: G2, W: number, H: number, F: NetFront, R: Barrage, ki
       g.fill();
     }
   };
-  balls(false);
-  man(-GOAL_X + 1, F.body, 0, kits[0], PS.FREE, 0, false, 0.5);
-  balls(true);
+  if (!front) {
+    balls(false);
+    man(-GOAL_X + 1, F.body, 0, kits[0], PS.FREE, 0, false, 0.5);
+    balls(true);
+  }
 
   // the cage: its mouth, the bottom of the back of it, and what's strung between
   const [m, d] = [GOAL_HALF, -GOAL_X - GOAL_DEPTH];
@@ -145,7 +151,7 @@ export function flatNet(g: G2, W: number, H: number, F: NetFront, R: Barrage, ki
 
   F.bottles.forEach((b, i) => {
     if (!b.on) return;
-    const [x, y, k] = V.toGlass(BAR[i], GOAL_H + 0.15, -GOAL_X);
+    const [x, y, k] = V.toGlass(F.bar[i], GOAL_H + 0.15, -GOAL_X);
     const h = k * TALL;
     g.fillStyle = '#f2f6f4';
     g.fillRect(x - h * 0.16, y - h * 0.74, h * 0.32, h * 0.74);
@@ -154,4 +160,9 @@ export function flatNet(g: G2, W: number, H: number, F: NetFront, R: Barrage, ki
     g.fillRect(x - h * 0.13, y - h * 0.86, h * 0.26, h * 0.14);
     g.fillRect(x - h * 0.05, y - h, h * 0.1, h * 0.15);
   });
+  if (front) {
+    balls(true);
+    man(-GOAL_X + 1, F.body, 0, kits[0], PS.FREE, 0, false);
+    balls(false);
+  }
 }

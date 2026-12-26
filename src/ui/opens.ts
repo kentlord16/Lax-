@@ -15,10 +15,12 @@ import { passScreen } from './pass';
 import { perkPic } from './perkpic';
 import { rapidScreen } from './rapid';
 import { ringerScreen } from './ringer';
+import { sixScreen } from './six';
 
 const GO: Record<OpenId, () => void> = {
   circuit: () => sting(() => circuitScreen(), '#2f7dff'),
   rapid: () => sting(rapidScreen, '#ff4a3a'),
+  six: () => sting(sixScreen, '#35e0ff'),
   pass: () => passScreen(mainMenu),
   barrage: () => sting(barrageScreen, '#9be82b'),
   league: () => leagueScreen(),

@@ -52,13 +52,13 @@ export class BarrageHud {
   rim = '#ffffff';
   private shown = 0;
   private bump = 0;
-  private T = -1;
+  protected T = -1;
   private pays: Pay[] = [];
   private bad: { at: number; lost: number; boom: boolean; left: number } | null = null;
   private up = { at: -9, mult: 1 };
   private card: { at: number; n: number; name: string; tip: string; hr: number } | null = null;
   private clean: { at: number; v: number } | null = null;
-  private pops: { at: number; y: number; z: number; k: 'save' | 'lie' | 'goal' | 'left'; col: string }[] = [];
+  protected pops: { at: number; y: number; z: number; k: 'save' | 'lie' | 'goal' | 'left'; col: string }[] = [];
   private drops: Drop[] = [];
   private wet = -1;
   private overAt = -9;
@@ -96,7 +96,7 @@ export class BarrageHud {
   }
 
   /** His stick: the head of it's out in front of him, so it's marked on the glass as well. */
-  private hoop(g: G2, ui: number, t: number) {
+  protected hoop(g: G2, ui: number, t: number) {
     const { front } = this;
     const [x, y, k] = front.view.toGlass(front.y, front.z);
     const r = k * 0.5;
@@ -136,7 +136,7 @@ export class BarrageHud {
   }
 
   /** One of the rings: closing on where it's going, green once you've got that covered. */
-  private ring(g: G2, q: Shot, ui: number, first: boolean, clock: number) {
+  protected ring(g: G2, q: Shot, ui: number, first: boolean, clock: number) {
     const { front } = this;
     const V = front.view;
     const [y, z] = ringAt(q, clock);
@@ -554,7 +554,7 @@ export class BarrageHud {
   }
 
   /** What becomes of a ring. */
-  private bursts(g: G2, ui: number, t: number) {
+  protected bursts(g: G2, ui: number, t: number) {
     const V = this.front.view;
     for (const p of this.pops) {
       const len = p.k === 'goal' ? 0.5 : 0.38;
@@ -610,7 +610,7 @@ export class BarrageHud {
   }
 
   /** It had water in it. */
-  private water(g: G2, W: number, H: number, ui: number, t: number, dt: number) {
+  protected water(g: G2, W: number, H: number, ui: number, t: number, dt: number) {
     if (this.wet > 0 && t >= this.wet) {
       this.wet = -1;
       for (let i = 0; i < 17; i++) {
@@ -651,7 +651,7 @@ export class BarrageHud {
   }
 
   /** Somebody else's thumb, going the way his should: it's on the glass wherever a hand would be, and the stick goes with it. */
-  private showMe(g: G2, W: number, H: number, ui: number, t: number, q: Shot | undefined, clock: number) {
+  protected showMe(g: G2, W: number, H: number, ui: number, t: number, q: Shot | undefined, clock: number) {
     if (!this.touch) return;
     let [dx, dy] = [0, 0];
     if (q) {

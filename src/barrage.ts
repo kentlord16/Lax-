@@ -114,6 +114,8 @@ type Item = Kind | 'pair' | 'hot' | 'hotpair';
 
 export interface Shot {
   id: number;
+  /** Which of somebody's six it is (SIX DOWN). */
+  i?: number;
   k: Kind;
   /** Who lets it go. */
   by: number;
@@ -349,6 +351,9 @@ export function flight(q: Shot, t: number): [number, number, number] {
   return [X, Y, z0 + (z - z0) * u + 4 * (q.k === 'lob' ? 7 : 0.3) * u * (1 - u)];
 }
 
+/** It's gone and hit him. */
+export const meets = (q: Shot, body: number) => Math.abs(q.y - body) < 1.05 && q.z > 1.5 && q.z < 4.6;
+
 // ------------------------------------------------------------ the run
 
 interface Man {
@@ -426,6 +431,9 @@ export class Barrage {
   heldGold = false;
   /** Whoever's driving. */
   asked = false;
+  /** Nothing's coming, and nothing's about to. What he's looking at while it isn't. */
+  idle = false;
+  watch: [number, number, number] = [-50, 0, 5];
   /** Seconds since a save, a goal. */
   since = 9;
   sinceGoal = 9;
@@ -433,12 +441,12 @@ export class Barrage {
   private hist: [number, number][] = [];
   /** How far the ones still to come have to be put back. */
   private late = 0;
-  private pause = 0;
+  protected pause = 0;
   private clean = true;
   private twos = 0;
   private lit = false;
   private r: () => number;
-  private teams: [TeamDef, TeamDef];
+  protected teams: [TeamDef, TeamDef];
   private touch: boolean;
   private cap: number;
 
@@ -505,7 +513,7 @@ export class Barrage {
     if (q.pass !== undefined) q.pass += by;
   }
 
-  private next() {
+  protected next() {
     this.n++;
     this.clean = true;
     const n = this.n;
@@ -548,7 +556,7 @@ export class Barrage {
     return [v, tags];
   }
 
-  private saved(q: Shot, how: Got) {
+  protected saved(q: Shot, how: Got) {
     const far = this.hist[Math.max(0, this.hist.length - Math.round(ROBBED / DT))] ?? [this.y, this.z];
     const robbed = how !== 'left' && how !== 'body' && Math.hypot(far[0] - q.y, far[1] - q.z) > 2.5;
     const [v0, tags] = this.worth(q, how, robbed);
@@ -621,22 +629,15 @@ export class Barrage {
     }
   }
 
-  private beaten(q: Shot, boom: boolean) {
-    q.got = boom ? 'boom' : 'goal';
-    if (q.k !== 'reb') this.done++;
-    const lost = this.mult;
-    this.row = 0;
-    this.goals++;
-    this.clean = false;
-    this.twos = 0;
-    this.sinceGoal = 0;
-    // whichever's nearest goes
+  /** Which of the bottles goes: whichever's nearest. */
+  protected goes(q: Shot) {
     const at = [-1.1, 0, 1.1];
     let which = -1;
     for (let i = 0; i < 3; i++) if (this.up[i] && (which < 0 || Math.abs(at[i] - q.y) < Math.abs(at[which] - q.y))) which = i;
-    if (which >= 0) this.up[which] = false;
-    this.notes.push({ k: boom ? 'boom' : 'goal', q, left: this.bottles, lost, which });
-    if (!boom) this.drop(q, 'in');
+    return which;
+  }
+  /** And then what. */
+  protected after() {
     if (!this.bottles) {
       this.over = true;
       this.notes.push({ k: 'over' });
@@ -646,9 +647,34 @@ export class Barrage {
     const nx = this.shots.filter((p) => !p.got && p.rel > this.t).reduce((v, p) => Math.min(v, p.at), 1e9);
     this.late = Math.max(this.late, this.t + 1.15 - nx);
   }
+  /** That's all of them been. */
+  protected cleared() {
+    if (!this.clean || this.over) return;
+    // nothing got by him: a bottle back, or what it'd be worth
+    const v = this.bottles < BOTTLES ? 0 : 150 + this.n * 50;
+    this.score += v;
+    this.notes.push({ k: 'clean', v, n: this.n });
+    if (!v) this.refill();
+  }
+
+  protected beaten(q: Shot, boom: boolean) {
+    q.got = boom ? 'boom' : 'goal';
+    if (q.k !== 'reb') this.done++;
+    const lost = this.mult;
+    this.row = 0;
+    this.goals++;
+    this.clean = false;
+    this.twos = 0;
+    this.sinceGoal = 0;
+    const which = this.goes(q);
+    if (which >= 0) this.up[which] = false;
+    this.notes.push({ k: boom ? 'boom' : 'goal', q, left: this.bottles, lost, which });
+    if (!boom) this.drop(q, 'in');
+    this.after();
+  }
 
   /** Where the thumb would have it, and a hand getting there. */
-  private drive(aim: [number, number] | null) {
+  protected drive(aim: [number, number] | null) {
     this.asked = !!aim;
     let [ty, tz] = aim ?? REST;
     ty = cl(ty, -3.5, 3.5);
@@ -780,7 +806,7 @@ export class Barrage {
   }
 
   /** Is it stopped? */
-  private meet() {
+  protected meet() {
     const t = this.t;
     for (const q of this.shots) {
       if (q.got || t < q.at) continue;
@@ -791,7 +817,7 @@ export class Barrage {
         else if (t > q.at + LATE) this.saved(q, 'left');
       } else if (d <= CATCH_R && on) this.saved(q, 'catch');
       else if (d <= BLOCK_R && on) this.saved(q, 'block');
-      else if (Math.abs(q.y - this.body) < 1.05 && q.z > 1.5 && q.z < 4.6 && on) this.saved(q, 'body');
+      else if (meets(q, this.body) && on) this.saved(q, 'body');
       else if (d <= BLOCK_R) this.saved(q, 'tips');
       else if (t > q.at + LATE) this.beaten(q, false);
       if (this.over) return;
@@ -863,13 +889,7 @@ export class Barrage {
       if (this.shots.every((q) => q.got)) {
         this.shots = [];
         this.pause = REST_T;
-        if (this.clean && !this.over) {
-          // nothing got by him: a bottle back, or what it'd be worth
-          const v = this.bottles < BOTTLES ? 0 : 150 + this.n * 50;
-          this.score += v;
-          this.notes.push({ k: 'clean', v, n: this.n });
-          if (!v) this.refill();
-        }
+        this.cleared();
       } else if (this.shots.length > 8) this.shots = this.shots.filter((q) => !q.got || this.t - q.at < 1);
     } else if (!this.over && (this.pause -= DT) <= 0) {
       this.pause = 0;
@@ -891,7 +911,7 @@ export class Barrage {
     // (nobody has the ball there is only ever one of; it's just what everybody's got his eye on)
     const q = this.shots.filter((o) => !o.got).sort((a, b) => a.at - b.at)[0];
     const m = q && this.men[(q.via !== undefined && this.t < q.pass! ? q.via : q.by) - 6];
-    const [x, y, z] = q?.from ? flight(q, this.t) : m ? [m.x, m.y, 5] : [-50, 0, 5];
+    const [x, y, z] = q?.from ? flight(q, this.t) : m ? [m.x, m.y, 5] : this.watch;
     Object.assign(s.ball, { owner: -1, mode: BM.DEAD, x, y, z, vx: 0, vy: 0, vz: 0 });
     const big = this.since < 0.9 && this.lit;
     for (const p of s.P) {

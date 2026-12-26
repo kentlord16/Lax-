@@ -1,7 +1,7 @@
 // BARRAGE seen from in behind the cage: where the lens goes, how to get from a spot in the mouth of the net to a spot on
 // the glass and back, and everything out there that isn't somebody. Barrage says what's happening; this says what it
 // looks like, and scene3d.ts draws it.
-import { Barrage, BOTTLES, PLANE, REST, type Shot, flight } from '../barrage';
+import { Barrage, PLANE, REST, type Shot, flight } from '../barrage';
 import { DT, GOAL_H, GOAL_X } from '../sim/types';
 import type { Fx } from './fx';
 import { GLOW, Geo, LIT, RGBA, UNLIT, V3, rgba } from './gl3';
@@ -10,11 +10,22 @@ import { bomb } from './partyfx';
 
 const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
+/** Seen from out front: where on the glass the top of a bottle and the foot of the net go, and how far off the middle it all is. */
+export interface Room {
+  top: number;
+  foot: number;
+  x: number;
+}
+/** How high the tops of them are. */
+const TOPS = GOAL_H + 1.3;
+
 /** Where the lens is, how wide, and the sums both ways. Everything that has to agree about where the net is asks this. */
 export class NetView {
   e: V3 = [0, 0, 0];
   c: V3 = [0, 0, 0];
   lens = 0.66;
+  /** Which way it's looking: up the floor from in behind him, or back down it at him. */
+  readonly way: 1 | -1;
   private f = 1;
   private s = 0;
   private k = 1;
@@ -24,7 +35,28 @@ export class NetView {
     /** Feet to one side, and leaning in. */
     readonly sway = 0,
     push = 0,
+    readonly room: Room | null = null,
   ) {
+    this.way = room ? -1 : 1;
+    if (room) {
+      // a long lens from the top of the box, so what's as wide as his stick at one post is as wide as it at the other
+      const [x, h] = [-57, 4.6];
+      const D = x + GOAL_X;
+      const foot = Math.atan2(h, D);
+      const top = Math.atan2(h - TOPS, D);
+      let th = 0;
+      for (let i = 0; i < 8; i++) {
+        this.f = (room.foot - room.top) / (Math.tan(foot - th) - Math.tan(top - th));
+        th = foot - Math.atan((room.foot - H / 2) / this.f);
+      }
+      this.f *= 1 + push;
+      this.lens = 2 * Math.atan(H / 2 / this.f);
+      this.s = Math.sin(th);
+      this.k = Math.cos(th);
+      this.e = [x, h, sway];
+      this.c = [x - 25, h - 25 * Math.tan(th), sway];
+      return;
+    }
     const asp = W / H;
     // the posts want about a third of the width; anything squarer than a phone gets a wider lens to keep the shooters in it
     const lens = Math.max(0.66, 2 * Math.atan(0.6 / asp));
@@ -42,19 +74,19 @@ export class NetView {
   }
   /** A place out there to where it is on the glass, and how many of the glass's dots make a foot there. */
   toGlass(y: number, z: number, x = PLANE): [number, number, number] {
-    const dx = x - this.e[0];
+    const dx = (x - this.e[0]) * this.way;
     const dz = z - this.e[1];
     const d = Math.max(0.5, dx * this.k - dz * this.s);
     const u = dx * this.s + dz * this.k;
-    return [this.W / 2 + (this.f * (y - this.sway)) / d, this.H / 2 - (this.f * u) / d, this.f / d];
+    return [this.W / 2 + (this.room?.x || 0) + (this.f * (y - this.sway) * this.way) / d, this.H / 2 - (this.f * u) / d, this.f / d];
   }
   /** A place on the glass to where that is in the mouth of the net. */
   toMouth(px: number, py: number): [number, number] {
-    const dx = PLANE - this.e[0];
+    const dx = (PLANE - this.e[0]) * this.way;
     const a = (this.H / 2 - py) / this.f;
     const dz = (dx * (a * this.k - this.s)) / (this.k + a * this.s);
     const d = dx * this.k - dz * this.s;
-    return [this.sway + ((px - this.W / 2) * d) / this.f, this.e[1] + dz];
+    return [this.sway + ((px - this.W / 2 - (this.room?.x || 0)) * d * this.way) / this.f, this.e[1] + dz];
   }
 }
 
@@ -84,8 +116,9 @@ interface Tumble {
   t: number;
 }
 
-/** Along the bar, left to right. */
-export const BAR = [-1.1, 0, 1.1];
+/** Along the bar, left to right: three of them in the middle, or six from post to post. */
+const BAR = [-1.1, 0, 1.1];
+const BAR6 = [-2.75, -1.65, -0.55, 0.55, 1.65, 2.75];
 const BAR_TOP = GOAL_H + 0.1;
 /** How tall one of them stands. */
 export const TALL = 1.12;
@@ -107,15 +140,27 @@ export class NetFront {
   private was: [number, number, number] = [REST[0], REST[1], 0];
   private lean = 0;
   private push = 0;
+  /** Shifting about while he's nothing to do: how much, and how long for. */
+  private fidget = 0;
+  private T = 0;
   private W = 0;
   private H = 0;
+  /** Where along the bar each of them stands. */
+  readonly bar: readonly number[];
+  /** Where it's going when you're looking at it from out front, and where it's got to. */
+  private room: Room | null;
 
   constructor(
     readonly R: Barrage,
     private fx: Fx,
+    /** You're the one that's shooting. */
+    public face: Room | null = null,
   ) {
-    this.view = new NetView(844, 390);
-    for (let i = 0; i < BOTTLES; i++) this.bottles.push({ on: R.up[i] ? 1 : 0, land: 9, wob: 9 });
+    this.room = face && { ...face };
+    this.view = new NetView(844, 390, 0, 0, this.room);
+    const n = R.up.length;
+    this.bar = n > 3 ? BAR6.map((y) => y * this.view.way) : BAR;
+    for (let i = 0; i < n; i++) this.bottles.push({ on: R.up[i] ? 1 : 0, land: 9, wob: 9 });
   }
 
   /** Remember where he was before the next tick moves him. */
@@ -129,9 +174,13 @@ export class NetFront {
     if (!b || !b.on) return;
     b.on = 0;
     const r = Math.random;
-    const sd = BAR[i] || (r() < 0.5 ? -1 : 1);
-    this.gone.push({ p: [-GOAL_X, BAR_TOP + 0.5, BAR[i]], v: [-15 - r() * 3, 10 + r() * 2, sd * (1.6 + r())], a: 0, b: 0, va: 15 + r() * 7, vb: (r() - 0.5) * 16, t: 0 });
+    const sd = Math.sign(this.bar[i]) || (r() < 0.5 ? -1 : 1);
+    this.gone.push({ p: [-GOAL_X, BAR_TOP + 0.5, this.bar[i]], v: [this.face ? -6 - r() * 4 : -15 - r() * 3, (this.face ? 13 : 10) + r() * 2, sd * (1.6 + r())], a: 0, b: 0, va: (15 + r() * 7) * this.view.way, vb: (r() - 0.5) * 16, t: 0 });
     for (const q of this.bottles) q.wob = Math.min(q.wob, r() * 0.06);
+  }
+  /** Straight there, wherever it is you're looking from. */
+  now() {
+    if (this.face) this.room = { ...this.face };
   }
   /** And one of them's back. */
   stand(i: number) {
@@ -155,12 +204,28 @@ export class NetFront {
     this.y = y0 + (R.y - y0) * u;
     this.z = z0 + (R.z - z0) * u;
     this.body = b0 + (R.body - b0) * u;
+    // (he can't keep still, but it's not him going anywhere)
+    this.T += dt;
+    this.fidget += ((R.idle ? 1 : 0) - this.fidget) * (1 - Math.exp(-dt * (R.idle ? 2.2 : 12)));
+    if (this.fidget > 0.002) {
+      const [a, f] = [this.T, this.fidget];
+      this.y += (Math.sin(a * 1.15) * 0.34 + Math.sin(a * 2.7) * 0.1) * f;
+      this.z += (Math.sin(a * 2.3) * 0.13 - 0.12) * f;
+      this.body += Math.sin(a * 1.15 - 0.3) * 0.2 * f;
+    }
     this.held = R.held > 0 ? (R.heldGold ? 2 : 1) : 0;
     // the picture goes with him a touch, and leans in as they come thick and fast
     this.lean += (this.body * 0.22 - this.lean) * (1 - Math.exp(-dt * 7));
-    const hot = R.over ? 0 : (R.mult - 1) * 0.008;
+    const hot = R.over || this.face ? 0 : (R.mult - 1) * 0.008;
     this.push += (hot + this.fx.zoomKick * 0.045 - this.push) * (1 - Math.exp(-dt * 9));
-    this.view = new NetView(W, H, this.lean, this.push);
+    const [to, at] = [this.face, this.room];
+    if (to && at) {
+      const e = 1 - Math.exp(-dt * 7);
+      at.top += (to.top - at.top) * e;
+      at.foot += (to.foot - at.foot) * e;
+      at.x += (to.x - at.x) * e;
+    }
+    this.view = new NetView(W, H, at ? 0 : this.lean, this.push, at && { ...at });
     for (const m of R.men) this.armed[m.id] = m.ball;
 
     this.fly.length = 0;
@@ -256,7 +321,7 @@ export class NetFront {
       const [c, s] = [Math.cos(a), Math.sin(a)];
       const k = TALL;
       const f = k / Math.sqrt(sq);
-      yield [[-GOAL_X, BAR_TOP + up, BAR[i]], [f, 0, 0], [0, k * sq * c, k * sq * s], [0, -f * s, f * c]];
+      yield [[-GOAL_X, BAR_TOP + up, this.bar[i]], [f, 0, 0], [0, k * sq * c, k * sq * s], [0, -f * s, f * c]];
     }
     for (const q of this.gone) {
       const [ca, sa] = [Math.cos(q.a), Math.sin(q.a)];

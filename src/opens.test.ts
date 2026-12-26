@@ -36,7 +36,7 @@ describe('the way in', () => {
     expect(nextOpen(m, g)).toBeNull();
   });
 
-  it('has the whole lot open inside nine games for somebody who comes home after every one', () => {
+  it('has the whole lot open inside ten games for somebody who comes home after every one', () => {
     const m = fresh();
     let all = 0;
     for (let g = 1; g < 40 && !all; g++) {
@@ -44,7 +44,7 @@ describe('the way in', () => {
       if (o) openUp(m, o.id, g);
       if (OPENS.every((q) => isOpen(m, q.id))) all = g;
     }
-    expect(all).toBeLessThanOrEqual(9);
+    expect(all).toBeLessThanOrEqual(10);
   });
 
   it('counts down honestly', () => {
@@ -52,13 +52,14 @@ describe('the way in', () => {
     openUp(m, 'circuit', 1);
     expect(nextOpen(m, 1)).toMatchObject({ left: 1, o: { id: 'rapid' } });
     openUp(m, 'rapid', 2);
-    openUp(m, 'pass', 3);
-    expect(nextOpen(m, 3)).toMatchObject({ left: 1, o: { id: 'barrage' } });
-    openUp(m, 'barrage', 4);
-    openUp(m, 'league', 5);
-    openUp(m, 'ring', 6);
-    openUp(m, 'clutch', 7);
-    openUp(m, 'party', 7);
-    expect(nextOpen(m, 7)).toMatchObject({ left: 2, o: { id: 'cup' } });
+    openUp(m, 'six', 3);
+    openUp(m, 'pass', 4);
+    expect(nextOpen(m, 4)).toMatchObject({ left: 1, o: { id: 'barrage' } });
+    openUp(m, 'barrage', 5);
+    openUp(m, 'league', 6);
+    openUp(m, 'ring', 7);
+    openUp(m, 'clutch', 8);
+    openUp(m, 'party', 8);
+    expect(nextOpen(m, 8)).toMatchObject({ left: 2, o: { id: 'cup' } });
   });
 });

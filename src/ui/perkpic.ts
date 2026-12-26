@@ -830,6 +830,66 @@ const PICS: Record<string, Pic> = {
       }
     },
   },
+  'm:six': {
+    act: { ...ACTS.save, face: -0.1, mad: 0.4 }, who: 'gk', c: ['#35e0ff', '#06305a'],
+    back: (g) => {
+      glow(g, 125, 78, 92, '#dffaff', 0.45);
+      // his net behind him, and all six of them stood on it
+      g.lineCap = 'round';
+      g.strokeStyle = 'rgba(255,255,255,0.3)';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      for (let i = 0; i < 15; i++) {
+        g.moveTo(26 + i * 14, 44);
+        g.lineTo(26 + i * 14, 150);
+        if (i < 8) {
+          g.moveTo(24, 58 + i * 14);
+          g.lineTo(226, 58 + i * 14);
+        }
+      }
+      g.stroke();
+      for (const [w, c] of [[12, '#6d1009'], [8, '#ff4a34']] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = c;
+        g.beginPath();
+        g.moveTo(22, 170);
+        g.lineTo(24, 43);
+        g.lineTo(226, 43);
+        g.lineTo(228, 170);
+        g.stroke();
+      }
+      for (const x of [38, 73, 108, 143, 178, 213]) {
+        g.save();
+        g.translate(x, 38);
+        g.fillStyle = '#f0fdff';
+        g.fill(new Path2D('M-6 0H6Q7 -7 5 -11 7 -15 6 -20H-6Q-7 -15 -5 -11 -7 -7 -6 0z'));
+        g.fillStyle = '#0b4a7a';
+        g.fillRect(-6, -8, 12, 5);
+        g.fillRect(-5.5, -24, 11, 5);
+        g.fillRect(-2, -29, 4, 5);
+        g.restore();
+      }
+    },
+    front: (g) => {
+      // and where they're going
+      for (const [x, y, n, c] of [[44, 70, 1, '#ffe14a'], [210, 124, 2, '#c65bff'], [206, 66, 3, '#ff9d2e'], [46, 128, 4, '#ff7ac2']] as const) {
+        g.lineWidth = 3;
+        g.setLineDash([]);
+        g.fillStyle = 'rgba(6,20,40,0.86)';
+        g.strokeStyle = c;
+        g.beginPath();
+        g.arc(x, y, 14, 0, 7);
+        g.fill();
+        g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.85)';
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.arc(x, y, 20, 0, 7);
+        g.stroke();
+        word(g, String(n), x, y + 1, 19, '#ffffff', 0, '#06203a');
+      }
+    },
+  },
   'm:pass': {
     act: { ...ACTS.celly, to: [-0.36, 0] }, who: 'sht', c: ['#ffd84a', '#6b3a00'],
     back: (g, r) => {

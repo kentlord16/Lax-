@@ -3,6 +3,7 @@
 import type { BarrageSave } from './barrage';
 import type { RapidSave } from './rapid';
 import type { RunSave } from './run';
+import type { SixSave } from './six';
 import { TROPHIES } from './trophies';
 
 export interface Board {
@@ -19,6 +20,7 @@ export const BOARDS = {
   barrage: { id: 'barrage_best', name: 'Barrage: best ever' },
   daily: { id: 'stay_today', name: 'Winner Stays: today’s run', daily: true },
   run: { id: 'stay_best', name: 'Winner Stays: longest run' },
+  six: { id: 'six_best', name: 'Six Down: keepers on the trot' },
   rep: { id: 'rep', name: 'REP' },
 } satisfies Record<string, Board>;
 export type BoardId = keyof typeof BOARDS;
@@ -31,6 +33,7 @@ export interface Standing {
   rapid?: RapidSave;
   barrage?: BarrageSave;
   run?: RunSave;
+  six?: SixSave;
   rep: number;
   trophies?: Record<string, number>;
 }
@@ -53,6 +56,7 @@ export function standing(s: Standing, day: string): { scores: Post[]; stickers: 
   add(BOARDS.barrage, s.barrage?.best);
   if (s.run?.daily?.day === day) add(BOARDS.daily, s.run.daily.n);
   add(BOARDS.run, s.run?.best);
+  add(BOARDS.six, s.six?.rowBest);
   add(BOARDS.rep, s.rep);
   return { scores, stickers: TROPHIES.filter((t) => s.trophies?.[t.id]).map((t) => stickerId(t.id)) };
 }

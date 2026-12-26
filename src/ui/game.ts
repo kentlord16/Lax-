@@ -292,7 +292,7 @@ export function barrageStage(barrage: NonNullable<MatchOpts['barrage']>, foe: Te
   stopMatch();
   mount(null);
   const cfg = cfgForDifficulty(1, 60, true);
-  cfg.house = { keeper: 0.9 };
+  cfg.house = { keeper: barrage.six ? 0.86 : 0.9 };
   const m = new Match({
     canvas,
     teams: [crew, foe],

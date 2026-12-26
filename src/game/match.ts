@@ -35,7 +35,9 @@ import { Clip, Frame, landing, release, replaySpeed, tailOf, tween, untilReset }
 import { Controls, Labels, type Pad } from './input';
 import { RapidHud } from './rapidhud';
 import { BarrageHud } from './barragehud';
-import { NetFront } from './netfront';
+import { NetFront, type Room } from './netfront';
+import { SixHud } from './sixhud';
+import { SixNet } from '../six';
 import { GradeHud } from './gradehud';
 import type { Named } from './plates';
 import { MaskOff, PARKED, STRAIGHT, facing, launch, looseAt, thumps } from './maskoff';
@@ -161,7 +163,14 @@ export interface MatchOpts {
   /** RAPID FIRE instead of a game: a minute of chances, and what there is to beat. */
   rapid?: { run: Rapid; best: number; who?: string; you?: Named };
   /** BARRAGE: you're the goalie, and what there is to beat. */
-  barrage?: { run: Barrage; best: number; who?: string; you?: Named };
+  barrage?: {
+    run: Barrage;
+    best: number;
+    who?: string;
+    you?: Named;
+    /** SIX DOWN: from out front (where the net goes on the glass) or from in it, and somebody to tell as it goes. It's over when they say. */
+    six?: { face: Room | null; on: (n: SaveNote) => void };
+  };
   /** After every frame's been drawn. */
   onFrame?: (dt: number) => void;
   /** A cup final, and which cup: win it and your top scorer lifts it at the horn. (Or the league's, and it's a belt.) */
@@ -1160,6 +1169,12 @@ export class Match {
     this.r.rekit(this.o.teams);
   }
 
+  /** Somebody else up against you. */
+  against(team: TeamDef) {
+    this.o.teams = [this.o.teams[0], team];
+    this.r.rekit(this.o.teams);
+  }
+
   /** Somebody else has got the phone: his crew, and whatever they play with. */
   handTo(team: TeamDef, gear: Pick<MatchOpts, 'celly' | 'trail' | 'head' | 'ball' | 'blast'>) {
     Object.assign(this.o, gear);
@@ -1373,9 +1388,9 @@ export class Match {
   private gate() {
     const q = this.o.barrage!;
     const R = q.run;
-    const front = (this.front = new NetFront(R, this.fx));
+    const front = (this.front = new NetFront(R, this.fx, q.six?.face));
     if (this.r.gl) this.r.gl.front = front;
-    const hud = (this.r.barrage = new BarrageHud(R, front));
+    const hud = (this.r.barrage = R instanceof SixNet ? new SixHud(R, front) : new BarrageHud(R, front));
     hud.best = q.best;
     hud.who = q.who || '';
     hud.you = q.you;
@@ -1414,6 +1429,19 @@ export class Match {
     const s = this.s;
     const buzz = (ms: number | number[]) => this.o.vibrate !== false && a.buzz(ms);
     this.r.barrage!.note(n, this.t);
+    const six = this.o.barrage!.six;
+    if (six) {
+      six.on(n);
+      // five in, and the last of them's on its way
+      if (six.face && n.k === 'shoot' && R.goals === R.total - 1 && R.done === R.total - 1) {
+        this.slow = 0.95;
+        this.slowK = 0.38;
+        fx.zoomKick = 1;
+        this.o.audio.play('grit', { vol: 0.6, rate: 0.7 });
+      }
+      // (from in net it all sounds the way it does in there)
+      if (n.k === 'wave' || n.k === 'over' || (six.face && (n.k === 'save' || n.k === 'goal' || n.k === 'boom'))) return this.sixth(n, R);
+    }
     if (n.k === 'wave') {
       this.r.gl?.later(n.hr, 2);
       a.play('whistle', { vol: n.n > 1 ? 0.5 : 0.8 });
@@ -1513,6 +1541,61 @@ export class Match {
       this.slow = 0.9;
       this.slowK = 0.3;
       this.endAt = this.t + 2.1;
+    }
+  }
+  /** Get on with it: how many times as fast it goes when it's yours you're watching. */
+  hurry = 1;
+  /** SIX DOWN: the start and the end of it, and from out front it's good news when they go in. */
+  private sixth(n: SaveNote, R: Barrage) {
+    const { fx } = this;
+    const a = this.o.audio;
+    const buzz = (ms: number | number[]) => this.o.vibrate !== false && a.buzz(ms);
+    if (n.k === 'wave') {
+      a.play('whistle', { vol: 0.7 });
+      this.front!.bottles.forEach((b, i) => !b.on && this.front!.stand(i));
+    } else if (n.k === 'goal' || n.k === 'boom') {
+      // each one that goes in is a note higher than the last
+      fx.net[0] = 1;
+      fx.kick(n.k === 'boom' ? 0.9 : 0.45);
+      fx.zoomKick = 0.8;
+      a.play('net');
+      a.play('cash', { vol: 0.5, rate: 0.75 + R.goals * 0.12 });
+      a.play('cheer', { vol: 0.3 + R.goals * 0.1 });
+      fx.hype = Math.min(1, 0.2 + R.goals * 0.14);
+      this.front!.knock(n.which);
+      a.play('strip', { vol: 0.8, rate: 0.7 });
+      fx.sparks(-88, n.q.y, n.q.z, 9, '#2bff7a', 18);
+      if (n.k === 'boom') {
+        a.play('bighit', { vol: 0.9 });
+        fx.flash = 0.6;
+        fx.flashColor = '#ff8a2a';
+      }
+      buzz(R.goals > 4 ? [20, 20, 50] : 22);
+      if (R.goals > 3) fx.roar(1, 0.2 + R.goals * 0.12);
+      if (R.goals === R.total) {
+        // the lot
+        this.slow = 0.7;
+        this.slowK = 0.35;
+        fx.roar(1, 1);
+        fx.glee = 1;
+        const k = this.r.kits[1];
+        for (const y of [-6, 6]) fx.confetti(-84, y, [k.c1, k.c2, '#ffffff', '#ffe14a'], 46);
+        a.play('horn', { vol: 0.8 });
+        a.play('win', { vol: 0.8 });
+        buzz([40, 30, 40, 30, 120]);
+      }
+    } else if (n.k === 'save') {
+      if (n.how === 'left') a.play('whiff', { vol: 0.5, rate: 0.8 });
+      else {
+        a.play(n.how === 'catch' ? 'catch' : 'save', { vol: 0.9 });
+        if (n.how !== 'catch') {
+          a.play('ooh', { vol: 0.7 });
+          this.front!.rattle();
+        }
+        fx.sparks(-86, n.q.y, n.q.z, 6, '#fff3c4', 14);
+      }
+      fx.hype = Math.max(0.1, fx.hype - 0.12);
+      buzz(9);
     }
   }
   /** Back in behind the cage: a new one, or one more bottle and carry on. */
@@ -1913,7 +1996,7 @@ export class Match {
         // your own man in the air with it, or somebody in on your goalie: the clock crawls while you decide
         this.hang += ((this.big() ? 1 : 0) - this.hang) * Math.min(1, dt * 11);
         if (this.hang < 0.01) this.hang = 0;
-        const scale = this.slow > 0 ? this.slowK : 1 - (this.big() === 2 ? 0.5 : 0.6) * this.hang;
+        const scale = this.slow > 0 ? this.slowK : (1 - (this.big() === 2 ? 0.5 : 0.6) * this.hang) * (this.front?.face ? this.hurry : 1);
         this.rate = scale;
         if (this.slow > 0) this.slow -= dt;
         this.acc += dt * scale;
@@ -2462,7 +2545,7 @@ export class Match {
       this.ctl.draw(r.ctx, { a: '', b: 'SQUARE UP', c: 'WALK AWAY' }, 0, false, 0, this.t, r.kits[0].c1);
     } else if (this.front) {
       r.ctx.setTransform(r.dpr, 0, 0, r.dpr, 0, 0);
-      if (!this.o.barrage!.run.over) this.ctl.drawHand(r.ctx);
+      if (!this.o.barrage!.run.over && !this.front.face) this.ctl.drawHand(r.ctx);
     } else if (this.me >= 0 && !this.replay && !this.fight && !this.o.school?.hush) {
       const c = s.P[s.ctrl[0]];
       {

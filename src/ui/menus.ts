@@ -22,7 +22,7 @@ import type { RapidDare } from '../rapid';
 import type { BarrageDare } from '../barrage';
 import type { Place } from '../links';
 import { DIVS, MATCHDAY, beltOf, betOdds, dayKey, daysLeft, myPlayoff, titles } from '../league';
-import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, cut, h, ico, modal, mount, picker, roll, root, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, play, startDemo } from './game';
@@ -39,6 +39,7 @@ import { careerOf } from '../career';
 import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 import { applySettings, goFull, settingsScreen } from './settings';
+import { sixLine } from './six';
 import { newsCard, newsDue } from './news';
 import { LOOK_PAY, OPENS, type Open, type OpenId, dueOpen, isOpen, nextOpen, unseen } from '../opens';
 import { openCard, shutCard, visit } from './opens';
@@ -178,6 +179,7 @@ export function mainMenu(floor?: Arena) {
       ['circuit', () => tile('circuit', 'CIRCUIT', circuitLine()[0], () => visit('circuit'), circuitLine()[1])],
       ['rapid', () => tile('rapid', 'RAPID FIRE', rapidLine(), () => visit('rapid'), rapidToday().played ? '' : 'TODAY')],
       ['barrage', () => tile('barrage', 'BARRAGE', barrageLine(), () => visit('barrage'), barrageToday().played ? '' : 'TODAY')],
+      ['six', () => tile('six', 'SIX DOWN', sixLine(), () => visit('six'), sixToday().over ? '' : sixToday().goes ? 'TODAY' : 'NEW KEEPER')],
       ['clutch', clutchBtn],
       ['cup', () => tile('cup', 'CUP', cupLine(), () => visit('cup'), save.cup && myTie(save.cup) ? 'YOUR TIE' : '')],
       ['online', onlineBtn],
