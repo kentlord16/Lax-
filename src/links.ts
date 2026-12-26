@@ -5,8 +5,8 @@ import { OPENS, type OpenId } from './opens';
 
 export const SCHEME = 'concretelax';
 /** Anywhere a link can take you: whatever opens.ts has, and what's always there. */
-export type Place = OpenId | 'stays' | 'online' | 'crew' | 'quick' | 'round';
-const PLACES: string[] = [...OPENS.map((o) => o.id), 'stays', 'online', 'crew', 'quick', 'round'];
+export type Place = OpenId | 'stays' | 'online' | 'crew' | 'quick' | 'round' | 'today';
+const PLACES: string[] = [...OPENS.map((o) => o.id), 'stays', 'online', 'crew', 'quick', 'round', 'today'];
 export const placeOf = (s: string | null | undefined): Place | '' => (s && PLACES.includes(s.toLowerCase()) ? (s.toLowerCase() as Place) : '');
 
 /** Either kind of link, as what's after its question mark. */

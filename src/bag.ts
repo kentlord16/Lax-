@@ -8,9 +8,13 @@ import { GEAR } from './data/gear';
 export const BAG_WINS = [1, 4, 8];
 export const TAPS = 3;
 export const BAG_NAMES = ['STREET BAG', 'PRO BAG', 'ELITE BAG', 'LEGEND BAG'];
-/** How often a plain bag ends up as each kind, out of a hundred; a gold one starts at elite. */
+/** How often a plain bag ends up as each kind, out of a hundred. */
 export const ODDS = [38, 34, 21, 7];
-const GOLD_LEGEND = 26;
+/** The three sorts there are to earn: a plain one, one that's elite before it's touched (and may be better), and the gold one itself. */
+export const kindTier = (kind = 0): Rar => ([0, 2, 3] as const)[kind] ?? 0;
+export const kindName = (kind = 0) => ['GEAR BAG', 'ELITE BAG', 'LEGEND BAG'][kind] ?? 'GEAR BAG';
+/** How often an elite one turns out to be a legend, out of a hundred. */
+const BETTER = 26;
 /** After this many plain-looking bags in a row, the next is at least elite. */
 export const DRY = 4;
 
@@ -48,11 +52,11 @@ const JUST_CASH: [number, number][] = [[90, 140], [180, 260], [380, 520], [900, 
 const round5 = (v: number) => Math.round(v / 5) * 5;
 const between = (r: () => number, [a, b]: [number, number]) => round5(a + r() * (b - a));
 
-/** What this one's going to be. `kind` 1 is a gold bag; `dry` is how many have gone by without anything better than a pro. */
+/** What this one's going to be. `kind`: see `kindTier`; `dry` is how many have gone by without anything better than a pro. */
 export function rollBag(r: () => number, kind: number, own: (g: Gear) => boolean, dry = 0): Bag {
-  const from: Rar = kind ? 2 : 0;
+  const from = kindTier(kind);
   let tier: Rar;
-  if (kind) tier = r() * 100 < GOLD_LEGEND ? 3 : 2;
+  if (kind) tier = from === 3 || r() * 100 < BETTER ? 3 : 2;
   else {
     let q = r() * 100;
     let t = 0;

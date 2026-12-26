@@ -14,12 +14,12 @@ import { STAGE_ARENA } from '../turf';
 import { boardsBtn, postBoards } from './boards';
 import { type Kid, brag, btn, cut, h, mount, roll, scr, sting, toast, topBar } from './dom';
 import { heroShow } from './game';
-import { mainMenu } from './menus';
 import { maskPic } from './mask';
 import { rateMoment } from './nudges';
 import { rewardName } from './pass';
 import { Floor, Loader } from './sixload';
 import { slapOn } from './stickers';
+import { onward, outOf } from './today';
 
 const COL = '#35e0ff';
 const HCOL = ['#2bd65b', '#ffb02a', '#ff4a3a'];
@@ -35,6 +35,8 @@ export function sixLine(): string {
 
 /** Whoever's in net: which crew's he is, in his mask. */
 const his = (T: Tonight): TeamDef => ({ ...TEAMS.find((t) => t.id === T.crew)!, mask: T.mask });
+/** Today's man. */
+export const keeperNow = () => his(tonights(today()));
 /** Today's is on his own floor, as late as he's good. The rest of them come to you. */
 function floorOf(T: Tonight, kind: Kind): Arena {
   const a = kind === 'day' ? arenaById(STAGE_ARENA[TEAMS.findIndex((t) => t.id === T.crew)]) : ARENAS[[0, 4, 1, 2][T.seed % 4]];
@@ -102,7 +104,7 @@ export function sixScreen() {
   const name = him.roster[5].name.toUpperCase();
   const el = scr(
     'live rapidx s6f',
-    topBar('SIX DOWN', () => ((F = null), mainMenu()), h('div', { class: 'grow' }), boardsBtn('six'), h('div', { class: 'cash' }, `$${save.cash}`)),
+    topBar('SIX DOWN', () => ((F = null), outOf()), h('div', { class: 'grow' }), boardsBtn('six'), h('div', { class: 'cash' }, `$${save.cash}`)),
     h(
       'div',
       { class: 'rfl' },
@@ -319,7 +321,7 @@ function shelf(R: Row) {
 }
 
 /** Hours and minutes till there's a new one. */
-function till(): string {
+export function till(): string {
   const d = new Date();
   const m = Math.max(1, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - d.getTime()) / 60e3));
   return m >= 60 ? `${Math.floor(m / 60)} H ${m % 60} M` : `${m} M`;
@@ -351,6 +353,7 @@ function over(S: Sit, res?: Res) {
   const xp = res ? res.pass.to - res.pass.from : 0;
   const tier = res?.pass.got[res.pass.got.length - 1];
   const name = him.roster[5].name.toUpperCase();
+  const on = kind === 'day' ? onward('six') : null;
   const send = () => (kind === 'day' ? brag(`${boast(q, T)}\nYour go:`, placeLink('six')) : brag(`${had} keepers beaten on the trot in SIX DOWN. Your go:`, placeLink('six')));
   const el = scr(
     'live rfres s6end' + (won || best ? ' won' : ''),
@@ -385,11 +388,11 @@ function over(S: Sit, res?: Res) {
     h(
       'div',
       { class: 'cvfoot' },
-      btn('DONE', () => between('six', sixScreen), 'ghost'),
+      btn('DONE', () => between('six', on ? outOf : sixScreen), 'ghost'),
       won || bestOf(q) || had ? btn('SEND IT', send, 'ghost', kind === 'day' ? 'nothing given away' : '') : null,
       h('div', { class: 'grow' }),
       kind === 'day' && !won ? btn('SHOW ME', () => show(S), '', 'there was a way') : null,
-      kind === 'day' ? btn('NEXT MAN UP ▶', () => between('six', queue), 'pri big', 'one after another') : btn('AGAIN ↻', () => between('six', queue), 'pri big', `${ROW_FROM} goes, new keepers`),
+      on ? on : kind === 'day' ? btn('NEXT MAN UP ▶', () => between('six', queue), 'pri big', 'one after another') : btn('AGAIN ↻', () => between('six', queue), 'pri big', `${ROW_FROM} goes, new keepers`),
     ),
   );
   mount(el);

@@ -487,10 +487,16 @@
     say('at', where());
     say('home', await frames(4000), 'picture', $('#game3d').dataset.how || 0, 'shadows', $('#game3d').dataset.sh);
     await shot('home');
-    for (const t of ['RAPID FIRE', 'MY CREW', 'ONLINE']) {
+    for (const t of ['TODAY’S THREE', 'MY CREW', 'ONLINE']) {
       if (press(t)) {
         await sleep(3500);
-        await shot(t.toLowerCase().replace(' ', '-'));
+        await shot(t.toLowerCase().replace(/\W+/g, '-'));
+        if (t[0] === 'T' && press('RAPID FIRE')) {
+          await sleep(3500);
+          await shot('rapid-fire');
+          await back('RAPID FIRE');
+          await sleep(1200);
+        }
         await back(t);
         if (!$('.tiles')) press('◀');
         await sleep(1200);

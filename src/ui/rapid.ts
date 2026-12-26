@@ -10,13 +10,13 @@ import { myMan, newChallengeId, rapidLink, rapidToday, save, settleRapid, today 
 import { adOffer } from './adoffer';
 import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } from './dom';
 import { rapidStage, standOn } from './game';
-import { mainMenu } from './menus';
 import { boardsBtn, postBoards } from './boards';
 import { rateMoment } from './nudges';
 import { passItBtn } from './round';
 import { slapOn } from './stickers';
 import { shootAround } from './wait';
 import { rewardName } from './pass';
+import { onward, outOf } from './today';
 
 type Kind = 'free' | 'day' | 'dare';
 const num = (v: number) => Math.round(v).toLocaleString('en-US');
@@ -62,7 +62,7 @@ export function rapidScreen() {
   mount(
     scr(
       'live rapidx',
-      topBar('RAPID FIRE', mainMenu, h('div', { class: 'grow' }), btn('SHOOT AROUND', easy, 'sm rfez', 'no clock'), passItBtn('rapid', rapidScreen), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('RAPID FIRE', outOf, h('div', { class: 'grow' }), btn('SHOOT AROUND', easy, 'sm rfez', 'no clock'), passItBtn('rapid', rapidScreen), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },
@@ -204,6 +204,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
         ? h('em', null, `${num(res.was - R.score + 1)} OFF YOUR BEST`)
         : null;
   const tags = (Object.entries(R.got) as [ExtraK, number][]).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const on = kind === 'day' ? onward('rapid') : null;
   const link = () =>
     rapidLink({ id: newChallengeId(), n: (save.name || save.crew.name).slice(0, 16), s: R.seed, p: R.score });
   const send = () => brag(`${num(R.score)} in sixty seconds of Rapid Fire. Same chances, your turn:`, link());
@@ -249,11 +250,12 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
       h(
         'div',
         { class: 'cvfoot' },
-        btn('DONE', () => between('rapid', rapidScreen), 'ghost'),
+        btn('DONE', () => between('rapid', on ? outOf : rapidScreen), 'ghost'),
         R.score ? btn(dare ? 'SEND IT BACK' : 'SEND IT', send, 'ghost', dare ? '' : 'same set, their turn') : null,
         h('div', { class: 'grow' }),
         kind === 'free' && !R.more ? adOffer('rapid', `+${MORE} SECONDS`, 'carry on from here', () => (mount(null), m.again()), 'GO!') : null,
-        btn('AGAIN ↻', () => between('rapid', again), 'pri big', kind === 'free' ? '' : 'the same sixty'),
+        btn('AGAIN ↻', () => between('rapid', again), on ? '' : 'pri big', kind === 'free' ? '' : 'the same sixty'),
+        on,
       ),
     ),
   );

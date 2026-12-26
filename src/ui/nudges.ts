@@ -4,8 +4,10 @@ import { TEAMS } from '../data/teams';
 import { planNudges } from '../nudge';
 import { goodTime, type Moment } from '../rate';
 import { askNudge, askRating, canNudge, canRate, setNudges } from '../shell';
-import { dropState, nemesis, persist, save } from '../store';
+import { dropState, nemesis, persist, save, threeToday } from '../store';
+import { STAMPS } from '../three';
 import { h, modal, toast } from './dom';
+import { trio } from './today';
 
 const plan = () => {
   const d = dropState();
@@ -19,6 +21,7 @@ const plan = () => {
     streak: save.daily.streak,
     today: save.daily.day === dayKey(),
     crew: save.crew.name,
+    card: trio() ? threeToday().card % STAMPS : undefined,
     foe: foe ? TEAMS.find((t) => t.id === foe.key)?.name : undefined,
     po: p ? { final: p.final, foe: TEAMS.find((t) => t.id === L.ids[p.g.a || p.g.b])?.name || 'They', last: Date.now() + (daysLeft() - 1) * 24 * 3600e3 } : undefined,
   });

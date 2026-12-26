@@ -26,6 +26,7 @@ import { MOVES } from './moves';
 import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from './rapid';
 import { Barrage, BarrageDare, BarrageSave, DARE_PAY as KEPT_PAY, STEPS as KEPT, bankBarrage, noBarrage, practice } from './barrage';
 import { type Aim, SOLVE_PAY, type SixSave, type Tried, bankRow, bankSix, noSix, solved, spent } from './six';
+import { STAMP_PAY, STAMP_XP, type StampCard, type Three, stampIt, threeNow } from './three';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
@@ -140,6 +141,8 @@ export interface Save {
   /** BARRAGE: the same, in net. */
   barrage?: BarrageSave;
   six?: SixSave;
+  /** Today's three: the card with the stamps on it. */
+  three?: StampCard;
   /** The Playbook: every move you've pulled off in there, and when. And the last one the coach sent you off to look at. */
   moves?: Record<string, number>;
   note?: string;
@@ -156,7 +159,7 @@ export interface Save {
   party?: PartySave;
   /** The map: stars on every block, when they last paid up, and tonight's turf war. */
   turf?: TurfSave;
-  /** Gear bags waiting to be opened (0 plain, 1 gold), how many since a good one, today's wins toward the next, and how
+  /** Gear bags waiting to be opened (0 plain, 1 elite, 2 a legend), how many since a good one, today's wins toward the next, and how
    *  many you've opened. */
   bags?: number[];
   dry?: number;
@@ -1066,7 +1069,7 @@ export function settleRing(r: MatchResult, c: Call, slot: number, crew: TeamDef,
   for (const k of g.up) {
     const cash = stepCash(i, k);
     if (cash) lines.push([`${TEAMS[i].name.toUpperCase()}: ${RANKS[k]}`, cash]);
-    if (k === 3) (save.bags ||= []).push(2);
+    if (k === 3) (save.bags ||= []).push(1);
     const q = k === 2 ? gearOf('top', String(ringTop(c.crew))) : undefined;
     if (q && !owns(q)) {
       (save.tops ||= []).push(+q.id);
@@ -1707,7 +1710,7 @@ export function settleRapid(R: Rapid, kind: 'free' | 'day' | 'dare', dare?: Rapi
   refreshBounties();
   const bounties = bump((d) => d.rf?.(R));
   for (const x of bounties) lines.push(['BOUNTY: ' + x.text.toUpperCase(), x.reward]);
-  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: bounties.length, trophies: 0, flat: (R.paid ? 0 : 10) + (b.medal - (R.paid?.m || 0)) * 5 });
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: bounties.length, trophies: 0, flat: (R.paid ? 0 : 10) + (b.medal - (R.paid?.m || 0)) * 5 + stampOn(lines) });
   R.paid = { m: b.medal, goals: R.goals };
   if (b.medal >= 3) award('rfgold');
   if (R.best >= STEPS[4]) award('rfrow');
@@ -1753,7 +1756,7 @@ export function settleBarrage(R: Barrage, kind: 'free' | 'day' | 'dare', dare?: 
   refreshBounties();
   const bounties = bump((d) => d.bg?.(R));
   for (const x of bounties) lines.push(['BOUNTY: ' + x.text.toUpperCase(), x.reward]);
-  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: bounties.length, trophies: 0, flat: (R.paid ? 0 : 10) + (b.medal - (R.paid?.m || 0)) * 5 });
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: bounties.length, trophies: 0, flat: (R.paid ? 0 : 10) + (b.medal - (R.paid?.m || 0)) * 5 + stampOn(lines) });
   const all = practice(R.saves, b.medal);
   const xp = all - (R.paid?.xp || 0);
   const up = addXp(save.crew.roster[5], xp);
@@ -1787,7 +1790,7 @@ export function settleSix(l: readonly Aim[], r: readonly Tried[], row = false) {
   if (q.st >= 7) award('sixweek');
   if ((q.rowBest || 0) >= 10) award('sixten');
   const first = !row && b.go === 1;
-  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: (first ? 10 : 0) + (b.won ? (row ? 6 : 15) : 0) });
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: (first ? 10 : 0) + (b.won ? (row ? 6 : 15) : 0) + stampOn(lines) });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   const total = lines.reduce((n, v) => n + v[1], 0);
   save.cash += total;
@@ -1799,6 +1802,38 @@ export function sixToday(): { goes: number; won: boolean; over: boolean; next: n
   const q = save.six;
   const on = q?.day === today() ? q : noSix();
   return { goes: on.goes.length, won: solved(on), over: spent(on), next: SOLVE_PAY[Math.min(SOLVE_PAY.length - 1, on.goes.length)] };
+}
+
+// ---------------------------------------------------------------- today's three
+
+/** Which of today's have been done, and how the card stands. */
+export const threeToday = (): Three => threeNow({ rapid: rapidToday().played, barrage: barrageToday().played, six: sixToday().over }, save.three, today());
+/** One that's gone on the card and hasn't been seen going on it yet. */
+export let stampDue: { at: number; full: boolean } | null = null;
+export function takeStamp() {
+  const s = stampDue;
+  stampDue = null;
+  return s;
+}
+/** If that was the last of the three, there's a stamp on the card for it. The money goes on `lines`; what comes back is what it's
+ *  worth on the pass. */
+function stampOn(lines: [string, number][]): number {
+  const s = threeToday().ready ? stampIt(save.three, today()) : null;
+  if (!s) return 0;
+  save.three = s.c;
+  if (s.full) (save.bags ||= []).push(2);
+  stampDue = { at: s.at, full: s.full };
+  lines.push(['TODAY’S THREE', STAMP_PAY]);
+  return STAMP_XP;
+}
+/** All three done and nothing on the card for it (they were done before there was one): here it is. */
+export function stampOwed() {
+  const lines: [string, number][] = [];
+  const xp = stampOn(lines);
+  if (!xp) return;
+  passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: xp });
+  save.cash += STAMP_PAY;
+  persist();
 }
 
 // ---------------------------------------------------------------- clutch moments

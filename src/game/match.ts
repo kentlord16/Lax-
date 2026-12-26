@@ -142,7 +142,7 @@ export interface MatchOpts {
   /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold. `left` stands him that much of the screen's
    *  width left of the middle; `solo` puts the lights down on everything else; `back` has him stood the other way round, with
    *  the sky behind him. */
-  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; back?: boolean };
+  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; /** (Where `left`'s on its way to.) */ to?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; back?: boolean };
   /** The ball you play with and what goes off when you score (data/gear). */
   ball?: string;
   blast?: string;
@@ -1051,7 +1051,12 @@ export class Match {
     const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5 + back;
     const sx = Math.sin(a);
     const cx = Math.cos(a);
-    const L = this.o.hero!.left;
+    const h = this.o.hero!;
+    if (h.to !== undefined && h.left !== undefined) {
+      h.left += (h.to - h.left) * Math.min(1, dt * 5);
+      if (Math.abs(h.to - h.left) < 0.0004) h.left = h.to;
+    }
+    const L = h.left;
     const off = L !== undefined ? L * (this.r.W / this.r.H) * 0.65 * d : this.o.hero!.off ?? 0.55;
     const e: V3 = [p.x + cx * d + sx * off, (sky ? 1.9 : 3.9) + Math.sin(this.t * 0.13) * (sky ? 0.15 : 0.4), p.y + sx * d - cx * off];
     // (dressing him up: he stands a little lower, clear of the title)

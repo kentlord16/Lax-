@@ -80,7 +80,7 @@ function stepText(crew: string, k: number): string {
   const i = TEAMS.findIndex((t) => t.id === crew);
   const cash = stepCash(i, k);
   if (k === 2) return gearOf('top', String(ringTop(crew)))!.name;
-  if (k === 3) return `GOLD BAG + $${cash}, AND ${nick(TEAMS[i]).toUpperCase()} OWES YOU ONE`;
+  if (k === 3) return `ELITE BAG + $${cash}, AND ${nick(TEAMS[i]).toUpperCase()} OWES YOU ONE`;
   return `$${cash}`;
 }
 

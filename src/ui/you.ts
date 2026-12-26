@@ -1,5 +1,6 @@
 // YOU: the one in the crew who's you. Making him (the first thing after the drills), his card, and what tonight did for his
 // career.
+import { kindName } from '../bag';
 import { careerOf, lastMark, nextMark, usual } from '../career';
 import { type PlayStyle, STYLES, TEAMS, overall, playStyle, rollName, shortName } from '../data/teams';
 import { audio } from '../game/audio';
@@ -321,7 +322,7 @@ export function cardScreen(back: () => void, slot = myMan(), look?: () => void) 
             ? h(
                 'div',
                 { class: 'panel yonext' },
-                h('h3', null, 'NEXT UP', h('em', null, `$${next.cash}${next.bag === undefined ? '' : next.bag ? ' + GOLD BAG' : ' + GEAR BAG'}`)),
+                h('h3', null, 'NEXT UP', h('em', null, `$${next.cash}${next.bag === undefined ? '' : ` + ${kindName(next.bag)}`}`)),
                 h('div', { class: 'bounty' }, h('em', null, `${next.g - c.g} TO GO`), `${next.g} career goal${next.g > 1 ? 's' : ''}`, h('div', { class: 'bar' }, h('i', { style: `width:${((c.g - from) / (next.g - from)) * 100}%` }))),
               )
             : null,
@@ -360,7 +361,7 @@ export function nightPanel(n: MyNight | undefined, open: () => void): HTMLElemen
       h('b', null, shortName(p.name).toUpperCase(), h('i', null, 'C')),
       h('span', null, bits || 'QUIET NIGHT'),
       n.marks.length
-        ? n.marks.map((m) => h('em', { class: 'yomark' }, m.g > 1 ? `${m.g} CAREER GOALS` : m.name, h('u', null, `+$${m.cash}${m.bag === undefined ? '' : m.bag ? ' + GOLD BAG' : ' + BAG'}`)))
+        ? n.marks.map((m) => h('em', { class: 'yomark' }, m.g > 1 ? `${m.g} CAREER GOALS` : m.name, h('u', null, `+$${m.cash}${m.bag === undefined ? '' : ` + ${kindName(m.bag)}`}`)))
         : [h('div', { class: 'bar' }, h('i', { style: `width:${((n.now - from) / (next.g - from)) * 100}%` })), h('small', null, `${n.now} CAREER GOAL${n.now === 1 ? '' : 'S'} · NEXT MARK ${next.g}`)],
     ),
   );

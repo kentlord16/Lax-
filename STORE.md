@@ -59,6 +59,9 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > KEEP IT OUT. In Barrage you're the one in net, looking out through the back of the cage at five of them with a ball each. Be on
 > the ring when it closes. Three bottles on the crossbar, one thumb, and it only gets later.
 >
+> THREE NEW ONES EVERY DAY. A sixty, a barrage, and a keeper to work out: six bottles on his net, six shots to lay out for him and
+> six goes to find his habits. The same for everybody, and all three's a stamp on your card.
+>
 > PASS THE PHONE. Two to six of you, one phone, and exactly the same shots for everybody. Best score takes it. Last place owes.
 >
 > WIN AND STAY ON. First to five goals. Win and you keep the floor and draft a perk: a heavier shot, a goalie on
@@ -120,7 +123,7 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 Worth doing. The Games app that comes with every iPhone puts games with Game Center up front, tells people when a friend beats
 their score, and lets them challenge each other on any scoreboard. The game does its half already (`src/boards.ts`,
 `src/ui/boards.ts`, `src/shell.ts`): it signs in as it opens, puts up anything new and shows a FRIENDS button on Rapid Fire,
-Barrage, Winner Stays and the stickers. In a browser, or without the plugin, none of that's there.
+Barrage, Six Down, Winner Stays and the stickers. In a browser, or without the plugin, none of that's there.
 
 | Scoreboard's id | Call it | Starts again |
 |---|---|---|
@@ -128,14 +131,15 @@ Barrage, Winner Stays and the stickers. In a browser, or without the plugin, non
 | `rapid_best` | Rapid Fire: best ever | never |
 | `barrage_today` | Barrage: today's shots | every day |
 | `barrage_best` | Barrage: best ever | never |
+| `six_best` | Six Down: keepers on the trot | never |
 | `stay_today` | Winner Stays: today's run | every day |
 | `stay_best` | Winner Stays: longest run | never |
 | `rep` | REP | never |
 
-All seven are whole numbers, the biggest on top. For the three daily ones pick a recurring one, a day long, starting at midnight where most
-of your players live. The stickers, all fifty-four, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
-the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (955 of the
-1,000 there are).
+All eight are whole numbers, the biggest on top. For the three daily ones pick a recurring one, a day long, starting at midnight where most
+of your players live. The stickers, all fifty-eight, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
+the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (995 of the
+1,000 there are, so a fifty-ninth means making another worth less).
 
 **iPhone**: `@bavrk/capacitor-game-center` is in the app already (MIT, small and new, so it was read through first; it's what keeps us on
 Capacitor 8 until it's caught up with 9), and so is the entitlement. What's left:

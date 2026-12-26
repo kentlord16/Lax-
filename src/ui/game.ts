@@ -420,12 +420,16 @@ export const heroJolt = (shake: number, flash: number) => {
 };
 let heroHr: number | undefined;
 /** Anybody from any crew, on any floor: who you're about to meet, or how a run ended (and under whose rule). The same man on
- *  the same floor at another time of night, and the light goes round to it over `T` seconds. */
-export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number, x: { rule?: Rule; T?: number; back?: boolean } = {}) {
+ *  the same floor at another time of night, and the light goes round to it over `T` seconds; somewhere else across the screen, and
+ *  he moves over. (`k` tells apart two that are otherwise the same.) */
+export function standOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, left: number, x: { rule?: Rule; T?: number; back?: boolean; k?: string } = {}) {
   const belt = strapped(t);
-  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, arena.wx, arena.hr === undefined, left, belt, x.rule?.id, x.back]);
+  const key = JSON.stringify(['stand', t.id, idx, mood, arena.id, arena.wx, arena.hr === undefined, belt, x.rule?.id, x.back, x.k]);
   if (!(cur && isDemo && heroKey === key)) heroOn(t, idx, mood, arena, key, undefined, { left, belt, rule: x.rule, back: x.back });
-  else if (arena.hr !== undefined && arena.hr !== heroHr) cur.r.gl?.later(arena.hr, x.T);
+  else {
+    cur.o.hero!.to = left;
+    if (arena.hr !== undefined && arena.hr !== heroHr) cur.r.gl?.later(arena.hr, x.T);
+  }
   heroHr = arena.hr;
 }
 

@@ -23,6 +23,7 @@ const GO: Record<NewsItem['go'], () => void> = {
   ring: () => visit('ring'),
   stays: () => sting(runScreen, '#ff5ab4'),
   barrage: () => visit('barrage'),
+  six: () => visit('six'),
   round: () => sting(() => roundScreen(undefined, mainMenu), '#ff9d2e'),
   quick: () => playSetup(roughest(ARENAS.filter(arenaUnlocked)) || undefined),
 };
@@ -48,7 +49,7 @@ export function newsCard(back: () => void = () => {}) {
         'div',
         { class: 'sxnews' },
         // (nothing about anything they can't get at yet)
-        NEWS.items.filter((n) => !['league', 'rapid', 'ring', 'barrage'].includes(n.go) || isOpen(save.modes, n.go as OpenId)).map((n) => {
+        NEWS.items.filter((n) => !['league', 'rapid', 'ring', 'barrage', 'six'].includes(n.go) || isOpen(save.modes, n.go as OpenId)).map((n) => {
           const b = h('button', {
             onclick: () => {
               audio.play('confirm');

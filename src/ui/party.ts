@@ -1,6 +1,7 @@
 // BLOCK PARTY screens: tonight's poster with your best man out on the floor under the lights, the sheet of wins, who's
 // turned up next, and what a game did for you.
 import { between, gamePlayed } from '../ads';
+import { kindName } from '../bag';
 import { RULE_ART } from '../data/partyart';
 import { TEAMS, overall, teamOverall } from '../data/teams';
 import { dayKey } from '../league';
@@ -83,7 +84,7 @@ function track(w: number, lit = false) {
         'div',
         { class: 'pt' + (on ? ' on' : '') + (lit && w === i + 1 ? ' new' : '') + (t ? ' prize' : '') },
         h('i', null, on ? '✓' : String(i + 1)),
-        h('span', null, t ? (t.bag !== undefined ? (t.bag ? 'GOLD BAG' : 'GEAR BAG') : `$${t.cash}`) : ''),
+        h('span', null, t ? (t.bag !== undefined ? kindName(t.bag) : `$${t.cash}`) : ''),
       );
     }),
   );
@@ -208,7 +209,7 @@ export function partyResult(r: MatchResult, spec: Spec) {
         got.cut !== undefined
           ? h('button', { class: 'panel pfit new', onclick: () => (audio.play('confirm'), lockerScreen(again, 'cut')) }, h('div', null, h('h3', null, 'NEW JERSEY'), h('b', null, CUT_NAMES[got.cut]), h('small', null, 'IN YOUR LOCKER ▶')))
           : bag !== undefined
-            ? h('div', { class: 'panel pbag' + (bag ? ' gold' : '') }, h('h3', null, bag ? 'GOLD BAG' : 'GEAR BAG'), h('p', null, bag ? 'Elite at the very least.' : 'Give it three taps.'))
+            ? h('div', { class: 'panel pbag' + (bag ? ' elite' : '') }, h('h3', null, kindName(bag)), h('p', null, bag ? 'And it could still turn out better.' : 'Give it three taps.'))
             : fit(p.wins),
         h('div', { class: 'panel' }, h('h3', null, 'PAYOUT'), pay.lines.slice(0, 3).map(([l, v], i) => h('div', { class: 'pay' + (v < 0 ? ' neg' : ''), style: `animation-delay:${0.2 + i * 0.14}s` }, h('span', null, l), h('b', null, `${v < 0 ? '−' : '+'}$${Math.abs(v)}`)))),
       ),

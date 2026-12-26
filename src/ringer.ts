@@ -224,7 +224,7 @@ export function bankCall(R: RingSave, c: Call, day: string, at: number, job: boo
   return { call: c, stars: s, at, mood, was, now, dbl, up, new: TEAMS.slice(w0, heard(word(R))).map((t) => t.id) };
 }
 
-/** What each step's worth: money, something of theirs to wear, a gold bag and a favour owed, and a lot more money. */
+/** What each step's worth: money, something of theirs to wear, an elite bag and a favour owed, and a lot more money. */
 export const stepCash = (i: number, step: number) => [0, 60 + i * 15, 0, 100 + i * 20, 300 + i * 50][step];
 /** Their captain'll turn out for you once you're one of theirs: once a day. */
 export const owes = (R: RingSave | undefined, crew: string) => !!R && stepAt(R.trust[crew] || 0) >= 3;

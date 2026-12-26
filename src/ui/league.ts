@@ -104,7 +104,7 @@ export function leagueScreen() {
     const theirs = belt.id === foe;
     // what this one's for, past the points
     const word = p?.final ? (belt.id === 'mine' ? 'KEEP THE BELT' : theirs ? 'TAKE THE BELT OFF THEM' : 'WINNER TAKES THE BELT') : theirs ? 'THEY HAVE THE BELT' : belt.id === 'mine' ? 'YOU HAVE THE BELT' : '';
-    const pay = p ? `+$${poPay(L.div, p.final)}${p.final ? ' · GOLD BAG' : ''}` : theirs ? `+$${CHAMP_BONUS}` : belt.id === 'mine' ? `+$${BELT_PAY}` : '';
+    const pay = p ? `+$${poPay(L.div, p.final)}${p.final ? ' · LEGEND BAG' : ''}` : theirs ? `+$${CHAMP_BONUS}` : belt.id === 'mine' ? `+$${BELT_PAY}` : '';
     head = h(
       'div',
       { class: 'lgnext' },
@@ -161,7 +161,7 @@ export function leagueScreen() {
         ...(t === 'po'
           ? [
               poBracket(L),
-              h('p', { class: 'note' }, p ? (p.final ? 'One game. The belt, a gold bag and the cash go to whoever wins it, and it takes you up a division if you’re not going already.' : 'Win and you’re in the final. The other semi’s played while you play yours.') : run === 0 ? `You finished ${ordinal(pos + 1).toLowerCase()}: outside the four. They played it without you.${paid}` : run === 1 ? `Out in the semi. Top four again next week and it’s all to play for.${paid}` : run === 2 ? `One game short. They know you’re coming now.${paid}` : `Two games, two wins. It’s yours till somebody takes it off you, and ${days === 1 ? 'tomorrow' : 'on Monday'} they all get a go.`),
+              h('p', { class: 'note' }, p ? (p.final ? 'One game. The belt, a legend bag and the cash go to whoever wins it, and it takes you up a division if you’re not going already.' : 'Win and you’re in the final. The other semi’s played while you play yours.') : run === 0 ? `You finished ${ordinal(pos + 1).toLowerCase()}: outside the four. They played it without you.${paid}` : run === 1 ? `Out in the semi. Top four again next week and it’s all to play for.${paid}` : run === 2 ? `One game short. They know you’re coming now.${paid}` : `Two games, two wins. It’s yours till somebody takes it off you, and ${days === 1 ? 'tomorrow' : 'on Monday'} they all get a go.`),
             ]
           : [table, prizes]),
       );

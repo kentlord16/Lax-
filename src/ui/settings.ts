@@ -421,7 +421,7 @@ let last = '';
 /** Your man, off to the right of it all. (`again` puts him there afresh: the camera's changed.) */
 function stage(again = false) {
   if (again) last = last === 'a' ? 'b' : 'a';
-  standOn(save.crew, myMan(), 'home', ARENAS[0], last === 'b' ? -0.331 : -0.33);
+  standOn(save.crew, myMan(), 'home', ARENAS[0], -0.33, { k: last });
 }
 
 function draw() {

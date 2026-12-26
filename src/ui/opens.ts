@@ -1,6 +1,7 @@
 // Something new to do: the card when it opens, the same card while it's still shut, and a nudge towards it after a game.
 import { LOOK_PAY, type Open, type OpenId, dueOpen, nextOpen } from '../opens';
 import { TEAMS, capOf } from '../data/teams';
+import { THREE } from '../three';
 import { audio } from '../game/audio';
 import { lookedIn, openNow, save } from '../store';
 import { barrageScreen } from './barrage';
@@ -15,7 +16,9 @@ import { passScreen } from './pass';
 import { perkPic } from './perkpic';
 import { rapidScreen } from './rapid';
 import { ringerScreen } from './ringer';
-import { sixScreen } from './six';
+import type { TeamDef } from '../sim/types';
+import { keeperNow, sixScreen } from './six';
+import { trio } from './today';
 
 const GO: Record<OpenId, () => void> = {
   circuit: () => sting(() => circuitScreen(), '#2f7dff'),
@@ -40,30 +43,31 @@ export function visit(id: OpenId) {
   GO[id]();
 }
 
-/** One of your own men doing what it's all about. */
-function poster(id: OpenId) {
+/** One of your own men (or somebody else's) doing what it's all about. */
+export function poster(id: OpenId, team: TeamDef = save.crew) {
   const back = h('canvas', { class: 'pab' });
   const him = h('canvas', { class: 'pah' });
   const el = h('i', { class: 'part' }, h('i', { class: 'pabox' }, back), him);
-  requestAnimationFrame(() => el.isConnected && perkPic('m:' + id, back, him, save.crew, capOf(save.crew), TEAMS[4]));
+  requestAnimationFrame(() => el.isConnected && perkPic('m:' + id, back, him, team, capOf(team), TEAMS[4]));
   return el;
 }
 
 /** The card itself. Any of its buttons takes it down, then does what it says. */
-function card(o: Open, tag: string, cls: string, foot: [string, () => void, string, string?][]) {
+function card(o: Open, tag: string, cls: string, foot: [string, () => void, string, string?][], also?: HTMLElement | null) {
   const ov = h('div', { class: 'over opener ' + cls, style: `--rc:${o.c}` });
   const off = () => root.removeChild(ov);
   ov.append(
     h(
       'div',
       { class: 'opn' },
-      h('div', { class: 'opic' }, poster(o.id), cls ? h('i', { class: 'oplock' }, ico('lock')) : null),
+      h('div', { class: 'opic' }, poster(o.id, o.id === 'six' ? keeperNow() : undefined), cls === 'shut' ? h('i', { class: 'oplock' }, ico('lock')) : null),
       h(
         'div',
         { class: 'optx' },
         h('small', null, tag),
         h('h2', null, o.name),
         h('p', null, o.d),
+        also || null,
         h('div', { class: 'foot' }, foot.map(([l, f, c, sub]) => btn(l, () => (off(), f()), c, sub))),
       ),
     ),
@@ -75,10 +79,18 @@ function card(o: Open, tag: string, cls: string, foot: [string, () => void, stri
 export function openCard(o: Open) {
   audio.play('win');
   audio.buzz([20, 40, 80]);
-  card(o, 'JUST OPENED', '', [
-    ['LATER', () => {}, 'ghost'],
-    ['TAKE A LOOK ▶', () => visit(o.id), 'pri', `+$${LOOK_PAY} for coming`],
-  ]);
+  // (the last of today's three: they've just gone in together at home, so say so)
+  const set = trio() && THREE.some((id) => id === o.id);
+  card(
+    o,
+    'JUST OPENED',
+    '',
+    [
+      ['LATER', () => {}, 'ghost'],
+      ['TAKE A LOOK ▶', () => visit(o.id), 'pri', `+$${LOOK_PAY} for coming`],
+    ],
+    set ? h('div', { class: 'opset' }, THREE.map((id) => ico(id)), h('span', null, h('b', null, 'THAT MAKES THREE'), 'All of them in a day gets you a stamp.')) : null,
+  );
 }
 
 /** Still shut: what it is, what it'll take, and a way in for anybody who can't wait. */

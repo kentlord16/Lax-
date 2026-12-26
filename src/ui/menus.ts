@@ -40,6 +40,8 @@ import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 import { applySettings, goFull, settingsScreen } from './settings';
 import { sixLine } from './six';
+import { halfDone, threeTile, todayScreen, trio } from './today';
+import { THREE, type ThreeId } from '../three';
 import { newsCard, newsDue } from './news';
 import { LOOK_PAY, OPENS, type Open, type OpenId, dueOpen, isOpen, nextOpen, unseen } from '../opens';
 import { openCard, shutCard, visit } from './opens';
@@ -105,6 +107,7 @@ function follow(p: Place) {
   if (p === 'online') return onlineScreen();
   if (p === 'crew') return crewScreen();
   if (p === 'round') return roundScreen(undefined, mainMenu);
+  if (p === 'today') return THREE.forEach((id) => isOpen(save.modes, id) || openNow(id)), sting(todayScreen, '#ffb02a');
   playSetup();
 }
 
@@ -180,16 +183,20 @@ export function mainMenu(floor?: Arena) {
       ['rapid', () => tile('rapid', 'RAPID FIRE', rapidLine(), () => visit('rapid'), rapidToday().played ? '' : 'TODAY')],
       ['barrage', () => tile('barrage', 'BARRAGE', barrageLine(), () => visit('barrage'), barrageToday().played ? '' : 'TODAY')],
       ['six', () => tile('six', 'SIX DOWN', sixLine(), () => visit('six'), sixToday().over ? '' : sixToday().goes ? 'TODAY' : 'NEW KEEPER')],
+      ['three', threeTile],
       ['clutch', clutchBtn],
       ['cup', () => tile('cup', 'CUP', cupLine(), () => visit('cup'), save.cup && myTie(save.cup) ? 'YOUR TIE' : '')],
       ['online', onlineBtn],
       ['crew', crewBtn],
     ];
     const gated = (id: string) => OPENS.some((o) => o.id === id);
-    const on = T.filter(([id]) => !gated(id) || has(id as OpenId));
+    // (the three that are new every day are the one tile, once they've all turned up)
+    const set = trio();
+    const three = (id?: string) => THREE.includes(id as ThreeId);
+    const on = T.filter(([id]) => (id === 'three' ? set : !(set && three(id)) && (!gated(id) || has(id as OpenId))));
     const els = on.map(([id, f]) => {
       const e = f();
-      if (id === just) e.classList.add('just');
+      if (id === just || (id === 'three' && three(just))) e.classList.add('just');
       if (gated(id) && unseen(save.modes, id as OpenId)) {
         const pip = e.querySelector('.pip') || e.appendChild(h('i', { class: 'pip' }));
         pip.textContent = 'NEW';
@@ -201,7 +208,7 @@ export function mainMenu(floor?: Arena) {
     const nx = nextOpen(save.modes, st.games);
     if (nx) els.push(shutTile(nx.o, nx.left));
     // (each as wide as its name wants, and what's left shared out between them. A lot of them, and the pictures go behind)
-    row.classList.toggle('many', els.length > 8);
+    row.classList.toggle('many', els.length > 8 || set);
     row.replaceChildren(...els);
     pass.replaceChildren(...(has('pass') ? [passStrip(() => visit('pass'))] : []));
     party.replaceChildren(...(has('party') ? [partyCard(() => visit('party'))] : []));
@@ -246,7 +253,7 @@ export function mainMenu(floor?: Arena) {
           h('i', { class: 'go' }, '▶'),
         ),
         party,
-        btn('QUICK GAME', () => playSetup(rough || undefined), 'qg', rough ? `${skyName(rough).toLowerCase()} at ${rough.name} · wins +${Math.round(SKIES[rough.wx!].pay * 100)}%` : 'any crew, any floor'),
+        btn('QUICK GAME', () => playSetup(rough || undefined), 'qg', rough ? `${skyName(rough).toLowerCase()} at ${rough.name} · +${Math.round(SKIES[rough.wx!].pay * 100)}%` : 'any crew, any floor'),
       ),
       h(
         'div',
@@ -383,6 +390,8 @@ export function nextThing(): Next {
   if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), sting(nextUp)), cls: 'warn' };
   if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOUR TIE IS UP', sub: cupLine(), go: cupScreen, cls: 'gold' };
   if (L && L.played > 0 && L.played < L.rounds.length && L.day !== dayKey()) return { tag: `MATCHDAY · +$${MATCHDAY}`, title: 'LEAGUE GAME', sub: leagueLine(), go: leagueScreen };
+  const three = halfDone();
+  if (three) return three;
   const w = R && R.runs > 0 && raidOn();
   if (w) return { tag: 'TONIGHT ONLY', title: 'TURF WAR', sub: `The ${TEAMS[w.i].name.replace(/^The /, '')} want ${TEAMS[w.i].hood === 'Everywhere' ? 'the city' : TEAMS[w.i].hood} back`, go: () => sting(() => circuitScreen({ at: w.i }), '#d9281c'), cls: 'warn' };
   return { tag: 'WIN AND STAY ON', title: 'START A RUN', sub: R?.best ? `Best run: ${R.best} straight` : 'First to five. Win and stay on', go: () => (runStart(), sting(nextUp)) };
@@ -392,7 +401,8 @@ export function nextThing(): Next {
 function leagueBtn() {
   const L = save.league;
   const po = L && myPlayoff(L);
-  return tile('league', 'LEAGUE', leagueLine(), () => visit('league'), po ? (po.final ? 'FINAL' : 'PLAYOFFS') : L && L.played < L.rounds.length && L.day !== dayKey() ? `+$${MATCHDAY}` : '');
+  // (as much of it as there's room for)
+  return tile('league', 'LEAGUE', leagueLine().replace(/ · (week \d+|\d+ left|done)$/, ''), () => visit('league'), po ? (po.final ? 'FINAL' : 'PLAYOFFS') : L && L.played < L.rounds.length && L.day !== dayKey() ? `+$${MATCHDAY}` : '');
 }
 
 /** Clutch Moments, flagged until the first one is played. */
@@ -410,7 +420,7 @@ function crewBtn() {
 
 /** Online, flagged when a friend's link is waiting to be picked up. */
 function onlineBtn() {
-  return tile('online', 'ONLINE', save.invitedBy ? 'a friend sent you a link' : onlineDirect() ? 'quick match · friends' : 'friends · ladder', onlineScreen, save.invitedBy ? 'FRIEND' : '');
+  return tile('online', 'ONLINE', save.invitedBy ? 'a friend sent you a link' : onlineDirect() ? 'quick match' : 'the ladder', onlineScreen, save.invitedBy ? 'FRIEND' : '');
 }
 
 /** The crew that owns you: one tap sets up the payback game. */

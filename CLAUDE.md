@@ -11,7 +11,7 @@ breaking the feel.
   It talks to the presentation layer only through `s.ev` (events emitted each `step`). Keep it that way:
   the online guest renders from snapshots and never runs the sim, and the balance tools run it headless.
   The same seed and the same thumbs always give the same game.
-- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `barrage`, `turf`, `ringer`, `weather`, `talk`...): numbers
+- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `barrage`, `six`, `turf`, `ringer`, `weather`, `talk`...): numbers
   in, an answer out, and a test beside it. `src/store.ts` is the only thing that writes the save; `src/ui/` draws.
 - **Team 0 attacks +x, team 1 attacks -x.** Player ids 0-5 are team 0, 6-11 team 1; index 5 / 11 are goalies.
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
@@ -39,6 +39,7 @@ npx vite-node scripts/runbot.ts 200 1 smart     # WINNER STAYS: does drafting be
 npx vite-node scripts/clutchbot.ts              # CLUTCH MOMENTS: how often each is won
 npx vite-node scripts/rapidbot.ts               # RAPID FIRE: points for thumbs of different skill
 npx vite-node scripts/barragebot.ts 24 0,0.5,1  # BARRAGE: how far pairs of eyes of different skill get, and what beats them
+npx vite-node scripts/sixbot.ts 40              # SIX DOWN: how many goes each day's keeper takes two sorts of head, and that there's a way by him
 node scripts/store-shots.cjs <id> <dir>         # one store picture (needs `npm run dev` running)
 node scripts/trailer.cjs shoot all film         # the store film, a frame at a time, then `... cut film film.mp4`
 node scripts/store-badges.cjs <dir>             # the stickers as Game Center pictures, and a list of them
@@ -178,7 +179,7 @@ thing worth doing is playing ten games on a real device and adjusting.
 ## Things to play, and what brings people back
 
 - **The way in** (`src/school.ts`, `src/ui/opens.ts`): title, six live drills (`cfg.drill`: the script moves the other men, the clocks
-  stop), make yourself (`ui/you.ts`), then a real run. The other modes open one at a time over the first nine games
+  stop), make yourself (`ui/you.ts`), then a real run. The other modes open one at a time over the first ten games
   (`src/opens.ts`, `save.modes`; a save from before it has them all).
 - **Winner Stays On**: `src/run.ts` (perks, foes by game number, `offer`, `bankGame`, daily seed), `src/ui/run.ts`, store functions
   `runStart` / `runGame` / `runBack` / `runClose`. Perks add up into `Mods`, which the sim reads through `mod(s, team)`; every default
@@ -205,6 +206,16 @@ thing worth doing is playing ten games on a real device and adjusting.
   `game/barragehud.ts` the rings and the points. The thumb is `Controls.hand()`: a drag from anywhere, a finger on the ring itself,
   a mouse, keys or a pad. The first two shots of anybody's first go wait for him (`learn`). The goalie gets XP for it (`practice`).
   Today's is the same for everybody; `?bg=` is a friend's.
+- **Six Down**: `src/six.ts` is the rules: what the nine sorts of shot are (`CARDS`), today's keeper (`tonights`: crew, mask, how hard, and
+  the habits in his book) and what he does about six of them (`tryOn`, a run of the real thing with nobody watching, so it's always the
+  same). A habit is a flat rule, never a chance: that's what makes him a puzzle. `SixNet` is a `Barrage` with the shots given to it and
+  `Hands` for a goalie. `ui/sixload.ts` is laying them out on a live floor (`Floor` keeps the one `Match` going from go to go), `ui/six.ts`
+  everything round it, `game/sixhud.ts` the rings and the reasons. Seen from out front: `NetFront.face` with a `Room` to fit the net
+  into, and he's posed low so his mask and the bottles both show. NEXT MAN UP is `Row` (`inRow(seed, i)`), later by an hour a man.
+  After any change to a habit run `scripts/sixbot.ts`: there has to be a way by every one of them.
+- **Today's Three**: `src/three.ts` + `ui/today.ts`. Today's sixty, barrage and keeper on one page and (once all three have opened) behind one
+  tile at home; `stampOn` in store.ts puts the stamp on as the last of them's banked, `onward(from)` is the button on each one's
+  results that goes on to the next. The card never empties for a missed day.
 - **Pass the Phone**: `src/round.ts` (who's in, whose go it is, the table; the winner goes first next time, because going last means
   having seen every shot) and `src/ui/round.ts`. The goes are Barrage and Rapid Fire as they are, on one seed, with a `Named` plate on
   the HUD (`you` in their options). One `Match` for the whole night: `handTo(team, gear)` changes who's on it, `rest` stands him there.
@@ -243,6 +254,8 @@ thing worth doing is playing ten games on a real device and adjusting.
 - `MatchOpts.hero` makes a demo `Match` a still life. Home is `heroStage()`, results `heroOn(..., 'win' | 'loss')`; `soloStage`,
   `duoStage`, `cupStage`, `lessonStage`, `partyStage`, `momentStage`, `rapidStage` and `barrageStage` (all in ui/game.ts) are the others. A screen on
   top of one uses `scr('live ...')`.
+- `standOn` puts anybody from any crew on any floor. Ask for the same man on the same floor and nothing's rebuilt: he moves across
+  (`left`) and the light goes round to the hour (`arena.hr`).
 - `play(spec)` is versus card then game; `begin(spec)` goes straight in; `postGame` is the results. `play(spec, true)` shortens the card.
 - Native `el.replaceChildren(null)` prints the word null: filter first.
 - Arrows, ticks and stars are in a little font of our own (`tools/marks.py` makes `src/marks.woff2`): left to itself an iPhone draws
@@ -344,7 +357,7 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
   only ever sees floor directions. Shot aim: `Input.ay / az` from the aim pad (`Controls.aim()`, thumb slid on SHOOT);
   the spot starts on the open side (`Match.aimCur`) and the thumb moves it from there. HUD: `Renderer.shotUI`.
 - Camera modes (from `Match.render`, numbers in `Scene3.follow`): 0 attack, 1 defend, 2 replay (`cine.ts`), 3 goal (swings round the
-  scorer until the replay at +2.4 s), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire, 8 Barrage (from behind your own cage). `scene.camOverride` puts the
+  scorer until the replay at +2.4 s), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire, 8 Barrage (from behind your own cage) and Six Down (from out front). `scene.camOverride` puts the
   lens where you like.
 - Screen discipline: big banners (`banners`) are compact slanted plates and hide the small pop-ups while up; controls fade to 30%
   while play is dead, the HUD and minimap hide during replays, the player name hides outside open play and while charging, and

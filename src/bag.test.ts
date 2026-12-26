@@ -35,13 +35,16 @@ describe('gear bags', () => {
     expect(ODDS.reduce((a, b) => a + b, 0)).toBe(100);
   });
 
-  it('never stay dry for long, and gold ones are never worse than elite', () => {
+  it('never stay dry for long, and the good ones are what they say they are', () => {
     const r = mulberry(9);
     for (let i = 0; i < 300; i++) {
       expect(rollBag(r, 0, () => false, DRY).tier).toBeGreaterThanOrEqual(2);
       const g = rollBag(r, 1, () => false);
       expect(g.from).toBe(2);
       expect(g.tier).toBeGreaterThanOrEqual(2);
+      const l = rollBag(r, 2, () => false);
+      expect([l.from, l.tier, l.ups.some(Boolean)]).toEqual([3, 3, false]);
+      if (l.item.k === 'gear') expect(l.item.g.r).toBe(3);
     }
   });
 

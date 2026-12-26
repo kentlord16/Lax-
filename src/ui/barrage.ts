@@ -17,13 +17,13 @@ import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } f
 import { barrageStage, standOn } from './game';
 import { gearPic } from './gearpic';
 import { levelScreen } from './levels';
-import { mainMenu } from './menus';
 import { nightLine } from './night';
 import { rateMoment } from './nudges';
 import { rewardName } from './pass';
 import { medal } from './rapid';
 import { passItBtn } from './round';
 import { slapOn } from './stickers';
+import { onward, outOf } from './today';
 
 type Kind = 'free' | 'day' | 'dare';
 const num = (v: number) => Math.round(v).toLocaleString('en-US');
@@ -64,7 +64,7 @@ export function barrageScreen() {
   mount(
     scr(
       'live rapidx bgx',
-      topBar('BARRAGE', mainMenu, h('div', { class: 'grow' }), passItBtn('barrage', barrageScreen), boardsBtn('barrageDay'), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('BARRAGE', outOf, h('div', { class: 'grow' }), passItBtn('barrage', barrageScreen), boardsBtn('barrageDay'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },
@@ -219,6 +219,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: BarrageDare | undefine
         : res.was && res.was - R.score < res.was * 0.25
           ? h('em', null, `${num(res.was - R.score + 1)} OFF YOUR BEST`)
           : null;
+  const on = kind === 'day' ? onward('barrage') : null;
   const link = () => barrageLink({ id: newChallengeId(), n: (save.name || save.crew.name).slice(0, 16), s: R.seed, p: R.score });
   const [how, till] = lasted(R.n);
   const send = () => brag(`${num(R.score)} in Barrage, ${(how + till).toLowerCase().replace(/ (am|pm)$/, (q) => q.toUpperCase())}. Same shots, your turn in net:`, link());
@@ -268,12 +269,13 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: BarrageDare | undefine
     h(
       'div',
       { class: 'cvfoot' },
-      btn('DONE', () => between('barrage', barrageScreen), 'ghost'),
+      btn('DONE', () => between('barrage', on ? outOf : barrageScreen), 'ghost'),
       R.score ? btn(dare ? 'SEND IT BACK' : 'SEND IT', send, 'ghost', dare ? '' : 'same shots, their turn') : null,
       h('div', { class: 'grow' }),
       g.up ? btn('LEVEL UP ▲', () => levelScreen(barrageScreen), 'bgup', shortName(g.name)) : null,
       R.more || kind !== 'free' ? null : adOffer('barrage', 'ONE MORE BOTTLE', 'carry on from here', () => (mount(null), m.defend()), 'GO!'),
-      btn('AGAIN ↻', () => between('barrage', again), 'pri big', kind === 'free' ? '' : 'the same shots'),
+      btn('AGAIN ↻', () => between('barrage', again), on ? '' : 'pri big', kind === 'free' ? '' : 'the same shots'),
+      on,
     ),
   );
   mount(el);

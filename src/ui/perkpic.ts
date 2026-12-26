@@ -831,7 +831,7 @@ const PICS: Record<string, Pic> = {
     },
   },
   'm:six': {
-    act: { ...ACTS.save, face: -0.1, mad: 0.4 }, who: 'gk', c: ['#35e0ff', '#06305a'],
+    act: { face: 0.08, cam: [3.75, 16.6, -0.5], mad: 0.7, open: 0.2 }, who: 'gk', c: ['#35e0ff', '#06305a'],
     back: (g) => {
       glow(g, 125, 78, 92, '#dffaff', 0.45);
       // his net behind him, and all six of them stood on it

@@ -53,7 +53,7 @@ describe('a shout when nobody’s playing', () => {
       for (const crate of [0, 0.1, 1, 2.5, 4])
         for (const streak of [0, 1, 2, 9])
           for (const today of [true, false]) {
-            const q = from({ now: at(h, 17), crate: crate * 3600e3, streak, today });
+            const q = from({ now: at(h, 17), crate: crate * 3600e3, streak, today, card: ([undefined, 0, 3, 6] as const)[(h + streak) % 4] });
             const l = planNudges(q);
             expect(l.length).toBeLessThan(6);
             expect(new Set(l.map((n) => new Date(n.at).toDateString())).size).toBe(l.length);
@@ -76,6 +76,16 @@ describe('a shout when nobody’s playing', () => {
     // tonight, if today isn't one of them yet
     expect(new Date(planNudges(from({ today: false }))[0].at).getDate()).toBe(24);
     expect(planNudges(from({ foe: 'Alley Rats' })).some((n) => n.title.includes('ALLEY RATS'))).toBe(true);
+  });
+
+  it('has a word about today’s three', () => {
+    // nothing on the line: there's somebody new in net tomorrow
+    expect(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0]).toMatchObject({ title: 'THERE’S A NEW KEEPER IN', go: 'today' });
+    expect(new Date(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0].at).getDate()).toBe(25);
+    // one more for the bag matters more than the streak does
+    expect(planNudges(from({ crates: 2, card: 6 }))[0]).toMatchObject({ title: 'ONE STAMP OFF A LEGEND BAG', go: 'today' });
+    expect(planNudges(from({ crates: 2, card: 5 }))[0].title).toBe('DAY 5');
+    expect(planNudges(from({ crates: 2, streak: 1 })).some((n) => n.go === 'today')).toBe(false);
   });
 
   it('says when a playoff’s about to be played without them', () => {

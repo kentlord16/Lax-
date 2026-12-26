@@ -1,6 +1,6 @@
 // Opening a gear bag: it drops in out of the dark, you give it three taps, and what's inside goes straight on your best
 // man. Also the chips that say how far off the next one is.
-import { BAG_NAMES, BAG_WINS, Bag, TAPS } from '../bag';
+import { BAG_NAMES, BAG_WINS, Bag, TAPS, kindName, kindTier } from '../bag';
 import { KIND_NAME, blastById } from '../data/gear';
 import { MASKS } from '../data/masks';
 import { shortName } from '../data/teams';
@@ -237,7 +237,7 @@ export function bagChip(after: () => void) {
         const shut = modal('GEAR BAGS', [h('p', null, 'Your 1st, 4th and 8th win of the day each leave a bag. Any game counts.'), bagTrack(winsToday()), h('p', { class: 'dim' }, left ? `${left} more win${left > 1 ? 's' : ''} for the next one.` : 'That’s all three today. More tomorrow.'), extra], [['GOT IT', () => {}, 'pri']]);
       },
     },
-    bagIcon(save.bags?.[0] ? 3 : 0, 'mini'),
+    bagIcon(kindTier(save.bags?.[0]), 'mini'),
     h('span', { class: 'dl' }, 'GEAR BAG'),
     n ? h('b', null, n > 1 ? `OPEN ×${n}` : 'OPEN') : h('b', { class: 'tm' }, left ? `IN ${left} WIN${s(left)}` : 'TOMORROW'),
   );
@@ -260,7 +260,7 @@ export function gains(back: () => void, got = false, quiet = false): HTMLElement
     row.replaceChildren();
     if (n) {
       row.append(
-        h('button', { class: 'gchip hot', onclick: () => (audio.unlock(), audio.play('confirm'), bagScreen(home)) }, bagIcon(save.bags?.[0] ? 3 : 0, 'mini'), h('span', null, h('small', null, got ? 'YOU EARNED A' : n > 1 ? `${n} WAITING` : 'WAITING'), h('b', null, 'GEAR BAG')), h('em', null, 'OPEN ▶')),
+        h('button', { class: 'gchip hot', onclick: () => (audio.unlock(), audio.play('confirm'), bagScreen(home)) }, bagIcon(kindTier(save.bags?.[0]), 'mini'), h('span', null, h('small', null, got ? 'YOU EARNED A' : n > 1 ? `${n} WAITING` : 'WAITING'), h('b', null, kindName(save.bags?.[0]))), h('em', null, 'OPEN ▶')),
       );
     } else if (left && !quiet) {
       row.append(h('div', { class: 'gchip' }, bagIcon(0, 'mini'), h('span', null, h('small', null, 'GEAR BAG'), h('b', null, left === 1 ? 'NEXT WIN' : `IN ${left} WINS`))));

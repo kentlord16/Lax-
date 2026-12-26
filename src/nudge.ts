@@ -23,6 +23,8 @@ export interface NudgeFrom {
   /** Your crew, and whoever has your number. */
   crew: string;
   foe?: string;
+  /** TODAY'S THREE, for anybody who's got all three: how many stamps are on the card. */
+  card?: number;
   /** There's a league playoff waiting on them: which, against who, and any time on the last day of the week. */
   po?: { final: boolean; foe: string; last: number };
 }
@@ -57,10 +59,14 @@ export function planNudges(q: NudgeFrom): Nudge[] {
   };
   // the week's nearly up and there's a playoff to play
   if (q.po) add(at(q.po.last, 16), q.po.final ? 'THE FINAL’S TONIGHT' : 'THE SEMI’S TONIGHT', `${q.po.foe} are waiting. Leave it past midnight and it’s played without you.`, 'league');
+  // three new ones in the morning, and the last of them's a legend bag
+  if (q.card === 6) add(at(q.now + DAY, 12.5), 'ONE STAMP OFF A LEGEND BAG', 'Three new ones today. Do them all and it’s yours.', 'today');
   // a run of days on the line
   if (q.streak >= 2) add(at(q.now + (q.today ? DAY : 0), 18.5), `DAY ${q.streak + 1}`, 'One game keeps the streak alive. Rapid Fire takes a minute.', 'rapid');
   // the crate's in
   if (q.crates < 2) add(civil(q.now + q.crate), 'THE DROP’S IN', 'There’s a crate on the floor with your name on it.');
+  // somebody else in net
+  if (q.card !== undefined) add(at(q.now + DAY, 12.5), 'THERE’S A NEW KEEPER IN', 'Six shots, six bottles, and he’s got habits. Today’s three are waiting.', 'today');
   // a new one for everybody
   add(at(q.now + 2 * DAY, 17.5), 'NEW DAILY RUN', 'Same crews for everybody, one go each. How long can you stay on?', 'stays');
   add(at(q.now + 4 * DAY, 18), q.foe ? `${q.foe.toUpperCase()} ARE ON YOUR FLOOR` : 'SOMEBODY’S ON YOUR FLOOR', q.foe ? 'They’re saying you won’t come back for it.' : `${q.crew} want it back.`, 'circuit');

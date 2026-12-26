@@ -2,6 +2,7 @@
 // properly, and do the one thing that crew can't stand. A block you run pays you a cut every day, more with more stars,
 // and every night one of the crews you've beaten turns up wanting theirs back. Losing that costs nothing: it stays yours
 // and they'll be there until midnight. Pure: the store keeps it.
+import { kindName } from './bag';
 import type { Feats } from './trophies';
 
 /** The floor each crew plays on, and how hard they are at home. */
@@ -96,7 +97,7 @@ export function allStars(t: TurfSave | undefined, circuit: number): number {
 
 export interface Mile {
   n: number;
-  /** 0 a plain bag, 1 a gold one. */
+  /** 0 a plain bag, 1 an elite one. */
   bag?: number;
   cash?: number;
 }
@@ -109,7 +110,7 @@ export const MILES: Mile[] = [
   { n: 25, bag: 0, cash: 500 },
   { n: 30, bag: 1, cash: 1500 },
 ];
-export const mileText = (m: Mile) => [m.bag === undefined ? '' : m.bag ? 'GOLD BAG' : 'GEAR BAG', m.cash ? `$${m.cash}` : ''].filter(Boolean).join(' + ');
+export const mileText = (m: Mile) => [m.bag === undefined ? '' : kindName(m.bag), m.cash ? `$${m.cash}` : ''].filter(Boolean).join(' + ');
 
 // ---------------------------------------------------------------- the cut
 
@@ -154,6 +155,6 @@ export function raidFor(day: string, id: string, circuit: number): number {
 export const raidDiff = (i: number) => Math.min(3, STAGE_DIFF[i] + 1);
 export const hardOf = (i: number, war: boolean) => Math.min(3, STAGE_HARD[i] + (war ? 0.35 : 0));
 export const raidPay = (i: number) => 80 + 15 * i;
-/** Every third one you win leaves a bag behind, every ninth a gold one. */
+/** Every third one you win leaves a bag behind, every ninth an elite one. */
 export const heldBag = (held: number): number | undefined => (held > 0 && held % 9 === 0 ? 1 : held > 0 && held % 3 === 0 ? 0 : undefined);
 export const toHeldBag = (held: number) => 3 - (held % 3);
