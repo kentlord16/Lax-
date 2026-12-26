@@ -20,9 +20,11 @@ describe('looks', () => {
   it('keeps its numbers: saves and online opponents know them by place', () => {
     expect(HAIRS.map((x) => x.name).slice(0, 12)).toEqual(['BALD', 'BUZZ', 'FADE', 'CROP', 'FLAT TOP', 'AFRO', 'LOCKS', 'MOHAWK', 'FLOW', 'CURLS', 'TOP KNOT', 'CORNROWS']);
     expect(TOPS.map((x) => x.id).slice(0, 8)).toEqual(['lid', 'bare', 'cap', 'beanie', 'rag', 'band', 'bucket', 'crown']);
-    for (const [k, i] of Object.entries(TOP)) if (k !== 'RING') expect(TOPS[i].id, k).toBe(k.toLowerCase());
+    for (const [k, i] of Object.entries(TOP)) if (k !== 'RING' && k !== 'MONTH') expect(TOPS[i].id, k).toBe(k.toLowerCase());
     // (the ten crews' own come after everybody's, in the crews' order; then what's lying about after hours)
-    expect(TOPS.map((x) => x.id).slice(TOP.RING)).toEqual(['binlid', 'dogears', 'hardhat', 'hood', 'horns', 'fedora', 'headlamp', 'cans', 'straw', 'topper', 'nightcap', 'souwester', 'sleepmask', 'rooster']);
+    expect(TOPS.map((x) => x.id).slice(TOP.RING, TOP.MONTH)).toEqual(['binlid', 'dogears', 'hardhat', 'hood', 'horns', 'fedora', 'headlamp', 'cans', 'straw', 'topper', 'nightcap', 'souwester', 'sleepmask', 'rooster']);
+    // (and one for every month, January first)
+    expect(TOPS.map((x) => x.id).slice(TOP.MONTH)).toEqual(['earflaps', 'halo', 'bowler', 'jester', 'blooms', 'gradcap', 'rocket', 'dropped', 'pencil', 'pumpkin', 'turkey', 'antlers']);
     expect(HAIRS[HAIR.ROWS].name).toBe('CORNROWS');
   });
 

@@ -27,6 +27,9 @@ export interface NudgeFrom {
   card?: number;
   /** Somebody's sent you six, and they've not had any back. */
   owe?: string;
+  /** The Street Pass: when the month's up (its first moment), what the next one's called, and this one's hat if it's still to be
+   *  had: how many tiers off. */
+  month?: { at: number; cal: string; name: string; loot: string; hat?: { name: string; tiers: number } };
   /** There's a league playoff waiting on them: which, against who, and any time on the last day of the week. */
   po?: { final: boolean; foe: string; last: number };
 }
@@ -61,6 +64,13 @@ export function planNudges(q: NudgeFrom): Nudge[] {
   };
   // the week's nearly up and there's a playoff to play
   if (q.po) add(at(q.po.last, 16), q.po.final ? 'THE FINAL’S TONIGHT' : 'THE SEMI’S TONIGHT', `${q.po.foe} are waiting. Leave it past midnight and it’s played without you.`, 'league');
+  if (q.month) {
+    const { cal, name, loot, hat } = q.month;
+    // everything's changed overnight
+    add(at(q.month.at, 12.5), `IT’S ${cal}: ${name}`, `A new look on every floor, a new hat on the pass. Mind the ${loot.toLowerCase()}.`, 'pass');
+    // so near, and it won't be back for a year
+    if (hat && hat.tiers <= 8) add(at(q.month.at - 3 * DAY + 2 * H, 17), `3 DAYS LEFT: ${hat.name}`, `${hat.tiers === 1 ? 'One tier' : `${hat.tiers} tiers`} to go. After that it’s gone till next year.`, 'pass');
+  }
   // a friend's stood about waiting
   if (q.owe) add(civil(at(q.now + (hour(q.now) < 15 ? 0 : DAY), 19)), `${q.owe} IS WAITING ON YOU`, 'They’ve had their go. It’s your six they want to see.', 'duel');
   // three new ones in the morning, and the last of them's a legend bag

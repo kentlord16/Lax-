@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BAG_WINS, DRY, ODDS, countWin, rollBag, toNextBag } from './bag';
 import { GEAR, KINDS, gearOf } from './data/gear';
-import { PASS_TIERS, REWARDS } from './pass';
+import { rewardsFor } from './pass';
+import { MONTHS } from './season';
 import { PARTY_CUTS } from './party';
 import { LV_MAX, addXp, choices, needFor, progress, train, xpFrom } from './level';
 import { TEAMS, mulberry, overall } from './data/teams';
@@ -71,9 +72,9 @@ describe('gear bags', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const g of GEAR) expect(g.name, g.k + g.id).toBeTruthy();
     for (const k of KINDS) expect(GEAR.filter((g) => g.k === k && g.from === 'free').length, k).toBeGreaterThan(0);
-    expect(REWARDS).toHaveLength(PASS_TIERS);
-    for (const x of REWARDS) if (x.k === 'trail' || x.k === 'head') expect(gearOf(x.k, x.id)?.from).toBe('pass');
-    for (const g of GEAR.filter((q) => q.from === 'pass')) expect(REWARDS.some((x) => x.k === g.k && 'id' in x && x.id === g.id)).toBe(true);
+    const track = MONTHS.map((M) => rewardsFor(`2027-${String(M.n).padStart(2, '0')}`));
+    for (const g of GEAR.filter((q) => q.from === 'pass')) expect(track.every((R) => R.some((x) => x.k === g.k && 'id' in x && x.id === g.id)), g.id).toBe(true);
+    for (const g of GEAR.filter((q) => q.from === 'month')) expect(track.filter((R) => R.some((x) => x.k === g.k && 'id' in x && x.id === g.id)).length, g.id).toBe(1);
     for (const c of PARTY_CUTS) expect(gearOf('cut', String(c.cut))?.from).toBe('party');
   });
 });

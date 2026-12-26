@@ -13,6 +13,8 @@ export interface Particle {
   color: string;
   kind: number; // 0 dot, 1 spark (streak), 2 smoke, 3 confetti, 4 ember, 5 flare smoke (soft, swelling), 6 fire, 7 paint, 8 a star off a rocket, 9 water
   grav: number;
+  /** Confetti: cut into one of the months' shapes (bits.ts SHAPE). */
+  sh?: number;
 }
 
 export interface Popup {
@@ -245,6 +247,12 @@ export class Fx {
       if (p.kind === 2 || p.kind === 5 || p.kind === 6) {
         p.vx *= 0.96;
         p.vy *= 0.96;
+      } else if (p.sh) {
+        // (next to no weight to them)
+        const k = Math.exp(-dt * 1.7);
+        p.vx *= k;
+        p.vy *= k;
+        p.vz *= k;
       } else if (p.kind === 8) {
         // out fast, then hanging on the air
         const k = Math.exp(-dt * 2.5);

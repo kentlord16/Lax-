@@ -1672,7 +1672,7 @@ export class GL3 {
     if (!this.motes) return;
     this.motes.load();
     for (const f of fall) this.motes.fall(f, vp, at, t);
-    this.motes.draw(vp, amb, this.noise);
+    this.motes.draw(vp, amb, this.noise, !this.direct && this.q > 1 && this.dof.k > 0);
   }
 
   /** Resolve, bloom, blur, grade, and put it on the canvas. */

@@ -16057,3 +16057,50 @@ button.plate:active {
 .lngo { align-items: stretch; }
 .lngo > .btn:not(.big) { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
 .lngo > .btn:not(.big) small { display: block; margin: 0; }
+
+/* ------------------------------------------------------------ every month has a name */
+.msig { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; color: var(--m1); }
+.msig svg { display: block; width: 100%; height: 100%; }
+.msig.mini { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; }
+.msig.pin { position: absolute; left: 4px; top: 4px; width: 15px; height: 15px; }
+.passstrip > .msig { width: 25px; height: 25px; }
+.passstrip .psl { display: block; font-size: 10px; line-height: 1; color: var(--m1); }
+.passstrip .psm > div { margin-top: 1px; }
+.passstrip .psm b { line-height: 1.05; }
+.passstrip .psm .bar { margin-top: 3px; height: 6px; }
+.passx .season { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.passx .season .msig { width: 26px; height: 26px; }
+.passx .season b { font: italic 400 21px/1 var(--head); letter-spacing: .4px; color: #fff; }
+.passx .season small { font: 400 12px/1 var(--head); letter-spacing: 1px; color: #b4b8c3; }
+.pxl2 p.pxloot { display: flex; align-items: center; padding: 6px 10px; background: rgba(16, 17, 22, .86); border-left: 3px solid var(--m1); font-size: 12px; }
+.pxloot .msig.mini { width: 19px; height: 19px; margin-right: 9px; }
+.pxonly { display: inline-flex; align-items: center; padding: 4px 11px 4px 9px; background: var(--m1); color: #131417; font: 400 12.5px/1.15 var(--head); letter-spacing: .7px; text-shadow: none; transform: skewX(-8deg); }
+.pxonly .msig { color: #131417; }
+.pxt.own { background: linear-gradient(175deg, rgba(18, 19, 24, .3), rgba(18, 19, 24, .93) 74%), var(--m1); }
+.pgot .bagic.mini { width: 40px; }
+
+/* the first time you're in, each month */
+.scr.live.monthx { background: linear-gradient(90deg, rgba(9, 10, 13, .93) 0%, rgba(9, 10, 13, .78) 30%, rgba(9, 10, 13, 0) 56%), linear-gradient(180deg, rgba(9, 10, 13, .3) 0%, rgba(9, 10, 13, 0) 24%, rgba(9, 10, 13, 0) 70%, rgba(9, 10, 13, .6) 100%); }
+.mnl { position: absolute; left: calc(22px + var(--sal)); top: calc(10px + var(--sat)); bottom: calc(10px + var(--sab)); width: min(53vw, 680px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.mnw { display: flex; align-items: center; gap: 9px; font: 400 clamp(14px, 4.4vh, 24px)/1 var(--head); letter-spacing: 2px; color: var(--m1); animation: mnin .35s .05s both; }
+.mnw .msig { width: clamp(24px, 8.4vh, 48px); height: clamp(24px, 8.4vh, 48px); }
+.mnl h1 { margin: 2px 0 0; font: italic 400 clamp(44px, 18.5vh, 128px)/1 var(--head); color: #fff; text-shadow: 3px 3px 0 var(--m1), 6px 6px 0 rgba(0, 0, 0, .55); white-space: nowrap; animation: mnslam .42s .16s cubic-bezier(.2, 1.25, .4, 1) both; }
+.mnsay { margin: 5px 0 0; font: 400 clamp(13px, 3.9vh, 24px)/1.2 var(--mark); color: var(--m2); animation: mnin .35s .42s both; }
+.mnt { margin: clamp(7px, 2.8vh, 26px) 0 6px; font: 400 clamp(11px, 3vh, 15px)/1 var(--head); letter-spacing: 1.2px; color: #b4b8c3; animation: mnin .3s .56s both; }
+.mncs { display: flex; gap: 8px; }
+.mnc { position: relative; width: clamp(94px, 13.4vw, 166px); padding: 6px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: linear-gradient(175deg, rgba(18, 19, 24, .42), rgba(18, 19, 24, .94) 70%), var(--m1); color: #fff; cursor: pointer; animation: mnpop .4s cubic-bezier(.2, 1.5, .4, 1) both; }
+.mnc.on { outline: 2px solid #fff; }
+.mnc canvas { width: auto; height: clamp(40px, 14.4vh, 104px); max-width: 100%; object-fit: contain; pointer-events: none; }
+.mnc b { font: 400 clamp(11.5px, 3.3vh, 17px)/1.1 var(--head); letter-spacing: .3px; text-align: center; }
+.mnc small { font: 400 11px/1 var(--head); letter-spacing: 1px; color: var(--y); }
+.mnloot { display: flex; align-items: center; margin: 8px 0 0; font-size: clamp(12px, 3.2vh, 15px); line-height: 1.3; color: #d0d3db; animation: mnin .35s 1.05s both; }
+.mnloot b { color: #fff; }
+.mnloot .msig.mini { width: 20px; height: 20px; margin-right: 9px; }
+.mngo { display: flex; align-items: stretch; gap: 10px; margin-top: clamp(7px, 2.6vh, 24px); animation: mnin .35s 1.15s both; }
+@keyframes mnin { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes mnslam { from { opacity: 0; transform: scale(1.7) rotate(-3deg); } }
+@keyframes mnpop { from { opacity: 0; transform: translateY(16px) scale(.7); } }
+.pgot .btn > span { font-size: inherit; color: inherit; }
+.pgot .btn { flex: none; margin-left: auto; }
+.pgot .btn.done { background: transparent; border-left-color: var(--g); color: var(--g); box-shadow: none; pointer-events: none; }
+.pgot b { line-height: 1.15; }

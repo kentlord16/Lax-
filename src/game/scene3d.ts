@@ -15,6 +15,11 @@ import { Litter, Storm, Tracks } from './sky3';
 import { gust } from '../weather';
 import { Fall, Motes, glow } from './motes3';
 import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, splat, tubeMan } from './partyfx';
+import { BIT_COLS, Drift, SHAPE, tumble } from './bits';
+import { banner, monthFloor, monthNow, MonthSet, stand } from './monthset';
+import { LOOT_T, LOOT_THEIRS, type Month } from '../season';
+import { type Drop, LOOT_UP } from './loot';
+import { signCol } from '../data/seasonart';
 import { paintBall } from './gearfx';
 import { BAG_LOOK, BagShow } from './bagshow';
 import { NetFront, plainBottle } from './netfront';
@@ -317,6 +322,14 @@ export class Scene3 {
   private lap = 0;
   private lapA = 0;
   private gone = false;
+  /** What the month's put up here, and what it's got in the air. (Nothing, in a picture.) */
+  monthly: MonthSet | null = null;
+  /** What's been knocked out of people, and is lying about. */
+  loot: Drop[] | null = null;
+  private lootM: M4 = new Float32Array(16);
+  private adrift: Drift | null = null;
+  mon: Month | null = null;
+  private edge: [number, number][] = [];
   /** Each man's cloth: where it hangs off him, and how fast it's moving. */
   private sway: { p: V3; v: V3 }[] = [];
   /** Head size (a street rule turns this up). */
@@ -485,6 +498,7 @@ export class Scene3 {
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
     if (!bare) {
+      this.mon = monthNow();
       this.outside();
       this.build();
       gl.setLightMap(lightMap(arena));
@@ -547,6 +561,8 @@ export class Scene3 {
     this.crowd = null;
     if (this.set) strike(gl, this.set);
     this.set = null;
+    this.monthly?.free();
+    this.monthly = null;
     for (const b of [...this.statics, ...this.plain, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB]) if (b) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
@@ -614,6 +630,7 @@ export class Scene3 {
       g.fillStyle = 'rgba(0,0,0,0.055)';
       g.fillRect(i * 10, -HW, 10, HW * 2);
     }
+    if (this.mon) monthFloor(g, this.mon, a.floor, rnd(this.mon.n * 71 + a.id.length), this.edge, a.id === 'frost');
     g.strokeStyle = a.line;
     g.lineWidth = 0.5;
     g.globalAlpha = 0.95;
@@ -673,11 +690,13 @@ export class Scene3 {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = `30px ${FONT2}`;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < (this.mon ? 3 : 4); i++) {
       g.fillStyle = i % 2 ? a.boardTrim : 'rgba(10,10,12,0.8)';
       g.globalAlpha = 0.85;
       g.fillText(a.tags[i % a.tags.length], i * 256 + 128, 30, 236);
     }
+    g.globalAlpha = 1;
+    if (this.mon) banner(g, this.mon, 770, 7, 252, 45, FONT);
     return c;
   }
 
@@ -744,6 +763,7 @@ export class Scene3 {
     const loop: [number, number][] = [...far];
     for (let i = far.length - 2; i >= 1; i--) loop.push([far[i][0], -far[i][1]]);
     loop.push([-HL, 0]);
+    this.edge = loop;
 
     // sky dome and ground
     {
@@ -1166,7 +1186,7 @@ export class Scene3 {
         this.prop(gB(), M.m.prop_crate, bx + sd * 12.4, HW + 2.1, -Math.PI / 2, pc);
         for (let i = 0; i < 4; i++) {
           const sk = Math.floor(R() * 6);
-          this.subs.push({ x: bx - 7.8 + i * 5.2 + (R() - 0.5) * 1.4, y: by, face: -Math.PI / 2, S: 1.2 * (0.95 + R() * 0.12), lean: R() * 0.9, h: R() < 0.5 ? 1 : -1, look: (R() - 0.5) * 1.1, team: t, look3: rollLook(R, { skin: sk, build: 1, helmet: 0, gloves: Math.floor(R() * 3) }), num: 2 + Math.floor(R() * 90), up: 0 });
+          this.subs.push({ x: bx - 7.8 + i * 5.2 + (R() - 0.5) * 1.4, y: by, face: -Math.PI / 2, S: 1.2 * (0.95 + R() * 0.12), lean: R() * 0.9, h: R() < 0.5 ? 1 : -1, look: (R() - 0.5) * 1.1, team: t, look3: { ...rollLook(R, { skin: sk, build: 1, helmet: 0, gloves: Math.floor(R() * 3) }), ...(this.mon && i === 1 + t ? { top: +this.mon.hat } : {}) }, num: 2 + Math.floor(R() * 90), up: 0 });
         }
         this.prop(gB(), M.m.prop_stool, sd * 11, -HW - 3.5, Math.PI / 2, pc);
       }
@@ -1344,6 +1364,14 @@ export class Scene3 {
       this.signB = gl.batch(sg, t);
     }
 
+    if (this.mon) {
+      const m = this.mon;
+      this.monthly = new MonthSet(gl, m, loop, rnd(m.n * 37 + 3), this.li.glow, { rope: !a.party, corners: [[HL - 0.6, -40.6], [HL - 0.6, 40.6], [-HL + 0.6, -40.6], [-HL + 0.6, 40.6]] });
+      // (rain knocks it all out of the air, and there's no telling one lot of snow from another)
+      const roof = D === 'tunnel' || D === 'stands';
+      if (!(this.wetK || (roof && !m.roof) || (m.air === 'flake' && (this.tracks || a.weather === 'snow')))) this.adrift = new Drift(m.air, BIT_COLS[m.id], (c) => glow(c), gl.q > 0 ? 1 : 0.5);
+    }
+
     for (const g of geos) this.statics.push(gl.batch(g, null));
     for (const g of rough) this.plain.push(gl.batch(g, null));
   }
@@ -1443,6 +1471,7 @@ export class Scene3 {
     this.plain = [];
   }
 
+  private sees = (lo: V3, hi: V3) => seen(this.vp, lo, hi);
   /** What's round the floor: only as much of it as can be seen. */
   private around(S: Stage) {
     const { gl } = this;
@@ -3113,7 +3142,7 @@ export class Scene3 {
     if (this.rules.includes('bump')) rubberRing(g, W, Wd, hipY + 0.05, rgba(kit.c1), rgba(kit.c2 === kit.c1 ? '#ffffff' : kit.c2), Math.max(0, Math.min(1, this.fx.hitT[p.id] / 0.3)), nearCam);
     // oversized and self-lit from up in the stands so you never lose it; close up it's just a ball
     if (has && (H?.fuse || (H?.ball ?? 1) > 1.5)) this.sillyBall(g, this.pocket[p.id], v, 0.42, nearCam);
-    else if (has && this.ball.id !== 'std' && !v.s.gold && !grit) paintBall(g, this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, this.ball, this.spin, v.t, nearCam ? 2 : 1, nearCam ? 1 : 1.35);
+    else if (has && this.ball.id !== 'std' && !v.s.gold && !grit) paintBall(g, this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, this.ball, this.spin, v.t, nearCam ? (v.replay || v.show || v.demo ? 5 : 2) : 1, nearCam ? 1 : 1.35);
     else if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }
@@ -3836,8 +3865,9 @@ export class Scene3 {
     // how high up him it looks, how far back it stands, how far above that the camera is
     const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mask: [6.56, 5.7, 0.55], mug: [6.36, 5.3, 0.3], glare: [6.12, 5.0, -0.7] }[shot];
     if (act) return this.action(g, p, v, w, h, S, act);
-    const ty = at * S;
-    const dist = far * S * (p.gk ? 1.08 : 1);
+    const hi = shot === 'mug' && !p.gk ? TOPS[def.look.top]?.high ?? 0 : 0;
+    const ty = (at + hi * 0.42) * S;
+    const dist = (far + hi * 1.6) * S * (p.gk ? 1.08 : 1);
     this.look = [0, ty, 0];
     this.eye = [Math.cos(0.15) * dist, ty + up, Math.sin(0.15) * dist];
     this.vp = mmul(perspective(0.42, w / h, 1, 200), lookAt(this.eye, this.look, [0, 1, 0]));
@@ -4049,7 +4079,7 @@ export class Scene3 {
         paintBall(g, at, bs, this.ball, this.spin, v.t, close ? 2 : 1, 1.15);
       }
     }
-    if (this.float) paintBall(g, G(this.float.x, this.float.y, this.float.z), this.float.r, this.ball, this.spin, v.t, this.ball.id === 'star' ? 7 : 4);
+    if (this.float) paintBall(g, G(this.float.x, this.float.y, this.float.z), this.float.r, this.ball, this.spin, v.t, 7);
     gl.upload(this.dyn, g);
 
     const r = this.gRing;
@@ -4101,6 +4131,20 @@ export class Scene3 {
       this.ring(r, at.x, at.y, 3.75, 4.45 + pu * 0.5, hot ? [1, 0.25 + pu * 0.5, 0.12, 1] : [1, 0.68, 0.16, 0.95], -Math.PI * f, Math.PI * f);
     }
     const calm = v.calm || 0;
+    for (const [x, y, k] of this.monthly?.feet() || []) this.blob(r, x, y, k, 0.62);
+    if (this.monthly && this.loot)
+      for (const d of this.loot) {
+        if (d.who >= 0) continue;
+        const near = Math.max(0, 1 - d.z / 7);
+        this.blob(r, d.x, d.y, 1.5, 0.5 * near);
+        if (d.z > 1.5) continue;
+        // how long it's got left, round it: only yours to begin with, anybody's when it goes white
+        const f = Math.max(0, 1 - d.t / LOOT_T);
+        const c = d.t < LOOT_THEIRS ? rgba(signCol(this.monthly.month), 0.95) : rgba('#ffffff', 0.7);
+        const pu = 0.12 * Math.sin(v.t * 6 + d.f);
+        this.ring(r, d.x, d.y, 1.75 + pu, 2.1 + pu, [c[0], c[1], c[2], 0.2]);
+        this.ring(r, d.x, d.y, 1.75 + pu, 2.1 + pu, c, -Math.PI / 2 - Math.PI * f, -Math.PI / 2 + Math.PI * f);
+      }
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
       this.blob(r, p.x, p.y, 2.6, 0.42);
@@ -4360,10 +4404,22 @@ export class Scene3 {
     for (const s of this.statics) gl.draw(s);
     for (const s of this.plain) gl.draw(s);
     if (this.set) this.around(this.set);
+    this.monthly?.draw(this.eye, this.sees);
+    if (this.monthly && this.loot)
+      for (const d of this.loot) {
+        // the last couple of seconds it comes and goes
+        if (d.who < 0 && d.t > LOOT_T - 2 && Math.sin(d.t * (18 + (d.t - LOOT_T + 2) * 9)) < -0.2) continue;
+        const u = d.who < 0 ? 0 : Math.min(1, d.up / LOOT_UP);
+        const p = u ? v.P[d.who] : null;
+        const bob = d.z > 0.4 ? 0 : 0.35 + 0.16 * Math.sin(v.t * 3.4 + d.x);
+        const e = u * u;
+        const [x, y, z] = p ? [d.x + (p.x - d.x) * e, d.y + (p.y - d.y) * e, d.z + bob + (5.4 - d.z) * u] : [d.x, d.y, d.z + bob];
+        this.monthly.drop(stand(this.lootM, d.f + u * 5, x, y, z, this.monthly.size * (1 - u * 0.6)));
+      }
     if (this.crowd) gl.crowd(this.crowd, this.mood(v, dt));
     const shine = GLOSS[this.arena.surface];
     const gloss = this.refl ? (this.slicks.length ? 0.95 : this.wetK ? Math.max(0.86, shine) : this.tracks ? Math.min(0.5, Math.max(0.3, shine)) : shine) : 0;
-    if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], [this.topB, 24], [this.dyn, 7.5], ...shown.map((q): [Batch, number] => [q, 7])], gloss);
+    if (gloss > 0) gl.glossFloor(this.floorB, [[this.boardB, 14], [this.signB, 60], [this.casters, 9], ...(this.monthly?.tape ? [[this.monthly.tape, 9] as [Batch, number]] : []), [this.topB, 24], [this.dyn, 7.5], ...shown.map((q): [Batch, number] => [q, 7])], gloss);
     else gl.floor(this.floorB);
     gl.draw(this.aoB, true);
     gl.draw(this.boardB, false, true);
@@ -4452,6 +4508,17 @@ export class Scene3 {
               M.star([m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]], l.r, l.c, 0.8 * out);
             }
       }
+    }
+
+    if (this.monthly) {
+      const joy = Math.min(1, fx.glee * 1.6);
+      if (out > 0.3)
+        this.monthly.lit(this.eye, (p, r, c, i) => {
+          const run = Math.max(0, Math.sin(t * 11 - i * 0.9));
+          const slow = 0.72 + 0.28 * Math.sin(t * 1.9 + i * 1.7);
+          M.glow(p, r * (1.05 + joy * 0.6 * run), c, (0.42 * slow + joy * 0.9 * run) * out);
+        });
+      if (this.adrift && !this.front) this.adrift.draw(M, t, this.look, this.eye, amb, this.wind, out);
     }
 
     // smoke and dust go under the bright things
@@ -4670,11 +4737,19 @@ export class Scene3 {
         const sa = Math.sin(s);
         const cb = Math.cos(b);
         const sb = Math.sin(b);
+        const c = glow(p.color);
+        if (p.sh) {
+          const lit: V3 = [0.42 + amb[0] * 0.6, 0.42 + amb[1] * 0.6, 0.42 + amb[2] * 0.6];
+          if (p.sh === SHAPE.bubble) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(lit, 1.5), Math.min(1, a * 4));
+          else if (p.sh === SHAPE.bat) M.cut(G(p.x, p.y, p.z), p.size * 0.55, p.sh, [c[0] * lit[0], c[1] * lit[1], c[2] * lit[2]], Math.min(1, a * 3), s * 0.1, 0.68 + 0.36 * Math.sin(p.life * 34 + p.x));
+          else if (p.sh === SHAPE.flake) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(c, 1.1), Math.min(1, a * 3), s * 0.5);
+          else tumble(M, G(p.x, p.y, p.z), p.size * 0.5, p.sh, c, lit, Math.min(1, a * 3), s, b);
+          continue;
+        }
         const W = p.size * 0.52;
         const H = p.size * 0.3;
         const up = Math.abs(cb);
         const lit = 0.55 + up * 0.75 + Math.pow(up, 14) * 1.6;
-        const c = glow(p.color);
         M.paper(G(p.x, p.y, p.z), [ca * W, 0, sa * W], [-sa * cb * H, sb * H, ca * cb * H], [c[0] * lit * (0.4 + amb[0] * 0.6), c[1] * lit * (0.4 + amb[1] * 0.6), c[2] * lit * (0.4 + amb[2] * 0.6)], Math.min(1, a * 3));
       } else if (k === 4) M.glow(G(p.x, p.y, p.z), p.size * (0.3 + a * 0.5), glow(p.color, 4.5), Math.min(1, a * 1.5));
       else if (k === 0) M.glow(G(p.x, p.y, p.z), 0.35, glow(p.color, 3), a);

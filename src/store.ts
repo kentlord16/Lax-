@@ -9,7 +9,8 @@ import { mouthOf } from './talk';
 import { Pick, addXp, train, xpFrom } from './level';
 import { LOOK_PAY, type Modes, type OpenId, isOpen, openUp, unseen } from './opens';
 import { type Place, placeOf } from './links';
-import { DUP_CASH, Reward, crossed, monthKey, xpFor } from './pass';
+import { Reward, bagFor, crossed, monthKey, xpFor } from './pass';
+import { monthOf } from './season';
 import { CHAPTERS, Moment, Verdict, clutchPay } from './clutch';
 import { CUP_LEVELS, Cup, ME, ROUND_NAMES, holderOf, myTie, newCup, recordMine } from './cup';
 import { DAWN, Foe, HOURS, MIXES, MORNING, Perk, Run, RunSave, SIDE, bankGame, canBack, daySeed, deepest, hourOf, newRun, newRunSave, newlyOpen, reached, winPay } from './run';
@@ -128,8 +129,11 @@ export interface Save {
   pb?: Record<PbKey, number>;
   /** A win streak a loss just broke (n games), saveable until another game is played (g = games then). */
   broke?: { n: number; g: number };
-  /** This month's Street Pass: XP, games left on a 2X boost, the day the boost was last taken, last day played. */
-  pass?: { m: string; xp: number; boost?: number; boostDay?: string; day?: string };
+  /** This month's Street Pass: XP, games left on a 2X boost, the day the boost was last taken, last day played, and how many
+   *  of the month's own things you've picked up off the floor. */
+  pass?: { m: string; xp: number; boost?: number; boostDay?: string; day?: string; n?: number };
+  /** The last month you were told about ('2026-12'). */
+  mon?: string;
   /** Shot trails and stick heads owned, and the ones in use. */
   trails?: string[];
   trail?: string;
@@ -551,8 +555,8 @@ export interface PassGain {
   from: number;
   to: number;
   lines: [string, number][];
-  /** Tiers unlocked this game; `cash` is what it paid (a cash tier, or a cosmetic already owned). */
-  got: { tier: number; r: Reward; cash: number }[];
+  /** Tiers unlocked this game: what's in it, and what it paid in cash or as a bag (its kind) if you'd already got one. */
+  got: { tier: number; r: Reward; cash: number; bag?: number }[];
 }
 
 export interface SettleX {
@@ -1046,7 +1050,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
     if (pb) lines.push(['PAYBACK', pb]);
   }
   const trophies = x.so || x.party ? [] : trophyLines(lines, r, kind, diff, x);
-  const pass = passXp({ won, qLen: x.qLen ?? 120, goals: r.score[0], online: kind === 'online', bounties: doneNow.length, trophies: trophies.length, flat: x.flatXp });
+  const pass = passXp({ won, qLen: x.qLen ?? 120, goals: r.score[0], online: kind === 'online', bounties: doneNow.length, trophies: trophies.length, flat: x.flatXp, loot: r.loot });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   if (r.grade && gradePay(r.grade.at)) lines.push([`GRADE ${LETTERS[r.grade.at]}`, gradePay(r.grade.at)]);
   const six = [0, 1, 2, 3, 4, 5].map((i) => (i === x.guest ? -1 : i));
@@ -1109,7 +1113,7 @@ export function settleRing(r: MatchResult, c: Call, slot: number, crew: TeamDef,
   const doneNow = bump((d) => (d.rf || d.bg ? undefined : d.val(r)));
   for (const b of doneNow) lines.push(['BOUNTY: ' + b.text.toUpperCase(), b.reward]);
   const trophies = trophyLines(lines, r, 'quick', c.diff, {});
-  const pass = passXp({ won, qLen: RING_Q, goals: mine.g, online: false, bounties: doneNow.length, trophies: trophies.length });
+  const pass = passXp({ won, qLen: RING_Q, goals: mine.g, online: false, bounties: doneNow.length, trophies: trophies.length, loot: r.loot });
   for (const q of pass.got) if (q.cash) lines.push([`STREET PASS TIER ${q.tier}`, q.cash]);
   const six = [0, 1, 2, 3, 4, 5].map((k) => (k === myMan() ? slot : -1));
   const me = careers(lines, r, won, six);
@@ -1615,27 +1619,36 @@ export function passState() {
   return save.pass;
 }
 
-/** Unlock a tier: cosmetics go in the locker; cash (or a cosmetic already owned, as cash) is returned. */
-function grant(r: Reward): number {
-  if (r.k === 'cash') return r.v;
-  const own = r.k === 'trail' ? (save.trails ||= []) : r.k === 'head' ? (save.heads ||= []) : (save.cellys ||= []);
-  if (own.includes(r.id)) return r.k === 'celly' ? cellyById(r.id).cost || DUP_CASH : DUP_CASH;
-  own.push(r.id);
-  if (r.k !== 'celly' && gearOf(r.k, r.id)) (save.fresh ||= []).push(r.k + ':' + r.id);
-  return 0;
+/** Unlock a tier: something to wear goes in the locker (or, if you'd got one, a bag on the pile); cash is up to whoever asked.
+ *  A celly you've already got pays what it costs. */
+function grant(r: Reward): { cash: number; bag?: number } {
+  if (r.k === 'cash') return { cash: r.v };
+  if (r.k === 'celly') {
+    const own = (save.cellys ||= []);
+    if (own.includes(r.id)) return { cash: cellyById(r.id).cost };
+    own.push(r.id);
+    return { cash: 0 };
+  }
+  if (leftBy(`${r.k}:${r.id}`)) return { cash: 0 };
+  const bag = bagFor(gearOf(r.k, r.id)?.r ?? 0);
+  (save.bags ||= []).push(bag);
+  return { cash: 0, bag };
 }
 
-function passXp(x: { won: boolean; qLen: number; goals: number; online: boolean; bounties: number; trophies: number; flat?: number }): PassGain {
+function passXp(x: { won: boolean; qLen: number; goals: number; online: boolean; bounties: number; trophies: number; flat?: number; loot?: number }): PassGain {
   const P = passState();
   const day = today();
   const first = P.day !== day;
   P.day = day;
   const boost = (P.boost || 0) > 0;
   if (boost) P.boost = (P.boost || 1) - 1;
-  const lines = xpFor({ ...x, first, boost });
+  const what = monthOf(P.m).loot;
+  const n = x.loot || 0;
+  if (n) P.n = (P.n || 0) + n;
+  const lines = xpFor({ ...x, first, boost, loot: { n, name: what[n === 1 ? 0 : 1] } });
   const from = P.xp;
-  P.xp += lines.reduce((n, l) => n + l[1], 0);
-  const got = crossed(from, P.xp).map(({ tier, r }) => ({ tier, r, cash: grant(r) }));
+  P.xp += lines.reduce((k, l) => k + l[1], 0);
+  const got = crossed(from, P.xp, P.m).map(({ tier, r }) => ({ tier, r, ...grant(r) }));
   return { m: P.m, from, to: P.xp, lines, got };
 }
 
@@ -1644,7 +1657,7 @@ function passFlat(v: number, label: string): PassGain {
   const P = passState();
   const from = P.xp;
   P.xp += v;
-  const got = crossed(from, P.xp).map(({ tier, r }) => ({ tier, r, cash: grant(r) }));
+  const got = crossed(from, P.xp, P.m).map(({ tier, r }) => ({ tier, r, ...grant(r) }));
   for (const g of got) save.cash += g.cash;
   return { m: P.m, from, to: P.xp, lines: [[label, v]], got };
 }

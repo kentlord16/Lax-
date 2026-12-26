@@ -27,8 +27,71 @@ uniform mat4 uVP; varying vec4 vU; varying vec4 vC; varying float vH;
 void main(){ vU = aU; vC = aC; vH = aP.y; gl_Position = uVP * vec4(aP, 1.0); }`;
 
 const FS = `
-uniform sampler2D uNz; uniform vec3 uAmb;
+uniform sampler2D uNz; uniform vec3 uAmb; uniform float uSolid;
 varying vec4 vU; varying vec4 vC; varying float vH;
+float seg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+// what's cut out of a square: petals, leaves, hearts (bits.ts SHAPE has the numbers). e is how far inside the edge this is
+void cut(vec2 q, float k, inout vec3 c, inout float a, inout float add){
+  vec2 s = vec2(abs(q.x), q.y); float r = length(q), th = atan(q.x, q.y), e = 0.0, w = 0.08;
+  if (k < 1.5) {
+    float t = mod(th + 0.5236, 1.0472) - 0.5236;
+    vec2 p = r * vec2(cos(t), abs(sin(t)));
+    e = 0.11 - min(seg(p, vec2(0.0), vec2(0.90, 0.0)), seg(p, vec2(0.48, 0.0), vec2(0.72, 0.26)));
+  } else if (k < 2.5) {
+    float d = q.y * 1.05 + 0.10 - 0.62 * sqrt(s.x);
+    e = 0.60 - (q.x * q.x * 1.05 + d * d);
+    c *= 0.86 + 0.24 * q.y;
+  } else if (k < 3.5) {
+    vec2 p = abs(q);
+    e = max(0.33 - min(length(p - vec2(0.28, 0.62)), length(p - vec2(0.62, 0.28))), min(0.95 - p.x - p.y, 0.34 * (p.x + p.y) - abs(p.x - p.y)));
+    c *= 0.74 + 0.42 * r;
+  } else if (k < 4.5) {
+    float rim = smoothstep(0.52, 0.90, r) * (1.0 - smoothstep(0.92, 1.0, r));
+    vec2 g = q - vec2(-0.40, 0.46), g2 = q + vec2(-0.44, 0.46);
+    float hi = exp(-dot(g, g) * 26.0) + 0.45 * exp(-dot(g2, g2) * 60.0);
+    c = c * (0.55 + 0.45 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + th * 0.16 + r * 1.1 + q.y * 0.3))) * (0.25 + rim) + vec3(1.2) * hi;
+    a *= clamp(rim * 0.62 + 0.05 * (1.0 - step(1.0, r)) + hi * 0.9, 0.0, 1.0);
+    add = 0.55; e = 1.0;
+  } else if (k < 5.5) {
+    float u = q.y * 0.5 + 0.5;
+    e = min(0.60 * sqrt(max(0.0, sin(3.1416 * pow(clamp(u, 0.0, 1.0), 0.8)))) - s.x, s.x * 1.3 + 0.84 - q.y);
+    c *= 0.66 + 0.5 * u;
+  } else if (k < 6.5) {
+    e = min(0.76 - s.x, 0.97 - s.y * sign(s.y));
+    float l = abs(fract(q.y * 3.5) - 0.5);
+    c = mix(c, c * vec3(0.30, 0.46, 0.85), step(l, 0.10) * step(q.y, 0.70) * step(s.x, 0.62));
+    c = mix(c, c * vec3(1.0, 0.3, 0.3), step(abs(q.x + 0.50), 0.04));
+  } else if (k < 7.5) {
+    e = min((1.0 - q.y) * 0.46 - s.x, q.y + 0.94 - max(0.0, 0.36 - s.x) * 1.3);
+    c *= (q.x > 0.0 ? 0.62 : 1.0) * (s.x < 0.09 * (1.0 - q.y) ? 0.5 : 1.0);
+  } else if (k < 8.5) {
+    float u = clamp((s.x - 0.12) / 0.88, 0.0, 1.0);
+    float hi = s.x < 0.12 ? 0.22 + 0.24 * max(0.0, 1.0 - abs(s.x - 0.08) / 0.05) : 0.12 + 0.44 * sin(3.1416 * pow(u, 0.72));
+    float lo = mix(-0.46, 0.10, pow(s.x, 0.62)) + 0.20 * abs(sin(s.x * 7.854)) * (1.0 - 0.6 * s.x);
+    e = min(hi - q.y, q.y - lo) * 1.4;
+  } else if (k < 9.5) {
+    e = 0.96 - r;
+    c *= r > 0.74 ? 1.15 : 0.66 + 0.7 * step(max(s.x * 1.7, s.y * sign(s.y)), 0.46);
+  } else if (k < 10.5) {
+    float t = mod(th + 0.62832, 1.25664) - 0.62832;
+    e = 0.328 - dot(r * vec2(cos(t), abs(sin(t))), vec2(0.328, 0.945));
+    w = 0.05; c *= 0.84 + 0.3 * step(0.0, t);
+  } else if (k < 11.5) {
+    e = max(0.60 - length(q + vec2(0.0, 0.34)), min((0.96 - q.y) * 0.40 - s.x, q.y + 0.12));
+    vec2 g = q + vec2(0.22, 0.22);
+    c = c * (0.62 + 0.4 * smoothstep(-0.9, 0.5, -q.y)) + 0.9 * exp(-dot(g, g) * 40.0);
+    a *= 0.9;
+  } else if (k < 12.5) {
+    float d = seg(q, vec2(0.0, -0.64), vec2(0.0, 0.64));
+    e = 0.30 - d; c *= 1.12 - 1.5 * d;
+  } else {
+    // a maple's: five points and a stalk
+    float m = abs(cos(2.5 * th));
+    e = max(mix(0.40, 0.98, pow(m, 1.5)) * (0.86 + 0.14 * cos(th)) - r, min(0.055 - s.x, min(-q.y, q.y + 0.98)));
+    c *= 0.72 + 0.4 * smoothstep(0.0, 0.16, abs(sin(2.5 * th)) * r) - 0.12 * r;
+  }
+  a *= smoothstep(-w, w, e);
+}
 void main(){
   vec2 q = vU.xy; float k = vU.z; float sd = vU.w; float r2 = dot(q, q);
   vec3 c = vC.rgb; float a = vC.a; float add = 1.0;
@@ -43,7 +106,10 @@ void main(){
     a *= smoothstep(0.05, 0.8, d + (n - 0.5) * 1.5 * min(1.0, (1.0 - d) * 1.6)) * smoothstep(-0.1, 1.1, vH);
     c *= uAmb * (0.86 + 0.3 * q.y + (n - 0.5) * 0.9);
     add = 0.0;
-  } else if (k < 3.5) add = 0.0;
+  } else if (k < 3.5) {
+    add = 0.0;
+    if (sd > 0.5) cut(q, sd, c, a, add);
+  }
   else if (k < 4.5) {
     // rgb is how far gone it is and how hot it burns
     float n = texture2D(uNz, q * 0.12 + vec2(sd, sd * 0.7 - c.r * 0.22)).r * 0.6 + texture2D(uNz, q * 0.27 + vec2(-sd, sd - c.r * 0.35)).g * 0.4;
@@ -91,6 +157,7 @@ void main(){
     add = 0.0;
   }
   if (a < 0.003) discard;
+  if (uSolid > 0.5 && (a < 0.5 || k < 2.5 || k > 9.5 || (k > 3.5 && k < 8.5))) discard;
   gl_FragColor = vec4(c * a, a * (1.0 - add));
 }`;
 
@@ -160,6 +227,8 @@ export function glow(c: string, k = 1): V3 {
 export class Motes {
   private v = new Float32Array(MAXQ * 4 * ST);
   private q = 0;
+  /** There's something in this frame you can't see through. */
+  private solid = false;
   private pr: Prog3;
   private wp: Prog3;
   private vb: WebGLBuffer;
@@ -174,7 +243,7 @@ export class Motes {
     private gl: WebGLRenderingContext,
     prog: (vs: string, fs: string, un: string[], at: string[]) => Prog3,
   ) {
-    this.pr = prog(VS, FS, ['uVP', 'uNz', 'uAmb'], ['aP', 'aU', 'aC']);
+    this.pr = prog(VS, FS, ['uVP', 'uNz', 'uAmb', 'uSolid'], ['aP', 'aU', 'aC']);
     this.wp = prog(WVS, WFS, ['uVP', 'uC', 'uB', 'uV', 'uT', 'uEye', 'uS', 'uRt', 'uUp', 'uCol'], ['aP', 'aU']);
     this.vb = gl.createBuffer()!;
     this.ib = gl.createBuffer()!;
@@ -187,6 +256,7 @@ export class Motes {
   /** A new frame, seen from here. */
   reset(eye: V3, look: V3) {
     this.q = 0;
+    this.solid = false;
     this.eye = eye;
     let fx = look[0] - eye[0];
     let fy = look[1] - eye[1];
@@ -241,6 +311,7 @@ export class Motes {
     this.bill(p, r, PUFF, sd, c, a, rot);
   }
   drop(p: V3, r: number, c: V3, a: number) {
+    this.solid = true;
     this.bill(p, r, DROP, 0, c, a);
   }
   /** `age` 0 just lit .. 1 burnt out, `heat` how bright. */
@@ -286,14 +357,22 @@ export class Motes {
     this.strip(a, b, wa, wb, ua, ub, INK, sd, c, al);
   }
 
-  /** A scrap of paper: a little rectangle at any angle at all. */
-  paper(p: V3, ax: V3, ay: V3, c: V3, a: number) {
-    if (this.q >= MAXQ) return;
+  /** A scrap of paper: a little rectangle at any angle at all, or (`sh`) one of the shapes above cut out of it. */
+  paper(p: V3, ax: V3, ay: V3, c: V3, a: number, sh = 0) {
+    if (this.q >= MAXQ || a <= 0) return;
+    this.solid = true;
     let o = this.q++ * 4 * ST;
     for (const [u, w] of CORN) {
-      this.vert(o, p[0] + ax[0] * u + ay[0] * w, p[1] + ax[1] * u + ay[1] * w, p[2] + ax[2] * u + ay[2] * w, u, w, PAPER, 0, c, a);
+      this.vert(o, p[0] + ax[0] * u + ay[0] * w, p[1] + ax[1] * u + ay[1] * w, p[2] + ax[2] * u + ay[2] * w, u, w, PAPER, sh, c, a);
       o += ST;
     }
+  }
+  /** One of those shapes turned to face the lens; `sx` how wide it is for its height. */
+  cut(p: V3, r: number, sh: number, c: V3, a: number, rot = 0, sx = 1) {
+    const co = Math.cos(rot) * r;
+    const si = Math.sin(rot) * r;
+    const [R, U] = [this.rt, this.up];
+    this.paper(p, [(R[0] * co + U[0] * si) * sx, (R[1] * co + U[1] * si) * sx, (R[2] * co + U[2] * si) * sx], [U[0] * co - R[0] * si, U[1] * co - R[1] * si, U[2] * co - R[2] * si], c, a, sh);
   }
 
   /** Flat on the ground: a ring opening where a drop landed. */
@@ -333,7 +412,9 @@ export class Motes {
     this.gl.depthMask(true);
   }
 
-  draw(vp: M4, amb: V3, noise: WebGLTexture) {
+  /** `deep`: there's a lens in front of all this, so paper and paint say how far off they are (or they'd be as blurred as
+   *  whatever's behind them). */
+  draw(vp: M4, amb: V3, noise: WebGLTexture, deep = false) {
     if (!this.q) return;
     const gl = this.gl;
     const { p, u, a } = this.pr;
@@ -341,6 +422,7 @@ export class Motes {
     gl.uniformMatrix4fv(u.uVP, false, vp);
     gl.uniform3fv(u.uAmb, amb);
     gl.uniform1i(u.uNz, 1);
+    gl.uniform1f(u.uSolid, 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, noise);
     gl.activeTexture(gl.TEXTURE0);
@@ -348,6 +430,13 @@ export class Motes {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib);
     this.on(a, [3, 4, 4]);
     gl.drawElements(gl.TRIANGLES, this.q * 6, gl.UNSIGNED_SHORT, 0);
+    if (deep && this.solid) {
+      gl.uniform1f(u.uSolid, 1);
+      gl.colorMask(false, false, false, false);
+      gl.depthMask(true);
+      gl.drawElements(gl.TRIANGLES, this.q * 6, gl.UNSIGNED_SHORT, 0);
+      gl.colorMask(true, true, true, true);
+    }
     this.off();
   }
 

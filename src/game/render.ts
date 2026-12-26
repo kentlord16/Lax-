@@ -16,6 +16,8 @@ import { CALM, Fx } from './fx';
 import { PERK_ART, RAR_COL } from '../data/perkart';
 import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
+import type { Month } from '../season';
+import { SIGN, signCol, spray } from '../data/seasonart';
 import type { RapidHud } from './rapidhud';
 import type { BarrageHud } from './barragehud';
 import { flatNet } from './netflat';
@@ -295,6 +297,8 @@ export class Renderer {
   dareAt: { t: number; k: 'new' | 'up' | 'won' | 'lost'; d: Dare } | null = null;
   /** The block's third star, when it last moved. */
   jobAt: { t: number; k: 'up' | 'won' | 'lost'; n: number; j: Chore } | null = null;
+  /** The month's things: when you last got to one, and how many that makes. */
+  lootAt: { t: number; n: number; m: Month } | null = null;
   /** School: no scoreboard, map or clocks; the lesson card instead. */
   lesson: Card | null = null;
   /** RAPID FIRE: its own points and its own clock. */
@@ -2244,6 +2248,38 @@ export class Renderer {
     g.restore();
   }
 
+  /** What you've picked up so far tonight: up beside the score for a moment each time there's another. */
+  private lootChip(v: RView) {
+    const at = this.lootAt;
+    if (!at || v.replay) return;
+    const age = v.t - at.t;
+    const life = 2.4;
+    if (age > life || age < 0) return;
+    const g = this.ctx;
+    const ui = this.ui;
+    const e = 1 - (1 - Math.min(1, age * 7, (life - age) * 5)) ** 2;
+    const pop = 1 + Math.max(0, 1 - age * 4) * 0.4;
+    const txt = String(at.n);
+    g.save();
+    g.font = `${Math.round(17 * ui)}px ${FONT}`;
+    const w = g.measureText(txt).width + 37 * ui;
+    const h = 25 * ui;
+    g.globalAlpha = e;
+    g.translate(this.W / 2 - (74 / 2 + 92 + 9) * ui - w / 2, 6 * ui + 15 * ui);
+    g.scale(pop, pop);
+    g.transform(1, 0, -0.14, 1, 0, 0);
+    g.fillStyle = 'rgba(12,13,16,0.88)';
+    g.fillRect(-w / 2, -h / 2, w, h);
+    g.fillStyle = signCol(at.m);
+    g.fillRect(-w / 2, h / 2 - 2.5 * ui, w, 2.5 * ui);
+    spray(g, SIGN[at.m.id], -w / 2 + 16 * ui, -0.8 * ui, 19 * ui);
+    g.fillStyle = '#fff';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText(txt, -w / 2 + 29 * ui, 0.6 * ui);
+    g.restore();
+  }
+
   /** The dare on the go: what, how much, how long. It lands with a thump, ticks down, and pays out or slides away. */
   private dareChip(v: RView) {
     const at = this.dareAt;
@@ -3485,6 +3521,7 @@ export class Renderer {
       this.dareChip(v);
       this.yapCard(v);
       this.jobChip(v);
+      this.lootChip(v);
       this.radar(v);
       this.gradeChip(v);
     }

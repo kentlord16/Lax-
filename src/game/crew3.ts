@@ -325,6 +325,11 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
       // his own bedtime: stripes round it, from the brim to the bobble
       float v = q.y * 8.4;
       c = mix(c, pal(${C.WEAR2}), mix(aa((abs(fract(v) - 0.5) - 0.2) / 8.4), 0.4, smoothstep(0.4, 1.0, fwidth(v))));
+    } else if (d == 14) {
+      // big checks, the sort that keep trees up
+      vec2 g = vec2(q.x * 6.2, p.y * 6.2), w = fwidth(g), s = clamp((abs(fract(g) - 0.5) - 0.25) / max(w, vec2(0.001)) + 0.5, 0.0, 1.0);
+      s = mix(s, vec2(0.5), smoothstep(vec2(0.5), vec2(1.1), w));
+      c *= (1.0 - 0.66 * s.x) * (1.0 - 0.66 * s.y);
     }
   }
   if (z == ${C.WEAR2} && D.z > 4.5 && D.z < 5.5) {
@@ -335,7 +340,35 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
     c = mix(mix(c, vec3(0.05, 0.06, 0.03), 0.92 * step(0.5, fract(q.x * 3.75 + 0.1 * sin(p.y * 60.0)))), c * 0.35, (1.0 - smoothstep(0.35, 0.9, w)) * smoothstep(0.34, 0.5, e));
     return;
   }
-  if (D.z > 7.5) {
+  if (z == ${C.LENS} && D.z > 9.5 && D.z < 13.5 && (p.y > 0.14 || D.z == 11.0)) {
+    // what's lit on the months' hats: bulbs on a string, a candle, a fuse, and a halo that wants seeing to
+    int d = int(D.z + 0.5);
+    float w = 1.0;
+    if (d == 10) {
+      int i = int(q.x * 2.0 + 0.5);
+      c = i == 0 ? vec3(1.0, 0.09, 0.07) : i == 1 ? vec3(0.13, 1.0, 0.22) : i == 2 ? vec3(1.0, 0.66, 0.10) : i == 3 ? vec3(0.16, 0.40, 1.0) : vec3(1.0, 0.22, 0.80);
+      w = 0.7 + 2.0 * pow(0.5 + 0.5 * sin(uT * 2.6 + q.x * 4.2), 2.0);
+    } else if (d == 11) {
+      c = mix(vec3(1.0, 0.24, 0.02), vec3(1.0, 0.70, 0.16), smoothstep(0.34, -0.30, p.y + 0.4 * abs(p.z)));
+      w = 2.0 + 0.36 * sin(uT * 9.7) + 0.26 * sin(uT * 17.3 + 1.0);
+    } else if (d == 12) {
+      c = vec3(1.0, 0.72, 0.30);
+      w = 2.2 + 2.6 * abs(sin(uT * 37.0) * sin(uT * 23.0));
+    } else {
+      c = vec3(1.0, 0.80, 0.34);
+      float g = fract(uT * 0.23);
+      w = (1.9 + 0.2 * sin(uT * 3.0)) * (g < 0.10 ? 0.12 + 0.88 * step(0.5, fract(g * 61.0)) : 1.0);
+    }
+    c *= w / uGlow; fl = 8.0;
+    return;
+  }
+  if (z == ${C.WEAR2} && D.z > 14.5) {
+    // a waffle
+    vec2 g = abs(fract(vec2(q.x + q.y, q.x - q.y) * 9.0) - 0.5);
+    c *= 1.0 - 0.42 * (1.0 - smoothstep(0.05, 0.13, min(g.x, g.y))) * clamp(1.5 - fwidth(q.x + q.y) * 14.0, 0.0, 1.0);
+    return;
+  }
+  if (D.z > 7.5 && D.z < 9.5) {
     // what's stuck to a goalie's mask: a bulb, or one that turns
     if (z == ${C.HELM} && int(kit(3).z + 0.5) / 2 % 3 == 1) fl = 0.0;
     if (z == ${C.LENS}) { float w = D.z > 8.5 ? pow(0.5 + 0.5 * sin(uT * 7.0 + atan(p.z, p.x + 0.05)), 3.0) : 0.8 + 0.2 * sin(uT * 5.0); c *= (0.5 + 2.6 * w) / uGlow; fl = 8.0; }

@@ -34,7 +34,7 @@ import { SKIES, skyName, under } from '../weather';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { CUT, DIVS, beltOf, champOf, myPlayoff, ordinal, rankOf, standings } from '../league';
-import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, guestGone, levelBeat, maskStake, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle, sixTonight } from '../store';
+import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, guestGone, levelBeat, maskStake, mendStreak, myMan, newChallengeId, paybackFor, passState, persist, placeBet, save, settle, sixTonight } from '../store';
 import { FIRST_PAY, LEVELS, LEVEL_SAYS, levelFor, outgrown } from '../flow';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
@@ -362,7 +362,7 @@ function strapped(a: TeamDef, b?: TeamDef): { lvl: number; on: number } | undefi
   return a.id === id ? { lvl: div, on: capOf(a) } : b?.id === id ? { lvl: div, on: 6 + capOf(b) } : undefined;
 }
 /** One of a crew, close up on a floor: what the home screen and the results stand on. */
-function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; belt?: { lvl: number; on: number }; rule?: Rule; back?: boolean } = {}, foe?: TeamDef, set?: Moment) {
+function heroOn(t: TeamDef, idx: number, mood: 'home' | 'win' | 'loss', arena: Arena, key = '', night?: Night, x: { bag?: number; left?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; belt?: { lvl: number; on: number }; rule?: Rule; back?: boolean; beside?: [number, number] } = {}, foe?: TeamDef, set?: Moment) {
   stopMatch();
   const cfg = defaultCfg();
   if (night) cfg.house = { ...night.big.house, ...night.small.house };
@@ -384,8 +384,8 @@ export const bestMan = myMan;
 const anyFloor = () => tonight(ARENAS[Math.floor(Math.random() * ARENAS.length)]);
 /** Somebody from your crew on his own out there, to dress up or cheer on (a copy: nothing sticks until it's saved), with
  *  a gear bag in front of him if there's one to open. The match is handed back so the screen can run it. */
-export function soloStage(o: { id?: number; bag?: number; left: number; far?: number }): Match {
-  heroOn({ ...save.crew }, o.id ?? bestMan(), 'home', anyFloor(), '', undefined, { bag: o.bag, left: o.left, far: o.far, solo: true });
+export function soloStage(o: { id?: number; bag?: number; left: number; far?: number; beside?: [number, number] }): Match {
+  heroOn({ ...save.crew }, o.id ?? bestMan(), 'home', anyFloor(), '', undefined, { bag: o.bag, left: o.left, far: o.far, beside: o.beside, solo: true });
   return cur!;
 }
 
@@ -666,6 +666,8 @@ export function begin(spec: Spec) {
     until: spec.foe ? spec.foe.late + 1 / ROUND : undefined,
     // bets from the stands, once somebody knows their way round
     dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe || spec.night || spec.ring ? 2 : 4, spec.foe || spec.night ? 14 : spec.ring ? 34 : 22),
+    // what this month's got people carrying about, once there's a pass for it to count on
+    loot: spec.online || spec.moment || spec.shootout || !isOpen(save.modes, 'pass') ? undefined : { tell: !passState().n },
     mouth: spec.online || spec.moment || !talks(spec.teams[1].id) || !st.chirp ? undefined : { m: new Mouth(spec.teams[1].id, save.stats.games, Math.random, spec.foe || spec.night ? 3 : 6), who: mouthOf(spec.teams[1]) },
     you: spec.shootout ? undefined : { i: spec.ring ? spec.ring.slot : myMan(), g: careerOf(save.crew.roster[myMan()]).g },
     mask: staked(spec) ? maskStake(spec.teams[1], spec.diff) : undefined,
@@ -1002,6 +1004,7 @@ function postGame(r: MatchResult, spec: Spec) {
     play({ ...spec, diff: d, bet: 0 }, true);
   };
   const mode = po ? `LEAGUE ${po === 'final' ? 'FINAL' : 'SEMI'}` : spec.kind === 'league' ? 'LEAGUE' : spec.raid ? 'TURF WAR' : spec.kind === 'circuit' ? 'CIRCUIT' : spec.kind === 'cup' ? 'THE CUP' : spec.kind === 'online' ? 'ONLINE' : DIFFS[spec.diff];
+  const passed = (got: boolean) => (pay.pass && isOpen(save.modes, 'pass') && pay.pass.got.length > 0 === got ? passPanel(pay.pass) : null);
   const el: HTMLElement = scr(
     'result' + (won ? ' won' : ' lost'),
     h(
@@ -1034,6 +1037,8 @@ function postGame(r: MatchResult, spec: Spec) {
           pay.turf ? turfPanel(pay.turf) : null,
           skyPanel(pay.sky),
           r.grade ? gradePanel(r.grade, pay.me?.grade) : null,
+          // (something off the pass isn't to be missed for want of scrolling)
+          passed(true),
           nightPanel(pay.me, () => cardScreen(() => (him(), mount(el)))),
           won ? null : coachPanel(note, () => (him(), mount(el))),
           reelCard(() => (him(), mount(el))),
@@ -1050,7 +1055,7 @@ function postGame(r: MatchResult, spec: Spec) {
             : null,
           won ? coachPanel(note, () => (him(), mount(el))) : null,
           xpPanel(pay),
-          pay.pass && isOpen(save.modes, 'pass') ? passPanel(pay.pass) : null,
+          passed(false),
           ch
             ? h(
                 'div',

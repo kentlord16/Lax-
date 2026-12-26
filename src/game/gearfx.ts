@@ -1,5 +1,7 @@
 // What you've earned, drawn: painted balls, and everything that can go off when your crew scores.
 import type { Ball, Trail } from '../data/gear';
+import { BITS, spray } from '../data/seasonart';
+import { SHAPE } from './bits';
 import type { Fx } from './fx';
 import { GLOSS, GLOW, Geo, LIT, RGBA, V3, rgba } from './gl3';
 import { Spin, hue } from './partyfx';
@@ -15,8 +17,105 @@ const SEAS: [number, number, number, number][] = [
   [0.3, 0.2, -0.93, 0.88], [0.7, -0.55, -0.46, 0.94], [-0.35, -0.8, -0.49, 0.9], [-0.95, -0.25, 0.18, 0.96],
 ];
 
-/** Which of a ball's two colours is at this spot (a point on the unit sphere). */
-export function onPat(b: Ball, x: number, y: number, z: number): boolean {
+/** Where the stickers go on a ball that's got them: its six sides, and in between. */
+const SIDES: V3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const ALL: V3[] = [...SIDES, ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): V3 => [i & 1 ? 0.577 : -0.577, i & 2 ? 0.577 : -0.577, i & 4 ? 0.577 : -0.577])];
+/** Points scattered evenly all over it. */
+const even = (n: number): V3[] =>
+  Array.from({ length: n }, (_, i) => {
+    const u = 1 - (2 * (i + 0.5)) / n;
+    const s = Math.sqrt(1 - u * u);
+    return [Math.cos(i * 2.39996) * s, u, Math.sin(i * 2.39996) * s];
+  });
+const LEAVES = even(46);
+const RODS = even(58);
+/** The nearest of `P`, and where on the sticker this is: across and up from its middle, `r` round the ball being 1. */
+function onto(P: V3[], r: number, x: number, y: number, z: number): [number, number, number] {
+  let k = 0;
+  let m = -2;
+  P.forEach((d, i) => {
+    const q = d[0] * x + d[1] * y + d[2] * z;
+    if (q > m) {
+      m = q;
+      k = i;
+    }
+  });
+  const d = P[k];
+  const flat = Math.abs(d[1]) > 0.9;
+  // right is up x out, up is out x right
+  const R: V3 = flat ? [0, 0, -d[1]] : [d[2], 0, -d[0]];
+  const l = Math.hypot(R[0], R[1], R[2]);
+  R[0] /= l;
+  R[2] /= l;
+  const U: V3 = [d[1] * R[2] - d[2] * R[1], d[2] * R[0] - d[0] * R[2], d[0] * R[1] - d[1] * R[0]];
+  const a = Math.acos(Math.min(1, m));
+  const f = a > 1e-4 ? a / Math.sin(a) / r : 1 / r;
+  return [(R[0] * x + R[1] * y + R[2] * z) * f, (U[0] * x + U[1] * y + U[2] * z) * f, k];
+}
+
+/** Which of a ball's colours is at this spot (a point on the unit sphere): 0 is the ball's own. */
+export function onPat(b: Ball, x: number, y: number, z: number): number {
+  switch (b.pat) {
+    case 'hearts': {
+      const [u, v] = onto(ALL, 0.42, x, y, z);
+      return u * u * 1.1 + (v * 1.05 + 0.1 - 0.62 * Math.sqrt(Math.abs(u))) ** 2 < 0.52 ? 1 : 0;
+    }
+    case 'clovers': {
+      const [u, v] = onto(ALL, 0.44, x, y, z);
+      const [p, q] = [Math.abs(u), Math.abs(v)];
+      if (Math.hypot(u, v) < 0.14) return 2;
+      return Math.min(Math.hypot(p - 0.28, q - 0.62), Math.hypot(p - 0.62, q - 0.28)) < 0.32 || (p + q < 0.95 && Math.abs(p - q) < 0.34 * (p + q)) ? 1 : 0;
+    }
+    case 'daisy': {
+      const [u, v] = onto(ALL, 0.45, x, y, z);
+      const r = Math.hypot(u, v);
+      return r < 0.3 ? 2 : r < 0.5 + 0.48 * Math.abs(Math.cos(Math.atan2(u, v) * 4)) ? 1 : 0;
+    }
+    case 'eyes': {
+      // each of them looking somewhere else
+      const [u, v, k] = onto(SIDES, 0.56, x, y, z);
+      if (Math.hypot(u, v) > 1) return 0;
+      return Math.hypot(u - Math.cos(k * 2.3 - 1) * 0.4, v - Math.sin(k * 2.3 - 1) * 0.4) < 0.5 ? 2 : 1;
+    }
+    case 'beach':
+      return Math.abs(y) > 0.95 ? 0 : [1, 0, 2, 0, 3, 0][Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 0.5) * 6) % 6];
+    case 'bomb':
+      return y > 0.955 ? 2 : y > 0.84 ? 1 : 0;
+    case 'sprinkle': {
+      const [u, v, k] = onto(RODS, 0.15, x, y, z);
+      const a = hash(k) * 3.14;
+      const [p, q] = [u * Math.cos(a) + v * Math.sin(a), v * Math.cos(a) - u * Math.sin(a)];
+      return Math.hypot(Math.max(0, Math.abs(p) - 0.66), q) < 0.3 ? 1 + (k % 5) : 0;
+    }
+    case 'globe': {
+      if (Math.abs(y) > 0.9 + 0.03 * Math.sin(x * 9 + z * 7)) return 2;
+      const l = Math.sin(x * 3.1 + y * 1.7 + 0.5) + Math.sin(y * 4.3 - z * 2.1 + 1.1) + Math.sin(z * 3.7 + x * 1.3 + 2.6) + 0.35 * Math.sin(x * 11 - y * 8) + 0.3 * Math.sin(z * 13 + y * 9);
+      return l < 0.55 ? 0 : l > 1.35 && Math.abs(y) < 0.5 ? 3 : 1;
+    }
+    case 'jack': {
+      const [u, v] = onto([[1, 0, 0], [-1, 0, 0]], 0.92, x, y, z);
+      const a = Math.abs(u);
+      const eye = v > 0.1 && v < 0.62 && Math.abs(a - 0.44) < (0.62 - v) * 0.6;
+      const nose = v > -0.12 && v < 0.08 && a < (0.08 - v) * 0.7;
+      const tooth = (v > -0.44 && Math.abs(a - 0.22) < 0.085) || (v < -0.44 && Math.abs(a - 0.44) < 0.08);
+      const mouth = a < 0.8 && v < -0.2 + 0.3 * a * a && v > -0.66 + 0.62 * a * a && !tooth;
+      return eye || nose || mouth ? 1 : Math.cos(Math.atan2(z, x) * 10) < -0.86 ? 2 : 0;
+    }
+    case 'patch': {
+      const k = onto(LEAVES, 1, x, y, z)[2];
+      return Math.floor(hash(k * 3.1) * 5);
+    }
+    case 'bauble': {
+      const lon = Math.atan2(z, x) / (Math.PI * 2) + 0.5;
+      const zig = Math.abs(((lon * 12) % 1) - 0.5) * 0.36;
+      const a = Math.abs(y);
+      if (y > 0.93 || a < 0.045 || Math.abs(a - 0.62) < 0.03) return 1;
+      return Math.abs(a - 0.2 - zig) < 0.05 ? 2 : 0;
+    }
+  }
+  return onOld(b, x, y, z) ? 1 : 0;
+}
+function onOld(b: Ball, x: number, y: number, z: number): boolean {
   if (b.pat === 'moon') return SEAS.some((s) => s[0] * x + s[1] * y + s[2] * z > s[3]);
   const lon = Math.atan2(z, x) / (Math.PI * 2) + 0.5;
   if (b.pat === 'band') return Math.abs(y) < 0.36;
@@ -48,7 +147,10 @@ export function ballPic(cv: HTMLCanvasElement, b: Ball) {
   const g = cv.getContext('2d')!;
   const im = g.createImageData(n, n);
   const A = rgba(b.a);
-  const B = rgba(b.b || b.a);
+  const C = [A, rgba(b.b || b.a), ...(b.more || []).map(rgba)];
+  const lit = b.glow === true ? 1 : b.glow || -1;
+  // (the one with a face looks at you)
+  const [tx, tz] = b.pat === 'jack' ? [0.3, 0.954] : [0.86, 0.5];
   const ca = Math.cos(0.5);
   const sa = Math.sin(0.5);
   const SS = 2;
@@ -66,17 +168,18 @@ export function ballPic(cv: HTMLCanvasElement, b: Ball) {
         // tipped toward you and turned a little
         const y1 = y * ca + z * sa;
         const z1 = z * ca - y * sa;
-        const x2 = x * 0.86 + z1 * 0.5;
-        const z2 = z1 * 0.86 - x * 0.5;
+        const x2 = x * tx + z1 * tz;
+        const z2 = z1 * tx - x * tz;
         let c: ArrayLike<number> = A;
         let glow = 0;
         if (b.pat === 'disco') {
           const h = hash(Math.floor((Math.atan2(z2, x2) / 6.2832 + 0.5) * 18) * 37 + Math.floor(Math.acos(y1) * 5));
           const e = hue(h * 7.3);
           c = h > 0.72 ? [0.6 + e[0] * 0.5, 0.6 + e[1] * 0.5, 0.6 + e[2] * 0.5] : [0.32 + h * 0.6, 0.35 + h * 0.6, 0.45 + h * 0.6];
-        } else if (b.pat && onPat(b, x2, y1, z2)) {
-          c = B;
-          glow = b.glow && b.pat !== 'moon' ? 1 : 0;
+        } else if (b.pat) {
+          const at = onPat(b, x2, y1, z2);
+          c = C[at] || A;
+          glow = at === lit && b.pat !== 'moon' ? 1 : 0;
         }
         const l = -0.42 * x + 0.66 * y + 0.62 * z;
         const moon = b.pat === 'moon';
@@ -210,6 +313,33 @@ export function trailPic(cv: HTMLCanvasElement, t: Trail) {
     g.fillStyle = gr;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  // what comes off it
+  if (t.bit && t.bits) {
+    g.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 15; i++) {
+      const u = 0.06 + (i / 15) * 0.8;
+      const [x, y] = at(u);
+      const s = (12 + hash(i * 3.3) * 9) * (0.6 + 0.4 * u);
+      const px = x + (hash(i * 1.7) - 0.5) * 34 * (1.15 - u) + 3;
+      const py = y + (hash(i * 2.9) - 0.5) * 40 * (1.15 - u) + 5;
+      const c = t.bits[i % t.bits.length];
+      if (SHAPE[t.bit]) {
+        g.fillStyle = t.bit === 'bat' ? '#d9a8ff' : c;
+        g.globalAlpha = 0.5 + 0.5 * u;
+        spray(g, BITS[t.bit], px, py, s, hash(i * 7.7) * 6.3);
+      } else {
+        const gr = g.createRadialGradient(px, py, 0, px, py, s * 0.62);
+        gr.addColorStop(0, '#ffffff');
+        gr.addColorStop(0.3, c);
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.globalCompositeOperation = 'lighter';
+        g.fillStyle = gr;
+        g.fillRect(px - s, py - s, s * 2, s * 2);
+      }
+    }
+    g.globalAlpha = 1;
+    if (!dark) g.globalCompositeOperation = 'lighter';
+  }
   g.lineCap = 'round';
   for (let i = 30; i < 80; i++) {
     const u = i / 80;
@@ -234,16 +364,37 @@ export function trailPic(cv: HTMLCanvasElement, t: Trail) {
   g.fill();
 }
 
+/** Which colour every little square of it is: worked out once for each ball and how finely it's drawn. */
+const maps = new Map<string, Uint8Array>();
+function painted(b: Ball, seg: number, rings: number): Uint8Array {
+  const id = b.id + seg;
+  let m = maps.get(id);
+  if (m) return m;
+  m = new Uint8Array(seg * rings);
+  for (let j = 0; j < rings; j++)
+    for (let k = 0; k < seg; k++) {
+      const th = ((j + 0.5) / rings) * Math.PI;
+      const a = ((k + 0.5) / seg) * Math.PI * 2;
+      m[j * seg + k] = onPat(b, Math.cos(a) * Math.sin(th), Math.cos(th), Math.sin(a) * Math.sin(th));
+    }
+  maps.set(id, m);
+  return m;
+}
+
 /** A ball with a paint job, turned the way `q` says it's rolled. `gain` is for the far camera, where it has to stand out. */
 export function paintBall(g: Geo, c: V3, r: number, b: Ball, q: Spin, t: number, detail: number, gain = 1) {
   const A = rgba(b.a);
   const B = rgba(b.b || b.a);
+  const C = [A, B, ...(b.more || []).map(rgba)];
+  const lit = b.glow === true ? 1 : b.glow || -1;
   if (!b.pat) {
     g.ball(c, r, [A[0] * gain, A[1] * gain, A[2] * gain, 1], detail > 1 ? 18 : 9, detail > 1 ? 12 : 6, b.glow ? GLOW : detail > 1 ? GLOSS : LIT);
     return;
   }
   const seg = 12 * detail;
   const rings = 8 * detail;
+  const map = b.pat === 'disco' ? null : painted(b, seg, rings);
+  const shine = detail > 1 && b.id !== 'snowball' && b.pat !== 'patch' ? GLOSS : LIT;
   const n: V3[] = [];
   const l: V3[] = [];
   for (let j = 0; j <= rings; j++) {
@@ -264,9 +415,9 @@ export function paintBall(g: Geo, c: V3, r: number, b: Ball, q: Spin, t: number,
       const x = (m[0] + m2[0]) / 2;
       const y = (m[1] + m2[1]) / 2;
       const z = (m[2] + m2[2]) / 2;
-      const on = onPat(b, x, y, z);
+      const on = map ? map[j * seg + k] : 0;
       let col: RGBA = A;
-      let flag = detail > 1 ? GLOSS : LIT;
+      let flag = shine;
       if (b.pat === 'disco') {
         // every tile catches a lamp when its turn comes round
         const h = hash(j * 37 + k);
@@ -281,10 +432,11 @@ export function paintBall(g: Geo, c: V3, r: number, b: Ball, q: Spin, t: number,
         col = [c0[0] * f, c0[1] * f, c0[2] * f, 1];
         flag = GLOW;
       } else if (on) {
-        col = B;
-        if (b.glow) {
-          const f = 0.8 + 0.3 * Math.sin(t * 3 + x * 5 + y * 3);
-          col = [B[0] * f, B[1] * f, B[2] * f, 1];
+        col = C[on] || A;
+        if (on === lit) {
+          // (a candle, a fuse, or something slower than either)
+          const f = b.pat === 'jack' ? 0.62 + 0.12 * Math.sin(t * 9.7) + 0.09 * Math.sin(t * 17.3 + 1) : b.pat === 'bomb' ? 0.9 + 0.5 * Math.sin(t * 41) : 0.8 + 0.3 * Math.sin(t * 3 + x * 5 + y * 3);
+          col = [col[0] * f, col[1] * f, col[2] * f, 1];
           flag = GLOW;
         }
       }

@@ -26,6 +26,10 @@ import { CupSet, CupShow, getBelt, prizeLook } from './cupshow';
 import { Brawl } from './brawl';
 import { Fight } from './fight';
 import { Fx } from './fx';
+import { letGo, shed, shower } from './bits';
+import { type Drop, Loot } from './loot';
+import { LOOT_GRIT, lootFor, monthOf } from '../season';
+import { signCol } from '../data/seasonart';
 import { blastAt, blastShow, skyShow } from './gearfx';
 import type { V3 } from './gl3';
 import { SKIES, skyName } from '../weather';
@@ -69,6 +73,8 @@ export interface MatchResult {
   so?: [number, number];
   /** Dares pulled off, and what they paid. */
   dares?: { n: number; cash: number };
+  /** How many of the month's things your side picked up. */
+  loot?: number;
   /** Your side's goals, to watch back and send to people. */
   clips?: Clip[];
   /** What the man you were steering did, by event: how many of each. */
@@ -142,7 +148,7 @@ export interface MatchOpts {
   /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold. `left` stands him that much of the screen's
    *  width left of the middle; `solo` puts the lights down on everything else; `back` has him stood the other way round, with
    *  the sky behind him. */
-  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; /** (Where `left`'s on its way to.) */ to?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; back?: boolean };
+  hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; /** (Where `left`'s on its way to.) */ to?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; back?: boolean; /** Where the month's big thing stands: feet to his left on the glass, and behind him. */ beside?: [number, number] };
   /** The ball you play with and what goes off when you score (data/gear). */
   ball?: string;
   blast?: string;
@@ -150,6 +156,8 @@ export interface MatchOpts {
   theirs?: { head?: string; trail?: string; blast?: string };
   /** Bets from the stands, one at a time. */
   dares?: Dares;
+  /** Things get knocked out of people, and they're there to be picked up; `tell`: nobody's told them yet. */
+  loot?: { tell: boolean };
   /** Which of them is you, and how many career goals he'd had before tonight. */
   you?: { i: number; g: number };
   /** Something to get done besides winning: a block's third star, or what a captain who rang you wants. */
@@ -259,6 +267,9 @@ export class Match {
   private psOn = -1;
   private lead = { x: 0, y: 0 };
   private lab: Labels | null = null;
+  /** What's been knocked loose, and how many you've got to one after another. */
+  private loot: Loot | null = null;
+  private row: { n: number; at: number; pop?: { life: number } } = { n: 0, at: -9 };
   private frames: Frame[] = [];
   private replay: Replay | null = null;
   private cine = new Cine();
@@ -381,6 +392,7 @@ export class Match {
       this.r.mask = { m: this.mo, pic: null, at: -99 };
     }
     this.r.dares = o.dares || null;
+    if (o.loot && o.mode === 'local' && this.r.gl?.mon) this.loot = new Loot();
     if (o.run) {
       this.r.badges = [o.run.mine, o.run.theirs];
       this.r.foCard = [o.run.title, o.run.sub];
@@ -559,7 +571,7 @@ export class Match {
     const s = this.s;
     let winner = s.winner >= 0 ? s.winner : s.score[0] >= s.score[1] ? 0 : 1;
     if (extra.forfeit) winner = extra.forfeit === 'them' ? 0 : 1;
-    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, did: this.did, clutch: this.verdict ?? undefined, clips: this.clips.length ? this.clips : undefined, mask: this.mo ? { i: this.mo.i, best: this.mo.best, off: !!this.mo.fly, got: !!this.mo.fly && this.mo.live, own: this.mo.own, need: this.mo.need } : undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, grade: this.grade ? { at: this.grade.close(winner === 0), v: this.grade.v, ...this.grade.sheet() } : undefined, ...extra };
+    this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, did: this.did, clutch: this.verdict ?? undefined, loot: this.loot?.n, clips: this.clips.length ? this.clips : undefined, mask: this.mo ? { i: this.mo.i, best: this.mo.best, off: !!this.mo.fly, got: !!this.mo.fly && this.mo.live, own: this.mo.own, need: this.mo.need } : undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, grade: this.grade ? { at: this.grade.close(winner === 0), v: this.grade.v, ...this.grade.sheet() } : undefined, ...extra };
     const r = this.result;
     this.done = true;
     setTimeout(() => this.o.onEnd?.(r), 0);
@@ -1065,6 +1077,13 @@ export class Match {
     if (gl.float) {
       gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
       gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;
+    }
+    // the month's own thing, behind his shoulder (when there's nothing else stood there)
+    if (gl.monthly) {
+      const s = Math.sin(0.42);
+      const k = Math.cos(0.42);
+      const [w, z] = h.beside ?? (h.solo ? [7.1, 6.5] : [5, 8]);
+      gl.monthly.home = q || this.bag || sky ? null : { x: p.x - s * w - k * z, y: p.y + k * w - s * z, f: 0.12, k: h.solo ? 0.62 : 0.7 };
     }
     const near = (this.nearK += (this.nearTo - this.nearK) * Math.min(1, dt * 5));
     if (near > 0.001) {
@@ -2025,6 +2044,7 @@ export class Match {
             continue;
           }
           step(s, this.inp);
+          if (this.loot) this.grab(this.loot.step(s));
           if (s.ev.length) {
             this.events(s.ev);
             if (o.job) this.jobbed();
@@ -2118,6 +2138,54 @@ export class Match {
     }
   }
 
+  /** Something's come out of somebody, `n` of them, going (dx, dy). */
+  private spill(x: number, y: number, n: number, dx = 0, dy = 0) {
+    const L = this.loot;
+    if (!L || !n) return;
+    const M = this.r.gl?.mon || monthOf();
+    L.spill(x, y, n, dx, dy);
+    if (!this.o.loot!.tell) return;
+    // the first one there's ever been, this month
+    this.o.loot!.tell = false;
+    this.hint = `${M.loot[1]} FALL OUT OF PEOPLE. RUN OVER THEM BEFORE THEY DO`;
+    this.hintT = 5.5;
+  }
+
+  /** Somebody's got to one, or to a few. */
+  private grab(l: { p: number; d: Drop }[]) {
+    if (!l.length) return;
+    const { s, fx, r } = this;
+    const M = r.gl?.mon || monthOf();
+    const col = signCol(M);
+    let mine = 0;
+    for (const { p, d } of l) {
+      const q = s.P[p];
+      addGrit(s, q.team, LOOT_GRIT);
+      for (let i = 0; i < 6; i++) {
+        const a = Math.random() * 6.283;
+        letGo(fx, 'star', q.team ? '#8d919c' : i % 2 ? '#ffffff' : col, d.x, d.y, 1, Math.cos(a) * 7, Math.sin(a) * 7, 8 + Math.random() * 9, 0.5);
+      }
+      if (q.team === 0) mine = p + 1;
+      else if (Math.hypot(d.x - s.P[s.ctrl[0]].x, d.y - s.P[s.ctrl[0]].y) < 26) fx.pop(q.x, q.y, 'TOO SLOW', '#aeb2bd', 0.6, 8);
+    }
+    if (!mine) return;
+    const w = this.row;
+    const n = l.filter((q) => s.P[q.p].team === 0).length;
+    w.n = this.t - w.at < 2.6 ? w.n + n : n;
+    w.at = this.t;
+    r.lootAt = { t: this.t, n: this.loot!.n, m: M };
+    const q = s.P[mine - 1];
+    // (the one before makes way for it)
+    if (w.pop) w.pop.life = Math.min(w.pop.life, 0.05);
+    fx.pop(q.x, q.y, `${M.loot[w.n > 1 ? 1 : 0]} +${w.n}`, col, 0.72 + Math.min(4, w.n) * 0.07, 8.6);
+    w.pop = fx.pops[fx.pops.length - 1];
+    if (this.quiet) return;
+    // (a note higher each time, for as long as they keep coming)
+    this.o.audio.play('scoop', { vol: 0.7, rate: 1.15 });
+    this.o.audio.play('tick', { vol: 1, rate: 1.1 + Math.min(6, w.n) * 0.17 });
+    if (this.o.vibrate !== false) this.o.audio.buzz(14);
+  }
+
   /** JUST YOU: something he did counted for something. */
   private graded(l: GradeNews[]) {
     for (const n of l) {
@@ -2163,6 +2231,9 @@ export class Match {
     if (b.mode === BM.SHOT || b.mode === BM.PASS || (b.mode === BM.LOOSE && Math.hypot(b.vx, b.vy) > 30)) {
       fx.trail.push({ x: b.x, y: b.y, z: b.z, hot: b.hot });
       if (fx.trail.length > 9) fx.trail.shift();
+      // (and what the month's own trails leave lying about)
+      const T = b.fromTeam === 0 ? this.r.trail : this.r.trail2;
+      if (b.mode === BM.SHOT && T.bit && this.r.gl) shed(fx, T, b.x, b.y, b.z, b.vx, b.vy, b.vz, dt);
       if (b.hot && Math.random() < 0.8) fx.ember(b.x, b.y, b.z);
     } else if (fx.trail.length) fx.trail.shift();
     // afterimages on dodges, dust when sprinting hard
@@ -2238,7 +2309,7 @@ export class Match {
           if (touch) tryHint('sprint', 'PUSH THE STICK TO THE EDGE TO SPRINT');
         }
       }
-    } else this.hint = '';
+    } else if ((this.hintT -= dt) <= 0) this.hint = '';
   }
 
   private snap() {
@@ -2416,7 +2487,10 @@ export class Match {
       tx = P[this.hoist].x;
       ty = P[this.hoist].y * 0.92;
     }
-    if (r.gl) r.gl.star = mode === 3 && !liftCam ? s.lastScorer : -1;
+    if (r.gl) {
+      r.gl.star = mode === 3 && !liftCam ? s.lastScorer : -1;
+      r.gl.loot = this.loot && !this.replay && !this.fight ? this.loot.list : null;
+    }
     if (this.o.hero) this.heroCam(dt);
     else if (liftCam) {
       this.lifting(dt);
@@ -3051,6 +3125,12 @@ export class Match {
           if (off) this.cues.push({ at: this.t + hold, f: () => fx.confetti(gx - dirOf(t) * 3, 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a']) });
           else if (bl === 'std') fx.confetti(gx - dirOf(t) * 3, 0, [kit.c1, kit.c2, '#ffffff', '#ffe14a']);
           else blastAt(fx, bl, gx, 0, -dirOf(t), [kit.c1, kit.c2]);
+          // and the net's full of whatever the month is
+          if (t === 0 || this.me < 0) {
+            const M = this.r.gl?.mon;
+            if (M) this.cues.push({ at: this.t + hold, f: () => shower(fx, M, gx - dirOf(t) * 4, 0, bl === 'std' ? 34 : 16, -dirOf(t)) });
+            if (t === 0 && !s.so) this.loot?.burst(dirOf(0), 2);
+          }
           // flares off the end wall behind their net, in the scorers' colours
           if (!s.so || s.cfg.shootout) this.flarePend = { at: this.t + 0.4 + hold, cols: [kit.c1, kit.c2], end: dirOf(t), blast: bl };
           fx.zoomKick = 1;
@@ -3326,6 +3406,8 @@ export class Match {
             if ((e.v || 0) > 1) fx.fly[e.p2] = e.v! - 1;
           }
           if (big) {
+            const v = s.P[e.p2!];
+            if (v && p) this.spill(v.x, v.y, lootFor(e.v), v.x - p.x, v.y - p.y);
             sfx('bighit');
             if (boards) {
               sfx('boards');
@@ -3440,6 +3522,8 @@ export class Match {
         }
         case 'ankles':
           sfx('ankles');
+          // (on ahead of whoever did it to him, to be had on the way past)
+          this.spill(e.x!, e.y!, 1, p?.vx, p?.vy);
           fx.pop(e.x!, e.y!, e.s === 'smoke' ? 'SMOKED!' : 'ANKLES!', e.s === 'smoke' ? RAR_COL[3] : '#ff3fa4', 1.15);
           if (e.s === 'smoke') fx.dust(e.x!, e.y!, 12, '#d9d6e2');
           fx.hype = Math.min(1, fx.hype + 0.3);
@@ -3624,6 +3708,8 @@ export class Match {
           if (w === 0) {
             sfx('cheer');
             fx.glee = 1;
+            // (and whatever's still on the floor)
+            if (this.loot) this.grab(this.loot.sweep(s));
             if (this.me >= 0) this.rockets(8);
           }
           break;

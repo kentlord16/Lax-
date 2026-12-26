@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { openSave, packSave, whole } from './backup';
 import { starterCrew } from './data/teams';
+import { gearOf } from './data/gear';
 import { FROM, type NudgeFrom, TILL, civil, planNudges } from './nudge';
+import { MONTHS } from './season';
 import { MIN_GAMES, goodTime } from './rate';
 
 const save = () => ({ v: 1, cash: 1234, circuit: 3, crew: starterCrew(7), stats: { games: 40, wins: 22, losses: 18 }, name: 'Señor “Lax” 🥍', settings: { sfx: 0.5 }, rivals: { rats: { n: 'x', w: 1, l: 2 } } });
@@ -82,6 +84,19 @@ describe('a shout when nobody’s playing', () => {
     // nothing on the line: there's somebody new in net tomorrow
     // (a friend comes before all of that, and it's this evening if there's still time)
     expect(planNudges(from({ owe: 'SAM', card: 6 }))[0]).toMatchObject({ title: 'SAM IS WAITING ON YOU', go: 'duel' });
+    // the first of the month, and the hat that goes with the last of it
+    const first = new Date(2027, 0, 1).getTime();
+    const mo = (tiers: number, M = MONTHS[0], hat = 'THE ANTLERS') => planNudges(from({ month: { at: first, cal: M.cal, name: M.name, loot: M.loot[1], hat: tiers ? { name: hat, tiers } : undefined } })).filter((n) => n.go === 'pass');
+    expect(mo(0).map((n) => n.title)).toEqual(['IT’S JANUARY: DEEP FREEZE']);
+    expect(new Date(mo(0)[0].at).getDate()).toBe(1);
+    expect(mo(20)).toHaveLength(1);
+    expect(mo(3).map((n) => n.title)).toEqual(['3 DAYS LEFT: THE ANTLERS', 'IT’S JANUARY: DEEP FREEZE']);
+    expect(new Date(mo(3)[0].at).getDate()).toBe(29);
+    for (const M of MONTHS)
+      for (const n of mo(1, M, gearOf('top', M.hat)!.name)) {
+        expect(n.title.length, n.title).toBeLessThan(32);
+        expect(n.body.length, n.body).toBeLessThan(80);
+      }
     expect(new Date(planNudges(from({ owe: 'SAM' }))[0].at).getHours()).toBe(19);
     expect(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0]).toMatchObject({ title: 'THERE’S A NEW KEEPER IN', go: 'today' });
     expect(new Date(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0].at).getDate()).toBe(25);

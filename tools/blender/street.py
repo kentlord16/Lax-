@@ -1184,16 +1184,14 @@ def shade(V, I, reach):
     return out
 
 
-if __name__ == '__main__':
-    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    dst, names = args[0], args[1:]
+def bake(dst, names, space, order):
+    """Make each of `names` (functions out of `space`) and put it in the pack, leaving the rest of it alone."""
     meta, meshes = clx.read(dst) if os.path.exists(dst) else ({}, [])
-    if names == ['all']: meshes, names = [], ALL
-    tot = 0
+    if names == ['all']: meshes, names = [], order
     for nm in names:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         parts.clear(); R.seed(nm)
-        info = globals()[nm]()
+        info = space[nm]()
         k = info['k']
         V, I = export(k)
         ao = shade(V, I, info['reach'] / k)
@@ -1202,7 +1200,11 @@ if __name__ == '__main__':
         q8 = lambda x, m: max(-m, min(m, round(x)))
         vv = [[q8(x * 2048, 32767) for x in q[:3]] + [q8(x * 127, 127) for x in q[3:6]] + [0, 0, 255, q[6], 0, 0, round(a * 255)] for q, a in zip(V, ao)]
         meshes = [m for m in meshes if m['name'] != nm] + [{'name': nm, 'v': vv, 'i': I, 'k': k}]
-        tot += len(I) // 3
-        print('%-10s %5d verts %5d tris  k %.1f' % (nm, len(V), len(I) // 3, k), flush=True)
-    meshes.sort(key=lambda m: ALL.index(m['name']) if m['name'] in ALL else 99)
+        print('%-10s %5d verts %5d tris  k %.2f' % (nm, len(V), len(I) // 3, k), flush=True)
+    meshes.sort(key=lambda m: order.index(m['name']) if m['name'] in order else 99)
     print('bytes', clx.write(dst, meta, meshes))
+
+
+if __name__ == '__main__':
+    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    bake(args[0], args[1:], globals(), ALL)

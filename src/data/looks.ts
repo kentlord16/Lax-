@@ -48,10 +48,15 @@ export interface Top {
   mesh?: string;
   over?: boolean;
   /** Pattern on the cloth: 1 bandana print, 2 knitted stripes, 3 camo, 4 straw, 5 snakeskin round the band, 6 a lamp that's on,
-   *  7 pyjama stripes, all the way along it. */
+   *  7 pyjama stripes, all the way along it, 14 big checks, 15 a waffle. Lit, on whatever's glass: 10 a string of coloured bulbs,
+   *  11 a candle inside, 12 a fuse, 13 a halo that's just about working. */
   pat?: number;
   /** Nothing of his hair gets out from under it. */
   shut?: boolean;
+  /** Nor anything else: his whole head's in there. */
+  full?: boolean;
+  /** Pictures of his face stand back a bit to get all of it in: by how much. */
+  high?: number;
   /** How far down over his brow it comes: what light it keeps off his face. */
   dark?: number;
   /** Painted its own colours, whoever's wearing it ('c1' and 'c2' are his crew's after all). */
@@ -82,6 +87,19 @@ export const TOPS: Top[] = [
   { id: 'souwester', name: 'THE SOU’WESTER', mesh: 'souwester', over: true, dark: 0.5, own: { shell: '#ffc21a', trim: '#3a2a10' } },
   { id: 'sleepmask', name: 'THE SLEEP MASK', mesh: 'sleepmask', own: { cloth: '#4a3a9c', trim: '#17171b', pad: '#f4efe2' } },
   { id: 'rooster', name: 'THE ROOSTER', mesh: 'rooster', over: true, dark: 0.4, own: { cloth: '#f4efe2', shell: '#e2261c', metal: '#ffae12', trim: '#10241f', pad: '#ffffff' } },
+  // the last thing on each month's Street Pass, January first (season.ts HAT0 is where they start)
+  { id: 'earflaps', name: 'THE EARFLAPS', mesh: 'earflaps', over: true, dark: 0.5, pat: 14, own: { cloth: '#d2302a', trim: '#efe3cf', metal: '#e8b43a' } },
+  { id: 'halo', name: 'THE HALO', mesh: 'halo', pat: 13, high: 0.45, own: { metal: '#c9ced6', trim: '#ffffff' } },
+  { id: 'bowler', name: 'THE LUCKY HAT', mesh: 'bowler', over: true, dark: 0.4, own: { shell: '#138a3e', trim: '#12301c', metal: '#ffc93a', pad: '#7dea5a' } },
+  { id: 'jester', name: 'THE JESTER', mesh: 'jester', over: true, high: 0.8, own: { cloth: '#7a2fe0', trim: '#ffd62e', metal: '#ffd25a', shell: '#ff5a1a' } },
+  { id: 'blooms', name: 'THE FLOWER CROWN', mesh: 'blooms', own: { cloth: '#ff8ac0', trim: '#fff2f7', shell: '#3f9a4a', metal: '#ffc81e', pad: '#b06bff' } },
+  { id: 'gradcap', name: 'THE GRAD CAP', mesh: 'gradcap', over: true, dark: 0.3, high: 0.2, own: { cloth: '#1a1c24', metal: '#ffcf2e', trim: '#1a1c24' } },
+  { id: 'rocket', name: 'THE ROCKET', mesh: 'rocket', over: true, pat: 12, high: 0.65, own: { shell: '#e0202c', trim: '#f4f0e6', metal: '#2f6fff', cloth: '#22242c' } },
+  { id: 'dropped', name: 'THE DROPPED CONE', mesh: 'dropped', over: true, pat: 15, high: 0.75, own: { cloth: '#ffa9cb', trim: '#e0a04e', shell: '#7af0d8', metal: '#d8202c', pad: '#fff4e0' } },
+  { id: 'pencil', name: 'THE PENCIL', mesh: 'pencil', high: 0.85, own: { shell: '#ffbe12', trim: '#e8c898', metal: '#b9c2cc', cloth: '#f0708a', pad: '#22242a' } },
+  { id: 'pumpkin', name: 'THE PUMPKIN', mesh: 'pumpkin', over: true, shut: true, full: true, pat: 11, high: 0.2, own: { shell: '#f05c04', trim: '#4a7a2a', cloth: '#a83a02' } },
+  { id: 'turkey', name: 'THE TURKEY', mesh: 'turkey', over: true, dark: 0.4, high: 0.85, own: { shell: '#c2712a', trim: '#f6efe0', pad: '#9a4f18', cloth: '#4f9a3a', metal: '#e8b060' } },
+  { id: 'antlers', name: 'THE ANTLERS', mesh: 'antlers', pat: 10, high: 0.95, own: { shell: '#8a5a34', cloth: '#8c1c22', trim: '#1f6a34', pad: '#f2ece0' } },
 ];
 
 export const EYEWEAR = [
@@ -98,7 +116,7 @@ export const DYES = ['', '#e9d9a0', '#b8321e', '#c9ced2', '#59c8ff', '#ff62b0', 
 
 export const N_FACE = 3;
 /** Places in the lists above that the rest of the game asks for by name. */
-export const TOP = { LID: 0, BARE: 1, CAP: 2, BEANIE: 3, RAG: 4, BAND: 5, BUCKET: 6, CROWN: 7, RING: 8, NIGHTCAP: 18, SOUWESTER: 19, SLEEPMASK: 20, ROOSTER: 21 } as const;
+export const TOP = { LID: 0, BARE: 1, CAP: 2, BEANIE: 3, RAG: 4, BAND: 5, BUCKET: 6, CROWN: 7, RING: 8, NIGHTCAP: 18, SOUWESTER: 19, SLEEPMASK: 20, ROOSTER: 21, MONTH: 22 } as const;
 export const HAIR = { BALD: 0, BUZZ: 1, FADE: 2, CROP: 3, TOP: 4, FRO: 5, LOCKS: 6, HAWK: 7, FLOW: 8, CURLS: 9, BUN: 10, ROWS: 11 } as const;
 
 /** The look he'd have with this out of the locker on. */
@@ -115,8 +133,8 @@ export function headgear(L: Look, gk: boolean): { lid: boolean; face: string; on
   const top = gk ? TOPS[0] : TOPS[L.top] || TOPS[0];
   const lid = top === TOPS[0];
   const hair = HAIRS[L.hair] || HAIRS[0];
-  const eye = lid ? undefined : EYEWEAR[L.eyes]?.mesh;
-  const beard = eye === 'mask' ? undefined : BEARDS[L.beard]?.mesh;
+  const eye = lid || top.full ? undefined : EYEWEAR[L.eyes]?.mesh;
+  const beard = eye === 'mask' || top.full ? undefined : BEARDS[L.beard]?.mesh;
   const on = [top.shut ? '' : top.over ? hair.under : hair.mesh, beard, top.mesh, eye].filter(Boolean) as string[];
   return { lid, face: 'face_' + 'abc'[L.face % N_FACE], on };
 }

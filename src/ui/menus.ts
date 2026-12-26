@@ -44,6 +44,7 @@ import { duelIn, duelScreen } from './duel';
 import { readMsg } from '../duel';
 import { halfDone, threeTile, todayScreen, trio } from './today';
 import { THREE, type ThreeId } from '../three';
+import { monthCard, monthDue } from './month';
 import { newsCard, newsDue } from './news';
 import { LOOK_PAY, OPENS, type Open, type OpenId, dueOpen, isOpen, nextOpen, unseen } from '../opens';
 import { openCard, shutCard, visit } from './opens';
@@ -164,6 +165,8 @@ export function mainMenu(floor?: Arena) {
   pendingBg = takeBarrageDare();
   const to = !pendingCh && !pendingRf && !pendingBg && takeGo();
   if (to) return follow(to);
+  // the first of the month, or the first time they've been in since
+  if (!pendingCh && !pendingRf && !pendingBg && monthDue()) return monthCard(() => mainMenu(floor));
   const best = heroStage(floor);
   postBoards();
   readyAds();

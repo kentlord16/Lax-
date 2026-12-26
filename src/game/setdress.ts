@@ -21,13 +21,13 @@ const G = (x: number, y: number, z = 0): V3 => [x, z, y];
 const deg = (d: number) => (d * PI) / 180;
 
 /** What each zone of a piece is made of. In this order in the pack. */
-const ZONES = ['a', 'b', 'c', 'metal', 'dark', 'glass', 'warm', 'cool', 'red', 'wood', 'stone', 'white', 'leaf', 'snow', 'rub', 'd'] as const;
-type Pal = Partial<Record<(typeof ZONES)[number], string>>;
-const PAL: Record<(typeof ZONES)[number], string> = {
+export const ZONES = ['a', 'b', 'c', 'metal', 'dark', 'glass', 'warm', 'cool', 'red', 'wood', 'stone', 'white', 'leaf', 'snow', 'rub', 'd'] as const;
+export type Pal = Partial<Record<(typeof ZONES)[number], string>>;
+export const PAL: Record<(typeof ZONES)[number], string> = {
   a: '#8a3b2a', b: '#2f5f7a', c: '#c9c2b4', metal: '#9aa0a8', dark: '#1a1b1f', glass: '#1a2530', warm: '#ffc878', cool: '#8fd0ff',
   red: '#ff2a1a', wood: '#7a5636', stone: '#8d867a', white: '#e4e1d8', leaf: '#234f3a', snow: '#eef4f8', rub: '#141416', d: '#c9a45a',
 };
-const SHINE = [GLOSS, GLOSS, LIT, METAL, LIT, GLOSS, GLOW, GLOW, GLOW, LIT, LIT, LIT, LIT, LIT, LIT, LIT];
+export const SHINE = [GLOSS, GLOSS, LIT, METAL, LIT, GLOSS, GLOW, GLOW, GLOW, LIT, LIT, LIT, LIT, LIT, LIT, LIT];
 const DULL = [LIT, LIT, ...SHINE.slice(2)];
 /** Pieces that are paint, not brick. */
 const PAINTED = new Set(['car', 'pickup', 'truck', 'fork', 'can', 'bar_can', 'crane', 'train', 'vend', 'heli', 'tractor', 'snowman', 'skip']);
@@ -156,7 +156,7 @@ function foot(m: SkinMesh, K: number) {
 }
 
 /** Straight into the buffer: turned, scaled, coloured. */
-function lay(g: Geo, q: Item) {
+export function lay(g: Geo, q: Item) {
   const { m, x, y, z, K, cols, mats } = q;
   if (g.full(m.nv, m.ni)) return;
   const c = Math.cos(q.f);

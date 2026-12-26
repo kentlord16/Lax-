@@ -6,7 +6,7 @@ import { root, toast } from './dom';
 import { pauseGame } from './game';
 
 /** The ways out of a card or a screen with no BACK on it, best first. */
-const OUT = ['RESUME', 'CARRY ON', 'KEEP PLAYING', 'NOT NOW', 'NO THANKS', 'NEVER MIND', 'LATER', 'CANCEL', 'CLOSE', 'LEAVE IT', 'HANG UP', 'DONE', 'CALL IT A NIGHT', 'GOT IT', 'SKIP', 'MAIN MENU', 'HOME', 'ALL MOMENTS', 'BACK', '◀'];
+const OUT = ['RESUME', 'CARRY ON', 'KEEP PLAYING', 'NOT NOW', 'NO THANKS', 'NEVER MIND', 'LATER', 'CANCEL', 'CLOSE', 'LEAVE IT', 'HANG UP', 'DONE', 'CALL IT A NIGHT', 'GOT IT', 'SKIP', 'MAIN MENU', 'HOME', 'ALL MOMENTS', 'BACK', '◀', 'LET’S GO'];
 const seen = (e: Element) => (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled;
 export function wayOut<T extends { textContent: string | null }>(of: T[]): T | undefined {
   for (const w of OUT) {

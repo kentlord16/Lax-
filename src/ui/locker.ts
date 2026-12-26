@@ -10,7 +10,8 @@ import { STRAIGHT } from '../game/maskoff';
 import { TEAMS } from '../data/teams';
 import { audio } from '../game/audio';
 import { PARTY_CUTS } from '../party';
-import { REWARDS } from '../pass';
+import { monthKey, tierWith } from '../pass';
+import { monthOf, monthWith } from '../season';
 import { HOURS } from '../run';
 import { anyFresh, bagsWaiting, buyCelly, gearCount, isFresh, kit, myMan, owns, save, seeGear, wearGear, wearing } from '../store';
 import { bagScreen } from './bag';
@@ -36,7 +37,12 @@ let tab: Tab = 'cut';
 
 /** How you get it. */
 export function whence(g: Gear): [string, string] {
-  if (g.from === 'pass') return [`TIER ${REWARDS.findIndex((r) => r.k === g.k && 'id' in r && r.id === g.id) + 1}`, 'Comes with the Street Pass this month.'];
+  if (g.from === 'pass') return [`TIER ${tierWith(g.k, g.id, monthKey())}`, 'Comes with the Street Pass this month.'];
+  if (g.from === 'month') {
+    const M = monthWith(g.k, g.id)!;
+    const n = tierWith(g.k, g.id, `0000-${String(M.n).padStart(2, '0')}`);
+    return M === monthOf() ? [`TIER ${n}`, `Street Pass, tier ${n}. Only in ${M.cal}: it’s gone when the month is.`] : [M.cal, `Only on the Street Pass in ${M.cal} (${M.name}), at tier ${n}.`];
+  }
   if (g.from === 'party') return [`${PARTY_CUTS.find((c) => String(c.cut) === g.id)?.n ?? ''} PARTY WINS`, `BLOCK PARTY wins, all told. You have ${save.party?.wins ?? 0}.`];
   if (g.from === 'ring') {
     const t = TEAMS[+g.id - TOP.RING];
