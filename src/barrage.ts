@@ -546,7 +546,7 @@ export class Barrage {
       v += p;
     };
     if (how === 'left') return [v, tags];
-    if (robbed) add('ROBBED HIM', 75);
+    if (robbed) add('ROBBED!', 75);
     if (how === 'tips') add('FINGERTIPS', 25);
     if (q.k === 'reb') add('SECOND SAVE', 50);
     if (q.k === 'dive') add('POINT BLANK', 25);

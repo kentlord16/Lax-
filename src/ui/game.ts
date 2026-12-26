@@ -176,8 +176,10 @@ export function stopMatch() {
   warmChip = null;
 }
 
-/** They're in the middle of one, stopped for a moment or not. */
-export const inGame = () => !!cur && !isDemo && !cur.done;
+/** They're in the middle of one, stopped for a moment or not. (Looking at how one went, or at somebody else in net, isn't.) */
+export const inGame = () => !!cur && !isDemo && !cur.done && !cur.o.hero && !cur.front?.face;
+/** Is this still the one that's on? */
+export const onNow = (m: Match) => cur === m;
 
 /** Is there a game going on? Stop it for a moment, the way its own button does (`look`: only say). */
 export function pauseGame(look = false): boolean {

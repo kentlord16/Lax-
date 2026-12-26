@@ -30,12 +30,12 @@ export interface Card {
 /** The first you can have as many of as you like. One of each of the others. */
 export const CARDS: Card[] = [
   { id: 'snap', name: 'SNAP SHOT', d: 'Straight in. As many of these as you like.', c: '#f2f3f6' },
-  { id: 'quick', name: 'QUICK ONE', d: 'Right behind the last one, before he’s set again.', c: '#ffe14a' },
+  { id: 'quick', name: 'QUICK ONE', d: 'Right behind the last one, before there’s time to get set.', c: '#ffe14a' },
   { id: 'cross', name: 'ONE-TIMER', d: 'Across to somebody, and gone as it gets there.', c: '#38d6ff' },
   { id: 'hop', name: 'BOUNCER', d: 'Down at the floor, then up to where you put it.', c: '#ff9d2e' },
-  { id: 'fake', name: 'FAKE', d: 'Shows him the other side of the net first.', c: '#c65bff' },
+  { id: 'fake', name: 'FAKE', d: 'Looks like it’s going to the other side. It isn’t.', c: '#c65bff' },
   { id: 'spin', name: 'SPINNER', d: 'Looks wide of there, and bends in.', c: '#2bd6a0' },
-  { id: 'dive', name: 'DIVER', d: 'Off his feet and on top of him before he lets go.', c: '#ff5a48' },
+  { id: 'dive', name: 'DIVER', d: 'Your man leaves his feet, and lets go right on top of the net.', c: '#ff5a48' },
   { id: 'lob', name: 'RAINBOW', d: 'Hangs up there, and drops in right behind your next one.', c: '#ff7ac2' },
   { id: 'hot', name: 'HOT ONE', d: 'Touch it and it’s in. Leave it alone and it’s nothing.', c: '#ff3a1e' },
 ];

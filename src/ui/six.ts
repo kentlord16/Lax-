@@ -9,7 +9,7 @@ import { tells } from '../game/light';
 import type { Room } from '../game/netfront';
 import { type Aim, GOES, HARD, Hands, ROW_FROM, ROW_MORE, type Row, SIX, type Tonight, type Tried, aWay, bestOf, boast, inRow, newRow, nextUp, noSix, read, solved, stamps, tonights, trot, tryOn } from '../six';
 import type { TeamDef } from '../sim/types';
-import { persist, placeLink, save, settleSix, sixToday, today } from '../store';
+import { owedSix, persist, placeLink, save, settleSix, sixToday, today } from '../store';
 import { STAGE_ARENA } from '../turf';
 import { boardsBtn, postBoards } from './boards';
 import { type Kid, brag, btn, cut, h, mount, roll, scr, sting, toast, topBar } from './dom';
@@ -18,6 +18,7 @@ import { maskPic } from './mask';
 import { rateMoment } from './nudges';
 import { rewardName } from './pass';
 import { Floor, Loader } from './sixload';
+import { duelScreen } from './duel';
 import { slapOn } from './stickers';
 import { onward, outOf } from './today';
 
@@ -102,6 +103,8 @@ export function sixScreen() {
   const row = q?.row;
   const sum = q?.in.reduce((a, b) => a + b, 0) || 0;
   const name = him.roster[5].name.toUpperCase();
+  // (one thing at a time, the first day: what it's about, and then who else there is to play it with)
+  const green = (q?.n || 0) < 2 && !t.over;
   const el = scr(
     'live rapidx s6f',
     topBar('SIX DOWN', () => ((F = null), outOf()), h('div', { class: 'grow' }), boardsBtn('six'), h('div', { class: 'cash' }, `$${save.cash}`)),
@@ -110,7 +113,7 @@ export function sixScreen() {
       { class: 'rfl' },
       h('small', { class: 'cvname' }, `TODAY’S KEEPER · #${T.n}`, h('em', { class: 's6h', style: `--c:${HCOL[T.hard]}` }, HARD[T.hard])),
       h('h1', { class: name.length > 13 ? 'long' : '' }, name),
-      h('p', null, t.over ? (t.won ? `All six by him in ${t.goes}. There’ll be somebody else in there tomorrow.` : 'He held out. There’ll be somebody else in there tomorrow.') : S.goes.length ? 'He does the same thing every time. Keep what went in, and change what didn’t.' : 'Six bottles on his net, and six shots to knock them off. He’s got habits, and he never changes them.'),
+      t.over || green ? h('p', null, t.over ? (t.won ? `All six by him in ${t.goes}. Somebody else tomorrow.` : 'He held out. Somebody else tomorrow.') : S.goes.length ? 'He does the same thing every time. Keep what went in, and change what didn’t.' : 'Six bottles on his net, and six shots to knock them off. He’s got habits, and he never changes them.') : null,
       h('div', { class: 's6at' }, grid(S.goes), h('div', null, h('small', null, t.over ? 'WHAT HE’S LIKE' : 'WORD IS'), t.over ? h('b', { class: 's6told' }, S.T.book.filter((b) => !b.good).slice(0, 3).map((b) => h('span', null, b.say))) : h('b', null, `“${T.word[0].toUpperCase()}${T.word.slice(1)}.”`))),
       h(
         'div',
@@ -124,6 +127,7 @@ export function sixScreen() {
           h('span', null, [row?.had ? left(row.left).toLowerCase() : '', q?.rowBest ? `your best is ${q.rowBest}` : ''].filter(Boolean).join(' · ') || 'beat him, meet the next'),
         ),
       ),
+      green && !save.duels?.length ? null : friendBtn(sixScreen),
     ),
     q?.n
       ? h(
@@ -142,6 +146,19 @@ export function sixScreen() {
     if (!el.isConnected) return window.removeEventListener('resize', on);
     F?.look(wide(), true);
   });
+}
+
+/** Or it's somebody you know in there. */
+export function friendBtn(back: () => void) {
+  const o = owedSix();
+  const n = save.duels?.length || 0;
+  return h(
+    'button',
+    { class: 'fdin' + (o ? ' go' : ''), onclick: () => (audio.unlock(), audio.play('confirm'), sting(() => duelScreen(back), COL)) },
+    h('small', null, 'A FRIEND IN NET'),
+    h('b', null, o ? `${o.n}’S WAITING ▶` : n ? `${n} ON THE GO ▶` : 'SIX FOR A FRIEND ▶'),
+    h('span', null, o ? 'it’s your go' : 'by message, whenever you like'),
+  );
 }
 
 // ------------------------------------------------------------ at him

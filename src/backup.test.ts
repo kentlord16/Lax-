@@ -80,6 +80,9 @@ describe('a shout when nobody’s playing', () => {
 
   it('has a word about today’s three', () => {
     // nothing on the line: there's somebody new in net tomorrow
+    // (a friend comes before all of that, and it's this evening if there's still time)
+    expect(planNudges(from({ owe: 'SAM', card: 6 }))[0]).toMatchObject({ title: 'SAM IS WAITING ON YOU', go: 'duel' });
+    expect(new Date(planNudges(from({ owe: 'SAM' }))[0].at).getHours()).toBe(19);
     expect(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0]).toMatchObject({ title: 'THERE’S A NEW KEEPER IN', go: 'today' });
     expect(new Date(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0].at).getDate()).toBe(25);
     // one more for the bag matters more than the streak does

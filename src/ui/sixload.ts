@@ -7,11 +7,11 @@ import type { Match } from '../game/match';
 import type { Room } from '../game/netfront';
 import type { SixHud } from '../game/sixhud';
 import type { Note } from '../barrage';
-import { type Aim, CARDS, type CardId, HIGH, LOW, SIX, SixNet, type Stand, type Tried, WIDE, aimAt, cardOf, sameAs } from '../six';
+import { type Aim, CARDS, type CardId, HIGH, LOW, type Mark, SIX, SixNet, type Stand, type Tried, WIDE, aimAt, cardOf, sameAs } from '../six';
 import type { TeamDef } from '../sim/types';
 import { save } from '../store';
 import { type Kid, btn, h, mount, scr } from './dom';
-import { barrageStage, gearFor } from './game';
+import { barrageStage, gearFor, onNow } from './game';
 
 /** Each of them as a picture: the way it goes. */
 const ART: Record<CardId, string> = {
@@ -74,6 +74,10 @@ export class Floor {
   get hud() {
     return this.m.r.barrage as SixHud;
   }
+  /** Still what's on, or has something else come along since? */
+  get live() {
+    return onNow(this.m);
+  }
   /** Where the net wants to be on the glass, from now on. */
   look(room: Room, now = false) {
     const f = this.m.front;
@@ -105,6 +109,10 @@ export interface Load {
   fire: (l: Aim[]) => void;
   /** Never done this before. */
   green?: boolean;
+  /** It's somebody real in there, who won't be doing the same thing twice: where they've had them before. */
+  pal?: { past: readonly { y: number; z: number; m: Mark }[] };
+  /** They've been already, and this is only to see how it went. */
+  watch?: boolean;
 }
 
 const eq = (a: Aim | null | undefined, b: Aim | null | undefined) => !!a && !!b && a.k === b.k && a.y === b.y && a.z === b.z;
@@ -164,9 +172,11 @@ export class Loader {
 
   /** Up it goes. `cut`: the lens is already where it wants to be. */
   show(cut = false) {
+    if (this.o.watch) this.el.classList.add('s6on');
     mount(this.el);
     this.draw();
-    this.F.look(this.near(), cut);
+    if (this.o.watch) this.away();
+    else this.F.look(this.near(), cut);
   }
   /** Done with it. */
   off() {
@@ -420,7 +430,7 @@ export class Loader {
   private plan(held = false) {
     const { l, last } = this.o;
     if (!this.F.m.front || this.busy) return;
-    this.F.hud.plan = { l, cur: this.cur, held, went: l.map((_, i) => this.went(i)), his: held ? undefined : last?.r[this.cur], near: this.now ? sameAs(l, this.cur) : -1 };
+    this.F.hud.plan = { l, cur: this.cur, held, went: l.map((_, i) => this.went(i)), his: held ? undefined : last?.r[this.cur], near: this.now && !this.o.pal ? sameAs(l, this.cur) : -1, past: this.o.pal?.past };
     // (he keeps an eye on wherever it's going)
     const q = this.now;
     this.F.R.watch = q ? [-79, q.y * 1.4, q.z] : [-60, 0, 5];

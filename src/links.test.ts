@@ -16,6 +16,7 @@ describe('links that open the game on something', () => {
     for (const u of ['', 'party', 'concretelax:party', 'concretelax://nowhere', 'https://party/', 'mailto:a@b.example']) expect(placeOf(linkParts(u).get('go'))).toBe('');
     expect(placeOf('constructor')).toBe('');
     expect(placeOf('today')).toBe('today');
+    expect(placeOf('DUEL')).toBe('duel');
     expect(placeOf(null)).toBe('');
   });
   it('a reminder on the phone opens what it was about', () => {

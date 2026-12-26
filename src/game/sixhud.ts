@@ -1,7 +1,7 @@
 // What's on the glass in SIX DOWN. From out front (they're your six): where each one's going and whether he's going to get
 // there, what he did about it, and what's left of them all at the end. From in net it's what Barrage has, and a count.
 import { type Note, type Shot, ringAt } from '../barrage';
-import { type Aim, type CardId, SAME, SIX, type SixNet, type Tried, cardOf, lay } from '../six';
+import { type Aim, type CardId, type Mark, SAME, SIX, type SixNet, type Tried, cardOf, lay } from '../six';
 import { BarrageHud } from './barragehud';
 import { CALM } from './fx';
 import type { NetFront } from './netfront';
@@ -26,6 +26,8 @@ export interface Plan {
   his: Tried | undefined;
   /** The one it's too near. */
   near: number;
+  /** Against a friend: where all the ones before today went, and what became of them. */
+  past?: readonly { y: number; z: number; m: Mark }[];
 }
 
 export class SixHud extends BarrageHud {
@@ -201,10 +203,55 @@ export class SixHud extends BarrageHud {
     g.setLineDash([]);
   }
 
+  /** In net: how many there've been, how many of them you stopped, and how many are still to come. */
+  private count(g: G2, W: number, ui: number, t: number) {
+    const { S } = this;
+    const [r, gap, y] = [8.5 * ui, 25 * ui, 20 * ui];
+    g.fillStyle = 'rgba(12,13,16,0.72)';
+    g.beginPath();
+    g.roundRect(W / 2 - gap * 3 - 7 * ui, y - 15 * ui, gap * 6 + 14 * ui, 30 * ui, 15 * ui);
+    g.fill();
+    for (let i = 0; i < SIX; i++) {
+      const q = S.tried[i];
+      const x = W / 2 + (i - 2.5) * gap;
+      const since = q ? this.said.find((s) => s.y === S.l[i].y && s.z === S.l[i].z) : undefined;
+      const k = since ? 1 + 0.8 * (1 - cl((t - since.at) / 0.3)) : 1;
+      g.beginPath();
+      g.arc(x, y, r * k, 0, 7);
+      g.fillStyle = !q ? 'rgba(255,255,255,0.12)' : q.m === 'in' ? '#ff4a3a' : IN;
+      g.fill();
+      if (!q) {
+        g.lineWidth = 1.6 * ui;
+        g.strokeStyle = 'rgba(255,255,255,0.5)';
+        g.stroke();
+        continue;
+      }
+      g.lineWidth = 2.6 * ui;
+      g.lineCap = 'round';
+      g.strokeStyle = INK;
+      g.beginPath();
+      const e = 3.6 * ui;
+      if (q.m === 'in') g.moveTo(x - e, y - e), g.lineTo(x + e, y + e), g.moveTo(x + e, y - e), g.lineTo(x - e, y + e);
+      else g.moveTo(x - e * 1.1, y + e * 0.1), g.lineTo(x - e * 0.2, y + e * 0.9), g.lineTo(x + e * 1.2, y - e * 0.8);
+      g.stroke();
+    }
+  }
+
   /** All of them, where they've been put. */
   private laid(g: G2, P: Plan, ui: number, t: number) {
     const V = this.front.view;
     const c = P.l[P.cur];
+    // what's been tried on them before: green went in
+    for (const q of P.past || []) {
+      const [x, y, k] = V.toGlass(q.y, q.z);
+      g.beginPath();
+      g.arc(x, y, k * 0.17, 0, 7);
+      g.fillStyle = q.m === 'in' ? 'rgba(43,255,122,0.62)' : 'rgba(255,90,72,0.5)';
+      g.fill();
+      g.lineWidth = 1.5 * ui;
+      g.strokeStyle = 'rgba(12,13,16,0.75)';
+      g.stroke();
+    }
     // where he'd got to with this one
     if (P.his) {
       const [x, y, k] = V.toGlass(P.his.y, P.his.z);
@@ -326,11 +373,13 @@ export class SixHud extends BarrageHud {
         for (let i = l.length - 1; i >= 0; i--) this.mine(g, l[i], ui, clock);
         this.hoop(g, ui, t);
       }
-    } else if (!S.idle || S.queued) {
+    } else {
+      // (it's yours to wave about before they start, too)
       const live = l.filter((q) => !q.hot);
       for (let i = l.length - 1; i >= 0; i--) this.ring(g, l[i], ui, l[i].hot || l[i] === live[0], clock);
       this.hoop(g, ui, t);
       if (this.ghost) this.showMe(g, W, H, ui, t, live[0], clock);
+      this.count(g, W, ui, t);
     }
     this.bursts(g, ui, t);
     if (!out) this.water(g, W, H, ui, t, dt);

@@ -25,6 +25,8 @@ export interface NudgeFrom {
   foe?: string;
   /** TODAY'S THREE, for anybody who's got all three: how many stamps are on the card. */
   card?: number;
+  /** Somebody's sent you six, and they've not had any back. */
+  owe?: string;
   /** There's a league playoff waiting on them: which, against who, and any time on the last day of the week. */
   po?: { final: boolean; foe: string; last: number };
 }
@@ -59,6 +61,8 @@ export function planNudges(q: NudgeFrom): Nudge[] {
   };
   // the week's nearly up and there's a playoff to play
   if (q.po) add(at(q.po.last, 16), q.po.final ? 'THE FINAL’S TONIGHT' : 'THE SEMI’S TONIGHT', `${q.po.foe} are waiting. Leave it past midnight and it’s played without you.`, 'league');
+  // a friend's stood about waiting
+  if (q.owe) add(civil(at(q.now + (hour(q.now) < 15 ? 0 : DAY), 19)), `${q.owe} IS WAITING ON YOU`, 'They’ve had their go. It’s your six they want to see.', 'duel');
   // three new ones in the morning, and the last of them's a legend bag
   if (q.card === 6) add(at(q.now + DAY, 12.5), 'ONE STAMP OFF A LEGEND BAG', 'Three new ones today. Do them all and it’s yours.', 'today');
   // a run of days on the line

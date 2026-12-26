@@ -30,6 +30,7 @@ import { STAMP_PAY, STAMP_XP, type StampCard, type Three, stampIt, threeNow } fr
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
+import { type Duel, type Msg, type Who, readMsg, writeMsg } from './duel';
 import { site } from './shell';
 import type { House, Pal, Round } from './round';
 import { STAKE, THEIRS, WALL } from './data/masks';
@@ -176,6 +177,9 @@ export interface Save {
   /** PASS THE PHONE: who was in last time, and the best anybody's ever done on this phone. */
   pals?: Pal[];
   house?: House;
+  /** SIX DOWN with friends, by message: everybody you're at it with, and the last six sent to nobody in particular. */
+  duels?: Duel[];
+  duelOut?: { raw: string; at: number };
   /** Goalie masks (data/masks), and how many you've knocked off people. */
   masks?: number[];
   offs?: number;
@@ -745,6 +749,14 @@ export function takeChallenge() {
   return c;
 }
 
+/** Six from a friend, off a link: as it came, readable or not (somebody's waiting to be told, if it isn't). */
+export let sixIn = '';
+export function takeSixIn() {
+  const c = sixIn;
+  sixIn = '';
+  return c;
+}
+
 /** What beating a friend's challenge pays, the first time. */
 export const chPrize = (c: Challenge) => 50 + 25 * c.d;
 
@@ -769,6 +781,16 @@ export function rapidLink(c: RapidDare) {
 export function barrageLink(c: BarrageDare) {
   return linkTo(`?bg=${wrap(c)}`);
 }
+/** Six for somebody to stop, and how you got on with theirs. */
+export const duelLink = (raw: string) => linkTo(`?six=${raw}`);
+/** Whose phone it is, as far as a link's concerned. */
+export const myTag = () => save.online.id.slice(0, 4);
+/** You, as you go along with one. */
+export const asWho = (): Who => {
+  const { name, c1, c2, c3, mask, cut, lid } = save.crew;
+  return { n: save.name, w: name, c: [c1, c2, c3], m: mask || 0, cut: cut || 0, lid: lid || 0 };
+};
+
 /** Either of those, off a link: who, which set, and what they put up. */
 export function parseRapid(raw: string): RapidDare | null {
   try {
@@ -824,6 +846,7 @@ export function takeLink(q: URLSearchParams): boolean {
   const ch = q.get('ch');
   const rf = q.get('rf');
   const bg = q.get('bg');
+  const six = q.get('six');
   const f = q.get('f') || '';
   const go = placeOf(q.get('go'));
   const c = ch ? parseChallenge(ch) : null;
@@ -833,19 +856,20 @@ export function takeLink(q: URLSearchParams): boolean {
   if (c) challenge = c;
   if (r) rapidDare = r;
   if (k) barrageDare = k;
+  if (six) sixIn = six;
   if (go) goTo = go;
   if (/^[A-Za-z0-9_-]{8,40}$/.test(f) && f !== save.online.id) {
     save.invitedBy = f;
     persist();
   }
-  return !!(joinCode || c || r || k || go);
+  return !!(joinCode || c || r || k || six || go);
 }
 
 /** The address the page was opened with, and then it's a plain one again: loading it twice shouldn't do it twice. */
 export function takeLinkParam() {
   const q = new URLSearchParams(location.search);
   takeLink(q);
-  const ours = ['join', 'ch', 'rf', 'bg', 'f', 'go'].filter((k) => q.has(k));
+  const ours = ['join', 'ch', 'rf', 'bg', 'six', 'f', 'go'].filter((k) => q.has(k));
   if (!ours.length) return;
   ours.forEach((k) => q.delete(k));
   const rest = q.toString();
@@ -1797,6 +1821,23 @@ export function settleSix(l: readonly Aim[], r: readonly Tried[], row = false) {
   persist();
   return { ...b, total, pass };
 }
+/** With a friend: each one you stop, a round, and the lot of it. */
+export const DUEL_PAY = { stop: 10, round: 40, match: 100 };
+export function settleDuel(x: { stops?: number; round?: boolean; match?: boolean }) {
+  const lines: [string, number][] = [];
+  if (x.stops) lines.push([`${x.stops} STOPPED`, DUEL_PAY.stop * x.stops]);
+  if (x.round) lines.push(['YOUR ROUND', DUEL_PAY.round]);
+  if (x.match) lines.push(['AND THE LOT', DUEL_PAY.match]);
+  const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: (x.stops === undefined ? 0 : 10) + (x.round ? 5 : 0) });
+  for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
+  const total = lines.reduce((n, v) => n + v[1], 0);
+  save.cash += total;
+  persist();
+  return { lines, total, xp: pass.to - pass.from };
+}
+/** Whoever's waiting on you, if somebody is. */
+export const owedSix = (): Duel | undefined => save.duels?.find((d) => d.in);
+
 /** Today's: how many goes there've been at him, and whether that's that. */
 export function sixToday(): { goes: number; won: boolean; over: boolean; next: number } {
   const q = save.six;

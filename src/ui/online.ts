@@ -6,7 +6,7 @@ import { MatchInfo, Peer, type Wear, defaultServer, net, sanitizeTeam, sanitizeW
 import { cleanCode, p2p } from '../game/p2p';
 import { BETS } from '../league';
 import type { TeamDef } from '../sim/types';
-import { persist, save } from '../store';
+import { owedSix, persist, save } from '../store';
 import { brag, btn, h, ico, modal, mount, picker, root, scr, seg, sting, toast, topBar } from './dom';
 import { endWarmUp, play, standOn, startDemo } from './game';
 import { circuitScreen } from './citymap';
@@ -14,6 +14,7 @@ import { allTeams, mainMenu } from './menus';
 import { seeded } from './sky';
 import { rankBadge } from './rank';
 import { roundScreen } from './round';
+import { duelScreen } from './duel';
 import { site } from '../shell';
 import { shootAround, waitOver } from './wait';
 
@@ -352,7 +353,7 @@ function directPage(): HTMLElement {
       { class: 'rfl' },
       h('h1', null, 'WHO WANTS IT?'),
       h('p', null, 'Their phone against yours, ninety-second quarters.'),
-      h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around while you wait'), btn('PASS THE PHONE', () => ((inLobby = false), roundScreen(undefined, onlineScreen)), '', 'same room?')),
+      h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around while you wait'), btn('PASS THE PHONE', () => ((inLobby = false), roundScreen(undefined, onlineScreen)), '', 'same room?'), btn(owedSix() ? `${owedSix()!.n}’S WAITING` : 'A FRIEND IN NET', () => ((inLobby = false), sting(() => duelScreen(onlineScreen), '#35e0ff')), owedSix() ? 'pri' : '', 'by message, any time')),
       h(
         'div',
         { class: 'lnfr' },

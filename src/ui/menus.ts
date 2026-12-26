@@ -22,7 +22,7 @@ import type { RapidDare } from '../rapid';
 import type { BarrageDare } from '../barrage';
 import type { Place } from '../links';
 import { DIVS, MATCHDAY, beltOf, betOdds, dayKey, daysLeft, myPlayoff, titles } from '../league';
-import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, owedSix, sixIn, takeSixIn, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
 import { btn, cut, h, ico, modal, mount, picker, roll, root, scr, seg, sting, toast, topBar } from './dom';
 import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, play, startDemo } from './game';
@@ -40,6 +40,8 @@ import { cardScreen, whoScreen } from './you';
 import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
 import { applySettings, goFull, settingsScreen } from './settings';
 import { sixLine } from './six';
+import { duelIn, duelScreen } from './duel';
+import { readMsg } from '../duel';
 import { halfDone, threeTile, todayScreen, trio } from './today';
 import { THREE, type ThreeId } from '../three';
 import { newsCard, newsDue } from './news';
@@ -56,11 +58,12 @@ const cityIn = (ms: number) => Promise.race([getCity(), new Promise<null>((r) =>
 
 export function titleScreen() {
   const j0 = joinCode;
+  const six0 = sixIn ? readMsg(sixIn) : null;
   const el = scr(
     'title',
     h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}'S CHALLENGE` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}'S CHALLENGE` : six0 ? `${six0.n}’S GOT SIX SHOTS FOR YOU. TAP TO GET IN NET` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
   );
   let city: City | null = null;
   let gone = false;
@@ -107,6 +110,7 @@ function follow(p: Place) {
   if (p === 'online') return onlineScreen();
   if (p === 'crew') return crewScreen();
   if (p === 'round') return roundScreen(undefined, mainMenu);
+  if (p === 'duel') return sting(() => duelScreen(mainMenu), '#35e0ff');
   if (p === 'today') return THREE.forEach((id) => isOpen(save.modes, id) || openNow(id)), sting(todayScreen, '#ffb02a');
   playSetup();
 }
@@ -146,6 +150,9 @@ export function allTeams(): TeamDef[] {
 let seenCash = -1;
 
 export function mainMenu(floor?: Arena) {
+  // somebody's sent them six to stop. All that wants is a thumb, so it doesn't wait for anything, the first lesson included
+  const six = takeSixIn();
+  if (six) return duelIn(six);
   if (!save.seenIntro) {
     // day one of the streak is banked quietly; the daily card shows from tomorrow
     claimDaily();
@@ -377,6 +384,8 @@ export function nextThing(): Next {
     const king = (cur.n + 1) % 5 === 0;
     return { tag: `${cur.day ? 'DAILY RUN' : 'WINNER STAYS'} · ${cur.n} STRAIGHT`, title: king ? 'THE KING IS NEXT' : `GAME ${cur.n + 1}`, sub: 'First to five. Keep the floor', go: () => sting(nextUp), cls: king ? 'gold' : '' };
   }
+  const pal = owedSix();
+  if (pal) return { tag: 'A FRIEND IN NET', title: `${pal.n}’S WAITING`, sub: pal.r ? 'Six of yours, and it’s back to them' : 'There’s six in there to stop', go: () => sting(() => duelScreen(mainMenu), '#35e0ff'), cls: 'warn' };
   const from = owedPick();
   if (from) return { tag: 'YOU TOOK THEIR BLOCK', title: 'PICK YOUR RECRUIT', sub: `One of the ${from.name.replace(/^The /, '')} wants in`, go: () => poachScreen(from, mainMenu), cls: 'gold' };
   const nw = OPENS.find((o) => unseen(save.modes, o.id));
@@ -454,7 +463,7 @@ export function arenaUnlocked(a: Arena) {
 /** Out of the drills and straight into something real: a run, one game at a time. */
 function firstGame() {
   // came in on a friend's challenge: that first
-  if (pendingCh) return mainMenu();
+  if (pendingCh || sixIn) return mainMenu();
   runStart();
   nextUp();
 }
