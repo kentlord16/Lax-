@@ -6501,12 +6501,12 @@ button.gchip:active {
   border: 0;
   border-left: 4px solid transparent;
   color: #a4a8b2;
-  font: 400 10px var(--head);
+  font: 400 10px/1 var(--head);
   letter-spacing: 0.5px;
   cursor: pointer;
 }
 .lkrail svg {
-  width: clamp(16px, 5.4vh, 25px);
+  width: clamp(14px, 4.3vh, 25px);
 }
 .lkrail .on {
   color: #111;
@@ -15516,4 +15516,68 @@ button.plate:active {
     font-size: 11.5px;
     line-height: 1.3;
   }
+}
+
+/* ---------------------------------------------------------------- MASK OFF: their goalie's mask, before a game and after it */
+.mkpic { width: 62px; height: 62px; flex: none; border-radius: 8px; background: radial-gradient(circle at 50% 38%, rgba(255, 255, 255, .2), rgba(255, 255, 255, .03) 70%); }
+.mkp .mkr { display: flex; align-items: center; gap: 10px; }
+.mkp .mkr .grow { min-width: 0; }
+.mkp .mkr .grow > b { display: block; font: 400 16px/1.05 var(--head); letter-spacing: .02em; }
+.mkp .mkr .grow > span { display: block; margin-top: 3px; font-size: 12px; line-height: 1.25; color: var(--dim); }
+.mkp .btn { flex: none; }
+.mkp.got { background: linear-gradient(120deg, rgba(255, 210, 63, .26), rgba(255, 210, 63, .05) 60%), var(--panel); box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, .7); }
+.mkp.got h3 { color: var(--y); }
+.mkp.got .mkpic { background: radial-gradient(circle at 50% 38%, rgba(255, 225, 74, .5), rgba(255, 225, 74, .06) 72%); }
+.mkp.near .mkpic { filter: grayscale(.85) brightness(.75); }
+.mkp .mkon { flex: none; font: 400 13px/1 var(--head); color: var(--g); }
+.mktag { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 4px; border-radius: 10px; background: rgba(12, 13, 16, .74); text-align: left; }
+.mktag .mkpic { width: 38px; height: 38px; }
+.mktag b { display: block; font: 400 13px/1.05 var(--head); color: var(--y); }
+.mktag span { font-size: 11px; line-height: 1.2; color: #e8e8ea; }
+.mktag.no b { color: #c9ced6; }
+.mktag.no .mkpic { filter: grayscale(.7) brightness(.8); }
+.mkp .btn { margin-top: 7px; align-self: flex-start; }
+.mkp.got .mkpic { width: 92px; height: 92px; }
+.mkp .mkon { margin-top: 8px; }
+.versus .stakes .mktag { padding: 2px 11px 2px 3px; border-radius: 0; background: rgba(10, 11, 14, .82); border-bottom: 2px solid var(--y); }
+.versus .stakes .mktag span { padding: 0; background: none; border: 0; }
+.mktag em { display: block; font: 400 10.5px/1.2 var(--head); font-style: normal; letter-spacing: .04em; color: #e8e8ea; }
+.mktag.no em { color: #a7acb6; }
+.mktag.has b { color: var(--g); }
+.mktag.has em { color: var(--g); }
+.qmask { flex: 1; display: flex; justify-content: flex-start; align-self: center; padding-left: 4px; }
+.qmask .mktag { padding: 2px 10px 2px 3px; background: rgba(10, 11, 14, .62); animation: goesin .3s both; }
+/* (the masks that go with BARRAGE's medals) */
+.bgwin { display: flex; align-items: center; justify-content: center; }
+.rfmeds .bgwin .rfm { margin: 0; flex: none; }
+.rfmeds .bgwin .bgmk { flex: none; margin-left: -14px; }
+.bgmk { position: relative; display: block; width: clamp(44px, 14vh, 92px); aspect-ratio: 1; }
+.bgmk canvas { display: block; width: 100%; height: 100%; }
+.rfmeds > div:not(.on) .bgmk { filter: grayscale(.8) brightness(.62); }
+.bgnew { position: absolute; z-index: 3; right: calc(14px + var(--sar)); top: clamp(14px, 9vh, 90px); width: clamp(142px, 20vw, 220px); padding: 8px 12px 11px; text-align: center; background: linear-gradient(180deg, rgba(155, 232, 43, .34), rgba(12, 13, 16, .88) 56%); border-top: 4px solid #9be82b; animation: goesin .45s both; }
+.bgnew .bgmk { width: clamp(84px, 28vh, 170px); margin: 0 auto; }
+.bgnew small { display: block; font: 400 12px/1.2 var(--head); color: #9be82b; letter-spacing: .06em; }
+.bgnew > div > b { display: block; font: 400 22px/1.05 var(--head); }
+.bgnew > div > span { display: block; margin: 3px 0 7px; font-size: 12px; line-height: 1.25; color: #cfd3da; }
+.bgnew .btn { margin: 0 auto; }
+.bgnew .mkon { font: 400 13px/1.6 var(--head); color: var(--g); }
+.versus .stakes { align-items: stretch; }
+.versus .stakes > span { display: flex; align-items: center; }
+.qmask { min-width: 0; }
+.qmask .mktag em { white-space: nowrap; }
+@media (max-width: 760px) {
+  /* (no room for its name: what it takes is what you need to know) */
+  .qmask { height: 0; align-items: center; }
+  .qmask .mktag b { display: none; }
+  .qmask .mktag em { white-space: normal; max-width: 62px; }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .rfmeds .bgwin .rfm { width: 84px; height: 84px; }
+  .rfmeds .bgwin .bgmk { width: 84px; margin-left: -20px; }
+}
+@media (max-height: 460px) {
+  .versus .stakes .mktag { gap: 6px; padding-top: 1px; padding-bottom: 1px; }
+  .versus .stakes .mktag .mkpic { width: 29px; height: 29px; }
+  .versus .stakes .mktag b { font-size: 12px; }
+  .versus .stakes .mktag em { font-size: 9.5px; }
 }

@@ -4,6 +4,7 @@ import { leapU } from '../sim/air';
 import { BM, Cfg, GOAL_X, PS, TeamDef } from '../sim/types';
 import type { Arena } from './arenas';
 import { Cam, bestCam } from './cine';
+import { type Flight, PARKED } from './maskoff';
 import type { RB, RP } from './render';
 
 /** Everybody and the ball, thirty times a second. */
@@ -14,7 +15,7 @@ export interface Frame {
 
 export interface Clip {
   /** What the place, the crews and the gear were. */
-  set: { cfg: Cfg; teams: [TeamDef, TeamDef]; arena: Arena; party?: Rule[]; celly?: string; trail?: string; head?: string; ball?: string; blast?: string };
+  set: { cfg: Cfg; teams: [TeamDef, TeamDef]; arena: Arena; party?: Rule[]; celly?: string; trail?: string; head?: string; ball?: string; blast?: string; theirs?: { head?: string; trail?: string; blast?: string } };
   f: Frame[];
   /** The frame it goes in on, and the one it left his stick on. */
   at: number;
@@ -37,6 +38,8 @@ export interface Clip {
   air: boolean;
   grit: boolean;
   gold: boolean;
+  /** Their goalie's mask: what'd been done to it, and how it left if it had (MASK OFF). `off`: this was the one that did it. */
+  mask?: { hurt: [number, number]; f?: Flight; off?: boolean };
   /** A still for the results. */
   pic?: HTMLCanvasElement;
 }
@@ -61,6 +64,7 @@ export function tween(f: Frame[], pos: number): Frame {
       const b0 = q[w];
       if (a0 && b0 !== undefined && b0 < a0) m[w] = a0 + (b0 - a0) * k;
     }
+    if (p.mk !== undefined && q.mk !== undefined && q.mk < PARKED) m.mk = p.mk + (q.mk - p.mk) * k;
     if (p.fl && q.fl) m.fl = [p.fl[0] + (q.fl[0] - p.fl[0]) * k, p.fl[1] + (q.fl[1] - p.fl[1]) * k, p.fl[2], p.fl[3]];
     return m;
   });
@@ -155,17 +159,19 @@ function beats(c: Clip, cut: CutId, tall: boolean): Beat[] {
   // from in close there's no flight to ride: he'd fill the picture
   const b0 = c.f[rel].ball;
   const ride: Cam = GOAL_X - Math.abs(b0.x) + Math.abs(b0.y) * 0.4 > 24 ? 'ball' : 'chase';
+  const pop: Beat[] = c.mask?.off ? [{ cam: 'mask', sd: c.mask.f!.sd, a: at, b: Math.min(end, at + 52), v: [0.4, 0.34, 0.62] }] : [];
   if (cut === 'take')
     return [
       { cam: 'chase', sd: best([['chase', 0]]).sd, a: Math.max(0, rel - 58), b: rel, v: [1, 0.5, 1] },
       { cam: ride, sd: best([['chase', 0]]).sd, a: rel, b: Math.min(end, at + 12), v: [0.5, 0.36, 0.55], on: true },
       { ...party, a: Math.min(end - 2, at + 12), on: true },
     ];
-  if (cut === 'net') return [{ ...again, a: Math.max(0, rel - 50), b: Math.min(end, at + 17), v: [1, 0.26, 0.6] }, party];
+  if (cut === 'net') return [{ ...again, a: Math.max(0, rel - 50), b: Math.min(end, at + 17), v: [1, 0.26, 0.6] }, ...pop, party];
   if (cut === 'fence') return [{ cam: 'fence', a: Math.max(0, rel - 62), b: end, v: [1, 0.55, 1], hold: 0 }];
   return [
     { ...live, a: Math.max(0, rel - 52), b: Math.min(end, at + 9), v: [1, 0.55, 0.8] },
     { ...again, a: Math.max(0, rel - 13), b: Math.min(end, at + 16), v: [0.55, 0.24, 0.42] },
+    ...pop,
     party,
   ];
 }

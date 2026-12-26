@@ -2,6 +2,7 @@
 import { bestTrait, type Trait } from '../sim/traits';
 import type { Attrs, Look, PlayerDef, TeamDef } from '../sim/types';
 import { HAIR, rollLook, TOP, type Style as Dress } from './looks';
+import { THEIRS } from './masks';
 
 const FIRST = [
   'Dez', 'Marcus', 'Tyler', 'Jax', 'Cody', 'Owen', 'Remy', 'Kai', 'Luca', 'Nash', 'Theo', 'Bo', 'Rhys', 'Cole', 'Mateo',
@@ -208,7 +209,7 @@ function buildTeam(sd: Seed, i: number): TeamDef {
     if (p.pos !== 'G') p.look.build = Math.max(0.9, Math.min(1.18, 1 + (p.a.tgh - p.a.spd) * 0.0045 + (p.look.build - 1.03) * 0.7));
     if (sd.star?.[1] === k) p.look = { ...p.look, eyes: 0, paint: 0, dye: 0, ...dress.star };
   });
-  return { id: sd.id, name: sd.name, abbr: sd.abbr, hood: sd.hood, c1: sd.c1, c2: sd.c2, c3: sd.c3, roster, blurb: sd.blurb, cut: sd.cut, lid: sd.lid };
+  return { id: sd.id, name: sd.name, abbr: sd.abbr, hood: sd.hood, c1: sd.c1, c2: sd.c2, c3: sd.c3, roster, blurb: sd.blurb, cut: sd.cut, lid: sd.lid, mask: THEIRS[sd.id] };
 }
 
 const STYLE_TRAIT: Record<Style, Trait | null> = { sniper: 'sniper', bruiser: 'enforcer', speed: 'burner', balanced: null };

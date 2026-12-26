@@ -53,6 +53,9 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > SIXTY SECONDS. GO. Rapid Fire throws you one chance after another, and goals on the trot are worth up to five times
 > as much. Everybody gets the same sixty today, and your friends can have a go at yours.
 >
+> TAKE HIS MASK. Every goalie wears one of his own: a rat with ears, a bull with horns, a crown. Put four straight past him and
+> it comes off, and it's yours to wear.
+>
 > KEEP IT OUT. In Barrage you're the one in net, looking out through the back of the cage at five of them with a ball each. Be on
 > the ring when it closes. Three bottles on the crossbar, one thumb, and it only gets later.
 >
@@ -128,9 +131,9 @@ Barrage, Winner Stays and the stickers. In a browser, or without the plugin, non
 | `rep` | REP | never |
 
 All seven are whole numbers, the biggest on top. For the three daily ones pick a recurring one, a day long, starting at midnight where most
-of your players live. The stickers, all fifty, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
-the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (990 of the
-1,000 there are, so another one means taking some off these before they go live).
+of your players live. The stickers, all fifty-two, are achievements called `sticker_<id>`: `scripts/store-badges.cjs` writes out
+the pictures (1024 x 1024) and `list.csv` with what to call them and how many points each (935 of the
+1,000 there are).
 
 **iPhone**: `@bavrk/capacitor-game-center` is in the app already (MIT, small and new, so it was read through first; it's what keeps us on
 Capacitor 8 until it's caught up with 9), and so is the entitlement. What's left:

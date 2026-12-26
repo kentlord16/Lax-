@@ -122,7 +122,8 @@ export function headgear(L: Look, gk: boolean): { lid: boolean; face: string; on
 }
 
 /** For the simple figures: the colour on top of his head, `hair` being his own. */
-export function crownOf(L: Look, gk: boolean, kit: { c1: string; c2: string }, skin: string, hair: string): string {
+export function crownOf(L: Look, gk: boolean, kit: { c1: string; c2: string }, skin: string, hair: string, mask = ''): string {
+  if (gk && mask) return mask === 'c1' ? kit.c1 : mask === 'c2' ? kit.c2 : mask;
   const plain = ['', '#f1f1f1', '#17181c', '#c9ced6'][L.helmet];
   const t = gk ? TOP.LID : L.top;
   if (t === TOP.CROWN) return '#f4bd32';

@@ -1,7 +1,9 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
 import { RIP_T } from './stance';
 import { TRAILS, Trail } from '../data/gear';
-import { crownOf } from '../data/looks';
+import { TOP, crownOf } from '../data/looks';
+import { MASKS } from '../data/masks';
+import { type MaskOff, STRAIGHT } from './maskoff';
 import { shortName } from '../data/teams';
 import { dense, edges } from '../fit';
 import { LEAP_MAX, leapU, leapZ } from '../sim/air';
@@ -70,6 +72,8 @@ export interface RP {
   /** Lifting a stick, or having it lifted (`FX.liftT`). */
   lf?: number;
   sk?: number;
+  /** A goalie who's lost his mask: seconds since it went (PARKED: it's been put on top of his net). */
+  mk?: number;
 }
 export interface RB {
   x: number;
@@ -118,6 +122,8 @@ export interface RView {
   snapOn?: number;
   foe?: number;
   mode?: number; // 3D camera: 0 attacking, 1 defending
+  /** Who a close shot's about, when that isn't whoever scored. */
+  on?: number;
   brk?: boolean; // someone is in alone: the camera leans in
   /** How fast the game is running against the clock on the wall (slow motion is under 1). */
   k?: number;
@@ -257,6 +263,7 @@ export class Renderer {
   userZoom = 1;
   /** The shot trail your side wears. */
   trail: Trail = TRAILS[0];
+  trail2: Trail = TRAILS[0];
   floorTex: HTMLCanvasElement;
   lights: HTMLCanvasElement | null;
   grain: HTMLCanvasElement;
@@ -330,6 +337,13 @@ export class Renderer {
   }
 
   /** Different crews out there (a menu showing you who's who). */
+  /** MASK OFF: how it's going with their goalie, his picture, and when that last changed. */
+  mask: { m: MaskOff; pic: HTMLCanvasElement | null; at: number } | null = null;
+  /** Something's happened to the mask on the goalie at that end. */
+  crack(t: number, n: number, tape: number) {
+    this.gl?.crack(t, n, tape);
+  }
+
   rekit(teams: [TeamDef, TeamDef]) {
     this.teams = teams;
     this.kits = makeKits(teams);
@@ -358,6 +372,7 @@ export class Renderer {
       n.demo = o.demo;
       n.celly = o.celly;
       n.head = o.head;
+      n.head2 = o.head2;
       n.hoist = o.hoist;
       this.gl = n;
       this.resize();
@@ -939,7 +954,7 @@ export class Renderer {
     const fy = Math.sin(p.face);
     const skin = SKIN[def.look.skin % 6];
     const grit = s.gritT[p.team] > 0;
-    const helmet = crownOf(def.look, p.gk, kit, skin, '#2a211b');
+    const helmet = crownOf(p.mk === undefined ? def.look : { ...def.look, top: TOP.BARE }, p.gk && p.mk === undefined, kit, skin, '#2a211b', MASKS[this.teams[p.team].mask || 0]?.shell);
     const glove = def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2;
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -1941,6 +1956,7 @@ export class Renderer {
         }
       }
     }
+    if (!s.so) this.maskChip(v, W / 2 + mid / 2 + bw + (this.styN[1] >= 2 ? 60 : 8) * ui, y0 - 2, h + 4);
     // clock
     const cx = W / 2 - mid / 2;
     g.fillStyle = '#0c0d10';
@@ -2085,6 +2101,91 @@ export class Renderer {
     g.font = `${Math.round(15 * ui)}px ${FONT}`;
     g.fillStyle = '#fff';
     g.fillText(c.line.toUpperCase(), W / 2, y + 51 * ui);
+    g.restore();
+  }
+
+  /** MASK OFF: their goalie, and how many have gone past him since they last scored. */
+  private maskChip(v: RView, x: number, y: number, s: number) {
+    const q = this.mask;
+    if (!q || v.replay) return;
+    const { m, pic } = q;
+    const age = v.t - q.at;
+    const gone = !!m.fly;
+    if (gone ? age > 9 : !m.run && !m.live) return;
+    const g = this.ctx;
+    const ui = this.ui;
+    const last = m.run === STRAIGHT - 1 && !gone;
+    const beat = last ? Math.max(0, Math.sin(v.t * 7)) * 0.07 : 0;
+    const k = 1 + Math.max(0, 1 - age * 2.4) * 0.5 * (m.run ? 1 : 0) + beat;
+    g.save();
+    g.globalAlpha = gone ? Math.min(1, (9 - age) * 3) : m.run ? 1 : 0.6;
+    g.translate(x + s / 2, y + s / 2);
+    g.scale(k, k);
+    g.fillStyle = '#0c0d10';
+    g.fillRect(-s / 2, -s / 2, s, s);
+    g.save();
+    g.beginPath();
+    g.rect(-s / 2 + ui, -s / 2 + ui, s - 2 * ui, s - 2 * ui);
+    g.clip();
+    g.fillStyle = this.kits[1].c1;
+    g.globalAlpha *= 0.42;
+    g.fillRect(-s / 2, -s / 2, s, s);
+    g.globalAlpha = gone ? 0.35 : 1;
+    if (pic) g.drawImage(pic, -s / 2, -s / 2 - 1.5 * ui, s, s);
+    g.globalAlpha = 1;
+    // what's been done to it, drawn big enough to see from here
+    for (let i = 0; i < Math.min(4, m.cracks) && !gone; i++) {
+      const ox = [0.13, -0.17, 0.02, -0.06][i] * s;
+      const oy = [-0.17, -0.1, -0.24, 0.06][i] * s;
+      g.lineCap = 'round';
+      if (i < m.tape) {
+        g.strokeStyle = '#efece2';
+        g.lineWidth = 2.6 * ui;
+        g.beginPath();
+        for (const a of [0.6, -0.8]) {
+          g.moveTo(ox - Math.cos(a) * 5 * ui, oy - Math.sin(a) * 5 * ui);
+          g.lineTo(ox + Math.cos(a) * 5 * ui, oy + Math.sin(a) * 5 * ui);
+        }
+        g.stroke();
+        continue;
+      }
+      const path = () => {
+        g.beginPath();
+        for (let a = 0; a < 5; a++) {
+          const t = a * 1.2566 + i * 1.9;
+          const l = (4.4 + ((a * 7 + i * 3) % 5) * 1.05) * ui;
+          g.moveTo(ox, oy);
+          g.lineTo(ox + Math.cos(t + 0.35) * l * 0.5, oy + Math.sin(t + 0.35) * l * 0.5);
+          g.lineTo(ox + Math.cos(t) * l, oy + Math.sin(t) * l);
+        }
+        g.stroke();
+      };
+      g.strokeStyle = 'rgba(255,255,255,0.75)';
+      g.lineWidth = 2.2 * ui;
+      path();
+      g.strokeStyle = '#0b0a0a';
+      g.lineWidth = 1.1 * ui;
+      path();
+    }
+    g.restore();
+    if (gone) {
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `${Math.round((m.live ? 11 : 13) * ui)}px ${FONT}`;
+      g.lineWidth = 3 * ui;
+      g.strokeStyle = '#0c0d10';
+      g.strokeText(m.live ? 'YOURS' : 'OFF', 0, 1 * ui);
+      g.fillStyle = '#ffe14a';
+      g.fillText(m.live ? 'YOURS' : 'OFF', 0, 1 * ui);
+    } else {
+      const pw = (s - 3 * ui) / STRAIGHT;
+      g.fillStyle = 'rgba(12,13,16,0.9)';
+      g.fillRect(-s / 2, s / 2 - 6 * ui, s, 6 * ui);
+      for (let i = 0; i < STRAIGHT; i++) {
+        g.fillStyle = i < m.run ? (last ? '#ff5a48' : '#ffe14a') : 'rgba(255,255,255,0.26)';
+        g.fillRect(-s / 2 + 1.5 * ui + i * pw + 0.7 * ui, s / 2 - 4.6 * ui, pw - 1.4 * ui, 3.2 * ui);
+      }
+    }
     g.restore();
   }
 
@@ -2896,7 +2997,7 @@ export class Renderer {
     const g = this.ctx;
     const shot = b.mode === BM.SHOT;
     // your shots burn in the trail you wear; theirs in the street default
-    const tl = b.fromTeam === 0 ? this.trail : TRAILS[0];
+    const tl = b.fromTeam === 0 ? this.trail : this.trail2;
     g.lineCap = 'round';
     let q = this.pt(tr[0].x, tr[0].y, tr[0].z);
     let lx = q[0];
@@ -3335,6 +3436,7 @@ export class Renderer {
     const charging = !!me && me.charge > 0 && v.ball.owner === me.id && v.ball.mode === BM.HELD;
     const look = charging ? this.shotLook(v, me!) : null;
     this.gl!.trail = this.trail;
+    this.gl!.trail2 = this.trail2;
     this.gl!.push = v.replay ? 0 : look ? Math.min(1, me!.charge) : v.brk ? 0.55 : 0;
     this.gl!.draw(v, v.dt, {
       ctrl: me && me.st !== PS.BOX ? me.id : -1,

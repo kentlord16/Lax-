@@ -1,8 +1,9 @@
-// Everything your crew can wear: jerseys, lids, stick heads, the ball, the colour your shots burn and what goes off when
-// you score. Cosmetic only, and only on your own side (the other end sees their own). Earned from gear bags, the Street
-// Pass and BLOCK PARTY; nothing here is ever for sale.
+// Everything your crew can wear: jerseys, lids, what your goalie looks out of, stick heads, the ball, the colour your shots
+// burn and what goes off when you score. Cosmetic only, and only on your own side (the other end sees their own). Earned
+// from gear bags, the Street Pass, BLOCK PARTY, BARRAGE and off other people's goalies; nothing here is ever for sale.
 import { CUT_NAMES } from '../game/crew3';
 import { EYEWEAR, PAINTS, TOP, TOPS } from './looks';
+import { BAGGED, MASKS, STAKE, THEIRS, WALL } from './masks';
 import { TEAMS } from './teams';
 
 export interface Trail {
@@ -115,25 +116,29 @@ export const blastById = (id?: string) => BLASTS.find((t) => t.id === id) || BLA
 
 // ---------------------------------------------------------------- the locker
 
-export type GearKind = 'cut' | 'top' | 'face' | 'lid' | 'head' | 'ball' | 'trail' | 'blast';
+export type GearKind = 'cut' | 'top' | 'face' | 'lid' | 'mask' | 'head' | 'ball' | 'trail' | 'blast';
 /** 0 everybody's, 1 pro, 2 elite, 3 legend. */
 export type Rar = 0 | 1 | 2 | 3;
 export interface Gear {
   k: GearKind;
-  /** Jerseys, lids and hats go by number ('3'), what's on his face by e1 (shades) or p2 (paint), the rest by name. */
+  /** Jerseys, lids, masks and hats go by number ('3'), what's on his face by e1 (shades) or p2 (paint), the rest by name. */
   id: string;
   name: string;
   r: Rar;
-  /** Where it comes from. (`late`: left by the hours of WINNER STAYS, HOURS in run.ts says which by which.) */
-  from: 'free' | 'bag' | 'pass' | 'party' | 'king' | 'ring' | 'late';
+  /** Where it comes from. (`late`: left by the hours of WINNER STAYS, HOURS in run.ts says which by which. `wall`: comes with
+   *  a medal in BARRAGE. `off`: knocked off the goalie who wears it, MASK OFF.) */
+  from: 'free' | 'bag' | 'pass' | 'party' | 'king' | 'ring' | 'late' | 'wall' | 'off';
 }
 
-export const KIND_NAME: Record<GearKind, string> = { cut: 'JERSEY', top: 'HEADWEAR', face: 'FACE', lid: 'HELMET PAINT', head: 'STICK', ball: 'BALL', trail: 'SHOT TRAIL', blast: 'GOAL BLAST' };
-export const KINDS: GearKind[] = ['cut', 'top', 'face', 'lid', 'head', 'ball', 'trail', 'blast'];
+export const KIND_NAME: Record<GearKind, string> = { cut: 'JERSEY', top: 'HEADWEAR', face: 'FACE', lid: 'HELMET PAINT', mask: 'GOALIE MASK', head: 'STICK', ball: 'BALL', trail: 'SHOT TRAIL', blast: 'GOAL BLAST' };
+export const KINDS: GearKind[] = ['cut', 'top', 'face', 'lid', 'mask', 'head', 'ball', 'trail', 'blast'];
 
 const g = (k: GearKind, from: Gear['from'], r: Rar, ids: string[], name: (id: string) => string): Gear[] => ids.map((id) => ({ k, id, name: name(id), r, from }));
 const cn = (id: string) => CUT_NAMES[+id];
 const ln = (id: string) => LID_NAMES[+id];
+const mn = (id: string) => MASKS[+id].name;
+/** The crews' own, by how hard they are to get. */
+const theirs = (k: number) => TEAMS.filter((t) => (STAKE[t.id] ?? 0) === k).map((t) => String(THEIRS[t.id]));
 const tn = (id: string) => trailById(id).name;
 const hn = (id: string) => headById(id).name;
 const bn = (id: string) => ballById(id).name;
@@ -164,6 +169,16 @@ export const GEAR: Gear[] = [
   ...g('lid', 'bag', 1, ['1', '2', '3'], ln),
   ...g('lid', 'bag', 2, ['4', '6'], ln),
   ...g('lid', 'bag', 3, ['5', '7'], ln),
+  ...g('mask', 'free', 0, ['0'], mn),
+  ...g('mask', 'off', 1, theirs(0), mn),
+  ...g('mask', 'off', 2, theirs(1), mn),
+  ...g('mask', 'off', 3, theirs(2), mn),
+  ...g('mask', 'wall', 1, [String(WALL[0])], mn),
+  ...g('mask', 'wall', 2, [String(WALL[1])], mn),
+  ...g('mask', 'wall', 3, WALL.slice(2).map(String), mn),
+  ...g('mask', 'bag', 1, BAGGED[1].map(String), mn),
+  ...g('mask', 'bag', 2, BAGGED[2].map(String), mn),
+  ...g('mask', 'bag', 3, BAGGED[3].map(String), mn),
   ...g('head', 'free', 0, ['std'], hn),
   ...g('head', 'pass', 1, ['onyx', 'ice', 'neon', 'blood', 'camo'], hn),
   ...g('head', 'pass', 3, ['gold'], hn),

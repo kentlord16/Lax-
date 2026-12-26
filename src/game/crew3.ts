@@ -4,6 +4,7 @@
 // back to the procedural tube figure.
 
 import type { V3 } from './gl3';
+import { MASK_UV } from './maskart';
 
 /** Bones in a row, in the order the pack is weighted to. */
 export const BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick', 'capL', 'capR', 'slvL', 'slvR'] as const;
@@ -173,7 +174,8 @@ void main(){
 
 /** Goes in front of the main fragment shader's body: kit designs drawn from where on the cloth a point is. */
 export const CREW_FS = `
-uniform highp sampler2D uPl; uniform sampler2D uMap; uniform sampler2D uInk; uniform float uGk;
+uniform highp sampler2D uPl; uniform sampler2D uMap; uniform sampler2D uInk; uniform sampler2D uMk; uniform float uGk;
+${MASK_UV}
 in vec2 vMU; in vec2 vAB; in vec4 vTg; in vec3 vRs; flat in int vRow; flat in int vCd;
 vec3 pal(int i){ return pow(texelFetch(uPl, ivec2(${PAL} + i, vRow), 0).rgb, vec3(2.2)) * 0.84; }
 vec4 kit(int i){ return texelFetch(uPl, ivec2(${KIT} + i, vRow), 0); }
@@ -333,6 +335,12 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
     c = mix(mix(c, vec3(0.05, 0.06, 0.03), 0.92 * step(0.5, fract(q.x * 3.75 + 0.1 * sin(p.y * 60.0)))), c * 0.35, (1.0 - smoothstep(0.35, 0.9, w)) * smoothstep(0.34, 0.5, e));
     return;
   }
+  if (D.z > 7.5) {
+    // what's stuck to a goalie's mask: a bulb, or one that turns
+    if (z == ${C.HELM} && int(kit(3).z + 0.5) / 2 % 3 == 1) fl = 0.0;
+    if (z == ${C.LENS}) { float w = D.z > 8.5 ? pow(0.5 + 0.5 * sin(uT * 7.0 + atan(p.z, p.x + 0.05)), 3.0) : 0.8 + 0.2 * sin(uT * 5.0); c *= (0.5 + 2.6 * w) / uGlow; fl = 8.0; }
+    return;
+  }
   // a lamp that's on (whatever's over his eyes is glass as well, but lower down)
   if (z == ${C.LENS} && D.z > 5.5 && p.y > 0.14) { c = vec3(3.2, 2.9, 2.2); fl = 1.0; return; }
   if (z == ${C.WEAR1} || z == ${C.WEAR2}) {
@@ -393,10 +401,56 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
   // what's on his head keeps the light off his forehead
   ao *= 1.0 - D.w * smoothstep(-0.04, 0.16, p.y);
 }
+/** A goalie's own paint: which half of the picture, how it takes the light, and whatever on it moves. */
+void mask(int k, inout vec3 c, inout float fl){
+  vec3 p = vRs - vec3(0.09, 6.45, 0.0);
+  vec2 m = maskAt(p);
+  vec4 t = texture(uMk, vec2((m.x + float(k % 2)) * 0.5, m.y));
+  int fin = (k / 2) % 3, an = k / 6;
+  float lit = clamp(2.0 - 2.0 * t.a, 0.0, 1.0);
+  c = t.rgb * 0.84;
+  if (fin == 1) fl = 0.0;
+  if (fin == 2) fl = 3.0;
+  vec4 E = kit(5);
+  if (an == 1) {
+    // it watches what he watches
+    vec2 e = (m - maskAt(vec3(0.460, 0.350, 0.0))) * ${(5.95 * 0.57).toFixed(3)};
+    vec3 wh = pal(${C.WEAR2}), ir = pal(${C.BLACK});
+    float h = pow(max(0.0, 1.0 - e.x * e.x / 0.0676), 0.75) * step(abs(e.x), 0.26);
+    float up = mix(0.145, -0.108, E.y) * h, lo = -0.112 * h;
+    c = mix(c, vec3(0.012), aa(max(e.y - 0.145 * h - 0.024, lo - 0.022 - e.y)) * step(0.001, h));
+    vec3 q = wh * (1.0 - 0.45 * smoothstep(0.05, 0.25, abs(e.x)));
+    // (a few red threads: it doesn't get much sleep)
+    q = mix(q, vec3(0.55, 0.04, 0.04), 0.5 * aa(abs(e.y - 0.02 * sin(e.x * 60.0) - e.x * 0.18 * sign(e.y)) - 0.0035) * smoothstep(0.11, 0.16, abs(e.x)));
+    vec2 g = e - vec2(E.z * 0.34, E.w * 0.16 + 0.006);
+    float r = length(g);
+    q = mix(q, vec3(0.012), aa(r - 0.099));
+    q = mix(q, ir * (0.55 + 1.1 * smoothstep(0.03, 0.095, r) * (0.75 + 0.25 * sin(atan(g.y, g.x) * 26.0))), aa(r - 0.090));
+    q = mix(q, vec3(0.004), aa(r - 0.042));
+    q = mix(q, vec3(1.7), aa(length(g - vec2(-0.028, 0.034)) - 0.017));
+    q *= 0.55 + 0.45 * smoothstep(0.0, 0.05, up - e.y);
+    c = mix(c, q, aa(max(e.y - up, lo - e.y)) * step(0.001, h));
+    // the lid, when it comes down, and what's along the edge of it
+    c = mix(c, pal(${C.WEAR1}) * 0.62, aa(max(e.y - 0.145 * h, up - e.y)) * step(0.02, E.y));
+    c = mix(c, vec3(0.012), aa(abs(e.y - up) - 0.009) * step(0.02, h));
+    float f = abs(fract(e.x * 19.0) - 0.5) / 19.0;
+    c = mix(c, vec3(0.012), aa(max(f - 0.006, abs(e.y - 0.145 * h - 0.036 - 0.03 * h) - 0.034)) * step(0.3, h) * step(E.y, 0.5));
+    if (abs(e.x) < 0.27 && abs(e.y) < 0.15) fl = 4.0;
+  } else if (an == 2) {
+    // a red light going from side to side of a slot
+    float a = atan(p.z, p.x + 0.03);
+    float w = max(abs(a) - 0.60, abs(p.y - 0.29) - 0.040), d = (a - 0.50 * sin(uT * 2.3)) / 0.085;
+    lit = max(lit, step(w, 0.0) * (exp(-d * d) + 0.10));
+    if (w < 0.0) c = pal(${C.LENS}) * max(exp(-d * d) * 1.3, 0.12);
+  } else if (an == 3) lit *= 0.80 + 0.14 * sin(uT * 9.7) + 0.10 * sin(uT * 17.3 + 1.0);
+  if (lit > 0.02) { c *= mix(1.0, 2.6 / uGlow, lit); if (lit > 0.3) fl = 8.0; }
+}
 void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 heat){
   int part = vCd >> 5, z = vCd & 31;
   vec2 q = vAB;
   bool front = gl_FrontFacing != (uRef > 0.5);
+  // (a goalie's collar stands up inside his mask, and would come through its jaw. 19: he's lost it)
+  if (uGk > 0.5 && z == ${C.TRIM} && part == 0 && vRs.y > 5.86 - 0.17 * smoothstep(-0.05, 0.30, vRs.x) && abs(kit(3).z - 19.0) > 0.5) discard;
   if (part == 1 || part == 2 || part == 3) {
     jersey(part, q, c.rgb);
     float w = fwidth(q.y) * 150.0;
@@ -429,6 +483,8 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
       vec3 c1 = pal(${C.JER});
       c.rgb = mix(c.rgb, c1, max(aa(0.275 - q.x), band(q.x, -0.06, 0.085)));
       c.rgb = mix(c.rgb, c2, max(aa(2.40 - q.y), aa(q.y - 0.04)));
+    } else if (kit(3).z > 19.5) {
+      if (z == ${C.HELM}) mask(int(kit(3).z + 0.5) - 20, c.rgb, fl);
     } else {
       int d = int(kit(3).z + 0.5);
       float up = aa(0.055 - q.y);
@@ -502,7 +558,7 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
 }`;
 
 export const CREW_ATTR = ['aP', 'aLO', 'aN', 'aCd', 'aT', 'aB', 'aW', 'aM', 'aAB'];
-export const CREW_UNI = ['uPl', 'uRw', 'uMap', 'uInk', 'uGk'];
+export const CREW_UNI = ['uPl', 'uRw', 'uMap', 'uInk', 'uMk', 'uGk'];
 
 type Uni = Record<string, WebGLUniformLocation | null>;
 
@@ -524,8 +580,9 @@ export class Crew {
   private thrown = new Map<string, number[]>();
   private faded: [string, number][] = [];
   private buf = new Float32Array(MAXI);
-  /** Names and numbers for the teams on the floor. */
+  /** Names and numbers for the teams on the floor, and what their goalies have painted on their masks (side by side). */
   ink: WebGLTexture | null = null;
+  masks: WebGLTexture | null = null;
 
   constructor(
     private g: WebGL2RenderingContext,
@@ -629,6 +686,9 @@ export class Crew {
       g.bindTexture(g.TEXTURE_2D, this.ink);
       g.uniform1i(u.uInk, 6);
       g.uniform1i(u.uMap, 5);
+      g.activeTexture(g.TEXTURE8);
+      g.bindTexture(g.TEXTURE_2D, this.masks || this.ink);
+      g.uniform1i(u.uMk, 8);
     }
     g.activeTexture(g.TEXTURE0);
   }

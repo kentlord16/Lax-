@@ -7,6 +7,7 @@ import { GOAL_X, PH, PS, S } from '../sim/types';
 import { Cine } from './cine';
 import { Clip, CutId, Plan, landing, plan, stepAt, tailOf, tween } from './clip';
 import { LookId, overlay } from './clipart';
+import { looseAt } from './maskoff';
 import { Fx } from './fx';
 import { blastAt, blastShow } from './gearfx';
 import { RView, Renderer } from './render';
@@ -55,12 +56,17 @@ export class Theatre {
     this.r.persp = true;
     this.r.use3d();
     this.r.trail = trailById(o.trail);
+    this.r.trail2 = trailById(o.theirs?.trail);
     const gl = this.r.gl;
     if (gl) {
       gl.celly = o.celly || 'mix';
       gl.head = headById(o.head);
+      gl.head2 = headById(o.theirs?.head);
       gl.ball = ballById(o.ball);
       gl.hoist = -1;
+      const m = clip.mask;
+      if (m?.f) gl.maskFly = { t: 1, f: m.f };
+      if (m?.hurt[0]) gl.crack(1, ...m.hurt);
       if (o.party) gl.setRules(o.party.map((q) => q.id));
     }
     this.plan = plan(clip, this.cut);
@@ -211,6 +217,11 @@ export class Theatre {
       const f = c.f[last].P[c.p];
       if (gl) gl.cine = null;
       r.follow(f.x, f.y, dtc, cut && !b.on, 3, f);
+    } else if (b.cam === 'mask' && c.mask?.f) {
+      const g = q.P[11];
+      const m = looseAt(c.mask.f, g.mk ?? 0).p;
+      if (gl) gl.cine = this.cine.go('mask', { x: m[0], y: m[1], z: m[2] }, { x: g.x, y: g.y, face: c.mask.f.face }, d, b.sd ?? 1, tall, this.vt, dtc);
+      r.follow(g.x, g.y, dtc, true, 2, g);
     } else {
       const from = c.f[c.rel].P[c.p];
       // up to the shot it's about whoever has it; over his shoulder it stays where he shot from
@@ -229,10 +240,11 @@ export class Theatre {
       if (blast !== 'std') blastShow(fx, blast, f.x, f.y, ux, uy, cols);
       else fx.confetti(f.x + ux * 12, f.y + uy * 12, [kit.c1, kit.c2, '#ffffff', '#ffe14a'], 60);
     }
-    const v: RView = { s, P: q.P, ball: q.ball, me: -1, t: this.vt, replay: true, demo: true, hint: '', dt: dtc * spd, passTo: -1, mode: hero ? 3 : 2, k: 1, calm: 1, tail: tailOf(c.f, now.pos) };
+    const v: RView = { s, P: q.P, ball: q.ball, me: -1, t: this.vt, replay: true, demo: true, hint: '', dt: dtc * spd, passTo: -1, mode: hero ? 3 : 2, on: b.cam === 'mask' ? 11 : undefined, k: 1, calm: 1, tail: tailOf(c.f, now.pos) };
     if (gl?.gl.motes) {
       fx.flat = false;
       gl.trail = r.trail;
+      gl.trail2 = r.trail2;
       gl.push = 0;
       gl.draw(v, v.dt, { ctrl: -1, passTo: -1, mode: v.mode || 0 });
     } else r.draw({ ...v, replay: !gl ? false : true });

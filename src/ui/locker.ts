@@ -3,24 +3,29 @@
 import { CELLYS, cellyById } from '../data/cellys';
 import { GEAR, Gear, GearKind, KINDS, KIND_NAME, blastById } from '../data/gear';
 import { TOP } from '../data/looks';
+import { MASKS, STAKE, THEIRS, WALL } from '../data/masks';
+import { MEDALS } from '../barrage';
+import { LEVELS } from '../flow';
+import { STRAIGHT } from '../game/maskoff';
 import { TEAMS } from '../data/teams';
 import { audio } from '../game/audio';
 import { PARTY_CUTS } from '../party';
 import { REWARDS } from '../pass';
 import { HOURS } from '../run';
-import { anyFresh, bagsWaiting, buyCelly, gearCount, isFresh, kit, owns, save, seeGear, wearGear, wearing } from '../store';
+import { anyFresh, bagsWaiting, buyCelly, gearCount, isFresh, kit, myMan, owns, save, seeGear, wearGear, wearing } from '../store';
 import { bagScreen } from './bag';
 import { btn, h, mount, scr, toast, topBar } from './dom';
 import { soloStage } from './game';
 import { RARITY, RAR_CSS, bagIcon, gearPic } from './gearpic';
 
 type Tab = GearKind | 'celly';
-const TABS: [Tab, string][] = [...KINDS.map((k) => [k, { cut: 'JERSEY', top: 'HAT', face: 'FACE', lid: 'HELMET', head: 'STICK', ball: 'BALL', trail: 'TRAIL', blast: 'BLAST' }[k]] as [Tab, string]), ['celly', 'CELLY']];
+const TABS: [Tab, string][] = [...KINDS.map((k) => [k, { cut: 'JERSEY', top: 'HAT', face: 'FACE', lid: 'HELMET', mask: 'MASK', head: 'STICK', ball: 'BALL', trail: 'TRAIL', blast: 'BLAST' }[k]] as [Tab, string]), ['celly', 'CELLY']];
 const ICONS: Record<Tab, string> = {
   cut: 'M8 3L3 6.500l2 4L7 9.500V21h10V9.500l2 1 2-4L16 3c-1 1.800-2.400 2.600-4 2.600S9 4.800 8 3z',
   top: 'M4 14c0-6 3.500-9 8-9s8 3 8 9M4 14h16M4 14c-2 .5-3 2-3 4 3-1.500 6-2 9-2M12 5v4',
   face: 'M5 5h14v7c0 5-3 8-7 8s-7-3-7-8zM8 10h2.500M13.500 10H16M9.500 15.500c1.500 1 3.500 1 5 0',
   lid: 'M4 14a8 8 0 0 1 16-1v2h-5l-1-3H4zM4 14v3l4 3M8 20v-6M14 15v5M20 15l-2 5H8M8 17h11',
+  mask: 'M5 11c0-5 3-8 7-8s7 3 7 8c0 4-2 7-4 9l-3 1-3-1c-2-2-4-5-4-9zM8 9.500h8M8 13h8M9.500 16.500h5M10.500 9.500v7M13.500 9.500v7',
   head: 'M9 3c4-1.500 8 1 8 6 0 4-3 6-6 7l-1.500 5M9 3c-3 1-4 4-3 7 1 2.500 3 4 5 6M8.500 6.500l6 6M12 4.500l-5 5.500M15.500 7l-6 6.500',
   ball: 'M12 3a9 9 0 1 0 .1 0zM4 9c4 2.500 12 2.500 16 0M4 15.500c4-2.500 12-2.500 16 0',
   trail: 'M17 8.500a3.500 3.500 0 1 0 .1 0zM12 9L3 7M11.500 12H5M12 15l-7 3',
@@ -40,6 +45,15 @@ export function whence(g: Gear): [string, string] {
   if (g.from === 'late') {
     const at = HOURS.find((H) => H.gear === `${g.k}:${g.id}`)?.at;
     return at ? [at, `WINNER STAYS: still have the floor at ${at}.`] : ['MORNING', 'WINNER STAYS: hold the floor till the sun comes up.'];
+  }
+  if (g.from === 'wall') {
+    const M = MEDALS[WALL.indexOf(+g.id)];
+    return [M.name, `BARRAGE: ${M.at.toLocaleString('en-US')} in one go gets you ${M.name === 'BRONZE' ? 'a bronze' : M.name === 'SILVER' ? 'a silver' : M.name === 'GOLD' ? 'a gold' : 'the concrete'}, and this with it.`];
+  }
+  if (g.from === 'off') {
+    const t = TEAMS.find((q) => THEIRS[q.id] === +g.id)!;
+    const lv = STAKE[t.id] ?? 0;
+    return ['MASK OFF', `It’s on the ${t.name}’ goalie. ${['', 'One', 'Two', 'Three', 'Four', 'Five'][STRAIGHT]} straight past him takes it off, and it’s yours${lv ? ` (${LEVELS[lv]} or harder)` : ''}.`];
   }
   if (g.from === 'king') return ['BEAT THE KINGS', 'Take the Rooftop Kings’ block on the map and the crown is yours.'];
   return ['GEAR BAG', 'Turns up in gear bags: your 1st, 4th and 8th win of the day.'];
@@ -81,8 +95,11 @@ export function lockerScreen(back: () => void, first?: Tab) {
   const redress = () => m.wears(kit());
 
   /** What goes on his head is looked at up close. */
-  const close = (k: Tab) => k === 'top' || k === 'face' || k === 'lid';
+  const close = (k: Tab) => k === 'top' || k === 'face' || k === 'lid' || k === 'mask';
   const draw = () => {
+    // (and it's your goalie who tries on the masks)
+    const who = tab === 'mask' ? 5 : myMan();
+    if (m.o.hero!.id !== who) m.swapHero(who);
     redress();
     m.mirror(close(tab));
     if (tab === 'celly') return drawCelly();
@@ -109,7 +126,7 @@ export function lockerScreen(back: () => void, first?: Tab) {
       audio.play(have ? 'confirm' : 'click');
       if (have) audio.buzz(15);
       const what = [RARITY[g.r], KIND_NAME[g.k]].filter(Boolean).join(' ');
-      if (have) says(g.name, g.k === 'blast' ? blastById(g.id).d : `${what} · it’s on.`, RAR_CSS[g.r]);
+      if (have) says(g.name, g.k === 'blast' ? blastById(g.id).d : g.k === 'mask' ? MASKS[+g.id].d : `${what} · it’s on.`, RAR_CSS[g.r]);
       else says(g.name, whence(g)[1], RAR_CSS[g.r], g.from === 'bag' && bagsWaiting() ? btn(`OPEN A BAG (${bagsWaiting()})`, () => bagScreen(() => lockerScreen(back)), 'sm pri') : null);
       mark();
       drawRail();

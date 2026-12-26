@@ -24,7 +24,7 @@ import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
 import { type Chore, Match, MatchOpts, MatchResult, NetLink } from '../game/match';
 import type { CupMode, CupSet } from '../game/cupshow';
-import { Peer, net } from '../game/net';
+import { Peer, type Wear, net } from '../game/net';
 import { gfxQ, gfxScale, lum, portrait } from '../game/render';
 import { type BlockLook, City, cityNow } from '../game/city3';
 import { sharedGL } from '../game/gl3';
@@ -34,7 +34,7 @@ import { SKIES, skyName, under } from '../weather';
 import { TRAITS } from '../sim/traits';
 import type { PlayerDef, TeamDef } from '../sim/types';
 import { CUT, DIVS, beltOf, champOf, myPlayoff, ordinal, rankOf, standings } from '../league';
-import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, guestGone, levelBeat, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle, sixTonight } from '../store';
+import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, guestGone, levelBeat, maskStake, mendStreak, myMan, newChallengeId, paybackFor, persist, placeBet, save, settle, sixTonight } from '../store';
 import { FIRST_PAY, LEVELS, LEVEL_SAYS, levelFor, outgrown } from '../flow';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
@@ -46,6 +46,7 @@ import { owedPick, poachScreen } from './poach';
 import { mainMenu } from './menus';
 import { playbookText } from './playbook';
 import { playSetup } from './quick';
+import { maskPanel, maskTag } from './mask';
 import { soonPanel } from './opens';
 import { bubble, helloFrom, partingFrom, saysCard } from './says';
 import { skyBadge, skyLine, skyPanel, tonight } from './sky';
@@ -82,7 +83,7 @@ export interface Spec {
   /** Side bet (online: each side's stake) and what a win pays on top of it. */
   bet?: number;
   odds?: number;
-  online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer; p2p?: boolean };
+  online?: { role: 'host' | 'guest'; link: NetLink; seed: number; opp: Peer; p2p?: boolean; wear?: Wear };
   /** Playing a friend's "beat my score" link. */
   challenge?: Challenge;
   /** A game against the computer while quick match keeps looking for a real opponent. */
@@ -392,7 +393,7 @@ export function heroStage(arena?: Arena) {
   const c = save.crew;
   const best = bestMan();
   const belt = strapped(c);
-  const key = JSON.stringify([c.c1, c.c2, c.abbr, c.cut, c.lid, c.roster[best], save.head, save.celly, belt]);
+  const key = JSON.stringify([c.c1, c.c2, c.abbr, c.cut, c.lid, c.mask, c.roster[best], save.head, save.celly, belt]);
   if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', arena || anyFloor(), key, undefined, { belt });
   return best;
 }
@@ -400,7 +401,7 @@ export function heroStage(arena?: Arena) {
 export function partyStage(n: Night, mood: 'home' | 'win' | 'loss' = 'home') {
   const c = save.crew;
   const best = bestMan();
-  const key = JSON.stringify(['party', n.day, n.big.id, mood, c.c1, c.c2, c.cut, c.roster[best]]);
+  const key = JSON.stringify(['party', n.day, n.big.id, mood, c.c1, c.c2, c.cut, c.mask, c.roster[best]]);
   if (!(cur && isDemo && heroKey === key)) heroOn(c, best, mood, partyFloor(ARENAS[n.arena], n), key, n);
 }
 /** Tapped him: he does his thing. */
@@ -507,6 +508,9 @@ function asWho(t: TeamDef, hold: () => void) {
   return w;
 }
 
+/** Is it the kind of game that can cost their goalie his mask? */
+const staked = (spec: Spec) => !(spec.online || spec.moment || spec.shootout || spec.night || spec.foe || spec.warm);
+
 /** Your crew, with whoever owes you one in it if they've been called in. (Once: a rematch is back to your own six.) */
 function callUps(spec: Spec) {
   if (spec.guest) {
@@ -567,6 +571,7 @@ export function play(spec: Spec, again = false) {
         : spec.ring
           ? h('div', { class: 'cjobs vjobs' }, wants(spec.ring).map((x) => h('div', null, h('i', null, '★'), x)))
           : h('span', null, seriesLine(spec)),
+      staked(spec) ? maskTag(spec.teams[1], spec.diff) : null,
       spec.guest ? h('span', { class: 'lent' }, `${shortName(spec.teams[0].roster[spec.guest.slot].name).toUpperCase()} IS IN YOUR SIX`) : null,
       spec.kind === 'league' && save.league && !spec.po ? h('span', null, `${DIVS[save.league.div]} · ROUND ${save.league.played + 1}`) : null,
       spec.kind === 'league' ? leagueStake(spec) : null,
@@ -652,12 +657,14 @@ export function begin(spec: Spec) {
     dares: spec.online || spec.moment || spec.shootout || save.stats.games < 1 ? undefined : new Dares(spec.foe || spec.night || spec.ring ? 2 : 4, spec.foe || spec.night ? 14 : spec.ring ? 34 : 22),
     mouth: spec.online || spec.moment || !talks(spec.teams[1].id) || !st.chirp ? undefined : { m: new Mouth(spec.teams[1].id, save.stats.games, Math.random, spec.foe || spec.night ? 3 : 6), who: mouthOf(spec.teams[1]) },
     you: spec.shootout ? undefined : { i: spec.ring ? spec.ring.slot : myMan(), g: careerOf(save.crew.roster[myMan()]).g },
+    mask: staked(spec) ? maskStake(spec.teams[1], spec.diff) : undefined,
     job: spec.ring ? chore(spec.ring) : spec.kind === 'circuit' ? blockJob(spec.stage ?? 0) : undefined,
     want: spec.ring?.c.want,
     judge: jd ? (s, evs) => jd.see(s, evs) : undefined,
     trophy: spec.kind === 'cup' && save.cup && save.cup.round === 2 ? { name: CUP_LEVELS[save.cup.lvl].name, lvl: save.cup.lvl } : spec.po === 'final' && save.league ? { name: DIVS[save.league.div], lvl: save.league.div, belt: true } : undefined,
     card: spec.ring ? [`FOR ${/^the /i.test(spec.ring.crew.name) ? '' : 'THE '}${spec.ring.crew.name.toUpperCase()}`, wants(spec.ring).slice(0, 2).join('  ·  ')] : spec.po && save.league ? (spec.po === 'final' ? ['THE FINAL', `THE ${DIVS[save.league.div]} BELT IS ON THE LINE`] : ['SEMIFINAL', 'WIN OR GO HOME']) : cfg.one !== undefined && (save.ones || 0) < 3 ? ['JUST YOU', 'EVERYTHING YOU DO COUNTS TOWARD YOUR GRADE'] : undefined,
     goal: spec.moment ? needText(spec.moment) : undefined,
+    theirs: spec.online?.wear,
     ...mine(),
     fights: st.fights && !spec.night && !spec.foe?.house,
     onPause: () => pauseMenu(m, spec),
@@ -1009,6 +1016,7 @@ function postGame(r: MatchResult, spec: Spec) {
         'div',
         { class: 'rr' },
           upFirst ? levelPanel(spec.diff + 1) : null,
+          maskPanel(r, pay.mask, b),
           spec.kind === 'online' || r.forfeit ? null : saysCard(b, partingFrom(b, mine), won ? '' : 'up'),
           soonPanel(),
           pay.league ? leaguePanel(pay.league) : null,

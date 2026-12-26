@@ -2,17 +2,20 @@
 // the lens behind the cage, and the same floor's still there behind the points, so going again is one tap and no waiting.
 import { between, gamePlayed } from '../ads';
 import { Barrage, type BarrageDare, DARE_PAY, MEDALS, STEPS, medalsFor, todaysBarrage } from '../barrage';
+import { type Gear, gearOf } from '../data/gear';
+import { MASKS, WALL } from '../data/masks';
 import { TEAMS, shortName } from '../data/teams';
 import { ARENAS, at } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { Match, MatchResult } from '../game/match';
 import { LV_MAX, needFor, progress } from '../level';
 import { DAWN, HOURS } from '../run';
-import { barrageLink, barrageToday, newChallengeId, save, settleBarrage, today } from '../store';
+import { barrageLink, barrageToday, newChallengeId, persist, save, settleBarrage, today, wallMasks, wearGear } from '../store';
 import { adOffer } from './adoffer';
 import { boardsBtn, postBoards } from './boards';
 import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } from './dom';
 import { barrageStage, standOn } from './game';
+import { gearPic } from './gearpic';
 import { levelScreen } from './levels';
 import { mainMenu } from './menus';
 import { nightLine } from './night';
@@ -51,6 +54,8 @@ export function barrageScreen() {
   const have = q?.med || 0;
   const day = barrageToday();
   const g = save.crew.roster[GOALIE];
+  // (there didn't use to be any with them)
+  if (wallMasks().length) persist();
   standOn(save.crew, GOALIE, 'home', floorOf(todaysBarrage(today())), -0.2);
   const next = MEDALS[have];
   const lo = have ? MEDALS[have - 1].at : 0;
@@ -71,7 +76,7 @@ export function barrageScreen() {
             h(
               'div',
               { class: (i < have ? 'on' : '') + (i === have ? ' next' : '') },
-              medal(i, i < have, '', 'bottle'),
+              h('div', { class: 'bgwin' }, medal(i, i < have, '', 'bottle'), h('span', { class: 'bgmk' }, gearPic(gearOf('mask', String(WALL[i]))!))),
               h('b', null, m.name),
               h('small', null, num(m.at)),
               i === have ? h('u', null, h('s', { style: `width:${Math.max(3, Math.min(100, ((best - lo) / (m.at - lo)) * 100))}%` })) : null,
@@ -105,6 +110,17 @@ export function barrageScreen() {
       ),
     ),
   );
+}
+
+/** The mask that goes with it: on he puts it, if you say so. */
+function won1(g: Gear, T: number, m: Match) {
+  const on = btn('PUT IT ON', () => {
+    wearGear(g);
+    m.tryOn('mask', g.id);
+    audio.play('confirm');
+    on.replaceWith(h('div', { class: 'mkon' }, '✓ HE’S GOT IT ON'));
+  }, 'sm pri');
+  return h('div', { class: 'bgnew', style: `animation-delay:${T + 0.7}s` }, h('div', { class: 'bgmk' }, gearPic(g)), h('div', null, h('small', null, 'NEW MASK'), h('b', null, g.name), h('span', null, MASKS[+g.id].d), on));
 }
 
 /** Somebody's sent you theirs. */
@@ -247,6 +263,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: BarrageDare | undefine
         tier ? h('span', { class: 'y' }, `PASS TIER ${tier.tier}: ${rewardName(tier.r)}`) : null,
       ),
     ),
+    res.masks.length ? won1(res.masks[res.masks.length - 1], T, m) : null,
     h(
       'div',
       { class: 'cvfoot' },

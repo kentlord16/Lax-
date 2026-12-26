@@ -17,6 +17,7 @@ import { adOffer } from './adoffer';
 import { gains, xpPanel } from './bag';
 import { reelCard } from './clips';
 import { brag, btn, cut, h, ico, mount, root, scr, sting, toast, topBar } from './dom';
+import { maskPanel } from './mask';
 import { DIFFS, type Spec, countUp, play, ringStage, standOn } from './game';
 import { gearPic, soon } from './gearpic';
 import { gradePanel, stampOf } from './gradeui';
@@ -390,6 +391,7 @@ export function ringResult(r: MatchResult, spec: Spec) {
         h('div', { class: 'saysc rgsays ' + g.mood, style: `--c1:${crew.c1};--c2:${crew.c2};--ink:${[crew.c1, crew.c2].find((x) => lum(x) < 0.55) || '#333'}` }, mug(crew, 'saypic'), h('div', { class: 'bub' }, h('b', null, nick(crew).toUpperCase()), h('span', null, moodLine(c, g.mood)))),
         h('div', { class: 'panel rgtp', style: `--c1:${crew.c1}` }, h('h3', null, 'TRUST', h('em', { class: gain < 0 ? 'dn' : gain ? '' : 'nil' }, gain > 0 ? `+${gain}${g.dbl ? ' · DOUBLE' : ''}` : gain < 0 ? `${gain}` : 'NO CHANGE')), trust.el),
         g.new.length ? h('div', { class: 'panel rgnew' }, h('h3', null, 'WORD’S GOT ROUND'), g.new.map((id) => h('div', null, mug(crewOf(id), 'rgmug'), h('span', null, h('b', null, crewOf(id).name.toUpperCase()), h('small', null, 'have your number now'))))) : null,
+        maskPanel(r, pay.mask, b),
         r.grade ? gradePanel(r.grade, pay.me?.grade) : null,
         nightPanel(pay.me, () => cardScreen(back)),
         reelCard(back),

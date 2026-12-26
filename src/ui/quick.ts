@@ -10,6 +10,7 @@ import { SKIES, type Sky, canBe, skyAt, skyName, under } from '../weather';
 import { btn, cut, cycler, h, ico, scr, mount, toast, topBar } from './dom';
 import { LEVEL_SAYS, levelFor } from '../flow';
 import { DIFFS, duoStage, play, topMan } from './game';
+import { maskTag } from './mask';
 import { allTeams, arenaUnlocked, mainMenu } from './menus';
 import { tonight, turnsIn } from './sky';
 
@@ -80,7 +81,7 @@ export function playSetup(there?: Arena) {
       plates[k].replaceChildren(
         h('small', { class: 'qhood' }, k ? `THEM · ${t.hood}` : t.id === save.crew.id ? 'YOU' : `YOU · ${t.hood}`),
         h('h2', { class: t.name.length > 14 ? 'long' : '' }, t.name),
-        h('div', { class: 'qovr' }, h('b', null, teamOverall(t)), h('small', null, 'OVR')),
+        h('div', { class: 'qovr' }, h('b', null, teamOverall(t)), h('small', null, 'OVR'), k ? prize : null),
         h(
           'div',
           { class: 'qtale' },
@@ -93,6 +94,13 @@ export function playSetup(there?: Arena) {
       );
     }
     pays();
+    stake();
+  };
+  /** What their goalie's got on, if you can do enough to him. */
+  const prize = h('div', { class: 'qmask' });
+  const stake = () => {
+    const q = L.so ? null : maskTag(teams[b], L.diff, true);
+    prize.replaceChildren(...(q ? [q] : []));
   };
 
   // ---- the settings
@@ -145,6 +153,7 @@ export function playSetup(there?: Arena) {
     L.diff = i;
     say(LEVEL_SAYS[i] + (levelFor(save.form, i) > i + 0.2 ? ' You keep winning, so they turn up sharper now.' : ''));
     pays();
+    stake();
   });
   const rc = cycler('RULES', RULES.map((r) => r[0]), L.so ? 3 : L.three ? 2 : L.street ? 1 : 0, (i) => {
     const v = RULES[i][1];
@@ -152,6 +161,7 @@ export function playSetup(there?: Arena) {
     L.three = v === 'three';
     L.so = v === 'so';
     say(RULES[i][2]);
+    stake();
     mc.el.classList.toggle('off', L.so);
   });
   const mc = cycler('QUARTERS', MINS.map((x) => x[0]), Math.max(0, MINS.findIndex((x) => x[1] === L.qlen)), (i) => {

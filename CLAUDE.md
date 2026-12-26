@@ -169,6 +169,10 @@ thing worth doing is playing ten games on a real device and adjusting.
   half a level for it, and at 1 the results screen says STEP UP. `save.beat`: the hardest level beaten (each pays once).
 - **After a goal**: `mobScorer` (sim) runs the crew in on the net side; `Fx.flare` smoke goes up on the wall behind him as the goal
   camera will frame it; `Match.potg*` scores each goal and replays the best after the horn. **Final horn**: `finalTick` in `PH.FINAL`.
+- **MASK OFF** (`src/game/maskoff.ts`): four past the other goalie without an answer and his mask comes off, and it's yours if they were
+  playing hard enough (`STAKE` in `data/masks.ts`, `maskStake` in store.ts). All of it runs in `Match` off the goal events, not in the
+  sim: `MaskOff` counts, `launch` and `looseAt` say where the mask is at any moment, so the replay and the clip can ask too. It ends up
+  sitting on his net. Quick games, the Circuit, the league and the cup.
 - **Haptics**: everything goes through `thump()` in `src/game/haptics.ts` (Capacitor plugin if present, else `vibrate`).
 
 ## Things to play, and what brings people back
@@ -289,7 +293,8 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - Some get the shadow map's own comparing wrong (every pretend iPhone: all of the floor comes out in shadow). `tryShadows` tries it on a
   tiny one before the shaders are made: `shWay` 0 the chip compares, 1 we read the depths and do it (`SMREAD`), -1 no map at all, and
   `Scene3.smear` paints the men a soft one each. `#game3d`'s `data-how` and `data-sh` say what a phone ended up with.
-- All eight texture units are spoken for: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow.
+- Texture units: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow, 8 the goalies' masks. A
+  phone has to have sixteen, and WebGL1 ones only eight.
 - Glossy floors: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k); strength per surface in `GLOSS`.
 - Sets (`setdress.ts`) go up once their pack arrives, over plain scenery the scene starts with. Corners behind the far net get
   the best of it: that's where the camera looks.
@@ -302,6 +307,9 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   of a float texture, `dress()` fills in colours and kit, `wear()` lists his meshes at the right detail level. Without the
   pack or WebGL2 the same joints go to `tubeMan()`. Everything else (props, cup, ball, rings) goes through `Geo`.
 - Jersey and helmet designs are painted by the shader (`CUTS` and `jersey()` in crew3.ts; `cut` / `lid` in `TeamDef`).
+- Goalie masks (`data/masks.ts`, 21 of them): the shell is painted on a canvas (`game/maskart.ts`: front, sides and top in one picture,
+  cracks and tape over it) and the ears, horns, fins and crowns are meshes (`tools/blender/masks.py`). `Scene3.paintMasks` puts the two
+  goalies' in one texture; the crew shader's `mask()` does what lights up or moves. `TeamDef.mask`.
 - Every crew has a hat you can earn (`tools/blender/hats.py`, `TOPS` 8 to 17 in `data/looks.ts`). They paint themselves in the owner's
   colours (`own`) and keep his hair down or hide it (`shut`). Only ever add to the ends of the lists in looks.ts: saves store numbers.
 - Bare heads (`tools/blender/heads.py`, `data/looks.ts`): haircuts, beards, caps and shades are meshes; stubble, fades, brows, face paint
@@ -320,7 +328,8 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 
 **Default is the 3D view**: behind the play looking up the floor, your goal to attack at the top of the screen. It closes in round the
 ball as far as everybody who matters still fits (`Scene3.keep` from `Match.inShot`, `snug`): nobody level with the ball or ahead of
-it may leave the picture, and it eases rather than jumps except at whistles (`recut`). `Renderer.use3d()`
+it may leave the picture, and it eases rather than jumps except at whistles (`recut`). It
+leans away from whatever's behind the buttons, too: `Controls.men` thins out a button with somebody worth passing to under it. `Renderer.use3d()`
 turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old 2D sideline view below is used.
 - GL axes are (sim x, height, sim y). Everything but the men, the crowd and the city is CPU-built triangles: `Geo.tube / ball / box / quad`.
   Static arena batches are built once in `Scene3.build()`.

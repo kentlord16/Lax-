@@ -2,12 +2,13 @@
 // man. Also the chips that say how far off the next one is.
 import { BAG_NAMES, BAG_WINS, Bag, TAPS } from '../bag';
 import { KIND_NAME, blastById } from '../data/gear';
+import { MASKS } from '../data/masks';
 import { shortName } from '../data/teams';
 import { audio } from '../game/audio';
 import { bagModel } from '../game/bagshow';
 import { portrait } from '../game/render';
 import { LV_MAX, needFor, progress } from '../level';
-import { Payout, bagAdReady, bagFromAd, bagsWaiting, kit, levelUps, openBag, save, wearGear, winsToBag } from '../store';
+import { Payout, bagAdReady, bagFromAd, bagsWaiting, kit, levelUps, myMan, openBag, save, wearGear, winsToBag } from '../store';
 import { adOffer } from './adoffer';
 import { btn, h, modal, mount, scr } from './dom';
 import { soloStage } from './game';
@@ -124,11 +125,16 @@ export function bagScreen(back: () => void) {
       if (gone || !el.isConnected) return;
       const it = b.item;
       m.bag?.leave();
-      if (it.k === 'xp') m.swapHero(it.slot);
+      // (whoever it's for)
+      const who = it.k === 'xp' ? it.slot : it.k === 'gear' && it.g.k === 'mask' ? 5 : myMan();
+      if (m.o.hero!.id !== who) m.swapHero(who);
+      // (anything that goes on a head is worth a look close up)
+      const near = it.k === 'gear' && ['top', 'face', 'lid', 'mask'].includes(it.g.k);
+      m.mirror(near, true);
       m.lookAt(true);
       if (it.k === 'gear') {
         m.tryOn(it.g.k, it.g.id);
-        if (it.g.k !== 'trail') m.show();
+        if (it.g.k !== 'trail' && !near) m.show();
       } else if (it.k === 'cash') m.tryOn('blast', 'cash');
       else m.show();
       el.classList.add('done');
@@ -137,6 +143,7 @@ export function bagScreen(back: () => void) {
       const next = () => {
         const nb = openBag();
         if (!nb) return leave(back);
+        m.mirror(false, true);
         m.wears(kit());
         m.nextBag(nb.from);
         run(nb);
@@ -146,6 +153,7 @@ export function bagScreen(back: () => void) {
         const wear = btn('PUT IT ON', () => {
           wearGear(it.g);
           audio.play('cheer', { vol: 0.5 });
+          m.mirror(false);
           m.show();
           foot.replaceChildren(h('div', { class: 'bon' }, '✓ IT’S ON'), on(true));
         }, 'pri');
@@ -169,7 +177,7 @@ function itemCard(b: Bag): HTMLElement[] {
     const g = it.g;
     return [
       h('div', { class: 'bkind', style: `--rc:${RAR_CSS[g.r]}` }, h('b', null, RARITY[g.r]), KIND_NAME[g.k]),
-      h('div', { class: 'bwhat' }, h('div', { class: 'bpic' }, gearPic(g)), h('div', null, h('h2', null, g.name), g.k === 'blast' ? h('span', null, blastById(g.id).d) : h('span', null, 'New in your locker.'))),
+      h('div', { class: 'bwhat' }, h('div', { class: 'bpic' }, gearPic(g)), h('div', null, h('h2', null, g.name), h('span', null, g.k === 'blast' ? blastById(g.id).d : g.k === 'mask' ? MASKS[+g.id].d : 'New in your locker.'))),
     ];
   }
   if (it.k === 'cash') {

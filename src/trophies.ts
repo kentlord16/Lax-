@@ -68,6 +68,8 @@ export const TROPHIES: Trophy[] = [
   { id: 'robber', name: 'HIGHWAY ROBBERY', text: 'Read three shooters on your own goalie in one game', cash: 120, test: (c) => (c.f.read || 0) >= 3 },
   { id: 'snap', name: 'RIGHT ON TIME', text: 'Score three with a SNAP in one game', cash: 150, test: (c) => (c.f.snapg || 0) >= 3 },
   { id: 'lift', name: 'STICK-UP', text: 'Lift three sticks in one game, just as they shoot', cash: 120, test: (c) => (c.f.lift || 0) >= 3 },
+  { id: 'maskoff', name: 'MASK OFF', text: 'Put four straight past a goalie before they answer', cash: 120, test: () => false },
+  { id: 'heads', name: 'HEAD HUNTER', text: 'Take the mask off all ten crews’ goalies and keep it', cash: 400, test: () => false },
   { id: 'gold', name: 'GOLD RUSH', text: 'Score three gold balls in one 3 ON 3 game', cash: 120, test: (c) => c.three && c.f.goldg >= 3 },
   { id: 'block', name: 'SELL OUT', text: 'Block two shots laid out in one game', cash: 80, test: (c) => c.f.lay >= 2 },
   { id: 'grit', name: 'GRITTY', text: 'Go off on GRIT three times in one game', cash: 80, test: (c) => c.f.grit >= 3 },

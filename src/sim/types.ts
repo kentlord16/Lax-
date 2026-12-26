@@ -110,6 +110,8 @@ export interface TeamDef {
   /** Jersey and helmet designs (CUTS and LIDS in game/crew3.ts). */
   cut?: number;
   lid?: number;
+  /** What's painted on the goalie's mask (data/masks.ts); 0 or nothing is the crew's helmet paint. */
+  mask?: number;
   /** Who wears the armband (a player's id). In your own crew, that's you. */
   cap?: string;
 }

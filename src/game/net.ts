@@ -1,7 +1,10 @@
 // Client side of the online lobby (see server/server.mjs).
+import { LID_NAMES, blastById, headById, trailById } from '../data/gear';
 import { fixLook } from '../data/looks';
+import { MASKS } from '../data/masks';
 import { native } from '../shell';
 import { TRAITS, isTrait } from '../sim/traits';
+import { CUT_NAMES } from './crew3';
 import type { TeamDef } from '../sim/types';
 import type { NetLink } from './match';
 
@@ -169,6 +172,14 @@ export class Net {
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
+/** What somebody's crew has on besides their kit: sticks, how their shots burn, what goes up when they score. */
+export interface Wear {
+  head?: string;
+  trail?: string;
+  blast?: string;
+}
+export const sanitizeWear = (w: any): Wear => ({ head: headById(w?.head).id, trail: trailById(w?.trail).id, blast: blastById(w?.blast).id });
+
 /** Never trust a roster that came over the wire. */
 export function sanitizeTeam(t: any): TeamDef | null {
   try {
@@ -189,6 +200,10 @@ export function sanitizeTeam(t: any): TeamDef | null {
       c2: col(t.c2, '#f2ead8'),
       c3: col(t.c3, '#1b1b1b'),
       cap: 'opp-' + t.roster.findIndex((p: any) => p && p.id === t.cap),
+      // (they've earned those: let them show them off)
+      cut: Math.round(num(t.cut, 0, CUT_NAMES.length - 1, 0)),
+      lid: Math.round(num(t.lid, 0, LID_NAMES.length - 1, 0)),
+      mask: Math.round(num(t.mask, 0, MASKS.length - 1, 0)),
       roster: t.roster.map((p: any, i: number) => ({
         id: 'opp-' + i,
         name: str(p?.name, 28, 'Player ' + (i + 1)),

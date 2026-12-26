@@ -49,11 +49,14 @@ your bit at the other end, and watch your grade move with everything you do.
 - **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
   dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
 - **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass**, **The Drop** every four hours,
-  forty-eight **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
+  fifty-two **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
 - **Your goals as videos**: pick one, pick how it's cut, send it
 
 **On the floor**
 
+- **MASK OFF**: every goalie has a mask of his own, painted and built up: a rat with ears, a bull with horns, a crown. Put four
+  straight past him and the last one takes it off his head, across the floor and into your locker. Answer, and he's got time to
+  tape it up. Ten to take off people, four more for what you do in Barrage, and a few in the bags
 - **Weather**: rain, thunderstorms, snow, fog and high wind on every floor without a roof, on a forecast that turns every three
   hours. The rougher it is, the more a win pays
 - **Crews with a mouth on them**: every captain has something to say before, during and after, and he remembers how it went last time

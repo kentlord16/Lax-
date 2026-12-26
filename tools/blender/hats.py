@@ -23,18 +23,20 @@ def lathe(prof, n, tilt=.05, lift=None, zs=.85, cap=False, r=None):
     return sheet(np.stack(R), cap=cap)
 
 
-def loft(path, wid, thk, n, side=(1, 0, 0), ends=True):
-    """A bar bent along `path`: half `wid` across (along `side`, more or less) and half `thk` through."""
+def loft(path, wid, thk, n, side=(1, 0, 0), ends=True, sq=None, side_at=None):
+    """A bar bent along `path`: half `wid` across (along `side`, more or less) and half `thk` through. sq: how square it is
+    (0 round); side_at(j): a side of its own for each point of it."""
     P = np.array(path, float)
     k = len(P)
     t = np.gradient(P, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True)
-    s = np.array(side, float) - t * (t @ np.array(side, float))[:, None]; s /= np.linalg.norm(s, axis=1, keepdims=True)
+    S = np.tile(np.array(side, float), (k, 1)) if side_at is None else np.array([side_at(j) for j in range(k)])
+    s = S - t * (t * S).sum(1)[:, None]; s /= np.linalg.norm(s, axis=1, keepdims=True)
     u = np.cross(t, s)
     a = 2 * np.pi * (np.arange(n) + .5) / n
     w, h = np.broadcast_to(wid, k), np.broadcast_to(thk, k)
     # (squarish when there's room for it)
     c, sn = np.cos(a), np.sin(a)
-    f = 1 / np.maximum(np.abs(c), np.abs(sn)) ** (.45 if n >= 6 else 0)
+    f = 1 / np.maximum(np.abs(c), np.abs(sn)) ** ((.45 if n >= 6 else 0) if sq is None else sq)
     R = np.stack([P[j] + np.outer(c * f * w[j], s[j]) + np.outer(sn * f * h[j], u[j]) for j in range(k)])
     V = R.reshape(-1, 3); F = []
     for j in range(k - 1):

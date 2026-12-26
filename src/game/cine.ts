@@ -1,13 +1,15 @@
 // Where the camera goes when a play's being shown again: replays in the game, and the clips you send to your friends.
 import { GOAL_X, HL, HW, PS } from '../sim/types';
 import type { V3 } from './gl3';
+import { front } from './maskoff';
 
 /**
  * wing: up on the side of the floor. chase: over the shooter's shoulder, the net dead ahead. net: from behind the cage,
  * looking out at him. line: down on the goal line, beside the post. lens: on the floor by the far post, him flying at your
- * face. ball: riding the ball in. fence: a mate with a camcorder up against the glass.
+ * face. ball: riding the ball in. fence: a mate with a camcorder up against the glass. mask: down on the floor in front of a
+ * goalie who's just lost his (the "ball" is the mask).
  */
-export type Cam = 'wing' | 'chase' | 'net' | 'line' | 'lens' | 'ball' | 'fence';
+export type Cam = 'wing' | 'chase' | 'net' | 'line' | 'lens' | 'ball' | 'fence' | 'mask';
 
 /** What the lens sees: from where, at what, how wide top to bottom (radians), what's sharp and how soft the rest is. */
 export interface View {
@@ -22,6 +24,10 @@ interface Pt {
   y: number;
   /** He's on the floor. */
   low?: boolean;
+  /** Which way he's looking, for a shot of his face. */
+  face?: number;
+  /** It isn't the ball any more: it's the goalie's mask, on its way up. */
+  up?: boolean;
 }
 
 /** Smooth-damp toward a target (critically damped), carrying velocity in v between frames. */
@@ -72,6 +78,8 @@ function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tal
     const side = (tall ? 2.2 : 5) * sd;
     const back = tall ? 15.5 : 17;
     const e: V3 = [cl(m.x + ux * back - uy * side, -HL + 2, HL - 2), 10.4, cl(m.y + uy * back + ux * side, -HW + 2, HW - 2)];
+    // (that was his mask: in on the two of them)
+    if (b.up) return { e, c: [gx - d * 2.5, mix(4.4, b.z, 0.46), mix(0, b.y, 0.55)], f: (tall ? 38 : 25) * deg, at: [gx - d * 2, 6, b.y * 0.5], k: 6 };
     return { e, c: [mix(m.x, gx, 0.52), 2.2, mix(m.y, b.y * 0.2, 0.52)], f: (tall ? 58 : 40) * deg, at: [m.x, 4, m.y], k: 7 };
   }
   if (cam === 'net') {
@@ -112,6 +120,22 @@ function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tal
     const j = 0.3 + D * 0.006;
     const c: V3 = [m.x + (Math.sin(t * 2.3) + Math.sin(t * 5.1 + 1) * 0.5) * j, 4 + (Math.sin(t * 2.9 + 2) + Math.sin(t * 6.7) * 0.4) * j, m.y + Math.sin(t * 1.9 + 4) * j];
     return { e, c, f: cl(2 * Math.atan((tall ? 8.4 : 6.4) / D), 13 * deg, 60 * deg), at: [m.x, 4, m.y], k: 16 };
+  }
+  if (cam === 'mask') {
+    // down in front of him, a step round from where it's going to land: his face, and it going up and coming down past the
+    // lens. (upright there's only room for the two of them one behind the other)
+    const a = front(m.face ?? 0, d) + sd * (tall ? 0.32 : -0.23);
+    const back = tall ? 17 : 15;
+    const e: V3 = [m.x + Math.cos(a) * back, 2.4, m.y + Math.sin(a) * back];
+    const at = (x: number, y: number, z: number): [number, number] => [Math.atan2(y - e[2], x - e[0]), Math.atan2(z - e[1], Math.hypot(x - e[0], y - e[2]))];
+    const him = at(m.x, m.y, 6.3);
+    const it = at(b.x, b.y, b.z);
+    // (how far down it's come)
+    const k = cl((8 - b.z) / 6, 0, 1);
+    const w = him[0] + Math.atan2(Math.sin(it[0] - him[0]), Math.cos(it[0] - him[0])) * (tall ? 0.5 : 0.36);
+    const u = mix(him[1], it[1], mix(0.4, 0.46, k));
+    const c: V3 = [e[0] + Math.cos(w) * Math.cos(u) * 12, e[1] + Math.sin(u) * 12, e[2] + Math.sin(w) * Math.cos(u) * 12];
+    return { e, c, f: (tall ? 60 : 44) * deg, at: k > 0.3 ? [b.x, b.z, b.y] : [m.x, 6, m.y], k: 7 };
   }
   const x = b.x * d;
   const e: V3 = [d * Math.min(HL - 22, x - 24), 12.5, -sd * Math.min(HW - 6, 27)];
@@ -179,7 +203,7 @@ export function bestCam(cams: [Cam, number][], f: Look[], rel: number, at: numbe
 }
 
 /** How quickly each catches up with what it's following. */
-const LAG: Record<Cam, number> = { wing: 0.5, chase: 0.3, net: 0.28, line: 0.3, lens: 0.2, ball: 0.12, fence: 0.24 };
+const LAG: Record<Cam, number> = { wing: 0.5, chase: 0.3, net: 0.28, line: 0.3, lens: 0.2, ball: 0.12, fence: 0.24, mask: 0.16 };
 
 /** A camera operator: give them the play each frame and they give you the shot. */
 export class Cine {
@@ -196,7 +220,7 @@ export class Cine {
   /** `m` can carry how fast he's going (as the picture shows it): the camera leads him, so he doesn't outrun it. */
   go(cam: Cam, b: Pt & { z: number }, m: Pt & { vx?: number; vy?: number }, d: number, sd: number, tall: boolean, t: number, dt: number, st = 0): View {
     const L = LAG[cam] * 0.85;
-    const w = want(cam, b, { x: m.x + (m.vx || 0) * L, y: m.y + (m.vy || 0) * L, low: m.low }, d, sd, tall, t, st);
+    const w = want(cam, b, { x: m.x + (m.vx || 0) * L, y: m.y + (m.vy || 0) * L, low: m.low, face: m.face }, d, sd, tall, t, st);
     const o = this.v;
     if (!o) {
       this.eV = [0, 0, 0];

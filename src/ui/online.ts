@@ -2,7 +2,7 @@
 import { TEAMS, capOf, teamOverall } from '../data/teams';
 import { ARENAS, arenaById } from '../game/arenas';
 import { audio } from '../game/audio';
-import { MatchInfo, Peer, defaultServer, net, sanitizeTeam } from '../game/net';
+import { MatchInfo, Peer, type Wear, defaultServer, net, sanitizeTeam, sanitizeWear } from '../game/net';
 import { cleanCode, p2p } from '../game/p2p';
 import { BETS } from '../league';
 import type { TeamDef } from '../sim/types';
@@ -127,6 +127,7 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
   const leave = () => (viaP2p ? p2p.cancel() : net.leaveGame());
   const mine: TeamDef = allTeams()[myTeam] || save.crew;
   let theirs: TeamDef | null = null;
+  let wear: Wear = {};
   let started = false;
   const st0 = Math.max(0, Math.floor(info.stake || 0));
   mount(
@@ -146,11 +147,12 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
     started = true;
     const stake = Math.max(0, Math.floor(info.stake || 0));
     const r = info.rules;
-    play({ kind: 'online', teams: [mine, theirs], arena: seeded(arenaById(info.arena), info.seed, 0), diff: 2, qLen: 90, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p } });
+    play({ kind: 'online', teams: [mine, theirs], arena: seeded(arenaById(info.arena), info.seed, 0), diff: 2, qLen: 90, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p, wear } });
   };
   link.onMsg = (m) => {
     if (m?.t === 'team') {
       theirs = sanitizeTeam(m.team);
+      wear = sanitizeWear(m.wear);
       if (!theirs) {
         toast('BAD ROSTER FROM OPPONENT');
         leave();
@@ -169,7 +171,7 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
     toast('OPPONENT LEFT');
     onlineScreen();
   };
-  link.send({ t: 'team', team: mine });
+  link.send({ t: 'team', team: mine, wear: { head: save.head, trail: save.trail, blast: save.blast } });
   setTimeout(() => {
     if (!started) {
       toast('NO ANSWER FROM OPPONENT');

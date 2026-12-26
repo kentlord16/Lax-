@@ -98,6 +98,10 @@ export function gearPic(g: Gear, who?: number): HTMLElement {
     soon(() => cv.isConnected && portrait(cv, { ...save.crew, roster }, at, false, false, 0.5, 'mug'));
     return cv;
   }
+  if (g.k === 'mask') {
+    soon(() => cv.isConnected && portrait(cv, { ...save.crew, mask: +g.id }, 5, false, false, 0.55, 'mask'));
+    return cv;
+  }
   // (nobody shows off a lid with a cap on)
   const team = { ...save.crew, roster: g.k === 'lid' ? save.crew.roster.map((p) => ({ ...p, look: { ...p.look, top: TOP.LID } })) : save.crew.roster, [g.k]: +g.id };
   // the shirt from behind, name and number up; the lid from the front corner

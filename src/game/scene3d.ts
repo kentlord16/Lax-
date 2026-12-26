@@ -23,6 +23,9 @@ import { BELT_GRIP, BELT_K, BELT_MAT, CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K,
 import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T, Stance, cradle, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, robbed, shield, soft, swat, uplift, windUp } from './stance';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
+import { MASKS, type Mask } from '../data/masks';
+import { maskArt, wreck } from './maskart';
+import { looseAt, PARKED, type Flight } from './maskoff';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 import { Crowd, Fan, getCrowd, Mood, peekCrowd, seen, signSheet } from './crowd3';
 import { dress, getSet, peekSet, Perch, PERCHES, Stage, strike } from './setdress';
@@ -44,7 +47,7 @@ const FONT = '"Anton", "Lax Marks", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
 /** What a menu picture is of: all of him, head and shoulders, the shirt, the helmet, or his face. */
-export type Shot = 'body' | 'bust' | 'fight' | 'shirt' | 'lid' | 'mug' | 'glare';
+export type Shot = 'body' | 'bust' | 'fight' | 'shirt' | 'lid' | 'mask' | 'mug' | 'glare';
 /** A man caught in the middle of something, for a picture: what he's doing, and where it's taken from. */
 export interface Act {
   p?: Partial<RP>;
@@ -283,6 +286,7 @@ export class Scene3 {
   private gDyn = new Geo(64000, 400000);
   private gGhost = new Geo(16000, 48000);
   private ghA: number[] = [];
+  private eyeWas: V3 = [0, 0, 0];
   private prj = [0, 0, 0];
   private gRing = new Geo(9000, 27000);
   private gNet = new Geo(800, 2400);
@@ -451,6 +455,8 @@ export class Scene3 {
   private liftAt = -1;
   /** The stick heads your side carries. */
   head: Head = HEADS[0];
+  /** (and what the other lot carry) */
+  head2: Head = HEADS[0];
   private downDir: number[] = [];
   /** Seconds since a hit took him off his feet (-1: it didn't), and how many times he's going over. */
   private flyT: number[] = [];
@@ -472,7 +478,7 @@ export class Scene3 {
     public teams: [TeamDef, TeamDef],
     public kits: [Kit, Kit],
     public fx: Fx,
-    bare = false,
+    private bare = false,
   ) {
     for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, chin: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0, sw: 0, kick: 0, sit: 0 });
     this.li = lightFor(arena);
@@ -484,6 +490,7 @@ export class Scene3 {
       gl.setLightMap(lightMap(arena));
     }
     this.atlas = gl.texture(this.numbers());
+    this.paintMasks();
     if (peekCrew()) gl.setCrew(peekCrew());
     else getCrew().then((c) => gl.setCrew(c));
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
@@ -498,6 +505,39 @@ export class Scene3 {
     this.teams = teams;
     this.kits = kits;
     this.gl.retex(this.atlas, this.numbers());
+    this.paintMasks();
+  }
+
+  /** What each side's goalie has on his mask, one beside the other. */
+  private maskTex: WebGLTexture | null = null;
+  private maskWas = '';
+  private maskHurt: [number, number][] = [[0, 0], [0, 0]];
+  /** Whose mask has come off, and how it left (MASK OFF). */
+  maskFly: { t: number; f: Flight } | null = null;
+  crack(t: number, n: number, tape: number) {
+    this.maskHurt[t] = [n, tape];
+    this.paintMasks();
+  }
+  private maskOf = (t: number): Mask | undefined => (this.teams[t].mask ? MASKS[this.teams[t].mask!] : undefined);
+  paintMasks() {
+    const { gl } = this;
+    const ms = [this.teams[0].mask || 0, this.teams[1].mask || 0];
+    const N = this.bare || gl.q < 1 ? 512 : 1024;
+    const key = ms.join() + N + this.maskHurt.join();
+    if (!gl.g2 || !(ms[0] || ms[1]) || key === this.maskWas) return;
+    this.maskWas = key;
+    const c = document.createElement('canvas');
+    c.width = N * 2;
+    c.height = N;
+    const g = c.getContext('2d')!;
+    ms.forEach((m, i) => {
+      if (!m || !MASKS[m]) return;
+      g.setTransform(1, 0, 0, 1, i * N, 0);
+      g.drawImage(maskArt(m, N), 0, 0);
+      if (this.maskHurt[i][0]) wreck(g, N, ...this.maskHurt[i]);
+    });
+    if (this.maskTex) gl.retex(this.maskTex, c);
+    else this.maskTex = gl.texture(c);
   }
 
   dispose() {
@@ -510,6 +550,7 @@ export class Scene3 {
     for (const b of [...this.statics, ...this.plain, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB]) if (b) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
+    if (this.maskTex) gl.freeTex(this.maskTex);
   }
 
   // ------------------------------------------------------------ textures
@@ -2075,8 +2116,10 @@ export class Scene3 {
     const lost = scored && v.P[s.lastScorer]?.team !== p.team;
     // (flat on his face with the ball in the net is as good as it gets)
     const glad = celeb || (scored && !lost && p.st === PS.DOWN);
+    const agog = p.gk && p.mk !== undefined && p.mk >= 0 && p.mk < 2.4;
     const loud =
-      glad ? 0.78 + 0.3 * Math.sin(v.t * 8 + p.id * 2)
+      agog ? 0.95
+      : glad ? 0.78 + 0.3 * Math.sin(v.t * 8 + p.id * 2)
       : p.st === PS.LEAP || p.st === PS.HIT ? 1
       : p.st === PS.DOWN ? 0.7
       : p.st === PS.CHECK || p.st === PS.STAGGER ? 0.6
@@ -2098,7 +2141,7 @@ export class Scene3 {
     const e = Math.min(1, dt * 16);
     m.gx += (Math.max(-0.36, Math.min(0.36, Math.sin(at) * 0.9)) - m.gx) * e;
     m.gy += (has ? 0 : Math.max(-0.2, Math.min(0.2, ((v.ball.z - 7) / Math.max(4, Math.hypot(bx, by))) * 0.8)) - m.gy) * e;
-    const mad = glad || lost ? -0.6 : s.rage?.[p.team] || p.st === PS.HIT || p.st === PS.CHECK ? 1 : this.teams[p.team].roster[p.id % 6].trait === 'enforcer' ? 0.8 : 0.4;
+    const mad = agog ? -1 : glad || lost ? -0.6 : s.rage?.[p.team] || p.st === PS.HIT || p.st === PS.CHECK ? 1 : this.teams[p.team].roster[p.id % 6].trait === 'enforcer' ? 0.8 : 0.4;
     m.mad += (mad - m.mad) * Math.min(1, dt * 8);
     return m;
   }
@@ -2154,9 +2197,9 @@ export class Scene3 {
       const bx = v.ball.x - p.x;
       const by = v.ball.y - p.y;
       const look = Math.max(-0.9, Math.min(0.9, Math.atan2(-bx * Math.sin(p.face) + by * Math.cos(p.face), bx * Math.cos(p.face) + by * Math.sin(p.face)) * 0.6));
-      this.bones(cr3, p.id, p.gk, this.sit(0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look), this.yaw(p.face), S, [p.x, 0, p.y], this.heft(def, p.gk), headSize(def.look, p.gk));
-      this.dress(cr3, p.id, p.team, def, { tile: p.id, mug: this.mug(p, v, dt, look, false, false) });
-      this.wear(cr3, p.id, p.gk, this.project(p.x, p.y, 3, this.prj)[2] > this.H / 60 ? 1 : 0, def.look, true);
+      this.bones(cr3, p.id, p.gk, this.sit(0.6 + 0.2 * Math.sin(v.t * 0.7 + p.id), h, look), this.yaw(p.face), S, [p.x, 0, p.y], this.heft(def, p.gk), headSize(def.look, p.gk && p.mk === undefined));
+      this.dress(cr3, p.id, p.team, def, { tile: p.id, mug: this.mug(p, v, dt, look, false, false), bare: p.mk !== undefined });
+      this.wear(cr3, p.id, p.gk, this.project(p.x, p.y, 3, this.prj)[2] > this.H / 60 ? 1 : 0, def.look, true, false, true, false, p.gk ? this.maskOf(p.team) : undefined, p.mk !== undefined);
       return;
     }
 
@@ -2633,6 +2676,23 @@ export class Scene3 {
         nod = 1;
       }
     }
+    // that was his mask: rocked back by it, then a glove to where it used to be, and where's it gone?
+    const bareT = p.gk && p.mk !== undefined && p.mk >= 0 && p.mk < 3.6 && this.maskFly && !down && p.st !== PS.CELEB ? p.mk : -1;
+    let gone: V3 | null = null;
+    if (bareT >= 0) {
+      gone = looseAt(this.maskFly!.f, bareT).p;
+      const hit = Math.max(0, 1 - bareT / 0.55);
+      B = [0.34, 3.05, 0.95 * h];
+      d = [0.42, -0.85, 0.3 * h];
+      free = bareT < 0.16 ? [0.5, 5.0, -1.7 * h] : [0.3, 6.72, -0.5 * h];
+      lean = 0.06 - 0.42 * hit;
+      crouch = 0.06 + 0.1 * hit;
+      tw = 0.5 * hit * h;
+      nod = sway = kick = kn = saveSide = wideSave = 0;
+      chin = Math.max(0, Math.min(0.8, Math.atan2(gone[2] - 7, Math.hypot(gone[0] - p.x, gone[1] - p.y) + 0.8) / 0.98));
+      quick = bareT < 0.3;
+      moving = false;
+    }
     if ((has && this.mirror) || this.plain3) {
       // having his picture done: stick hanging, nothing in front of his face
       B = [0.3, 3.05, 0.95 * h];
@@ -2845,8 +2905,8 @@ export class Scene3 {
     const shR = add(C, add(sc(side, rw * 0.92), [0, -0.16, 0]));
     {
       // the head turns to keep an eye on the ball
-      const bx = v.ball.x - p.x;
-      const by = v.ball.y - p.y;
+      const bx = (gone ? gone[0] : v.ball.x) - p.x;
+      const by = (gone ? gone[1] : v.ball.y) - p.y;
       const lx = Math.cos(p.face) * bx + Math.sin(p.face) * by;
       const lz = -Math.sin(p.face) * bx + Math.cos(p.face) * by;
       let want = down || celeb ? 0 : Math.max(-0.85, Math.min(0.85, Math.atan2(lz, lx)));
@@ -3023,12 +3083,13 @@ export class Scene3 {
       const rage = !!s.rage?.[p.team];
       const heat: RGBA = rage ? [2.6, 0.32, 0.22, 0.75 + 0.25 * Math.sin(v.t * 14 + p.id)] : grit ? [2.2, 0.8, 0.16, 0.7 + 0.2 * Math.sin(v.t * 10 + p.id)] : hot ? [1.7, 0.75, 0.2, 0.5] : [0, 0, 0, 0];
       const pop = has && this.popT > 0 ? 0.15 * Math.sin((1 - this.popT / 0.3) * Math.PI) : 0;
-      this.bones(cr3, p.id, p.gk, J, Wd, S, O, heft, headSize(def.look, p.gk) * (1 + pop));
+      const bare = p.mk !== undefined;
+      this.bones(cr3, p.id, p.gk, J, Wd, S, O, heft, headSize(bare ? { ...def.look, top: TOP.BARE } : def.look, p.gk && !bare) * (1 + pop));
       this.dress(cr3, p.id, p.team, def, { tile: p.id, alpha, flash, heat, soot: Math.max(0, 1 - Math.max(0, this.time - this.soot[p.id] - 5) / 2), sway: cl.p, rip: 0.012 + 0.05 * Math.min(1, sp / 24), mug: this.mug(p, v, dt, P.hy, celeb, has) });
       if (pr[2] > 0 && pr[0] > -this.H * 0.2 - pr[2] * 9 && pr[0] < this.W + pr[2] * 9 && pr[1] > -pr[2] * 9 && pr[1] < this.H + pr[2] * 12) {
         const tall = (pr[2] * 7.6) / this.H;
         const lv = tall > (gl3.q > 1 ? 0.3 : 0.42) ? 2 : tall > (gl3.q > 0 ? 0.1 : 0.16) ? 1 : 0;
-        this.wear(cr3, p.id, p.gk, lv, def.look, !lift, alpha < 0.97, true, !!tend);
+        this.wear(cr3, p.id, p.gk, lv, def.look, !lift, alpha < 0.97, true, !!tend, p.gk ? this.maskOf(p.team) : undefined, bare);
       }
     } else {
       const v0 = g.nv;
@@ -3167,7 +3228,7 @@ export class Scene3 {
   }
 
   /** His colours, kit design and whatever is happening to him, into his row. */
-  private dress(c: Crew, row: number, team: number, d: { num: number; look: Look }, o: { alpha?: number; flash?: number; heat?: RGBA; soot?: number; sway?: V3; rip?: number; tile?: number; mug?: Mug }) {
+  private dress(c: Crew, row: number, team: number, d: { num: number; look: Look }, o: { alpha?: number; flash?: number; heat?: RGBA; soot?: number; sway?: V3; rip?: number; tile?: number; mug?: Mug; bare?: boolean }) {
     const kit = this.kits[team];
     const T = this.teams[team];
     const L = d.look;
@@ -3233,7 +3294,7 @@ export class Scene3 {
     // war paint: whichever of the crew's colours is brightest
     pal(Z.BLACK, [kit.c1, kit.c2, kit.c3].map(rgba).sort((a, b) => loud(b) - loud(a))[0]);
     // what's on his head: crew colours, or plain
-    const top = TOPS[gkTile ? 0 : L.top] || TOPS[0];
+    const top = TOPS[o.bare ? TOP.BARE : gkTile ? 0 : L.top] || TOPS[0];
     const hat = L.helmet === 1 ? '#ecebe6' : L.helmet === 2 ? '#1d1e23' : L.helmet === 3 ? '#8d949e' : top.id === 'band' ? kit.c2 : kit.c1;
     const trim = L.helmet || top.id === 'band' ? (lum3(rgba(hat)) > 0.4 ? kit.c1 : kit.c2) : kit.c2;
     pal(Z.WEAR1, hat);
@@ -3249,9 +3310,20 @@ export class Scene3 {
       own(Z.CAGE, o1.metal);
       own(Z.PAD, o1.pad);
     }
+    const mk = gkTile && !o.bare ? this.maskOf(team) : undefined;
+    if (mk) {
+      const own = (z: number, v?: string) => v && pal(z, v === 'c1' ? kit.c1 : v === 'c2' ? kit.c2 : v);
+      own(Z.HELM, mk.shell);
+      own(Z.WEAR1, mk.a);
+      own(Z.WEAR2, mk.b);
+      own(Z.BLACK, mk.c);
+      own(Z.CAGE, mk.cage);
+      own(Z.LENS, mk.lamp);
+    }
     // everybody's twig is his own: silver, black or team shaft, white or dark mesh
     const gk = gkTile;
-    const gear = team === 0 && !gk && this.head.hc ? this.head : null;
+    const hd = team ? this.head2 : this.head;
+    const gear = !gk && hd.hc ? hd : null;
     const sv = (n * 7 + team) % 5;
     pal(Z.HEAD, gear ? gear.hc! : lum3(c2) < 0.25 ? '#e9e9e9' : c2);
     pal(Z.STRING, gear ? gear.mesh : !gk && n % 4 === 1 ? '#34363c' : '#ecebe4');
@@ -3272,7 +3344,9 @@ export class Scene3 {
     set(1, ht ? ht[0] : 0, ht ? ht[1] : 0, ht ? ht[2] : 0, ht ? ht[3] : 0);
     const sw = o.sway;
     set(2, sw ? sw[0] : 0, sw ? sw[1] : 0, sw ? sw[2] : 0, o.rip ?? 0.01);
-    set(3, o.alpha ?? 1, o.flash ?? 0, T.lid ?? 0, [0.72, 1.02, 0.88, 1.12][n % 4]);
+    // (a mask of his own: which picture, how shiny, and which bit of it moves)
+    const kind = mk?.like ? MASKS[mk.like] : mk;
+    set(3, o.alpha ?? 1, o.flash ?? 0, mk ? 20 + team + 2 * (mk.matte ? 1 : mk.id === 'bot' ? 2 : 0) + 6 * (kind!.id === 'eye' ? 1 : kind!.id === 'bot' ? 2 : kind!.id === 'jack' ? 3 : 0) : gkTile && o.bare ? 19 : T.lid ?? 0, [0.72, 1.02, 0.88, 1.12][n % 4]);
     set(4, id, team, row < 12 ? this.marks[row] : 0, gear?.glow ? 1 : 0);
     const m = o.mug;
     const beard = BEARDS[L.beard] || BEARDS[0];
@@ -3280,13 +3354,14 @@ export class Scene3 {
     set(5, m ? m.open : 0, m ? m.blink : 0, m ? m.gx : 0, m ? m.gy : 0);
     set(6, beard.dark, cut.dark[0], cut.dark[1], m ? m.mad : 0.25);
     // (every third man chews a gumshield in his crew's colour; every ninth has lost a tooth)
-    set(7, L.paint, n % 3 === 0 ? (lum3(c2) > 0.55 ? 2 : 1) : n % 9 === 4 ? -1 : 0, top.pat ?? (L.eyes === 2 ? 1 : 0), top.id === 'lid' ? 0.45 : top.dark ?? (top.mesh ? 0.32 : 0));
+    set(7, L.paint, n % 3 === 0 ? (lum3(c2) > 0.55 ? 2 : 1) : n % 9 === 4 ? -1 : 0, mk ? (mk.id === 'crane' ? 9 : 8) : top.pat ?? (L.eyes === 2 ? 1 : 0), top.id === 'lid' ? 0.45 : top.dark ?? (top.mesh ? 0.32 : 0));
   }
 
   /** Put his meshes on the list: body, stick, his head and whatever's on it. */
-  private wear(c: Crew, row: number, gk: boolean, lv: number, L: Look, stick: boolean, fade = false, throws = true, solid = false) {
+  private wear(c: Crew, row: number, gk: boolean, lv: number, L: Look, stick: boolean, fade = false, throws = true, solid = false, mask?: Mask, bare = false) {
     const k = gk ? 'gk' : 'sk';
-    const H = headgear(L, gk);
+    const H = bare ? headgear({ ...L, top: TOP.BARE, eyes: 0 }, false) : headgear(L, gk);
+    if (mask?.on && !bare) H.on.push(mask.on);
     const near = lv ? 1 : 0;
     c.put(`${k}_body${lv}`, row, fade);
     if (stick) c.put(`stick_${k}${near}`, row, fade && !solid);
@@ -3297,8 +3372,10 @@ export class Scene3 {
     if (!throws) return;
     const lo = lv > 1 ? 1 : 0;
     c.cast(`${k}_body${lo}`, row);
-    if (H.lid) c.cast(`${k}_lid${lo}`, row);
-    else {
+    if (H.lid) {
+      c.cast(`${k}_lid${lo}`, row);
+      if (mask?.on) c.cast(mask.on + '0', row);
+    } else {
       c.cast(H.face + '0', row);
       for (const m of H.on) c.cast(m + '0', row);
     }
@@ -3454,6 +3531,47 @@ export class Scene3 {
     void v;
   }
 
+  /** A goalie's mask with nobody in it: coming down, or sat on his net where somebody's put it. */
+  private strayAt(v: RView) {
+    const Q = this.maskFly;
+    if (!Q) return null;
+    const p = v.P[Q.t * 6 + 5];
+    if (!p || p.mk === undefined || p.mk < 0) return null;
+    const def = this.teams[Q.t].roster[5];
+    const S = 1.2 * def.look.build * 1.08;
+    const end = Q.t ? 1 : -1;
+    const q = p.mk >= PARKED ? { p: [end * (GOAL_X + 0.55), Q.f.sd * 1.35, GOAL_H + 0.9 * S] as V3, face: (Q.t ? Math.PI : 0) + Q.f.sd * 0.3, tip: 0.1, roll: 0 } : looseAt(Q.f, p.mk);
+    return { Q, def, S, q };
+  }
+  private stray(c: Crew, row: number, v: RView) {
+    const at = this.strayAt(v);
+    if (!at) return 0;
+    const { Q, def, S, q } = at;
+    const [ca, sa] = [Math.cos(q.tip), Math.sin(q.tip)];
+    const [cr, sr] = [Math.cos(q.roll), Math.sin(q.roll)];
+    const [kf, ks] = [Math.cos(q.face), Math.sin(q.face)];
+    const Hd = (l: V3): V3 => {
+      const y0 = l[1] * cr - l[2] * sr;
+      const z0 = l[1] * sr + l[2] * cr;
+      const x = l[0] * ca - y0 * sa;
+      return [x * kf - z0 * ks, l[0] * sa + y0 * ca, x * ks + z0 * kf];
+    };
+    const J = this.sit(0, 1, 0);
+    // (turned about its own middle, not where his neck was)
+    const m = Hd([J.head[0], J.head[1] + 0.05, J.head[2]]);
+    this.bones(c, row, true, J, Hd, S, [q.p[0] - m[0] * S, q.p[2] - m[1] * S, q.p[1] - m[2] * S], this.heft(def, true), 1);
+    this.dress(c, row, Q.t, def, { tile: 5 });
+    const near = this.project(q.p[0], q.p[1], q.p[2], this.prj)[2] > this.H / 60 ? 1 : 0;
+    c.put(`gk_lid${near ? 2 : 1}`, row);
+    c.cast('gk_lid1', row);
+    const on = this.maskOf(Q.t)?.on;
+    if (on) {
+      c.put(on + near, row);
+      c.cast(on + '0', row);
+    }
+    return 1;
+  }
+
   /** The benches: sat watching, out of their seats when their side scores. */
   private bench(c: Crew, v: RView, dt: number) {
     const s = v.s;
@@ -3484,7 +3602,7 @@ export class Scene3 {
     const shorts = rgba(kit.shorts);
     const skin = rgba(SKINS[def.look.skin % 6]);
     const own = hairCol(def.num, def.look.skin % 6);
-    const top = crownOf(def.look, p.gk, kit, SKINS[def.look.skin % 6], '');
+    const top = crownOf(p.mk === undefined ? def.look : { ...def.look, top: TOP.BARE }, p.gk && p.mk === undefined, kit, SKINS[def.look.skin % 6], '', this.maskOf(p.team)?.shell);
     const helmet = top ? rgba(top) : own;
     const glove = rgba(def.look.gloves === 1 ? '#f1f1f1' : def.look.gloves === 2 ? '#17181c' : kit.c2);
     const pad = rgba('#ecebe6');
@@ -3700,6 +3818,7 @@ export class Scene3 {
   /** One player alone on a clear background, framed head to toe (or from the chest up): the crew screen's portraits. */
   studio(p: RP, v: RView, w: number, h: number, shot: Shot, act?: Act) {
     const gl = this.gl;
+    if (p.gk) this.paintMasks();
     const g = this.gDyn;
     g.reset();
     gl.crew?.clear();
@@ -3708,7 +3827,7 @@ export class Scene3 {
     const def = this.teams[p.team].roster[p.id % 6];
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
     // how high up him it looks, how far back it stands, how far above that the camera is
-    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mug: [6.36, 5.3, 0.3], glare: [6.12, 5.0, -0.7] }[shot];
+    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mask: [6.56, 5.7, 0.55], mug: [6.36, 5.3, 0.3], glare: [6.12, 5.0, -0.7] }[shot];
     if (act) return this.action(g, p, v, w, h, S, act);
     const ty = at * S;
     const dist = far * S * (p.gk ? 1.08 : 1);
@@ -3720,13 +3839,14 @@ export class Scene3 {
     this.sat = { open: cross ? 0.3 : 0, blink: 0, gx: Math.max(-0.34, Math.min(0.34, Math.sin(0.15 - p.face) * 0.8)), gy: 0, mad: cross ? 1 : 0.35 };
     // (one scene does the whole rail: nothing carries over from the last picture)
     this.pose[p.id].init = false;
-    this.plain3 = !p.gk && (shot === 'mug' || shot === 'lid' || shot === 'glare');
+    this.plain3 = shot === 'mask' || (!p.gk && (shot === 'mug' || shot === 'lid' || shot === 'glare'));
     this.figure(g, p, v, 0);
     this.plain3 = false;
     this.sat = null;
     gl.upload(this.dyn, g);
     if (gl.crew) {
       gl.crew.ink = this.atlas;
+      gl.crew.masks = this.maskTex;
       gl.crew.upload(p.id + 1);
     }
     const k1 = rgba(this.kits[p.team].c1);
@@ -3775,6 +3895,7 @@ export class Scene3 {
     gl.upload(this.dyn, g);
     if (gl.crew) {
       gl.crew.ink = this.atlas;
+      gl.crew.masks = this.maskTex;
       gl.crew.upload(p.id + 1);
     }
     const k1 = rgba(this.kits[p.team].c1);
@@ -3818,8 +3939,11 @@ export class Scene3 {
     // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
     const follow = v.mode === 0 || v.mode === 1 || v.mode === 4 || v.mode === 5;
     const close = v.mode === 2 || v.mode === 3;
-    const star = v.s.lastScorer;
+    const star = v.on ?? v.s.lastScorer;
     this.men = v.P;
+    // (a cut: whoever's in the way of this one was never there)
+    const cutTo = close && Math.hypot(this.eye[0] - this.eyeWas[0], this.eye[1] - this.eyeWas[1], this.eye[2] - this.eyeWas[2]) > 7;
+    this.eyeWas = [...this.eye] as V3;
     // what the close cameras are there to show: the scorer, and the spot they're looking at
     const seen: [number, number][] = [];
     if (close && !this.camOverride) {
@@ -3850,6 +3974,8 @@ export class Scene3 {
             // and in a clip nobody at all gets between him and the lens
             // (somebody right up against it fills the picture however faint he is)
             if (big > 1.15) want = 0;
+            // (and there's nothing to see of anybody else while a goalie's looking for his mask)
+            if (v.on !== undefined && seen.length && q[2] > seen[0][1] * 1.04) want = 0;
             if (this.shot && v.mode === 3 && seen.length && q[2] > seen[0][1] * 1.03 && Math.abs(q[0] - seen[0][0]) / q[2] < 2.6) want = 0;
           }
         }
@@ -3859,7 +3985,7 @@ export class Scene3 {
       if (q0 && q0.gho > 0.08 && q0.st !== PS.DODGE && !p.gk) want = Math.min(want, 0.46 + 0.12 * Math.sin(v.t * 11 + p.id));
       // BARRAGE: you're looking over his shoulder, and he's not to be in the way of what's coming at him
       if (this.front && p.id === ME) want = this.front.R.over ? 1 : 0.52;
-      const a = (this.ghA[p.id] ??= 1);
+      const a = cutTo ? want : (this.ghA[p.id] ??= 1);
       this.ghA[p.id] = a + (want - a) * Math.min(1, dt * (want ? 8 : 16));
       const al = this.ghA[p.id];
       if (al < 0.03) continue;
@@ -3868,7 +3994,18 @@ export class Scene3 {
     if (gl.crew && this.useMdl) {
       this.bench(gl.crew, v, dt);
       gl.crew.ink = this.atlas;
-      gl.crew.upload(12 + this.subs.length + (this.brawl?.loose.length || 0));
+      gl.crew.masks = this.maskTex;
+      const row = 12 + this.subs.length + (this.brawl?.loose.length || 0);
+      gl.crew.upload(row + this.stray(gl.crew, row, v));
+    } else {
+      // (the stand-ins' is a ball with a dark front to it, the way they wear it)
+      const at = this.strayAt(v);
+      if (at) {
+        const { p: m, face, tip } = at.q;
+        const k = 0.2 * at.S * Math.cos(tip);
+        g.ball(G(m[0], m[1], m[2]), 0.54 * at.S, rgba(this.maskOf(at.Q.t)?.shell || this.kits[at.Q.t].c1), 10, 7, LIT);
+        g.ball(G(m[0] + Math.cos(face) * k, m[1] + Math.sin(face) * k, m[2] + 0.2 * at.S * Math.sin(tip)), 0.42 * at.S, rgba('#1d1f25'), 8, 6, LIT);
+      }
     }
     gl.upload(this.ghostB, gh);
     const b = v.ball;
@@ -4254,6 +4391,7 @@ export class Scene3 {
 
   /** The tail your shots wear, and the ball you play with. */
   trail: Trail = TRAILS[0];
+  trail2: Trail = TRAILS[0];
   ball: Ball = BALLS[0];
 
   /** Fill the air and draw it: weather, fire, whatever the last few seconds threw up, and the ball's tail. */
@@ -4481,7 +4619,7 @@ export class Scene3 {
       const a = this.arcs[p.id];
       if (!a || a.length < 3 || p.st === PS.BOX) continue;
       const fire = v.s.gritT?.[p.team] > 0;
-      const tl = p.team === 0 ? this.trail : TRAILS[0];
+      const tl = p.team === 0 ? this.trail : this.trail2;
       const c: V3 = fire ? [3, 0.8, 0.12] : a[0].k > 0.9 ? mix3(glow(tl.glow, 2), [1.5, 1.6, 1.8], 0.5) : [0.8, 0.9, 1];
       // a smooth line through where it's been, thin at the old end
       const at = (i: number, u: number): V3 => {
@@ -4646,7 +4784,7 @@ export class Scene3 {
     const shot = b.mode === BM.SHOT;
     if (!shot && b.mode !== BM.PASS && !b.hot) return;
     const at = G(b.x, b.y, Math.max(0.42, b.z));
-    const tl = b.fromTeam === 0 ? this.trail : TRAILS[0];
+    const tl = b.fromTeam === 0 ? this.trail : this.trail2;
     const col = (i: number, hot: boolean): V3 => (hot ? [3.2, 0.75, 0.06] : tl.spin && shot ? sc(hue(tl.arc ? tl.arc[0] + (tl.arc[1] - tl.arc[0]) * (0.5 + 0.5 * Math.sin(v.t * 3 + i * 0.35)) : v.t * 0.9 + i * 0.09) as unknown as V3, 2.6) : shot ? (tl.to ? mix3(glow(tl.to, 3.2), glow(tl.glow, 2.6), Math.max(0, Math.min(1, (i / tr.length - 0.42) / 0.45))) : glow(tl.glow, 2.6)) : [0.8, 0.85, 0.95]);
     M.glow(at, shot || b.hot ? 2.1 : 1.3, b.hot ? [2.2, 0.8, 0.12] : shot ? col(tr.length, false) : [0.6, 0.65, 0.75], 0.55);
     const n = tr.length;

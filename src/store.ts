@@ -29,6 +29,7 @@ import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
 import { site } from './shell';
+import { STAKE, THEIRS, WALL } from './data/masks';
 import { FIRST_PAY, type Form, LEVELS, formAfter } from './flow';
 import { ROUGH, SKIES, SKY_IDS, type Sky, skyPay } from './weather';
 import type { Trait } from './sim/traits';
@@ -166,6 +167,9 @@ export interface Save {
    *  helmet are on the crew itself). `seen` is everything you've had a look at, so new things can say so. */
   cuts?: number[];
   lids?: number[];
+  /** Goalie masks (data/masks), and how many you've knocked off people. */
+  masks?: number[];
+  offs?: number;
   balls?: string[];
   ball?: string;
   blasts?: string[];
@@ -420,6 +424,7 @@ const BOUNTY_POOL: BountyDef[] = [
   { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [12, 20], reward: 90, val: (r) => r.ts[0].saves, sum: true },
   { id: 'air', text: (n) => `Score ${n} goals in mid-air`, goals: [2, 4], reward: 140, val: (r) => r.x?.airg || 0, sum: true },
   { id: 'rob', text: (n) => `Read ${n} shooters on your goalie`, goals: [4, 7], reward: 110, val: (r) => r.x?.read || 0, sum: true },
+  { id: 'mask', text: () => 'Take a goalie’s mask off (four straight)', goals: [1], reward: 150, val: (r) => (r.mask?.off ? 1 : 0), sum: true },
   { id: 'rfs', text: (n) => `Put up ${n.toLocaleString('en-US')} in Rapid Fire`, goals: [2000, 4000], reward: 120, val: () => 0, sum: false, rf: (q) => q.score },
   { id: 'rfg', text: (n) => `Bury ${n} in Rapid Fire`, goals: [20, 35], reward: 110, val: () => 0, sum: true, rf: (q) => q.goals - (q.paid?.goals || 0) },
   { id: 'bgs', text: (n) => `Put up ${n.toLocaleString('en-US')} in Barrage`, goals: [4000, 12000], reward: 120, val: () => 0, sum: false, bg: (q) => q.score },
@@ -515,6 +520,8 @@ export interface Payout {
   sky?: Sky;
   /** A league game: what it did to the week. */
   league?: LeagueGain;
+  /** MASK OFF: theirs, and now it's yours. */
+  mask?: Gear;
 }
 
 export interface LeagueGain {
@@ -961,6 +968,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   if (r.ts[0].hits >= 10 && !x.party) lines.push(['HEAVY HITTER', 20]);
   if (r.dares) lines.push([r.dares.n > 1 ? `${r.dares.n} DARES` : 'A DARE', r.dares.cash]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
+  const mask = maskLines(lines, r);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
   if (won && r.score[1] <= (x.run || x.party ? 0 : 3) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
   if (kind === 'circuit' && won && firstClear) lines.push(['TOOK THE BLOCK', 150 + stage * 50]);
@@ -1016,7 +1024,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   persist();
   // (there's something worth keeping in there now)
   holdOn();
-  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me, sky: newSky, league };
+  return { lines, total, bounties: doneNow, rep, trophies, pass, pbs, night, bag, xp, turf: block, me, sky: newSky, league, mask };
 }
 
 // ---------------------------------------------------------------- the ringer
@@ -1041,6 +1049,7 @@ export function settleRing(r: MatchResult, c: Call, slot: number, crew: TeamDef,
   if (mine.g + mine.a) lines.push([`${mine.g + mine.a} POINT${mine.g + mine.a > 1 ? 'S' : ''}`, (mine.g + mine.a) * 8]);
   if (r.dares) lines.push([r.dares.n > 1 ? `${r.dares.n} DARES` : 'A DARE', r.dares.cash]);
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
+  const mask = maskLines(lines, r);
   // what being trusted that much more is worth
   let hat: Gear | undefined;
   for (const k of g.up) {
@@ -1076,7 +1085,7 @@ export function settleRing(r: MatchResult, c: Call, slot: number, crew: TeamDef,
   if (hat && TEAMS.every((t) => save.tops?.includes(ringTop(t.id)))) award('hats');
   persist();
   holdOn();
-  return { lines, total, bounties: doneNow, trophies, pass, pbs: [], bag, xp, me, sky: newSky, ring: g, hat };
+  return { lines, total, bounties: doneNow, trophies, pass, pbs: [], bag, xp, me, sky: newSky, ring: g, hat, mask };
 }
 /** Their captain owes you one: he's in your six next time you play, for whoever's weakest. One a day from each of them. */
 export function callIn(crew: string): boolean {
@@ -1265,8 +1274,8 @@ function bagWin() {
 export const bagsWaiting = () => save.bags?.length || 0;
 export const winsToBag = () => toNextBag(save.wd, today());
 
-const shelf = (k: GearKind): (string | number)[] => (k === 'cut' ? (save.cuts ||= []) : k === 'top' ? (save.tops ||= []) : k === 'face' ? (save.faces ||= []) : k === 'lid' ? (save.lids ||= []) : k === 'head' ? (save.heads ||= []) : k === 'ball' ? (save.balls ||= []) : k === 'trail' ? (save.trails ||= []) : (save.blasts ||= []));
-const key = (g: Gear) => (g.k === 'cut' || g.k === 'lid' || g.k === 'top' ? +g.id : g.id);
+const shelf = (k: GearKind): (string | number)[] => (k === 'cut' ? (save.cuts ||= []) : k === 'top' ? (save.tops ||= []) : k === 'face' ? (save.faces ||= []) : k === 'lid' ? (save.lids ||= []) : k === 'mask' ? (save.masks ||= []) : k === 'head' ? (save.heads ||= []) : k === 'ball' ? (save.balls ||= []) : k === 'trail' ? (save.trails ||= []) : (save.blasts ||= []));
+const key = (g: Gear) => (g.k === 'cut' || g.k === 'lid' || g.k === 'mask' || g.k === 'top' ? +g.id : g.id);
 
 /** Your man: the one with the armband on, or your best runner until you've made him. */
 export const myMan = () => capOf(save.crew);
@@ -1279,15 +1288,17 @@ export function owns(g: Gear): boolean {
 export function wearing(k: GearKind): string {
   if (k === 'cut') return String(save.crew.cut ?? 0);
   if (k === 'lid') return String(save.crew.lid ?? 0);
+  if (k === 'mask') return String(save.crew.mask ?? 0);
   if (k === 'top') return String(save.crew.roster[myMan()].look.top);
   if (k === 'face') return faceId(save.crew.roster[myMan()].look);
   return (k === 'head' ? save.head : k === 'ball' ? save.ball : k === 'trail' ? save.trail : save.blast) || 'std';
 }
 /** All of it, for dressing somebody. */
-export const kit = () => ({ roster: save.crew.roster, cut: save.crew.cut ?? 0, lid: save.crew.lid ?? 0, head: save.head, ball: save.ball, trail: save.trail });
+export const kit = () => ({ roster: save.crew.roster, cut: save.crew.cut ?? 0, lid: save.crew.lid ?? 0, mask: save.crew.mask ?? 0, head: save.head, ball: save.ball, trail: save.trail });
 export function wearGear(g: Gear) {
   if (g.k === 'cut') save.crew.cut = +g.id;
   else if (g.k === 'lid') save.crew.lid = +g.id;
+  else if (g.k === 'mask') save.crew.mask = +g.id;
   else if (g.k === 'top' || g.k === 'face') {
     const p = save.crew.roster[myMan()];
     p.look = putOn(p.look, g.k, g.id);
@@ -1415,6 +1426,26 @@ function leftBy(what: string): Gear | undefined {
   (save.fresh ||= []).push(what);
   return g;
 }
+
+/** MASK OFF: what their goalie's got on, whether you've already got one, and what it'd take before he gave it up. */
+export function maskStake(t: TeamDef, diff: number): { i: number; own: boolean; need?: string } | undefined {
+  const g = t.mask ? gearOf('mask', String(t.mask)) : undefined;
+  if (!g || g.from !== 'off') return;
+  const lv = STAKE[t.id] ?? 0;
+  return { i: t.mask!, own: owns(g), need: diff < lv ? LEVELS[lv] : undefined };
+}
+/** It came off him: yours, or something for your trouble. */
+function maskLines(lines: [string, number][], r: MatchResult): Gear | undefined {
+  if (!r.mask?.off) return;
+  save.offs = (save.offs || 0) + 1;
+  award('maskoff');
+  const g = r.mask.got ? leftBy(`mask:${r.mask.i}`) : undefined;
+  if (Object.values(THEIRS).every((i) => (save.masks || []).includes(i))) award('heads');
+  if (!g) lines.push(['MASK OFF', 25]);
+  return g;
+}
+/** The ones that go with the medals you've got in BARRAGE. */
+export const wallMasks = () => WALL.slice(0, save.barrage?.med || 0).map((i) => leftBy(`mask:${i}`)).filter((g): g is Gear => !!g);
 
 /** It's an hour later. */
 export interface Late {
@@ -1707,8 +1738,9 @@ export function settleBarrage(R: Barrage, kind: 'free' | 'day' | 'dare', dare?: 
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   const total = lines.reduce((n, l) => n + l[1], 0);
   save.cash += total;
+  const masks = wallMasks();
   persist();
-  return { ...b, total, pass, beat, bounties, xp, up };
+  return { ...b, total, pass, beat, bounties, xp, up, masks };
 }
 /** Today's: what you've put up, and the medal it's good for. */
 export function barrageToday(): { best: number; med: number; played: boolean } {
