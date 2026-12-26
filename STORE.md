@@ -62,6 +62,9 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > THREE NEW ONES EVERY DAY. A sixty, a barrage, and a keeper to work out: six bottles on his net, six shots to lay out for him and
 > six goes to find his habits. The same for everybody, and all three's a stamp on your card.
 >
+> A FRIEND IN NET. Lay six shots out and send them the link. They get in net, stop what they can and send six back, whenever they
+> like. First to three. Loser owes.
+>
 > PASS THE PHONE. Two to six of you, one phone, and exactly the same shots for everybody. Best score takes it. Last place owes.
 >
 > WIN AND STAY ON. First to five goals. Win and you keep the floor and draft a perk: a heavier shot, a goalie on

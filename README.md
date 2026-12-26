@@ -20,10 +20,14 @@ loud, and a little mean.
 - **Six Down**: a new keeper every day, the same one for everybody. Six bottles on his net and six shots to lay out for him, in any
   order, to any corner: bouncers, fakes, spinners, one-timers. He's got habits and he never changes them, so you've got six goes to
   work him out. **Next Man Up** is the same thing one keeper after another, for as long as you can keep it going
+- **A Friend in Net**: Six Down by message. Lay six out and send somebody the link: it opens in their browser, they get in net, stop
+  what they can and lay six out for you. Most goals takes the round, first to three takes the match, and the loser owes. Nobody has to
+  be there at the same time, and your phone keeps a book on what gets past them
 - **Today's Three**: today's sixty, today's barrage and today's keeper. All three's a stamp on the card, and seven stamps is a legend bag.
   Miss a day and the card waits for you
 - **Pass the Phone**: two to six of you in a room with one phone. Everybody picks colours, everybody gets exactly the same Barrage
-  or Rapid Fire, and the best score takes it. Whoever comes last owes something daft, and the winner sets the next mark
+  or Rapid Fire, and the best score takes it. Or it's Six Down at each other: six for whoever's next, no looking, then you're in net for
+  somebody else's. Whoever comes last owes something daft
 - **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block
   and one of their men with you; three stars to win on every block, a cut of the takings every day, and a crew
   that wants theirs back every night

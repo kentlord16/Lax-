@@ -1758,7 +1758,8 @@ export function settleRound(N: Round) {
   const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: (l - 1) * 8 });
   const cash = (l - 1) * 10 + pass.got.reduce((n, g) => n + (g.cash || 0), 0);
   if (l >= 4) award('round4');
-  if (l >= 3 && N.winner === N.order[0]) award('stone');
+  // (there's no mark to set in SIX DOWN)
+  if (l >= 3 && N.game !== 'six' && N.winner === N.order[0]) award('stone');
   save.cash += cash;
   persist();
   return { cash, xp: pass.to - pass.from };

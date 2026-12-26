@@ -20,7 +20,8 @@ import { heroShow } from './game';
 import { maskPic } from './mask';
 import { mainMenu } from './menus';
 import { rateMoment } from './nudges';
-import { Floor, Loader, touch } from './sixload';
+import { roundScreen } from './round';
+import { Floor, Loader, NOBODY, ready, strip, wide } from './sixload';
 
 const COL = '#35e0ff';
 const LEFT = -0.2;
@@ -62,9 +63,6 @@ let out: () => void = mainMenu;
 let been = false;
 /** Sixes started on and not sent. */
 const drafts = new Map<string, (Aim | null)[]>();
-
-const NOBODY = (): Stand => new Again([]);
-const wide = (): Room => ({ top: innerHeight * 0.2, foot: innerHeight * 0.86, x: innerWidth * 0.25 });
 
 function clear() {
   L?.off();
@@ -109,8 +107,6 @@ function score(p: [number, number], n: string, was?: [number, number]) {
   return h('div', { class: 'fds', role: 'img', 'aria-label': `You ${p[0]}, ${n} ${p[1]}. First to ${ROUNDS}` }, h('b', null, 'YOU'), side(0), h('em', null, `${p[0]}–${p[1]}`), side(1), h('b', null, n));
 }
 const worth = (x: number) => (x > 1 ? h('em', { class: 's6h', style: '--c:#ffe14a' }, `WORTH ${x}`) : null);
-/** Six in a row: how each of them went. */
-const strip = (r: readonly (Tried | undefined)[], net = false) => h('div', { class: 's6grid pop fdstrip' + (net ? ' net' : '') }, h('i', null, r.map((t, i) => h('u', { class: t?.m || '', style: `--i:${i * 3}` }))));
 
 // ------------------------------------------------------------ everybody you're at it with
 
@@ -158,6 +154,7 @@ export function duelScreen(back: () => void = out) {
         green ? btn('PLAY ▶', () => ((been = false), leave()), 'pri big', 'there’s a whole game behind this') : null,
         btn(l.length || sent ? 'SIX FOR SOMEBODY NEW' : 'SIX FOR SOMEBODY ▶', () => sting(() => lay(null), COL), green ? '' : l.some((d) => d.in) ? 'big' : 'pri big', 'a mate, a group chat, anybody'),
         !l.length && sent ? btn('SEND IT AGAIN', again, '', 'as many people as you like') : null,
+        green || (!l.length && sent) ? null : btn('SAME ROOM?', () => (audio.play('click'), clear(), (F = null), roundScreen('six', () => duelScreen())), 'ghost', 'pass the phone round'),
       ),
     ),
   );
@@ -350,21 +347,6 @@ function net(d: Duel) {
     f.R.go(M.l, null);
   });
 }
-/** In you go, and it's off the moment there's a thumb down. */
-function ready(f: Floor, who: string, go: () => void) {
-  const el = scr('live fdg', h('div', null, h('small', null, who), h('b', null, touch() ? 'THUMB DOWN WHEN YOU’RE READY' : 'READY WHEN YOU ARE'), h('span', null, touch() ? 'Slide it, and your stick goes with it. Get to each ring as it closes.' : 'Your stick goes where you point. Get to each ring as it closes.')));
-  mount(el);
-  const t0 = performance.now();
-  const tick = setInterval(() => {
-    if (!el.isConnected || !f.live) return clearInterval(tick);
-    if (!f.m.ctl.moved || f.m.paused || performance.now() - t0 < 900) return;
-    clearInterval(tick);
-    el.classList.add('off');
-    audio.play('ready', { vol: 0.8 });
-    go();
-  }, 50);
-}
-
 function pause() {
   const m = F?.m;
   if (!m || document.querySelector('.over')) return;

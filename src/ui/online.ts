@@ -338,6 +338,7 @@ function directPage(): HTMLElement {
   const w = save.stats.onW | 0;
   const l = save.stats.onL | 0;
   const them = regulars();
+  const owe = owedSix();
   return scr(
     'live lnx',
     top(
@@ -353,14 +354,14 @@ function directPage(): HTMLElement {
       { class: 'rfl' },
       h('h1', null, 'WHO WANTS IT?'),
       h('p', null, 'Their phone against yours, ninety-second quarters.'),
-      h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around while you wait'), btn('PASS THE PHONE', () => ((inLobby = false), roundScreen(undefined, onlineScreen)), '', 'same room?'), btn(owedSix() ? `${owedSix()!.n}’S WAITING` : 'A FRIEND IN NET', () => ((inLobby = false), sting(() => duelScreen(onlineScreen), '#35e0ff')), owedSix() ? 'pri' : '', 'by message, any time')),
+      h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around while you wait'), btn(owe ? `${owe.n}’S WAITING` : 'A FRIEND IN NET', () => ((inLobby = false), sting(() => duelScreen(onlineScreen), '#35e0ff')), owe ? 'pri' : '', owe ? 'A FRIEND IN NET' : 'by message, any time')),
       h(
         'div',
         { class: 'lnfr' },
         h('small', null, 'OR A FRIEND'),
         h('div', null, btn('MAKE A ROOM', roomModal, '', 'send them the code'), h('em', null, 'GOT A CODE?'), inp, btn('JOIN', join)),
       ),
-      h('div', { class: 'lnas' }, arrow(-1), h('div', null, h('small', null, 'TAKING'), nm, ov), arrow(1)),
+      h('div', { class: 'lngo' }, h('div', { class: 'lnas' }, arrow(-1), h('div', null, h('small', null, 'TAKING'), nm, ov), arrow(1)), btn('PASS THE PHONE', () => ((inLobby = false), roundScreen(undefined, onlineScreen)), '', 'same room?')),
     ),
     h(
       'div',

@@ -7,7 +7,7 @@ import type { Match } from '../game/match';
 import type { Room } from '../game/netfront';
 import type { SixHud } from '../game/sixhud';
 import type { Note } from '../barrage';
-import { type Aim, CARDS, type CardId, HIGH, LOW, type Mark, SIX, SixNet, type Stand, type Tried, WIDE, aimAt, cardOf, sameAs } from '../six';
+import { Again, type Aim, CARDS, type CardId, HIGH, LOW, type Mark, SIX, SixNet, type Stand, type Tried, WIDE, aimAt, cardOf, sameAs } from '../six';
 import type { TeamDef } from '../sim/types';
 import { save } from '../store';
 import { type Kid, btn, h, mount, scr } from './dom';
@@ -86,6 +86,29 @@ export class Floor {
     if (now) f.now();
   }
 }
+
+/** Nobody in there: whoever's net it is just stands in it. */
+export const NOBODY = (): Stand => new Again([]);
+/** Where a net goes when there's something to read next to it. */
+export const wide = (): Room => ({ top: innerHeight * 0.2, foot: innerHeight * 0.86, x: innerWidth * 0.25 });
+
+/** In you go, and it's off the moment there's a thumb down. */
+export function ready(f: Floor, who: string, go: () => void) {
+  const el = scr('live fdg', h('div', null, h('small', null, who), h('b', null, touch() ? 'THUMB DOWN WHEN YOU’RE READY' : 'READY WHEN YOU ARE'), h('span', null, touch() ? 'Slide it, and your stick goes with it. Get to each ring as it closes.' : 'Your stick goes where you point. Get to each ring as it closes.')));
+  mount(el);
+  const t0 = performance.now();
+  const tick = setInterval(() => {
+    if (!el.isConnected || !f.live) return clearInterval(tick);
+    if (!f.m.ctl.moved || f.m.paused || performance.now() - t0 < 900) return;
+    clearInterval(tick);
+    el.classList.add('off');
+    audio.play('ready', { vol: 0.8 });
+    go();
+  }, 50);
+}
+
+/** Six in a row: how each of them went. (`net`: from in it, where what went in is the bad news.) */
+export const strip = (r: readonly (Tried | undefined)[], net = false) => h('div', { class: 's6grid pop fdstrip' + (net ? ' net' : '') }, h('i', null, r.map((t, i) => h('u', { class: t?.m || '', style: `--i:${i * 3}` }))));
 
 // ------------------------------------------------------------ laying them out
 

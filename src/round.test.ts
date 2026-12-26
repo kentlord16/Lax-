@@ -29,6 +29,45 @@ describe('pass the phone', () => {
     expect(r.winner).toBe(0);
   });
 
+  it('goes round SIX DOWN with a go in net and a six laid out each', () => {
+    const r = new Round(four().slice(0, 3), 'six', 7);
+    // the first of them only has six to lay out
+    expect([r.up, r.by, r.after, r.done]).toEqual([0, -1, 1, false]);
+    r.laid();
+    expect([r.up, r.by, r.after]).toEqual([1, 0, 2]);
+    expect(r.faced(4)).toEqual({ who: 1, by: 0, stops: 4, goals: 2 });
+    expect(r.table().map((q) => [q.who, q.p, q.put, q.kept])).toEqual([[1, 4, null, 4], [0, 2, 2, null], [2, null, null, null]]);
+    r.laid();
+    r.faced(1);
+    expect(r.pts).toEqual([2, 9, 1]);
+    r.laid();
+    // and the last six come back to where it started
+    expect([r.up, r.by, r.after, r.done]).toEqual([0, 2, -1, false]);
+    r.faced(3);
+    expect([r.done, r.up, r.winner, r.last]).toEqual([true, -1, 1, 2]);
+    expect(r.pts).toEqual([5, 9, 4]);
+    expect(r.wins).toEqual([0, 1, 0]);
+    expect(r.pts.reduce((a, b) => a! + b!, 0)).toBe(18);
+    r.again(8);
+    expect(r.order).toEqual([1, 0, 2]);
+    expect([r.up, r.by, r.pts, r.table()[0].put]).toEqual([1, -1, [null, null, null], null]);
+  });
+
+  it('settles a level SIX DOWN on how good the stops were', () => {
+    const go = (a: number, b: number) => {
+      const r = new Round(four().slice(0, 2), 'six', 7);
+      r.laid(), r.faced(4, a), r.laid(), r.faced(4, b);
+      return r;
+    };
+    expect(go(300, 500).pts).toEqual([6, 6]);
+    expect(go(300, 500).winner).toBe(0);
+    expect(go(500, 300).winner).toBe(1);
+    expect(go(500, 300).tight).toBe(true);
+    const r = new Round(four().slice(0, 2), 'six', 7);
+    r.laid(), r.faced(2, 9), r.laid(), r.faced(3, 0);
+    expect([r.winner, r.tight]).toEqual([0, false]);
+  });
+
   it('starts the next one with whoever won, and whoever was last goes last', () => {
     const r = new Round(four(), 'barrage', 7);
     for (const p of [500, 900, 700, 100]) r.put(p);

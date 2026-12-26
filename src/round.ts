@@ -1,10 +1,13 @@
 // PASS THE PHONE: two to six of you, one phone, and everybody gets exactly the same shots. Highest score takes the round and
 // sets the mark in the next one (whoever goes last has seen it all coming, so that's for whoever came last), and the phone
 // remembers the best anybody's ever done on it.
-// Pure: whose go it is, who's in front, and what the last one owes. ui/round.ts is what you see.
+// SIX DOWN goes round another way: you lay six shots out for whoever's next, they get in net and stop what they can, and then they
+// lay six out for the one after. Everybody's shot once and been in net once by the time it's back where it started.
+// Pure: whose go it is, who's in front, and what the last one owes. ui/round.ts and ui/roundsix.ts are what you see.
 import { mulberry } from './data/teams';
+import { SIX } from './six';
 
-export type Game = 'barrage' | 'rapid';
+export type Game = 'barrage' | 'rapid' | 'six';
 export const LEAST = 2;
 export const MOST = 6;
 /** As long as a name gets. */
@@ -66,6 +69,9 @@ export interface Row {
   p: number | null;
   /** 1 for the best so far; the ones still to come have none. */
   place: number;
+  /** SIX DOWN: how many they've put past the next one, and how many of the last one's they stopped. (Not been yet: null.) */
+  put?: number | null;
+  kept?: number | null;
 }
 
 export class Round {
@@ -80,6 +86,12 @@ export class Round {
   /** Rounds won tonight, and which one this is. */
   wins: number[];
   n = 1;
+  /** SIX DOWN: what's in each half of everybody's score, and how good the stops were, for when it's level. */
+  gone: (number | null)[];
+  kept: (number | null)[];
+  sharp: number[];
+  /** Every six each of them's had tonight, and how each of those went: there's no keeping a weak spot quiet for long. */
+  had: [string, string][][];
 
   constructor(pals: Pal[], game: Game, seed: number) {
     this.pals = pals;
@@ -88,17 +100,30 @@ export class Round {
     this.order = pals.map((_, i) => i);
     this.pts = pals.map(() => null);
     this.wins = pals.map(() => 0);
+    this.gone = pals.map(() => null);
+    this.kept = pals.map(() => null);
+    this.sharp = pals.map(() => 0);
+    this.had = pals.map(() => []);
   }
 
+  /** How many times the phone's handed to somebody. (SIX DOWN's last six are for whoever laid the first.) */
+  private get legs() {
+    return this.order.length + (this.game === 'six' ? 1 : 0);
+  }
+  private who = (at: number) => (at < 0 || at >= this.legs ? -1 : this.order[at % this.order.length]);
   /** Whose go it is, and who's after that (-1: nobody). */
   get up() {
-    return this.order[this.at] ?? -1;
+    return this.who(this.at);
   }
   get after() {
-    return this.order[this.at + 1] ?? -1;
+    return this.who(this.at + 1);
+  }
+  /** SIX DOWN: whose six it is they're about to have. */
+  get by() {
+    return this.who(this.at - 1);
   }
   get done() {
-    return this.at >= this.order.length;
+    return this.at >= this.legs;
   }
   /** What there is to beat. */
   get lead(): { who: number; p: number } | null {
@@ -110,9 +135,10 @@ export class Round {
    *  goes to whoever did it first. */
   table(): Row[] {
     const been = this.order.filter((i) => this.pts[i] !== null);
-    // (sort keeps the order they went in when it's level)
-    const l = been.sort((a, b) => this.pts[b]! - this.pts[a]!).map((who, i): Row => ({ who, p: this.pts[who], place: i + 1 }));
-    return [...l, ...this.order.filter((i) => this.pts[i] === null).map((who): Row => ({ who, p: null, place: 0 }))];
+    const row = (who: number, place: number): Row => ({ who, p: this.pts[who], place, ...(this.game === 'six' ? { put: this.gone[who], kept: this.kept[who] } : {}) });
+    // (sort keeps the order they went in when it's level. In SIX DOWN it's the better stops that settle it)
+    const l = been.sort((a, b) => this.pts[b]! - this.pts[a]! || this.sharp[b] - this.sharp[a]).map((who, i) => row(who, i + 1));
+    return [...l, ...this.order.filter((i) => this.pts[i] === null).map((who) => row(who, 0))];
   }
 
   /** He's had his go. Where that puts him, out of how many, and who he's gone past to be in front (-1: he hasn't, or there was nobody). */
@@ -124,6 +150,31 @@ export class Round {
     const place = this.table().find((r) => r.who === who)!.place;
     if (this.done) this.wins[this.table()[0].who]++;
     return { who, place, of: this.at, past: was && place === 1 ? was.who : -1 };
+  }
+
+  /** SIX DOWN: whoever's up has had the last one's six. The ones they stopped are theirs, and the rest are whoever's they were. */
+  faced(stops: number, sharp = 0): { who: number; by: number; stops: number; goals: number } {
+    const { up: who, by } = this;
+    const goals = SIX - stops;
+    this.kept[who] = stops;
+    this.sharp[who] = sharp;
+    this.gone[by] = goals;
+    for (const i of [who, by]) this.pts[i] = (this.gone[i] || 0) + (this.kept[i] || 0);
+    // (it's back where it started: there's nobody left to lay any out for)
+    if (this.after < 0) {
+      this.at++;
+      this.wins[this.table()[0].who]++;
+    }
+    return { who, by, stops, goals };
+  }
+  /** And they've laid six out for the next one, so it's over to them. */
+  laid() {
+    this.at++;
+  }
+  /** Level at the top, and it took the better stops to settle it. */
+  get tight() {
+    const [a, b] = this.table();
+    return this.done && this.game === 'six' && a.p === b.p;
   }
 
   get winner() {
@@ -143,6 +194,9 @@ export class Round {
   again(seed: number, game = this.game) {
     if (this.done) this.order = this.table().map((r) => r.who);
     this.pts = this.pals.map(() => null);
+    this.gone = this.pals.map(() => null);
+    this.kept = this.pals.map(() => null);
+    this.sharp = this.pals.map(() => 0);
     this.at = 0;
     this.seed = seed;
     this.game = game;

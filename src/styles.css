@@ -16037,3 +16037,23 @@ button.plate:active {
 .fdgo { display: flex; align-items: stretch; gap: 8px; margin-top: 12px; }
 .fdgo .btn { flex: none; white-space: nowrap; }
 .fdgo .pri { flex: 1; }
+
+/* ------------------------------------------------------------ SIX DOWN round one phone */
+.ppb small { margin-left: auto; font: 400 clamp(10px, 2.9vh, 14px)/1 var(--head); letter-spacing: .5px; color: #b4b8c3; }
+.ppb small + span { margin-left: 10px; min-width: 1.2em; text-align: right; }
+.rfres.ppsx .rfl h1 { font-size: clamp(32px, 12.5vh, 84px); }
+.rfres.ppsx.won .rfl h1 { color: #2bff7a; }
+.ppsx .rfl { bottom: calc(70px + var(--sab)); }
+@media (max-width: 960px) {
+  .ppfoot > .btn { min-width: 0; }
+  .ppfoot > .btn small { display: none; }
+}
+@media (max-width: 760px) {
+  .ppfoot { gap: 5px; }
+  .ppg, .ppo { gap: 6px; padding-left: 6px; padding-right: 7px; }
+  .ppg small, .ppo small { display: none; }
+  .ppg svg { width: 21px; height: 21px; }
+}
+.lngo { align-items: stretch; }
+.lngo > .btn:not(.big) { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.lngo > .btn:not(.big) small { display: block; margin: 0; }

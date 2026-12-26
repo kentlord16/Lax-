@@ -11,7 +11,7 @@ breaking the feel.
   It talks to the presentation layer only through `s.ev` (events emitted each `step`). Keep it that way:
   the online guest renders from snapshots and never runs the sim, and the balance tools run it headless.
   The same seed and the same thumbs always give the same game.
-- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `barrage`, `six`, `turf`, `ringer`, `weather`, `talk`...): numbers
+- **So is everything else in `src/*.ts` that isn't the store** (`run`, `party`, `rapid`, `barrage`, `six`, `duel`, `round`, `turf`, `ringer`, `weather`, `talk`...): numbers
   in, an answer out, and a test beside it. `src/store.ts` is the only thing that writes the save; `src/ui/` draws.
 - **Team 0 attacks +x, team 1 attacks -x.** Player ids 0-5 are team 0, 6-11 team 1; index 5 / 11 are goalies.
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
@@ -114,7 +114,8 @@ thing worth doing is playing ten games on a real device and adjusting.
    feels its own input one round trip late. Add client-side prediction for the guest's controlled player
    (or run the sim on the server: it is already headless). No reconnect mid-game.
    Face-off reaction is not latency-compensated for the guest. Phone-to-phone (`p2p.ts`) is the default
-   when no server is set; see ONLINE.md. Quick match only finds people searching at the same time.
+   when no server is set; see ONLINE.md. Quick match only finds people searching at the same time. What the other one's crew has on
+   comes across too (`sanitizeTeam`, `Wear` in `net.ts`): anything new to wear has to be let through there, checked.
    Fights and dares are solo only.
 4. **The phone apps** build and run on pretend phones (see "Inside an app" below); nobody's held one yet. Play Games has no plugin that
    goes with the rest, so on Android there are no friends' scores.
@@ -213,12 +214,19 @@ thing worth doing is playing ten games on a real device and adjusting.
   everything round it, `game/sixhud.ts` the rings and the reasons. Seen from out front: `NetFront.face` with a `Room` to fit the net
   into, and he's posed low so his mask and the bottles both show. NEXT MAN UP is `Row` (`inRow(seed, i)`), later by an hour a man.
   After any change to a habit run `scripts/sixbot.ts`: there has to be a way by every one of them.
+- **A Friend in Net**: `src/duel.ts` + `ui/duel.ts`. Six Down against somebody real, a message at a time. The whole match is in the link
+  (`writeMsg` / `readMsg`, under 170 characters: whose it is, the score, how the last six went, the next six), so there's no server and
+  neither phone has to trust the other's save. `next(d)` says what a phone has to do now: watch how they did, get in net, lay six out or
+  wait. A person's no puzzle, he's just quick or he isn't, so it's `paceOf(round)` that makes it harder. `book` is what's been getting by
+  them. Old links have to go on opening: only ever add to the end of one.
 - **Today's Three**: `src/three.ts` + `ui/today.ts`. Today's sixty, barrage and keeper on one page and (once all three have opened) behind one
   tile at home; `stampOn` in store.ts puts the stamp on as the last of them's banked, `onward(from)` is the button on each one's
   results that goes on to the next. The card never empties for a missed day.
 - **Pass the Phone**: `src/round.ts` (who's in, whose go it is, the table; the winner goes first next time, because going last means
   having seen every shot) and `src/ui/round.ts`. The goes are Barrage and Rapid Fire as they are, on one seed, with a `Named` plate on
   the HUD (`you` in their options). One `Match` for the whole night: `handTo(team, gear)` changes who's on it, `rest` stands him there.
+  Six Down goes round its own way (`ui/roundsix.ts`, `Round.faced` / `laid`): six for whoever's next, and one more hand-over than there
+  are of you, because the last six are for whoever laid the first.
 - **The Circuit**: `src/turf.ts` (ten blocks, three stars each, takings, the nightly raid) on the city map (`ui/citymap.ts`, `game/city3.ts`).
   Beat a crew for the first time and you pick one of theirs (`ui/poach.ts`).
 - **Just You** (`cfg.one` = his slot): you run your captain and nobody else; the CPU has the other four and feeds him when he's open
@@ -241,7 +249,7 @@ thing worth doing is playing ten games on a real device and adjusting.
   cups and online games take theirs from their seed (`ui/sky.ts`). First couple of games are dry.
 - **Your man**: `crew.cap` is the one who's you. He's the captain on every card, keeps a career (`src/career.ts`) and has a card of his
   own (`ui/cardart.ts`). Everybody levels up by playing (`src/level.ts`).
-- **Gear bags** `src/bag.ts`, **Street Pass** `src/pass.ts`, **The Drop** `src/drop.ts`, **stickers** `src/trophies.ts` + `data/stickers.ts`.
+- **Gear bags** `src/bag.ts` (three sorts in `save.bags`: plain, elite, legend: `kindTier`), **Street Pass** `src/pass.ts`, **The Drop** `src/drop.ts`, **stickers** `src/trophies.ts` + `data/stickers.ts`.
 - **Sharing**: a goal as a video (`ui/clips.ts`), the cup photo (`ui/photo.ts`), your card, a challenge link (`?ch=`: that exact game).
 - **Looking after them**: the save is copied to IndexedDB (`keep.ts`) and can be sent as text (`backup.ts`); reminders are planned in
   `nudge.ts` (one a day at most, never at night, only once they've said yes); the phone's five stars in `rate.ts`; `data/news.ts` is the
@@ -328,6 +336,8 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   goalies' in one texture; the crew shader's `mask()` does what lights up or moves. `TeamDef.mask`.
 - Every crew has a hat you can earn (`tools/blender/hats.py`, `TOPS` 8 to 17 in `data/looks.ts`). They paint themselves in the owner's
   colours (`own`) and keep his hair down or hide it (`shut`). Only ever add to the ends of the lists in looks.ts: saves store numbers.
+- A goal: his mates run to spots round him (`mobSpot`), the other lot walk off with their heads down (`trudge` in sim.ts). A goalie who's
+  lost his mask is `kit(3).z` = 19 in his row; 20 and up is which of the two painted ones he's got on.
 - Bare heads (`tools/blender/heads.py`, `data/looks.ts`): haircuts, beards, caps and shades are meshes; stubble, fades, brows, face paint
   and tattoos are the shader's. The mouth opens and the eyes look about and blink without any bones.
 - `src/game/stance.ts` is how a right-hander holds himself, as keyframes in seconds; `handed()` turns it over for a lefty. `figure()`
@@ -357,7 +367,7 @@ turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old
   only ever sees floor directions. Shot aim: `Input.ay / az` from the aim pad (`Controls.aim()`, thumb slid on SHOOT);
   the spot starts on the open side (`Match.aimCur`) and the thumb moves it from there. HUD: `Renderer.shotUI`.
 - Camera modes (from `Match.render`, numbers in `Scene3.follow`): 0 attack, 1 defend, 2 replay (`cine.ts`), 3 goal (swings round the
-  scorer until the replay at +2.4 s), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire, 8 Barrage (from behind your own cage) and Six Down (from out front). `scene.camOverride` puts the
+  scorer until the replay at +2.4 s; each replay camera has a few seats, `NETS` and `LOWS`, and takes the first with a clear view), 4 face-off, 5 the dive, 6 one-on-one with your goalie, 7 Rapid Fire, 8 Barrage (from behind your own cage) and Six Down (from out front). `scene.camOverride` puts the
   lens where you like.
 - Screen discipline: big banners (`banners`) are compact slanted plates and hide the small pop-ups while up; controls fade to 30%
   while play is dead, the HUD and minimap hide during replays, the player name hides outside open play and while charging, and

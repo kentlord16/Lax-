@@ -1,9 +1,10 @@
 // PASS THE PHONE on the glass: who's in, whose go it is and what they've got to beat, and who's won it. ../round has the rules.
-// The goes themselves are BARRAGE and RAPID FIRE exactly as they are, with everybody on the same seed.
+// The goes themselves are BARRAGE and RAPID FIRE exactly as they are, with everybody on the same seed. SIX DOWN, where you're
+// shooting at each other, goes round its own way: ui/roundsix.ts.
 import { between, gamePlayed } from '../ads';
 import { Barrage, STEPS as SAVED } from '../barrage';
 import { TEAMS, capOf, shortName } from '../data/teams';
-import { ARENAS, type Arena } from '../game/arenas';
+import { ARENAS, type Arena, at } from '../game/arenas';
 import { audio } from '../game/audio';
 import type { Match, MatchResult } from '../game/match';
 import { lum, portrait } from '../game/render';
@@ -16,15 +17,20 @@ import { btn, cut, h, ico, modal, mount, roll, scr, sting, toast, topBar } from 
 import { barrageStage, gearFor, heroShow, rapidStage, standOn } from './game';
 import { soon } from './gearpic';
 import { mainMenu } from './menus';
+import { sixRound } from './roundsix';
 import { slapOn } from './stickers';
 
 const GOALIE = 5;
 const LEFT = -0.2;
 const num = (v: number) => Math.round(v).toLocaleString('en-US');
-const GAMES: Record<Game, { name: string; d: string; icon: string; c: string }> = {
-  barrage: { name: 'BARRAGE', d: 'you’re in net', icon: 'barrage', c: '#9be82b' },
-  rapid: { name: 'RAPID FIRE', d: 'sixty seconds', icon: 'rapid', c: '#ff4a3a' },
+const SAME = 'One phone between you. Everybody gets exactly the same shots, and the best score takes it.';
+const GAMES: Record<Game, { name: string; d: string; icon: string; c: string; say: string }> = {
+  barrage: { name: 'BARRAGE', d: 'you’re in net', icon: 'barrage', c: '#9be82b', say: SAME },
+  rapid: { name: 'RAPID FIRE', d: 'sixty seconds', icon: 'rapid', c: '#ff4a3a', say: SAME },
+  six: { name: 'SIX DOWN', d: 'at each other', icon: 'six', c: '#35e0ff', say: 'Six shots for whoever’s next. They stop what they can, then lay six for the one after.' },
 };
+/** What to have next, for a change. */
+const OTHER: Record<Game, Game> = { barrage: 'rapid', rapid: 'six', six: 'barrage' };
 const TH = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH'];
 
 let game: Game = 'barrage';
@@ -45,7 +51,7 @@ function crewOf(p: Pal): TeamDef {
   const him = [GOALIE, manOf(t, 'rapid')];
   return { ...t, roster: t.roster.map((q, i) => (him.includes(i) ? { ...q, name: p.n } : q)) };
 }
-const manOf = (t: TeamDef, g: Game) => (g === 'barrage' ? GOALIE : t.id === save.crew.id ? myMan() : capOf(t));
+const manOf = (t: TeamDef, g: Game) => (g !== 'rapid' ? GOALIE : t.id === save.crew.id ? myMan() : capOf(t));
 /** The one of his colours you can read in the dark. */
 const lit = (t: TeamDef) => [t.c1, t.c2, t.c3].find((c) => lum(c) > 0.36) || '#ffffff';
 const newSeed = () => 1 + Math.floor(Math.random() * 4294967290);
@@ -73,12 +79,13 @@ export function roundScreen(g: Game = game, back: () => void = out) {
   const row = h('div', { class: 'ppl' });
   const foot = h('div', { class: 'ppfoot' });
   const best = h('div', { class: 'pphouse' });
+  const how = h('p', { class: 'ppsay' });
 
   const card = (i: number): HTMLElement => {
     const p = l[i];
     const t = crewOf(p);
     const cv = h('canvas');
-    soon(() => cv.isConnected && portrait(cv, t, manOf(t, game), false, false, i % 2 ? 0.62 : 0.42, game === 'barrage' ? 'mask' : 'mug'));
+    soon(() => cv.isConnected && portrait(cv, t, manOf(t, game), false, false, i % 2 ? 0.62 : 0.42, game !== 'rapid' ? 'mask' : 'mug'));
     const again = () => el.replaceWith(card(i));
     const el = h(
       'div',
@@ -120,6 +127,7 @@ export function roundScreen(g: Game = game, back: () => void = out) {
   };
   const feet = () => {
     const H = save.house?.[game];
+    how.textContent = GAMES[game].say;
     best.replaceChildren(...(H ? [h('small', null, 'HOUSE BEST'), h('b', null, num(H.p)), h('em', null, H.n)] : []));
     foot.replaceChildren(
       ...(Object.keys(GAMES) as Game[]).map((k) => {
@@ -138,7 +146,7 @@ export function roundScreen(g: Game = game, back: () => void = out) {
         audio.play('click');
         feet();
       } }, h('i', null, owing ? '✓' : ''), h('div', null, h('b', null, 'LAST PLACE OWES'), h('small', null, owing ? 'something daft' : 'nothing'))),
-      btn('LET’S GO ▶', () => begin(l), 'pri big', `${l[0].n} GOES FIRST`),
+      btn('LET’S GO ▶', () => begin(l), 'pri big', `${l[0].n} ${game === 'six' ? 'SHOOTS' : 'GOES'} FIRST`),
     );
   };
   cards();
@@ -147,7 +155,7 @@ export function roundScreen(g: Game = game, back: () => void = out) {
     scr(
       'live ppx',
       topBar('PASS THE PHONE', out, h('div', { class: 'grow' }), best),
-      h('p', { class: 'ppsay' }, 'One phone between you. Everybody gets exactly the same shots, and the best score takes it.'),
+      how,
       row,
       foot,
     ),
@@ -187,7 +195,8 @@ function rename(l: Pal[], i: number, done: () => void) {
 function lay() {
   const g = N!;
   foe = TEAMS.find((t) => t.id === theirs(g.pals, g.seed))!;
-  arena = g.game === 'barrage' ? floorOf(g.seed) : ARENAS[g.seed % ARENAS.length];
+  // (six at each other: an hour later every round)
+  arena = g.game === 'six' ? at(ARENAS[[0, 4, 1, 2][g.seed % 4]], Math.min(8, g.n - 1)) : g.game === 'barrage' ? floorOf(g.seed) : ARENAS[g.seed % ARENAS.length];
   m = null;
 }
 
@@ -200,7 +209,7 @@ function begin(l: Pal[]) {
 /** The lines on the board. `hot`: who's just been. */
 function lines(rows: Row[], hot: number): HTMLElement[] {
   const g = N!;
-  const top = Math.max(1, rows[0].p || 0);
+  const top = g.game === 'six' ? 12 : Math.max(1, rows[0].p || 0);
   const king = g.king;
   return rows.map((r, i) => {
     const t = crewOf(g.pals[r.who]);
@@ -211,6 +220,7 @@ function lines(rows: Row[], hot: number): HTMLElement[] {
       h('em', null, r.place || '·'),
       h('b', null, g.pals[r.who].n),
       w ? h('i', { class: r.who === king ? 'king' : '' }, `★${w}`) : null,
+      r.p !== null && r.put !== undefined ? h('small', null, r.put === null ? '' : `${r.put} IN`, r.kept === null || r.kept === undefined ? '' : `${r.put === null ? '' : ' · '}${r.kept} STOPPED`) : null,
       h('span', null, r.p === null ? (r.who === hot ? '' : r.who === g.up ? 'UP NEXT' : '') : num(r.p)),
     );
   });
@@ -232,6 +242,10 @@ function slot(ol: HTMLElement, was: Row[], now: Row[], hot: number) {
 /** Whoever's next: there he is, and that's what he's got to beat. Nothing starts till he says so. */
 function handOver() {
   const g = N!;
+  if (g.game === 'six') {
+    const crew = g.pals.map(crewOf);
+    return sixRound({ g, arena, crew, lit: crew.map(lit), board, slot, stop: stopIt, won: (on) => ((m = on), wonIt()) });
+  }
   const p = g.pals[g.up];
   const t = crewOf(p);
   const id = manOf(t, g.game);
@@ -266,7 +280,7 @@ function go(g: Round) {
   const p = g.pals[g.up];
   const t = crewOf(p);
   const lead = g.lead;
-  const known = [...(p.k?.[g.game] || []), ...(p.t === 'mine' ? save[g.game]?.known || [] : [])];
+  const known = [...(p.k?.[g.game] || []), ...(p.t === 'mine' && g.game !== 'six' ? save[g.game]?.known || [] : [])];
   const touch = matchMedia('(pointer: coarse)').matches;
   const x = { best: lead?.p || 0, who: lead ? g.pals[lead.who].n : '', you: { n: p.n, c: lit(t) } };
   const on = () => {
@@ -398,7 +412,7 @@ function wonIt() {
   m!.rest(manOf(t, g.game), 'win', LEFT);
   slapOn(1900);
   const task = h('span', null, owes(g.seed, owed));
-  const other: Game = g.game === 'barrage' ? 'rapid' : 'barrage';
+  const other = OTHER[g.game];
   const again = (k: Game) =>
     between('round', () => {
       owed++;
@@ -413,7 +427,7 @@ function wonIt() {
       h(
         'div',
         { class: 'rfl', style: `--k:${lit(t)}` },
-        h('small', { class: 'cvname' }, `${GAMES[g.game].name} · ROUND ${g.n}`, g.wins[w] > 1 ? h('em', { class: 'y' }, `${g.wins[w]} TONIGHT`) : null),
+        h('small', { class: 'cvname' }, `${GAMES[g.game].name} · ROUND ${g.n}`, g.wins[w] > 1 ? h('em', { class: 'y' }, `${g.wins[w]} TONIGHT`) : null, g.tight ? h('em', null, 'LEVEL: THE BETTER STOPS SETTLED IT') : null),
         h('h1', null, p.n, h('small', null, 'TAKES IT')),
         owing
           ? h(
@@ -437,7 +451,7 @@ function wonIt() {
         res.cash ? h('div', { class: 'pppay' }, h('b', null, `+$${res.cash}`), h('small', null, 'FOR THE PHONE')) : null,
         h('div', { class: 'grow' }),
         btn(GAMES[other].name, () => again(other), 'ghost', 'same lot of you'),
-        btn('AGAIN ↻', () => again(g.game), 'pri big', `${p.n} SETS THE MARK`),
+        btn('AGAIN ↻', () => again(g.game), 'pri big', `${p.n} ${g.game === 'six' ? 'SHOOTS FIRST' : 'SETS THE MARK'}`),
       ),
     ),
   );
