@@ -739,8 +739,10 @@ export class Match {
     const s = this.s;
     const run = [0, 1, 2, 3, 4].filter((k) => k !== cap);
     // (towards the lens, across the screen, how he takes it)
-    const at: Record<number, [number, number, number]> = { [cap]: [0, 0, 1], [run[0]]: [-1.8, -3.5, 1], [run[1]]: [-1.8, 3.5, 0], [run[2]]: [0.5, -5.9, 2], [run[3]]: [0.5, 5.9, 2], 5: [-2.6, 7.3, 0] };
+    const at: Record<number, [number, number, number]> = { [cap]: [0, -0.7, 1], [run[0]]: [-1.8, -4.2, 1], [run[1]]: [-1.8, 2.8, 0], [run[2]]: [0.5, -6.8, 2], [run[3]]: [0.2, 5.3, 2], 5: [-1.2, 8.7, 0] };
     const gl = this.r.gl;
+    // (and nothing left lying about between them and the lens)
+    if (this.loot) this.loot.list.length = 0;
     if (gl) gl.styles = {};
     for (const p of s.P) {
       const a = at[p.id];
@@ -2424,19 +2426,24 @@ export class Match {
     const bt = ballTeam(s);
     const dir = bt === 1 ? -1 : 1;
     const pts: number[][] = [];
+    // (with the ball down by the net, or in behind it, everybody it could be fed to is on this side of it)
+    const back = 5 + 42 * Math.max(0, Math.min(1, (ball.x * dir - 68) / 14));
     // (JUST YOU: he's always in it)
-    const reach = lone(s, 0) >= 0 ? 80 : 45;
+    const one = lone(s, 0);
+    const reach = one >= 0 ? 80 : 45;
     for (const p of P) {
       if (p.gk || p.st === PS.BOX || p.id === s.ball.owner) continue;
       const d = Math.hypot(p.x - ball.x, p.y - ball.y);
       const mine = (this.me >= 0 && p.id === s.ctrl[0] && d < reach) || (p.id === this.after && d < 90);
       // (one of yours down in the corner where the buttons are: round far enough to have him out from under them, if there's room)
-      const m = p.team === 0 && this.me >= 0 && d < 58 ? this.clearOf(p) : 0;
-      if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -5 && d < 58)) {
+      // (and in JUST YOU it's you that matters: whoever has to go out of the picture for it, goes)
+      const m = p.team === 0 && this.me >= 0 && (one < 0 ? d < 58 : p.id === one) ? this.clearOf(p) : 0;
+      if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -back && d < 58)) {
         if (m && p.team === bt) pts.push([p.x, p.y, 0, m, 1]);
         continue;
       }
-      pts.push(m ? [p.x, p.y, 0, m] : [p.x, p.y, 0], [p.x, p.y, 7]);
+      const own = p.id === one ? 1 : 0;
+      pts.push([p.x, p.y, 0, m, 0, own], [p.x, p.y, 7, 0, 0, own]);
     }
     if (bt >= 0 && ball.x * dir > 25) pts.push([GOAL_X * dir, 4, 6], [GOAL_X * dir, -4, 6], [GOAL_X * dir, 0, 0]);
     return pts;
@@ -3140,7 +3147,7 @@ export class Match {
     for (const e of evs) {
       const p = e.p !== undefined && e.p >= 0 ? s.P[e.p] : null;
       const mine = e.t === 0 || (p && p.team === 0 && e.t === undefined);
-      if (this.me >= 0 && (e.p === this.s.ctrl[this.me] || (e.k === 'grit' && e.t === this.me) || (e.k === 'read' && mine))) {
+      if (this.me >= 0 && (e.p === this.s.ctrl[this.me] || (e.k.startsWith('grit') && e.t === this.me) || (e.k === 'read' && mine))) {
         this.did[e.k] = (this.did[e.k] || 0) + 1;
         if (e.k === 'shot') for (const w of ['qs', 'btb', 'snap']) if (e.s?.includes(w)) this.did[w] = (this.did[w] || 0) + 1;
         if (e.k === 'leap' && e.v) this.did.oop = (this.did.oop || 0) + 1;
@@ -3907,6 +3914,7 @@ export class Match {
               this.r.gl.strap = !!this.o.trophy.belt;
             }
             const hp = s.P[s.lastScorer >= 0 && s.lastScorer < 5 ? s.lastScorer : best];
+            if (this.loot) this.grab(this.loot.sweep(s));
             if (hp) fx.confetti(hp.x, hp.y, ['#ffd23f', '#fff3b0', '#ffffff', kits[0].c1], 140);
             fx.banner(this.o.trophy.belt ? "THAT'S THE BELT!" : "THAT'S THE CUP!", `${this.o.trophy.name}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
             fx.flash = 0.6;

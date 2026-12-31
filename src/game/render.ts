@@ -1394,11 +1394,11 @@ export class Renderer {
 
   /** Whose name is under his feet instead of over his head. */
   private tagLow = -1;
-  /** Whose name's up over his head this frame, and where the top of it is. */
-  private tagUp: [number, number] = [-1, 0];
+  /** The names that are up this frame: whose, and where. Whatever gets shouted keeps off them. */
+  private readonly tags: { id: number; x: number; y: number; w: number; h: number }[] = [];
 
   private overhead(v: RView) {
-    this.tagUp[0] = -1;
+    this.tags.length = 0;
     if (v.me < 0 || v.replay) return;
     const s = v.s;
     const g = this.ctx;
@@ -1450,6 +1450,7 @@ export class Renderer {
         g.fillStyle = no ? '#ff8a7a' : '#3cf0ff';
         g.fillText(t, mx, my - w * 1.2 - 3 * this.ui);
         g.restore();
+        this.tags.push({ id: m.id, x: mx, y: my - w * 1.2 - 9 * this.ui, w: tw / 2, h: 8 * this.ui });
       }
     }
     // in 3D the ring already marks you: the name only shows in open play, and steps aside for the shot HUD
@@ -1473,7 +1474,7 @@ export class Renderer {
     const low = !!this.gl && ((off < 132 * ui + more && y - th < 40 * ui + more) || (off < 42 * ui + more && y - th < 74 * ui + more));
     this.tagLow = low ? p.id : -1;
     if (low) y = this.pt(p.x, p.y, 0)[1] + th + 10 * ui;
-    else this.tagUp = [p.id, y - th - ui];
+    this.tags.push({ id: low ? -1 : p.id, x, y: y - th / 2 - ui, w: tw / 2, h: th / 2 + ui });
     g.fillStyle = 'rgba(14,15,18,0.78)';
     g.fillRect(x - tw / 2, y - th - 1 * ui, tw, th);
     g.fillStyle = '#ffe14a';
@@ -1651,7 +1652,8 @@ export class Renderer {
       // stood on top of whoever it's about, name and all, and drifting up: never printed across him
       const w = (g.measureText(p.text).width * p.size) / 2 + 5 * u;
       const h = 13.5 * p.size * u;
-      const clear = p.who >= 0 && p.who === this.tagUp[0] ? this.tagUp[1] - h - (2 + 9 * k) * u : Infinity;
+      const name = p.who >= 0 ? this.tags.find((t) => t.id === p.who) : undefined;
+      const clear = name ? name.y - name.h - h - (2 + 9 * k) * u : Infinity;
       const y0 = Math.max(Math.min(q[1] - (11 * p.size + 15 + 9 * k) * u, clear), 74 * u);
       let y = y0;
       // all of it on the glass while he is, and none of it over your grade
@@ -1659,11 +1661,13 @@ export class Renderer {
       const lo = this.inn.l + (this.lefty ? 6 * u : edge) + w;
       const hi = this.W - this.inn.r - (this.lefty ? edge : 6 * u) - w;
       const x = q[0] < -30 * u || q[0] > this.W + 30 * u ? q[0] : Math.max(lo, Math.min(hi, q[0]));
+      for (const o of this.tags) if (Math.abs(x - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
+      const up = y;
       for (const o of put) if (Math.abs(x - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
       p.up = p.up === undefined ? y - y0 : p.up + (y - y0 - p.up) * 0.35;
       if (y < 62 * u) continue; // (no room left under the scoreboard: it's had its moment)
       put.push({ x, y, w, h });
-      const old = y < y0 - 1;
+      const old = y < up - 1;
       // (and it doesn't hang about: what's just happened is what there is to read)
       if (old) p.life = Math.min(p.life, 0.34);
       const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size * (old ? 0.86 : 1);

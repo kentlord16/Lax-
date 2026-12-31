@@ -34,6 +34,8 @@ interface Drop {
   v: number;
   at: number;
   len: number;
+  /** What makes it its own shape. */
+  sd: number;
 }
 
 export class BarrageHud {
@@ -613,9 +615,11 @@ export class BarrageHud {
   protected water(g: G2, W: number, H: number, ui: number, t: number, dt: number) {
     if (this.wet > 0 && t >= this.wet) {
       this.wet = -1;
-      for (let i = 0; i < 17; i++) {
-        const r = (4 + Math.random() ** 2 * 17) * ui;
-        this.drops.push({ x: W * (0.12 + Math.random() * 0.76), y: H * (0.06 + Math.random() * 0.72), r, v: r * (1.5 + Math.random() * 5), at: t + Math.random() * 0.1, len: 0.9 + Math.random() * 0.8 });
+      // (down the two sides of it: the next one's on its way already, and that's to be read through the middle)
+      for (let i = 0; i < 14; i++) {
+        const r = (4 + Math.random() ** 2 * 15) * ui;
+        const x = 0.02 + Math.random() * 0.24;
+        this.drops.push({ x: W * (i % 2 ? 1 - x : x), y: H * (0.16 + Math.random() * 0.66), r, v: r * (3 + Math.random() * 7), at: t + Math.random() * 0.08, len: 0.55 + Math.random() * 0.5, sd: Math.random() * 9 });
       }
     }
     for (const d of this.drops) {
@@ -627,27 +631,28 @@ export class BarrageHud {
       g.save();
       g.globalAlpha = Math.min(1, (1 - e) * 1.8);
       g.translate(d.x, d.y);
-      // a run of it down the glass behind the bigger ones
-      if (d.r > 10 * ui) {
-        g.fillStyle = 'rgba(214,234,255,0.16)';
-        g.fillRect(-r * 0.34, -d.v * e * d.len, r * 0.68, d.v * e * d.len);
-      }
-      const q = g.createRadialGradient(-r * 0.25, -r * 0.35, r * 0.1, 0, 0, r);
-      q.addColorStop(0, 'rgba(255,255,255,0.5)');
-      q.addColorStop(0.55, 'rgba(190,216,240,0.2)');
-      q.addColorStop(0.88, 'rgba(30,44,62,0.34)');
-      q.addColorStop(1, 'rgba(255,255,255,0.3)');
+      // never round, or it's one more ball: a blot of it with a tail where it's run, what's behind it upside down in it
+      // (dark along the top, bright along the bottom)
+      const run = d.v * e * d.len + r;
+      const q = g.createLinearGradient(0, -run, 0, r);
+      q.addColorStop(0, 'rgba(210,230,250,0)');
+      q.addColorStop(0.55, 'rgba(24,34,48,0.2)');
+      q.addColorStop(0.8, 'rgba(206,226,246,0.12)');
+      q.addColorStop(1, 'rgba(255,255,255,0.55)');
       g.fillStyle = q;
       g.beginPath();
-      g.ellipse(0, 0, r * 0.92, r * 1.08, 0, 0, 7);
-      g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.85)';
-      g.beginPath();
-      g.ellipse(-r * 0.32, -r * 0.4, r * 0.2, r * 0.13, -0.6, 0, 7);
+      g.moveTo(r * 0.12 * Math.sin(d.sd * 3), -run);
+      for (let i = 0; i <= 16; i++) {
+        const a = -0.9 + (i / 16) * 4.94;
+        const w = r * (0.72 + 0.2 * Math.sin(a * 2 + d.sd) + 0.13 * Math.sin(a * 3 - d.sd * 2));
+        g.lineTo(Math.cos(a) * w, Math.sin(a) * w * 1.1);
+      }
+      g.closePath();
+      g.lineJoin = 'round';
       g.fill();
       g.restore();
     }
-    if (this.drops.length && t - this.drops[0].at > 2) this.drops.length = 0;
+    if (this.drops.length && t - this.drops[0].at > 1.3) this.drops.length = 0;
   }
 
   /** Somebody else's thumb, going the way his should: it's on the glass wherever a hand would be, and the stick goes with it. */

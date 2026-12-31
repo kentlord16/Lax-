@@ -9,11 +9,11 @@ import { h, sting } from './dom';
 import { drawChalk, playbook } from './playbook';
 
 /** What there is to say about this one, if anything. Every game while you're new or losing; now and then after that. */
-export function noteOn(r: MatchResult, secs: number): Note | null {
+export function noteOn(r: MatchResult, secs: number, so = false): Note | null {
   if (r.forfeit || r.quit || !r.did) return null;
   const won = r.winner === 0;
   if (won && save.stats.games > 12 && save.stats.games % 3) return null;
-  const n = noteFor({ won, score: r.score, ts: r.ts, did: r.did, secs }, save.moves, save.note);
+  const n = noteFor({ won, score: r.score, ts: r.ts, did: r.did, secs, so }, save.moves, save.note);
   if (n) {
     save.note = n.move;
     persist();

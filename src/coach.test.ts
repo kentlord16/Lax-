@@ -15,7 +15,9 @@ describe('the note after a game', () => {
     expect(noteFor(game({ won: false, score: [2, 5], ts: [ts({ fo: 1 }), ts({ fo: 9 })] }))?.move).toBe('draw');
     expect(noteFor(game({ won: false, score: [1, 5], ts: [ts({ sog: 14 }), ts()], did: { ...game().did, fake: 0 } }))?.move).toBe('fake');
     expect(noteFor(game({ won: false, score: [3, 5], ts: [ts(), ts({ ta: 24 })] }))?.move).toBe('ankles');
-    expect(noteFor(game({ won: false, did: { ...game().did, grit: 0 } }))?.move).toBe('grit');
+    expect(noteFor(game({ won: false, did: { ...game().did, grit: 0, gritReady: 2 } }))?.move).toBe('grit');
+    // (it was never full: nothing to be told off for)
+    expect(noteFor(game({ won: false, did: { ...game().did, grit: 0 } }))).toBeNull();
     expect(noteFor(game({ did: { ...game().did, qs: 5 } }))?.move).toBe('snap');
     expect(noteFor(game({ did: { ...game().did, qs: 5, snap: 1 } }))).toBeNull();
   });
@@ -33,6 +35,19 @@ describe('the note after a game', () => {
     }
     expect(all.length).toBeGreaterThan(7);
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('a shootout’s about the two of you, and nothing else', () => {
+    const so = { won: false, so: true, score: [2, 3] as [number, number], ts: [ts({ sog: 5, shots: 5, fo: 0, ta: 0, hits: 0 }), ts({ sog: 5, shots: 5, fo: 0 })] as [TStat, TStat], did: { shot: 5, gritReady: 1 } };
+    const all: string[] = [];
+    const done: Record<string, number> = {};
+    for (let i = 0; i < 9; i++) {
+      const n = noteFor({ ...so, secs: 240 }, done);
+      if (!n) break;
+      all.push(n.move);
+      done[n.move] = 1;
+    }
+    expect(all.sort()).toEqual(['dive', 'fake', 'read']);
   });
 
   it('only ever points at something that’s in the Playbook, in few words', () => {

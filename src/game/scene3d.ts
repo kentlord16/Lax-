@@ -51,6 +51,8 @@ function hairCol(num: number, skin: number): RGBA {
 const FONT = '"Anton", "Lax Marks", Impact, "Arial Black", sans-serif';
 const FONT2 = '"Permanent Marker", "Comic Sans MS", cursive';
 const FOV = (36 * Math.PI) / 180;
+/** As it is up to `a`; from there on slower and slower, and never as far as `b`. */
+const slower = (v: number, a: number, b: number) => (v <= a ? v : a + (b - a) * (1 - Math.exp((a - v) / (b - a))));
 /** What a menu picture is of: all of him, head and shoulders, the shirt, the helmet, or his face. */
 export type Shot = 'body' | 'bust' | 'fight' | 'shirt' | 'lid' | 'mask' | 'mug' | 'glare';
 /** A man caught in the middle of something, for a picture: what he's doing, and where it's taken from. */
@@ -482,6 +484,7 @@ export class Scene3 {
     return this.downAt[id] >= 0 ? [t - this.downAt[id], this.flyT[id], this.flips[id], this.downDir[id]] : undefined;
   }
   private wasReplay = false;
+  private wasSnap = false;
   private li: SceneLight;
   W = 1;
   H = 1;
@@ -1614,10 +1617,10 @@ export class Scene3 {
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
     const fx = this.fx;
     const replay = mode === 2;
-    if (replay !== this.wasReplay || snap) {
-      snap = true;
-      this.afresh();
-    }
+    // (somebody who's got the camera on rails asks for it every frame: that's one cut, not sixty)
+    if (replay !== this.wasReplay || (snap && !this.wasSnap)) this.afresh();
+    this.wasSnap = snap;
+    snap ||= replay !== this.wasReplay;
     this.wasReplay = replay;
     let e: V3;
     let c: V3;
@@ -1712,14 +1715,17 @@ export class Scene3 {
       this.def += ((mode === 1 ? 1 : 0) - this.def) * (snap ? 1 : Math.min(1, dt * 1.6));
       // lean in a little while the shooter winds up
       this.pushS += (this.push - this.pushS) * Math.min(1, dt * 4);
-      const x = Math.max(-HL + 6, Math.min(HL - 10, tx));
+      // (at either end the ball can go on, but the picture's gone far enough: what there is to see then is in front of the net,
+      // not in the stands behind it)
+      const x = tx > 0 ? slower(tx, 60, 80) : -slower(-tx, 56, 76);
       const zf = 1 / (this.zoom * (1 + fx.zoomKick * 0.08 + this.pushS * 0.1));
       const back = (62 + 6 * this.def) * zf;
       // deep in our own end the camera sits out over the end boards (their near faces are culled)
       const ex = Math.max(-HL - 32, x - back);
       const lost = ex - (x - back);
       e = [ex, 41 * zf + lost * 0.6, ty * 0.5];
-      c = [x + 14 - 12 * this.def - lost * 0.25, 0, ty * 0.74];
+      const low = Math.max(0, Math.min(1, (-x - 50) / 20));
+      c = [slower(x + 14 - 12 * this.def - 7 * low * (1 - this.def) - lost * 0.25, 66, 84), 0, ty * 0.74];
       const q = this.keep;
       if (q?.pts) {
         const [want, side] = this.snug(e, c, Math.min(1, Math.max(0.76, 0.7 * this.zoom)));
@@ -1849,20 +1855,34 @@ export class Scene3 {
       if (p[4]) continue;
       const edge = (a: number, b: number, m: number) => (a - m * af) / Math.max(1e-3, m * bf + b);
       k = Math.max(k, edge(au, bu, 0.78), edge(-au, -bu, 0.88));
-      S.push([ar - 0.92 * af, -br - 0.92 * bf, 0.92, ar + 0.92 * af, -br + 0.92 * bf, 0.92]);
+      S.push([ar - 0.92 * af, -br - 0.92 * bf, 0.92, ar + 0.92 * af, -br + 0.92 * bf, 0.92, p[5] ? 0 : 1]);
     }
     for (const a of S) for (const b of S) k = Math.max(k, (a[0] - b[3]) / (bf * (a[2] + b[5])));
     k = Math.min(q.hi ?? 1, k);
     let least = -1e9;
     let most = 1e9;
+    // (the same for the ball's man and yours alone)
+    let least1 = -1e9;
+    let most1 = 1e9;
     for (const a of S) {
-      least = Math.max(least, a[0] + k * a[1]);
-      most = Math.min(most, a[3] + k * a[4]);
+      const l = a[0] + k * a[1];
+      const m = a[3] + k * a[4];
+      least = Math.max(least, l);
+      most = Math.min(most, m);
+      if (a[6]) continue;
+      least1 = Math.max(least1, l);
+      most1 = Math.min(most1, m);
     }
     // no more to the side than it has to be; and if they won't all go in, the ball's man will
     let to = 0;
     for (const a of over) to = Math.max(to, a[0] + k * a[1]);
     for (const a of under) to = Math.min(to, a[0] + k * a[1]);
+    if (to && (q.hi ?? 1) > 1) {
+      // JUST YOU: out from under the buttons before anybody else gets a place
+      to = to > 0 ? Math.max(to, least) : Math.min(to, most);
+      least = least1;
+      most = most1;
+    }
     to = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, to));
     return [k, Math.max(k * S[0][1], Math.min(k * S[0][4], to)) / gx];
   }

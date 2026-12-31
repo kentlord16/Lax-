@@ -991,7 +991,7 @@ function postGame(r: MatchResult, spec: Spec) {
     else playSetup();
   };
   const close = r.forfeit ? null : closest();
-  const note = noteOn(r, (spec.qLen || 90) * 4);
+  const note = noteOn(r, (spec.qLen || 60) * 4, spec.shootout);
   // one more game is the first thing to hand when there's nothing waiting to be collected
   const again = (spec.kind === 'quick' && !spec.warm) || (spec.kind === 'circuit' && !won);
   // and when it's got too easy, one more game a level up (they're told why the first time; after that it's only a button)

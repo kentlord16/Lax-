@@ -15579,3 +15579,6 @@ button.plate:active {
 .rapidx .rfl .rfmeds::before { content: ''; position: absolute; inset: -8px -34px -8px -60px; background: linear-gradient(90deg, rgba(9, 10, 13, .5) 86%, transparent); z-index: -1; }
 .runs .season { font: 400 14px var(--head); letter-spacing: 1px; color: #c9cdd6; }
 @media (max-height: 440px) { .rglist { gap: 4px; } .rgcall { padding: 4px 9px 4px 7px; } .rgcall .rgface { width: 33px; height: 33px; } .rgcall.on .rgface { width: 44px; height: 44px; } }
+/* (a sticker on its way through has that corner to itself) */
+.s6till { transition: opacity .2s; }
+body:has(.slapped.side) .s6till { opacity: 0; }

@@ -79,6 +79,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | Pass buffer / scoop assist | `s.bufA` (0.22 s, only while a pass is coming to you); steered player scoops from 3.2 ft vs 2.7 |
 | Pump fake | `pumpFake` in `src/sim/sim.ts`: human tap under 0.14 charge; goalie lurches 1.7 ft toward aim side and staggers; reuses `cdCheck` as cooldown |
 | Camera look-ahead | `lead` in `Match` camera block (±9 ft x, ±5 ft y, eased) |
+| Camera near either net | `slower` in `Scene3.follow`: the picture stops short of the end boards instead of going on after the ball. `Match.inShot` says who has to be in it (once the ball's down by a net: everybody who could shoot, both sides of it), `snug` how near that lets it come. In JUST YOU your own man gets clear of the buttons before anybody else gets a place |
 | Pass target / switching | `s.ptg` sticky target (+0.45/0.6 hysteresis in `passTarget`); `switchCtrl` picks by stick direction when held past 0.55 |
 | Defensive assist | `s.idle`: human defender's stick idle 0.7 s → AI mark movement at 60% (a loose ball: he goes for it) |
 | A ball nobody's got | `chase` in `sim.ts`: every fifth of a second you're handed over to whoever's best placed for it, if that's by 14 ft or more (`hop`). Never with `cfg.autoSwitch` off or in JUST YOU. The camera hangs back for whoever's running it down (`Match.lag`) |
@@ -260,7 +261,7 @@ thing worth doing is playing ten games on a real device and adjusting.
   flat one). Whatever you don't get round to is played for you when the week turns.
 - **Cup** `src/cup.ts`, **Clutch Moments** `src/clutch.ts` (staged by `stageMoment` from a `Stage`; `o.judge` ends it).
 - **The Playbook**: `src/moves.ts` is twenty moves, each a script that does it live and then watches you do it. `src/coach.ts` picks one
-  worth working on out of the game you've just played.
+  worth working on out of the game you've just played (after a shootout only what a shootout has: `Seen.so`).
 - **Weather**: `src/weather.ts`. Every floor without a roof has a forecast that turns every three hours, the same for everybody; runs,
   cups and online games take theirs from their seed (`ui/sky.ts`). First couple of games are dry.
 - **Your man**: `crew.cap` is the one who's you. He's the captain on every card, keeps a career (`src/career.ts`) and has a card of his
