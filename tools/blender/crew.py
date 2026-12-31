@@ -18,7 +18,7 @@ BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 
          'capL', 'capR', 'slvL', 'slvR']   # the shoulder of the jersey (halfway round to the arm) and its sleeve
 BI = {n: i for i, n in enumerate(BONES)}
 # palette slots (the renderer fills these per player)
-SKIN, JER, TRIM, SHORTS, SOCK, SHOE, SOLE, GLOVE, HELM, CAGE, PAD, DARK, LACE, PALM = range(14)
+SKIN, JER, TRIM, SHORTS, SOCK, SHOE, SOLE, GLOVE, HELM, CAGE, PAD, DARK, LACE, PLATE = range(14)
 ARMC, THIRD, HAIR, EYE, IRIS, BROW, LIPS, BLACK, HEAD, STRING, SHAFT, TAPE = range(14, 26)
 # what the shader paints on a part: 0 flat colour, then designs in (a, b) coordinates
 FLAT, FRONT, BACK, SLEEVE, LEGS, SOCKS, LID, ARM = range(8)
@@ -45,11 +45,6 @@ def codes(ob):
     return a
 
 
-def smooth01(x, a, b):
-    t = np.clip((x - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
 # ------------------------------------------------------------------ stage 1: sculpts
 
 def sculpt(work, kind):
@@ -60,13 +55,13 @@ def sculpt(work, kind):
     else:
         J = skater.joints()
         bd = skater.under(J)
-        sh, vol = skater.shorts(J, bd)
+        sh, vol = skater.shorts(J)
         je = skater.jersey(J, bd, vol)
         co = skater.collar(je)
         bpy.data.objects.remove(vol); bpy.data.objects.remove(bd)
-        hi = {'jersey': je, 'shorts': sh, 'collar': co, 'leg': skater.leg(1), 'arm': skater.arm(J, 1), 'glove': skater.glove(J)}
+        hi = {'jersey': je, 'shorts': sh, 'collar': co, 'leg': skater.leg(1), 'arm': skater.arm(J, 1), 'glove': skater.glove(J), 'guard': skater.guard(J)}
         for k, o in skater.shoe(J).items(): hi['shoe_' + k] = o
-        hi['neck'] = loft('neck', [(0, 5.3, 0, .30, .32, .34, .34), (.02, 5.62, 0, .235, .26, .25, .25), (.05, 5.9, 0, .215, .235, .22, .22), (.09, 6.25, 0, .22, .24, .22, .22)], n=28)
+        hi['neck'] = loft('neck', skater.NECKROWS, n=28)
         ob, li, _ = lids.helmet()
         hi['shell'], hi['liner'] = ob, li
     for k, o in hi.items(): o.name = 'hi_' + k
@@ -105,8 +100,8 @@ def unwrap_smart(ob, ang=60):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def tube_uv(ob, n, m):
-    """A loft's own grid as its map: around by along, in real size."""
+def tube_uv(ob, n, m, cut=0):
+    """A loft's own grid as its map: around by along, in real size. It's cut open at point `cut` of a ring (0 is the front)."""
     uvs(ob)
     P = verts(ob)
     R = P.reshape(m, n, 3)
@@ -115,7 +110,7 @@ def tube_uv(ob, n, m):
     w = per.max()
     lay = ob.data.uv_layers[0].data
     for poly in ob.data.polygons:
-        ks = [(ob.data.loops[l].vertex_index % n, ob.data.loops[l].vertex_index // n) for l in poly.loop_indices]
+        ks = [((ob.data.loops[l].vertex_index - cut) % n, ob.data.loops[l].vertex_index // n) for l in poly.loop_indices]
         wrap = max(k for k, _ in ks) - min(k for k, _ in ks) > n // 2
         for l, (k, i) in zip(poly.loop_indices, ks):
             kk = k + n if wrap and k < n // 2 else k
@@ -200,14 +195,15 @@ def game(work, kind):
         low, pairs = low_skater(hi, J)
     print('low', {k: sum(len(p.vertices) - 2 for p in o.data.polygons) for k, o in low.items()}, round(time.time() - t0, 1))
     # one map for all of it
-    boost = {'jersey': 1.0, 'shell': 1.15, 'glove': 1.1, 'leg': .8, 'arm': .85, 'neck': .6, 'collar': .8}
+    boost = {'shell': 1.15, 'glove': 1.1, 'leg': .8, 'arm': .7, 'neck': .6}
     parts = [k for k in low if low[k].data.uv_layers]
     for k in parts: true_scale(low[k], boost.get(k, 1.0))
     for q in list(bpy.context.selected_objects): q.select_set(False)
     for k in parts: low[k].select_set(True)
     bpy.context.view_layer.objects.active = low[parts[0]]
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0035, shape_method='CONCAVE')
+    # (far enough apart that the smaller copies of the map a card makes for itself don't run one part's shade into another's edge)
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0075, shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
     bake(work, kind, low, hi, pairs)
     print('baked', round(time.time() - t0, 1))
@@ -226,15 +222,10 @@ def again(work, kind):
     print(kind, 'done')
 
 
-def rows_loft(rows, n, side=1, keep=None):
+def rows_loft(rows, n, side=1):
     """A loft with exactly the rings given (no smoothing between), for clean bends at the joints."""
     o = loft('l', rows, side=side, n=n, sub=1, cap=False)
     return o, len(rows)
-
-
-def pick(st, ys):
-    """Stations of a limb at chosen fractions of its list (Catmull-Rom between)."""
-    return [crom([list(s) for s in st], y) for y in ys]
 
 
 def tuck(rows):
@@ -264,7 +255,7 @@ def plug(ob, most=9):
     bm.to_mesh(ob.data); bm.free()
 
 
-def low_skater(hi, J, tj=2300, ts=1000, tg=640):
+def low_skater(hi, J, tj=2300, ts=1000, tg=900):
     low, pairs = {}, {}
     # jersey and shorts: thinned sculpts, cut front from back
     o = copy(hi['jersey'], 'jersey'); decimate(o, tj); plug(o)
@@ -278,18 +269,18 @@ def low_skater(hi, J, tj=2300, ts=1000, tg=640):
     low['jersey'] = o; pairs['jersey'] = ['jersey', 'collar']
     o = copy(hi['shorts'], 'shorts'); decimate(o, ts)
     unwrap_split(o, -.02); paint(o, code(SHORTS, LEGS)); low['shorts'] = o; pairs['shorts'] = ['shorts']
-    # neckband: every other point of the sculpted ring
-    o = copy(hi['collar'], 'collar'); decimate(o, 260); unwrap_smart(o, 80); paint(o, code(TRIM)); low['collar'] = o; pairs['collar'] = ['collar']
+    low_neck(low, pairs, hi, J)
     # limbs: clean rings, closest together where they bend
     L = [list(s) for s in skater.LEG]
     R = [crom(L, y) for y in (1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.1, 4.55, 5.0, 5.5, 6.1, 6.9, 7.8, 8.7, 9.5, 10.4, 11.4, 12.5)]
     R = tuck(R)
-    o, m = rows_loft(R, 16); tube_uv(o, 16, m); paint(o, code(SKIN, SOCKS)); low['leg'] = o; pairs['leg'] = ['leg']
+    o, m = rows_loft(R, 16); tube_uv(o, 16, m, 12); paint(o, code(SKIN, SOCKS)); low['leg'] = o; pairs['leg'] = ['leg']
     A = [list(s) for s in skater.arm_rows(J, 1)]
     R = [round_off(crom(A, .1), .5), crom(A, .6)] + [crom(A, y) for y in (1.5, 2.4, 3.2, 3.9, 4.5, 5.0, 5.5, 6.0, 6.6, 7.4, 8.4, 9.5, 10.6)]
-    o, m = rows_loft(R, 14); tube_uv(o, 14, m); paint(o, code(SKIN, ARM)); low['arm'] = o; pairs['arm'] = ['arm']
-    N = [(0, 5.35, 0, .28, .30, .31, .31), (.02, 5.62, 0, .235, .26, .25, .25), (.05, 5.9, 0, .215, .235, .22, .22), (.09, 6.25, 0, .22, .24, .22, .22)]
-    o, m = rows_loft(N, 12); paint(o, code(SKIN)); low['neck'] = o
+    o, m = rows_loft(R, 14); tube_uv(o, 14, m, 10); paint(o, code(SKIN, ARM)); low['arm'] = o; pairs['arm'] = ['arm']
+    # the arm pad again, from a few rings: on every edge it has, and round the cup
+    R = [.80, .822, .88, 1.10, 1.125, 1.165, 1.22, 1.28, 1.34, 1.40, 1.45, 1.488, 1.52, 1.69, 1.722, 1.74]
+    o = skater.guard(J, R, 16); o.name = 'guard'; tube_uv(o, 16, len(R), 8); paint(o, code(ARMC, ARM)); low['guard'] = o; pairs['guard'] = ['guard']
     low['glove'], pairs['glove'] = low_glove(hi['glove'], tg), ['glove']
     low_shoe(low, pairs, hi)
     low_lid(low, pairs, hi, lids.helmet)
@@ -304,8 +295,15 @@ def strip(o, bad):
     bm.to_mesh(o.data); bm.free()
 
 
+def low_neck(low, pairs, hi, J, high=0.0):
+    """His neck down to the collarbones, and the neckband on the shirt: both from clean rings."""
+    o, m = rows_loft(skater.NECKROWS, 14); tube_uv(o, 14, m, 7); paint(o, code(SKIN)); low['neck'] = o; pairs['neck'] = ['neck']
+    o = skater.collar(hi['jersey'], 36, [(.022, -.045), (.028, .008), (.012, .056), (-.018, .060), (-.024, -.045)])
+    o.name = 'collar'; paint(o, code(TRIM)); low['collar'] = o
+
+
 def low_glove(h, t):
-    o = copy(h, 'glove'); decimate(o, t); unwrap_smart(o, 62); paint(o, code(GLOVE))
+    o = copy(h, 'glove'); decimate(o, t); unwrap_smart(o, 78); paint(o, code(GLOVE))
     return o
 
 
@@ -395,11 +393,14 @@ def bake(work, kind, low, hi, pairs):
     # the other side's limbs and gear, so shade between the legs and under the arms is right
     extra = []
     for k, o in hi.items():
-        if k in ('leg', 'arm', 'glove') or k.startswith('shoe_') or k == 'board':
+        if k in ('leg', 'arm', 'glove', 'guard') or k.startswith('shoe_') or k == 'board':
             q = copy(o, 'mx_' + k); set_verts(q, verts(o) * np.array([1, 1, -1])); fix_normals(q); extra.append(q)
     for k, src in pairs.items():
         o = low[k]
         o.hide_render = False
+        # (not everybody wears arm pads: they may only shade themselves)
+        for h in bpy.data.objects:
+            if h.name in ('hi_guard', 'mx_guard'): h.hide_render = k != 'guard'
         for typ, img, smp in (('NORMAL', nm, 1), ('AO', ao, 48)):
             tx.image = img
             for q in list(bpy.context.selected_objects): q.select_set(False)
@@ -407,14 +408,14 @@ def bake(work, kind, low, hi, pairs):
             o.select_set(True); bpy.context.view_layer.objects.active = o
             sc.cycles.samples = smp
             ext = {'jersey': .055, 'shorts': .035, 'board': .07}.get(k, .05)
-            bpy.ops.object.bake(type=typ, use_selected_to_active=True, cage_extrusion=ext, max_ray_distance=ext * 2.4, margin=6, use_clear=False, normal_space='TANGENT')
+            bpy.ops.object.bake(type=typ, use_selected_to_active=True, cage_extrusion=ext, max_ray_distance=ext * 2.4, margin=8 if typ == 'NORMAL' else 4, use_clear=False, normal_space='TANGENT')
         o.hide_render = True
     for q in extra: bpy.data.objects.remove(q)
     a = np.empty(S * S * 4, 'f'); nm.pixels.foreach_get(a); a = a.reshape(S, S, 4)[:, :, :3] * 2 - 1
     a = a.reshape(MAP, 2, MAP, 2, 3).mean((1, 3))
     a /= np.maximum(1e-6, np.linalg.norm(a, axis=2, keepdims=True))
     b = np.empty(MAP * MAP * 4, 'f'); ao.pixels.foreach_get(b); b = b.reshape(MAP, MAP, 4)[:, :, 0]
-    np.savez_compressed(f'{work}/map_{kind}.npz', n=a[::-1], ao=b[::-1])
+    np.savez_compressed(f'{work}/map_{kind}.npz', n=a[::-1], ao=np.maximum(b, .1)[::-1])
 
 
 def tri_normals(o):
@@ -479,7 +480,7 @@ def weights(P, key, J, side=0, E=None):
         t, L = seg_t(PR, J['el'], J['hand'])
         k = smooth01(t, .56, .80)
         W[idx, sd('handL', 'handR')] = k; W[idx, sd('farmL', 'farmR')] = 1 - k; return W
-    if key in ('arm', 'guard', 'armpad'):
+    if key in ('arm', 'guard'):
         t, L = seg_t(PR, J['sh'], J['el'])
         k = smooth01(t, .84, 1.16)
         W[idx, sd('uarmL', 'uarmR')] = 1 - k; W[idx, sd('farmL', 'farmR')] = k; return W
@@ -553,7 +554,7 @@ def coords(P, pre, key, J, back=None):
     if key in ('leg', 'board'):
         left = np.where(z < 0, 4.0, 0.0)
         return np.stack([np.arctan2(x, np.abs(z) - .375) * .27 + left, y], 1) if key == 'leg' else np.stack([np.abs(z) - .40, y], 1)
-    if key in ('arm', 'guard', 'armpad'):
+    if key == 'arm':
         PR = np.stack([x, y, np.abs(z)], 1)
         t, L = seg_t(PR, J['sh'], J['el'])
         t2, L2 = seg_t(PR, J['el'], J['hand'])
@@ -615,6 +616,12 @@ def gather(ob, key, J, pre_at, side=1):
         SC = sleeve_coords(pre, J)
         AB_l = np.where((lc >> 5 == SLEEVE)[:, None], SC[vi], AB[vi])
     else: AB_l = AB[vi]
+    # what's measured round a limb starts again on the inside of it: a triangle across that line goes on counting
+    turn = {'jersey': .43, 'shorts': .52, 'leg': .27}.get(key)
+    if turn:
+        a = AB_l[:, 0].reshape(-1, 3)
+        if key == 'jersey': a = np.where((cd >> 5 == SLEEVE)[:, None], a, 0)
+        AB_l = AB_l.copy(); AB_l[:, 0] += np.where(a < a.max(1, keepdims=True) - turn * math.pi, turn * 2 * math.pi, 0).reshape(-1)
     V = np.concatenate([P[vi], N, T, sg[:, None], U, lc[:, None], LO[vi][:, None], AB_l, W[vi]], 1)
     return V, F
 
@@ -635,7 +642,7 @@ def lod(ob, ratio, key):
     return o
 
 
-MIR = ('leg', 'arm', 'glove', 'shell', 'board', 'armpad')
+MIR = ('leg', 'arm', 'glove', 'shell', 'board', 'guard')
 
 
 def export(work, kind, low, hi, J):
@@ -674,7 +681,7 @@ def export(work, kind, low, hi, J):
 
 def rest_bones(J):
     HYP = 3.45
-    b = {'pel': ((0, HYP, 0), (.01, HYP + .15, 0)), 'spine': ((.01, HYP + .15, 0), (0, HYP + 2.12, 0)), 'head': ((.05, HYP + 2.22, 0), (.14, HYP + 2.92, 0))}
+    b = {'pel': ((0, HYP, 0), (.01, HYP + .15, 0)), 'spine': ((.01, HYP + .15, 0), (0, HYP + 2.12, 0)), 'head': ((.05, HYP + 2.30, 0), (.14, HYP + 3.00, 0))}     # (it sits this much lower in the game than it was sculpted: his neck shows now)
     for s, n in ((-1, 'L'), (1, 'R')):
         h, k, a, sh, el, hd = (mir_(J[q], s) for q in ('hip', 'knee', 'ank', 'sh', 'el', 'hand'))
         b['thigh' + n], b['shin' + n] = (h, k), (k, a)

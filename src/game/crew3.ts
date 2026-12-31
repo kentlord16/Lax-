@@ -10,7 +10,7 @@ import { MASK_UV } from './maskart';
 export const BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick', 'capL', 'capR', 'slvL', 'slvR'] as const;
 /** Colour slots in a row (tools/blender/crew.py paints the meshes with these numbers). */
 export const C = {
-  SKIN: 0, JER: 1, TRIM: 2, SHORTS: 3, SOCK: 4, SHOE: 5, SOLE: 6, GLOVE: 7, HELM: 8, CAGE: 9, PAD: 10, DARK: 11, LACE: 12, PALM: 13,
+  SKIN: 0, JER: 1, TRIM: 2, SHORTS: 3, SOCK: 4, SHOE: 5, SOLE: 6, GLOVE: 7, HELM: 8, CAGE: 9, PAD: 10, DARK: 11, LACE: 12, PLATE: 13,
   ARM: 14, THIRD: 15, HAIR: 16, EYE: 17, IRIS: 18, BROW: 19, LIPS: 20, BLACK: 21, HEAD: 22, STRING: 23, SHAFT: 24, TAPE: 25,
   FACE: 26, MOUTH: 27, TEETH: 28, WEAR1: 29, WEAR2: 30, LENS: 31,
 } as const;
@@ -103,10 +103,13 @@ export const peekCrew = () => ready;
 
 // ---------------------------------------------------------------- shaders
 
-const MAT = [5, 6, 6, 6, 6, 0, 0, 0, 4, 3, 0, 0, 6, 0, 6, 6, 0, 4, 4, 0, 5, 0, 4, 0, 4, 0, 5, 0, 4, 6, 6, 4];
+const MAT = [5, 6, 6, 6, 6, 0, 0, 6, 4, 3, 6, 0, 6, 0, 6, 6, 0, 4, 4, 0, 5, 0, 4, 0, 4, 0, 5, 0, 4, 6, 6, 4];
 /** Meshes of a head are sculpted with the mouth this far open, and a full tangent slot moves a point this many feet. */
 const AJAR = 0.35;
 const JAW = 0.15;
+
+/** White kit takes this much less light than it should, or the folds in it burn away; everything else is left alone. */
+const PALE = `vec3 kept(vec3 c){ c = pow(c, vec3(2.2)) * 0.84; return c * (1.0 - 0.2 * smoothstep(0.4, 0.84, min(c.r, min(c.g, c.b)))); }`;
 
 const SKINNING = `
 uniform highp sampler2D uPl; uniform float uRw[${MAXI}]; uniform float uT;
@@ -133,14 +136,18 @@ vec3 posed(int r, vec3 q, float loose){
     w += (s.xyz + s.w * vec3(sin(uT * 12.0 + q.y * 6.0 + q.z * 3.0 + float(r)), 0.3 * sin(uT * 15.0 + q.z * 7.0), cos(uT * 10.0 + q.x * 7.0 + q.y * 4.0))) * loose;
   }
   return w;
+}
+/** Everybody's mesh has arm pads: on whoever isn't wearing any they're put where nothing's drawn. */
+vec4 seen(int r, float cd, vec4 p){
+  return int(cd + 0.5) % 32 == ${C.ARM} && (int(texelFetch(uPl, ivec2(${KIT}, r), 0).w + 0.5) & ${F.GUARD}) == 0 ? vec4(2.0, 2.0, 2.0, 1.0) : p;
 }`;
 
 export const CREW_VS = `
 in vec3 aP; in vec2 aLO; in vec3 aN; in float aCd; in vec4 aT; in vec4 aB; in vec4 aW; in vec2 aM; in vec2 aAB;
 uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow;
-const float ALB = 0.84;
 const float MAT[32] = float[32](${MAT.map((m) => m.toFixed(1)).join(', ')});
 out vec3 vN; out vec4 vC; out float vF; out float vD; out vec3 vW; out float vO; out vec2 vMU; out vec2 vAB; out vec4 vTg; out vec3 vRs; flat out int vRow; flat out int vCd;
+${PALE}
 ${SKINNING}
 void main(){
   int r = int(uRw[gl_InstanceID] + 0.5);
@@ -151,7 +158,7 @@ void main(){
   vN = vec3(dot(m0.xyz, aN), dot(m1.xyz, aN), dot(m2.xyz, aN));
   vTg = vec4(dot(m0.xyz, aT.xyz), dot(m1.xyz, aT.xyz), dot(m2.xyz, aT.xyz), abs(aT.w) < 0.5 ? 0.0 : sign(aT.w));
   vec4 c = texelFetch(uPl, ivec2(${PAL} + z, r), 0);
-  vC = vec4(pow(c.rgb, vec3(2.2)) * ALB, texelFetch(uPl, ivec2(${KIT + 3}, r), 0).x);
+  vC = vec4(kept(c.rgb), texelFetch(uPl, ivec2(${KIT + 3}, r), 0).x);
   vF = MAT[z];
   // a touch of shade toward the feet, so bodies don't look pasted on
   vO = aLO.y * (0.62 + 0.38 * sqrt(clamp(w.y / 7.4, 0.0, 1.0)));
@@ -160,6 +167,7 @@ void main(){
   if (uShadow > 0.5) ww = uSh * ww;
   gl_Position = uVP * ww;
   vD = gl_Position.w; vW = ww.xyz;
+  gl_Position = seen(r, aCd, gl_Position);
 }`;
 
 export const CREW_DVS = `
@@ -169,15 +177,16 @@ ${SKINNING}
 void main(){
   int r = int(uRw[gl_InstanceID] + 0.5);
   bones(r, aB, aW);
-  gl_Position = uVP * vec4(posed(r, still(r, aP / 2048.0, aT, aCd), aLO.x), 1.0);
+  gl_Position = seen(r, aCd, uVP * vec4(posed(r, still(r, aP / 2048.0, aT, aCd), aLO.x), 1.0));
 }`;
 
 /** Goes in front of the main fragment shader's body: kit designs drawn from where on the cloth a point is. */
 export const CREW_FS = `
 uniform highp sampler2D uPl; uniform sampler2D uMap; uniform sampler2D uInk; uniform sampler2D uMk; uniform float uGk;
 ${MASK_UV}
+${PALE}
 in vec2 vMU; in vec2 vAB; in vec4 vTg; in vec3 vRs; flat in int vRow; flat in int vCd;
-vec3 pal(int i){ return pow(texelFetch(uPl, ivec2(${PAL} + i, vRow), 0).rgb, vec3(2.2)) * 0.84; }
+vec3 pal(int i){ return kept(texelFetch(uPl, ivec2(${PAL} + i, vRow), 0).rgb); }
 vec4 kit(int i){ return texelFetch(uPl, ivec2(${KIT} + i, vRow), 0); }
 /** 1 inside (d under zero), 0 outside, one pixel of blend. */
 float aa(float d){ return clamp(0.5 - d / max(fwidth(d), 1e-4), 0.0, 1.0); }
@@ -273,6 +282,49 @@ void jersey(int part, vec2 q, inout vec3 c){
     if (ink.a < 0.01) ink = stamp(vec2(0.5 + q.x / (2.80 * wid), 0.5 - (q.y - mix(5.01, 5.04, uGk)) / (0.2625 * wid)), vec4(mod(I.x, 2.0) * 0.5, 0.5625 + floor(I.x * 0.5) * 0.046875, 0.5, 0.046875));
   }
   c = mix(c, ink.rgb, ink.a);
+}
+/** 1 inside a box this size about the origin. */
+float box(vec2 p, vec2 h){ return aa(max(abs(p.x) - h.x, abs(p.y) - h.y)); }
+// (arms hang the same way in every mesh: straight down the forearm, and out through the back of the hand)
+const vec3 FORE = vec3(0.18429, -0.85119, 0.49144), OUT = vec3(0.0, 0.5, 0.86603), GRIP = vec3(0.98287, 0.15960, -0.09215);
+/** A glove: blocks on the back of it and plates on the cuff in the crew's colour, dark between them, a leather palm. */
+void glove(float cav, inout vec3 c){
+  // in the hand's own frame: along the shaft (his thumb's side up), down the forearm to the knuckles, out through the back of it
+  vec3 p = vec3(vRs.xy, abs(vRs.z)) - vec3(0.2, 3.1583, mix(2.13, 2.2794, uGk));
+  p = vec3(dot(p, GRIP), dot(p, FORE), dot(p, OUT)) / mix(1.0, 1.16, uGk);
+  vec3 c2 = pal(${C.PLATE}), dark = pal(${C.DARK});
+  float x = p.x - 0.2 * clamp(floor(p.x / 0.2 + 0.5), -1.0, 1.0), back = smoothstep(0.02, 0.06, p.z);
+  // the back of the hand and the wrist: what's between the blocks is lining
+  float wrist = aa(max(p.y + 0.072, -0.365 - p.y)) * back;
+  c = mix(c, dark, 0.8 * wrist * aa(max(p.z, abs(p.x) - 0.3) - 0.165));
+  c = mix(c, c2, wrist * smoothstep(0.150, 0.175, p.z));
+  // the cuff: three plates and a rolled edge
+  float u = p.x - 0.178 * clamp(floor(p.x / 0.178 + 0.5), -1.0, 1.0);
+  c = mix(c, c2, max(box(vec2(u, p.y + 0.545), vec2(0.070, 0.092)) * back, aa(p.y + 0.690)));
+  // leather where he holds on, and dark inside the fist
+  c = mix(c, dark, 0.86 * aa(max(p.z - 0.015, max(-0.355 - p.y, p.y + 0.085))) * aa(p.x - 0.245));
+  float r = length(vec2(p.y - 0.015, p.z));
+  c = mix(c, dark, aa(r - 0.118));
+  // the seams between the fingers, and across them where they bend; two across the thumb
+  float t = atan(p.y - 0.015, p.z), f = p.x - 0.007 - 0.152 * clamp(floor((p.x - 0.007) / 0.152 + 0.5), -1.0, 1.0);
+  float seam = max(band(f, 0.0, 0.0065), max(band((t - 0.80) * r, 0.0, 0.006), band((t - 2.06) * r, 0.0, 0.006))) * aa(p.x - 0.268) * aa(-0.075 - p.y);
+  seam = max(seam, aa(0.268 - p.x) * max(band(p.y, -0.030, 0.006), band(p.y, 0.098, 0.006)));
+  c *= (1.0 - 0.66 * seam * (1.0 - wrist)) * (0.55 + 0.45 * smoothstep(0.10, 0.60, cav));
+}
+/** An arm pad: a knitted sleeve, plates and a hard cup on it, straps across the inside. */
+void guard(float cav, inout vec3 c, inout float fl){
+  // round the arm from the point of the elbow (outside positive), and down it from there
+  vec3 p = vec3(vRs.xy, abs(vRs.z)) - vec3(-0.04, 4.2669, 1.49);
+  float y = dot(p, vec3(0.0, -0.86603, 0.5));
+  float x = atan(dot(p, OUT), y * (y > 0.0 ? 0.1875 : -0.0303) - p.x) * 0.27, r = length(vec2(x / 1.06, y));
+  vec3 pad = c, dark = pal(${C.DARK});
+  c *= 0.60;
+  c = mix(c, dark, max(band(y, -0.31, 0.034), band(y, 0.285, 0.032)));
+  c = mix(c, pad, max(box(vec2(x - 0.13, y + 0.335), vec2(0.255, 0.118)), box(vec2(x - 0.13, y - 0.285), vec2(0.245, 0.092))));
+  c = mix(c, pad, aa(r - 0.186));
+  c = mix(c, pal(${C.PLATE}), aa(r - 0.150));
+  if (r < 0.150) fl = 4.0;
+  c *= 0.50 + 0.50 * smoothstep(0.10, 0.60, cav);
 }
 /** A bare head: eyes that look and blink, brows, stubble, a fade, paint. */
 void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
@@ -482,12 +534,19 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
   int part = vCd >> 5, z = vCd & 31;
   vec2 q = vAB;
   bool front = gl_FrontFacing != (uRef > 0.5);
+  // what was baked off the sculpt: which way it faces here, and how deep in a seam it is
+  vec3 m = abs(vTg.w) > 0.5 ? texture(uMap, vMU).rgb : vec3(0.5, 0.5, 1.0);
+  float cav = m.b;
   // (a goalie's collar stands up inside his mask, and would come through its jaw. 19: he's lost it)
   if (uGk > 0.5 && z == ${C.TRIM} && part == 0 && vRs.y > 5.86 - 0.17 * smoothstep(-0.05, 0.30, vRs.x) && abs(kit(3).z - 19.0) > 0.5) discard;
-  if (part == 1 || part == 2 || part == 3) {
+  if (!front && part > 0 && part < 5) {
+    // the inside of the cloth: none of what's printed on it
+    c.rgb = pal(part == 4 ? ${C.SHORTS} : ${C.JER}) * 0.7;
+  } else if (part == 1 || part == 2 || part == 3) {
     jersey(part, q, c.rgb);
-    float w = fwidth(q.y) * 150.0;
-    if (w < 2.4) c.rgb *= 1.0 - 0.13 * (1.0 - w / 2.4) * smoothstep(0.35, 0.75, sin(q.x * 150.0) * sin(q.y * 150.0));   // open knit, up close
+    // open knit, up close (on his sides it's his depth that runs across the cloth)
+    float w = fwidth(q.y) * 150.0, u = fwidth(vRs.x) > fwidth(q.x) ? vRs.x : q.x;
+    if (w < 2.4) c.rgb *= 1.0 - 0.13 * (1.0 - w / 2.4) * smoothstep(0.35, 0.75, sin(u * 150.0) * sin(q.y * 150.0));
   } else if (part == 4) {
     vec3 c2 = pal(${C.TRIM});
     float d = kit(0).x, hem = mix(1.93, 2.12, uGk);
@@ -546,15 +605,19 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
       }
       c.rgb = mix(c.rgb, c2, aa(q.y + mix(0.43, 0.52, uGk) - 0.04 * az));
     }
+  } else if (z == ${C.ARM}) guard(cav, c.rgb, fl);
+  else if (z == ${C.GLOVE}) glove(cav, c.rgb);
+  else if (z == ${C.TRIM} && part == 0) {
+    // the neckband: ribbed, with a line of the shirt's own colour round it
+    float a = atan(vRs.z, vRs.x - 0.04) * 70.0, w = fwidth(a), h = vRs.y + 0.30 * vRs.x - mix(5.745, 5.795, uGk);
+    c.rgb = mix(c.rgb, pal(${C.JER}), band(h, 0.014, 0.0085));
+    if (w < 2.4) c.rgb *= 1.0 - 0.16 * (1.0 - w / 2.4) * (0.5 + 0.5 * sin(a));
   } else if (part == 7) {
     int fg = int(kit(0).w + 0.5);
     float left = q.x > 2.0 ? 1.0 : 0.0; q.x -= 4.0 * left;
     // up inside the sleeve there's nothing to see, and it can only poke out through the seams
-    if (q.y < mix(0.46, 1.1, uGk)) discard;
-    if ((fg & ${F.GUARD}) != 0 && q.y > 0.66 && q.y < 1.84) {
-      c.rgb = pal(${C.ARM}); fl = 6.0;
-      c.rgb = mix(c.rgb, pal(${C.TRIM}), max(band(q.y, 0.71, 0.02), band(q.y, 1.79, 0.02)));
-    } else if ((fg & (left > 0.5 ? ${F.INK_L} : ${F.INK_R})) != 0 && q.y < 1.95) {
+    if (q.y < mix(0.74, 1.1, uGk)) discard;
+    if ((fg & (left > 0.5 ? ${F.INK_L} : ${F.INK_R})) != 0 && q.y < 1.95) {
       // a sleeve of tattoos
       float n1 = texture(uNz, vec2(q.x * 0.32 + q.y * 0.08, q.y * 0.22) + left * 0.4).b;
       float t = aa(abs(sin(q.y * 9.0 + sin(q.x * 13.0) * 1.3 + n1 * 5.0)) - 0.42) * smoothstep(0.40, 0.52, n1);
@@ -572,18 +635,13 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
   }
   // a stick with something in it: snapped, shaken and on
   else if (z == ${C.HEAD} && kit(4).w > 0.5) { c.rgb *= 2.3 / uGlow; fl = 8.0; }
-  float cav = 1.0;
   if (abs(vTg.w) > 0.5) {
-    vec3 m = texture(uMap, vMU).rgb;
-    cav = m.b;
-    vec2 b = (m.rg * 2.0 - 1.0) * (fl > 5.5 && fl < 6.5 ? 1.8 : 1.0);
+    vec2 b = (m.rg * 2.0 - 1.0) * (part > 0 && part < 6 ? 1.8 : 1.0);
     vec3 t = normalize(vTg.xyz - n * dot(n, vTg.xyz));
     n = normalize(n * sqrt(max(0.06, 1.0 - dot(b, b))) + t * b.x + cross(n, t) * vTg.w * b.y);
-    // the seams between hard pads are dark cloth (between fingers they're small, and black ones look like bits missing)
-    float lo = z == ${C.GLOVE} ? 0.45 : 0.12;
-    ao *= lo + (1.0 - lo) * cav * sqrt(cav);
-    if (z == ${C.GLOVE}) c.rgb *= 0.46 + 0.54 * smoothstep(0.05, 0.55, cav);
-    else if (z == ${C.HELM} || z == ${C.PAD}) c.rgb *= 0.22 + 0.78 * smoothstep(0.12, 0.50, cav);
+    ao *= 0.12 + 0.88 * cav * sqrt(cav);
+    // the seams between hard pads are dark cloth
+    if (z == ${C.HELM} || z == ${C.PAD}) c.rgb *= 0.22 + 0.78 * smoothstep(0.12, 0.50, cav);
   }
   if (!front) { n = -n; ao *= 0.3; }
   heat = kit(1);

@@ -31,6 +31,11 @@ def dot(a, b):
     return sum(x * y for x, y in zip(a, b))
 
 
+def smooth01(x, a, b):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
 def crom(P, t):
     """Catmull-Rom through rows of numbers; t in 0..len-1."""
     n = len(P)

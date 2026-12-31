@@ -3427,17 +3427,16 @@ export class Scene3 {
     pal(Z.SHOE, shoes);
     pal(Z.SOLE, pale ? '#d8d6d0' : n % 3 ? '#e6e4de' : '#8a5a3a');
     pal(Z.LACE, pale ? black : white);
-    pal(Z.GLOVE, L.gloves === 1 ? '#f1f1f1' : L.gloves === 2 ? black : kit.c2);
-    pal(Z.PALM, '#2a2622');
-    if (this.rules.includes('butter')) {
-      pal(Z.GLOVE, '#ffd43a');
-      pal(Z.PALM, '#ffe98a');
-    }
+    // gloves and arm pads: the blocks on them are in whichever of the crew's colours stands out most from the rest
+    const gl = this.rules.includes('butter') ? '#ffd43a' : L.gloves === 1 ? white : L.gloves === 2 ? black : kit.c2;
+    const apart = (q: string) => rgba(q).reduce((s, v, i) => s + Math.abs(v - rgba(gl)[i]), 0);
+    pal(Z.GLOVE, gl);
+    pal(Z.PLATE, [kit.c1, kit.c3, kit.c2, black, white].find((q) => apart(q) > 0.6) || black);
     pal(Z.HELM, lid);
     pal(Z.CAGE, n % 5 === 0 ? '#24262b' : n % 5 === 1 ? '#f0efe9' : '#c4c9d1');
     pal(Z.PAD, '#ecebe6');
     pal(Z.DARK, '#1b1c20');
-    pal(Z.ARM, L.gloves === 1 ? '#e8e7e2' : '#22242a');
+    pal(Z.ARM, L.gloves === 1 ? white : '#3a3d45');
     pal(Z.HAIR, hair);
     pal(Z.EYE, '#e8e4dc');
     pal(Z.IRIS, IRIS[sk > 2 ? (n * 5) % 3 : (n * 5 + sk) % 6]);

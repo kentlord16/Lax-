@@ -750,7 +750,7 @@ void main(){
       // somebody's holding a big soft light up for the picture, over the lens's shoulder: no cap's going to hide him from that
       vec3 pl = normalize(v + vec3(v.z, 0.0, -v.x) * 0.55 + vec3(0.0, 0.3, 0.0));
       float pf = max(dot(n, pl) * 0.75 + 0.25, 0.0);
-      lit += uFace * (mix(vec3(dot(uSun, vec3(0.333))), uSun, 0.55) * 0.34 + uSky * 0.3) * pf * pf * (cloth ? 0.35 : 1.0) * (0.35 + 0.65 * ao) * smoothstep(34.0, 20.0, vD);
+      lit += uFace * (mix(vec3(dot(uSun, vec3(0.333))), uSun, 0.55) * 0.34 + uSky * 0.3) * pf * pf * (cloth ? 0.3 : 1.0) * (0.35 + 0.65 * ao) * smoothstep(34.0, 20.0, vD);
     }
 #endif
     // two coloured back lights, seen on the edges of bodies

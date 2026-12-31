@@ -41,7 +41,7 @@ def leg(s, grow=0.0, n=48, sub=5, lo=None, hi=None):
 
 def arm_rows(J, s, grow=0.0):
     sh, el, hd = (mir(J[k], s) for k in ('sh', 'el', 'hand'))
-    R = [(sh, el, -.05, .27, .27, .27, .27), (sh, el, .2, .285, .28, .29, .27), (sh, el, .42, .275, .275, .265, .255), (sh, el, .62, .245, .25, .235, .235),
+    R = [(sh, el, .03, .14, .14, .10, .13), (sh, el, .2, .285, .28, .29, .27), (sh, el, .42, .275, .275, .265, .255), (sh, el, .62, .245, .25, .235, .235),
          (sh, el, .8, .212, .22, .222, .212), (sh, el, .93, .2, .222, .222, .208), (el, hd, .03, .2, .222, .22, .205), (el, hd, .14, .21, .222, .238, .212),
          (el, hd, .27, .212, .212, .232, .21), (el, hd, .42, .19, .188, .195, .185), (el, hd, .56, .155, .155, .16, .155), (el, hd, .72, .15, .15, .13, .13), (el, hd, .9, .16, .16, .13, .13)]
     return [(*lerp(a, b, t), f + grow, k + grow, o + grow, i + grow, 2) for a, b, t, f, k, o, i in R]
@@ -54,12 +54,13 @@ def arm(J, s, grow=0.0, n=40, sub=5):
 def torso_pads(J):
     """Chest, back and shoulder pads: the shape the jersey hangs on."""
     P = [loft('torso', [(0.0, 3.05, 0, .36, .44, .58, .58, 2.4), (0, 3.4, 0, .44, .54, .72, .72, 2.4), (0.01, 3.85, 0, .43, .41, .65, .65, 2.3), (0.03, 4.3, 0, .48, .44, .71, .71, 2.3),
-                        (0.05, 4.75, 0, .57, .53, .86, .86, 2.4), (0.05, 5.10, 0, .60, .57, .95, .95, 2.4), (0.03, 5.40, 0, .49, .52, .92, .92, 2.2), (0.0, 5.58, 0, .34, .42, .64, .64, 2.1), (0.02, 5.78, 0, .25, .27, .29, .29, 2)], n=36)]
+                        (0.05, 4.75, 0, .57, .53, .86, .86, 2.4), (0.05, 5.08, 0, .60, .57, .94, .94, 2.4), (0.03, 5.30, 0, .50, .53, .84, .84, 2.2), (0.01, 5.46, 0, .39, .45, .62, .62, 2.1), (0.01, 5.60, 0, .30, .36, .42, .42, 2), (0.02, 5.78, 0, .24, .26, .28, .28, 2)], n=36)]
     for s in (-1, 1):
         sh, el = mir(J['sh'], s), mir(J['el'], s)
-        P.append(ball('pad', (0.0, 5.28, s * .84), (.49, .27, .47)))
-        P.append(ball('cap', lerp(sh, el, .12), (.41, .36, .34)))
-        P.append(arm(J, s, .02, 24, 3))
+        P.append(ball('pad', (0.0, 5.17, s * .78), (.46, .25, .44)))
+        P.append(ball('cap', lerp(sh, el, .15), (.36, .23, .28)))
+        # (what's under the sleeve may be an arm pad, so the cloth has to leave room for one)
+        P.append(loft('arm', [(*r[:3], *(q + .02 + .07 * float(smooth01(r[1], SHY - .45, SHY - .75)) for q in r[3:7]), 2) for r in arm_rows(J, s)], side=s, n=24, sub=3))
     return P
 
 
@@ -72,16 +73,63 @@ def under(J):
 
 # ------------------------------------------------------------------ cloth
 
-def shorts(J, body, leglen=1.93):
-    P = [loft('p', [(0, 2.9, 0, .45, .55, .66, .66, 2.6), (0, 3.3, 0, .52, .62, .80, .80, 2.5), (0, 3.7, 0, .50, .54, .76, .76, 2.4), (0, 4.05, 0, .48, .47, .70, .70, 2.3)], n=36)]
+def legroom(grow=0.0):
+    """The hips and legs the shorts hang on. The thighs are drawn in on the inside: at full size they all but touch
+    there, and cloth caught between them comes out crumpled."""
+    P = [loft('hips', [(0.0, 2.86, 0, .30, .38, .40, .40, 2.2), (0.0, 3.05, 0, .37, .46, .58, .58, 2.4), (0, 3.4, 0, .44, .54, .72, .72, 2.4), (0.01, 3.85, 0, .43, .41, .65, .65, 2.3), (0.03, 4.2, 0, .46, .43, .69, .69, 2.3)], n=30)]
     for s in (-1, 1):
-        P.append(loft('l', [(0, 3.3, s * .38, .50, .58, .46, .36, 2.3), (.02, 2.7, s * .44, .54, .59, .49, .38, 2.2), (.04, 2.2, s * .47, .53, .54, .52, .40, 2.1), (.05, 1.6, s * .48, .53, .54, .54, .41, 2.1)], side=s, n=28))
-    o = remesh(join(P, 'shorts'), .045, 3)
+        st = [(x, y, (z + .03) * s, f + grow, b + grow, o + grow, max(.12, i - .13 * max(0.0, min(1.0, (y - 1.5) / .8))), p) for x, y, z, f, b, o, i, p in LEG]
+        P.append(loft('leg', st, side=s, n=28, sub=3))
+    return remesh(join(P, 'legcol'), .05, 2)
+
+
+def settle(ob, times, where=None, k=.5):
+    """Iron out the ripples one stitch wide that the cloth ends up with; the folds are far wider and stay. `where(P)` = how much, 0..1."""
+    me = ob.data
+    E = np.empty(len(me.edges) * 2, 'i'); me.edges.foreach_get('vertices', E); E = E.reshape(-1, 2)
+    P = verts(ob); n = len(P)
+    bm = bmesh.new(); bm.from_mesh(me)
+    rim = np.array([v.is_boundary for v in bm.verts]); eb = np.array([e.is_boundary for e in bm.edges]); bm.free()
+    A, B_ = np.concatenate([E[:, 0], E[:, 1]]), np.concatenate([E[:, 1], E[:, 0]])
+    # points along an open edge only go with their neighbours along it, or the hem creeps up
+    keep = ~rim[A] | np.tile(eb, 2)
+    A, B_ = A[keep], B_[keep]
+    c = np.zeros(n); np.add.at(c, A, 1)
+    for _ in range(times):
+        S = np.zeros((n, 3)); np.add.at(S, A, P[B_])
+        w = k * (where(P) if where else 1.0)
+        w = np.broadcast_to(np.asarray(w, float), (n,))[:, None]
+        P = np.where(c[:, None] > 0, P * (1 - w) + S / np.maximum(c, 1)[:, None] * w, P)
+    set_verts(ob, P)
+
+
+def waist(top):
+    """What holds the shorts up: the waistband, and the seam between the legs where it was sewn. It's the panels that hang and fold."""
+    def pin(p):
+        seam = max(0.0, 1 - max(abs(p[2]) - .05, 0.0) / .10) * max(0.0, min(1.0, (p[1] - 2.35) / .3))
+        return 1.0 if p[1] > top else min(1.0, seam)
+    return pin
+
+
+def crotch(o):
+    settle(o, 3)
+    settle(o, 10, lambda P: np.clip(1 - (np.abs(P[:, 2]) - .06) / .16, 0, 1) * np.clip((3.3 - P[:, 1]) / .3, 0, 1))
+
+
+def shorts(J, leglen=1.93):
+    # a seat that rounds off between two legs that stand clear of each other
+    P = [loft('p', [(0.0, 2.60, 0, .20, .26, .10, .10, 2), (0, 2.74, 0, .38, .46, .34, .34, 2.2), (0, 2.95, 0, .47, .56, .62, .62, 2.5), (0, 3.3, 0, .52, .62, .80, .80, 2.5), (0, 3.7, 0, .50, .54, .76, .76, 2.4), (0, 4.05, 0, .48, .47, .70, .70, 2.3)], n=36)]
+    for s in (-1, 1):
+        P.append(loft('l', [(0, 3.3, s * .38, .50, .58, .46, .32, 2.3), (.02, 2.7, s * .45, .53, .58, .48, .37, 2.2), (.04, 2.2, s * .49, .53, .54, .50, .37, 2.1), (.05, 1.6, s * .51, .54, .55, .52, .36, 2.1)], side=s, n=28))
+    o = remesh(join(P, 'shorts'), .04, 4)
     vol = copy(o, 'vol')
     cut_off(o, (0, 3.92, 0), (0, 1, 0))
     cut_off(o, (0, leglen, 0), (0, -1, 0))
     keep_pre(o)
-    cloth(o, body, lambda p: 1.0 if p[1] > 3.62 else 0.0, frames=40, bend=9, tens=15, comp=8, shrink=-.065)
+    col = legroom()
+    cloth(o, col, waist(3.62), frames=40, bend=9, tens=15, comp=8, shrink=-.055)
+    bpy.data.objects.remove(col)
+    crotch(o)
     return o, vol
 
 
@@ -102,86 +150,72 @@ def jersey(J, body, vol, hem=3.22, sleeve=.78):
     set_verts(v2, c)
     col = remesh(join([big, v2], 'jcol'), .05, 2)
     P = [loft('j', [(0, 2.9, 0, .66, .76, .95, .95, 2.5), (0, 3.3, 0, .66, .76, .95, .95, 2.5), (0, 3.7, 0, .62, .68, .92, .92, 2.5), (.03, 4.3, 0, .62, .60, .92, .92, 2.5), (.05, 4.9, 0, .69, .65, 1.0, 1.0, 2.4),
-                    (.04, 5.2, 0, .65, .64, 1.0, 1.0, 2.3), (.02, 5.46, 0, .50, .56, .82, .82, 2.2), (.01, 5.64, 0, .37, .43, .52, .52, 2.1), (.02, 5.95, 0, .33, .37, .38, .38, 2)], n=44)]
+                    (.04, 5.13, 0, .66, .65, 1.01, 1.01, 2.3), (.03, 5.35, 0, .57, .60, .91, .91, 2.2), (.02, 5.51, 0, .46, .51, .70, .70, 2.1), (.01, 5.65, 0, .37, .43, .51, .51, 2), (.01, 5.80, 0, .30, .35, .36, .36, 2), (.01, 5.92, 0, .22, .26, .26, .26, 2)], n=44)]
     for s in (-1, 1):
         sh, el = mir(J['sh'], s), mir(J['el'], s)
-        P.append(loft('s', [(*lerp(sh, el, .02), .38, .38, .32, .32), (*lerp(sh, el, .16), .455, .455, .395, .40), (*lerp(sh, el, .38), .435, .435, .40, .40), (*lerp(sh, el, sleeve - .05), .405, .405, .40, .40), (*lerp(sh, el, sleeve + .06), .41, .41, .405, .405)], side=s, n=28))
-        P.append(ball('p', (0.0, 5.285, s * .845), (.525, .305, .51)))
-        P.append(ball('q', lerp(sh, el, .14), (.445, .40, .385)))
+        P.append(loft('s', [(*lerp(sh, el, .02), .36, .36, .20, .26), (*lerp(sh, el, .16), .44, .44, .31, .36), (*lerp(sh, el, .38), .435, .435, .375, .39), (*lerp(sh, el, sleeve - .05), .41, .41, .395, .40), (*lerp(sh, el, sleeve + .06), .415, .415, .40, .405)], side=s, n=30))
+        P.append(ball('p', (0.0, 5.20, s * .79), (.50, .29, .49)))
+        P.append(ball('q', lerp(sh, el, .15), (.42, .27, .33)))
     o = remesh(join(P, 'jersey'), .045, 3)
     cut_off(o, (0, hem, 0), (0, -1, 0))
-    # a round neck, dipping a little at the front
-    bm = bmesh.new(); bm.from_mesh(o.data)
-    def hole(p): return (p[0] - .06) ** 2 / .37 ** 2 + p[2] ** 2 / .36 ** 2 + ((p[1] - 5.62) / 1.5) ** 2 < 1 and p[1] > 5.3 - .1 * p[0]
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if hole(G(f.calc_center_median()))], context='FACES')
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
-    # even out the stepped edge the voxels leave
-    for _ in range(12):
-        mv = {}
-        for v in bm.verts:
-            if v.is_boundary and v.co.z > 5.2:
-                nb = [e.other_vert(v) for e in v.link_edges if e.is_boundary]
-                if len(nb) == 2: mv[v] = v.co * .4 + (nb[0].co + nb[1].co) * .3
-        for v, c in mv.items(): v.co = c
-    bm.to_mesh(o.data); bm.free()
+    neckline(o)
     for s in (-1, 1):
         sh, el = mir(J['sh'], s), mir(J['el'], s)
         d = tuple(el[k] - sh[k] for k in range(3))
         ce = lerp(sh, el, sleeve)
         cut_off(o, ce, d, near=lambda p, ce=ce: math.dist(p, ce) < .5)
     keep_pre(o)
-    def pin(p):
-        # the yoke lies still on the pads (left free it only crumples there); the rest hangs from it
-        r = math.sqrt((p[0] - .06) ** 2 / .37 ** 2 + p[2] ** 2 / .36 ** 2)
-        k = (1.55 - r) / .35 if p[1] > 5.35 else 0.0
-        return max(0.0, min(1.0, max(k, (p[1] - 5.12) / .25)))
-    cloth(o, col, pin, frames=46, bend=7, tens=14, comp=7, shrink=-.045)
+    # the yoke lies still on the pads (left free it only crumples there); the rest hangs from it
+    cloth(o, col, lambda p: max(0.0, min(1.0, (p[1] - 5.08) / .24)), frames=50, bend=6, tens=14, comp=7, shrink=-.06)
     bpy.data.objects.remove(col)
+    settle(o, 2)
     return o
 
 
-def collar(o):
-    """A ribbed neckband standing on the edge of the jersey's neck hole."""
+NECK = (5.745, .30)              # how high the neckline is at the sides, and how much it drops toward the front
+
+
+def neckline(o, high=0.0):
+    """Cut the neck open along one clean slope: over the collarbones in front, a little higher behind."""
+    cut_off(o, (0, NECK[0] + high, 0), (NECK[1], 1, 0), near=lambda p: p[1] > 5.2 and abs(p[2]) < .75)
+
+
+def collar(o, n=96, prof=None):
+    """A flat ribbed neckband standing on the edge of the jersey's neck hole. Its points come n to a ring, ring by ring along `prof`."""
     bm = bmesh.new(); bm.from_mesh(o.data)
-    ring = [v for v in bm.verts if v.is_boundary and v.co.z > 5.2]
-    # walk the loop in order
-    st = ring[0]; loop = [st]; prev = None; cur = st
-    while True:
-        nx = [e.other_vert(cur) for e in cur.link_edges if e.is_boundary and e.other_vert(cur) is not prev]
-        if not nx or nx[0] is st: break
-        prev, cur = cur, nx[0]; loop.append(cur)
-        if len(loop) > 5000: break
-    pts = [Vector(v.co) for v in loop]
-    bm.free()
-    # resample evenly
-    n = 72
-    seg = [0.0]
-    for a, b in zip(pts, pts[1:] + pts[:1]): seg.append(seg[-1] + (b - a).length)
-    L = seg[-1]
-    def at(u):
-        u = (u % 1.0) * L
-        for i in range(len(pts)):
-            if seg[i] <= u <= seg[i + 1]:
-                f = (u - seg[i]) / max(1e-6, seg[i + 1] - seg[i])
-                return pts[i].lerp(pts[(i + 1) % len(pts)], f)
-        return pts[0]
-    C = [at(k / n) for k in range(n)]
-    for _ in range(6): C = [(C[k - 1] + C[k] * 2 + C[(k + 1) % n]) / 4 for k in range(n)]
-    ce = sum(C, Vector()) / n
+    ring = [v for v in bm.verts if v.is_boundary and v.co.z > 5.35 and abs(v.co.y) < .8]
+    P = np.array([tuple(v.co) for v in ring]); bm.free()
+    # round by angle about the middle, evened out
+    ce = np.array([(P[:, 0].max() + P[:, 0].min()) / 2, 0, 0])
+    a = np.arctan2(P[:, 1], P[:, 0] - ce[0]); r = np.hypot(P[:, 1], P[:, 0] - ce[0])
+    q = np.argsort(a); a, r, h = a[q], r[q], P[q, 2]
+    A = np.arange(720) / 720 * 2 * math.pi - math.pi
+    f = lambda v: np.interp(A, np.concatenate([a - 2 * math.pi, a, a + 2 * math.pi]), np.tile(v, 3))
+    def soft(v, w=26):
+        k = np.exp(-(np.arange(-3 * w, 3 * w + 1) / w) ** 2 / 2); k /= k.sum()
+        return np.convolve(np.concatenate([v[-3 * w:], v, v[:3 * w]]), k, 'valid')
+    r, h = soft(f(r)), soft(f(h))
+    # out from the neck, up (the band leans in with the slope of the neck): tucked under the cloth, over the top, and down inside
+    prof = prof or [(.018, -.045), (.028, -.018), (.028, .008), (.021, .036), (.010, .056), (-.004, .066), (-.018, .060), (-.026, .042), (-.026, .006), (-.020, -.045)]
     V, F = [], []
-    prof = [(.05, -.06), (.055, .0), (.035, .06), (.0, .085), (-.035, .06), (-.05, .0), (-.045, -.06)]   # out from the neck, up
     for k in range(n):
-        r = C[k] - ce; r.z = 0; r.normalize()
-        for (dx, dy) in prof: V.append(C[k] + r * dx + Vector((0, 0, 1)) * dy - r * .0)
+        g = k / n * 720; i = int(g) % 720; t = g - int(g); i2 = (i + 1) % 720
+        rr, hh, an = r[i] * (1 - t) + r[i2] * t, h[i] * (1 - t) + h[i2] * t, -math.pi + k / n * 2 * math.pi
+        for dx, dy in prof:
+            R = rr + dx - dy * .45
+            V.append((ce[0] + math.cos(an) * R, math.sin(an) * R, hh + dy))
     m = len(prof)
     for k in range(n):
         k2 = (k + 1) % n
         for j in range(m - 1): F.append((k * m + j, k2 * m + j, k2 * m + j + 1, k * m + j + 1))
-    me = bpy.data.meshes.new('collar'); me.from_pydata([tuple(v) for v in V], [], F)
+    me = bpy.data.meshes.new('collar'); me.from_pydata(V, [], F)
     c = bpy.data.objects.new('collar', me); bpy.context.scene.collection.objects.link(c)
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     fix_normals(c)
     return c
+
+
+NECKROWS = [(0, 5.26, 0, .42, .46, .66, .66), (0, 5.46, 0, .37, .43, .51, .51), (.01, 5.61, 0, .305, .37, .40, .40), (.025, 5.75, 0, .262, .31, .305, .305), (.05, 5.92, 0, .236, .264, .252, .252), (.09, 6.25, 0, .225, .25, .235, .235)]
 
 
 # ------------------------------------------------------------------ gloves
@@ -236,13 +270,13 @@ def glove(J, s=1):
         set_verts(o, Q @ M + np.array(W(x, y, z)))
         fix_normals(o)
         return o
-    for k, x in enumerate((.19, 0, -.19)):
-        parts.append(block(x, -.075, .19, .088, .075, .055, .28))
-        parts.append(block(x, -.25, .185, .088, .08, .055, .0))
+    for k, x in enumerate((.2, 0, -.2)):
+        parts.append(block(x, -.130, .198, .087, .062, .060, .16))
+        parts.append(block(x, -.293, .190, .087, .058, .056, .0))
     # the cuff: three flared plates round the outside, a strap, and an open bell
-    parts.append(loft('cuff', [(*W(0, -.36, .01), .2, .2, .2, .19, 2.2), (*W(0, -.46, .012), .245, .245, .235, .215, 2.2), (*W(0, -.60, .015), .275, .275, .262, .235, 2.2), (*W(0, -.70, .02), .285, .285, .275, .24, 2.2), (*W(0, -.725, .02), .265, .265, .255, .22, 2.2)], axis_x=X, n=32))
-    for k, x in enumerate((.17, 0, -.17)):
-        parts.append(block(x, -.55, .245 - abs(x) * .25, .078, .11, .045, -.12))
+    parts.append(loft('cuff', [(*W(0, -.36, .01), .2, .2, .2, .19, 2.2), (*W(0, -.46, .012), .245, .245, .235, .215, 2.2), (*W(0, -.60, .015), .272, .272, .258, .232, 2.2), (*W(0, -.665, .02), .280, .280, .268, .238, 2.2), (*W(0, -.70, .02), .300, .300, .288, .256, 2.2), (*W(0, -.735, .02), .296, .296, .284, .252, 2.2), (*W(0, -.75, .02), .262, .262, .252, .218, 2.2)], axis_x=X, n=32))
+    for k, x in enumerate((.178, 0, -.178)):
+        parts.append(block(x, -.545, .245 - abs(x) * .25, .076, .098, .05, -.12))
     o = remesh(join(parts, 'glove'), .017, 2)
     return o
 
@@ -263,6 +297,63 @@ def ring_tube(name, C, r, m=12):
     for k in range(n):
         for j in range(m): F.append((k * m + j, k * m + (j + 1) % m, ((k + 1) % n) * m + (j + 1) % m, ((k + 1) % n) * m + j))
     o = mesh_ob(name, V, F); fix_normals(o)
+    return o
+
+
+# ------------------------------------------------------------------ arm pads
+
+GUARD = (.80, 1.74)            # from up inside the sleeve to a hand's width short of the glove
+
+
+def guard(J, along=170, n=120):
+    """An arm pad (right arm): a thin sleeve with a hard cup over the point of the elbow, stitched plates above and below it
+    on the outside, and two straps across the inside. It's drawn as a height over the skin, so the same function gives the
+    fine one and, with a few chosen rings (`along` = where), the light one. Its points come n to a ring.
+    The point of the elbow is always at the back of the mesh (-x): that's the way the game bends an arm."""
+    sh, el, hd = (np.array(J[k], float) for k in ('sh', 'el', 'hand'))
+    rows = [(math.dist(sh, el) * t if not k else UA + FA * t, *r) for k, t, *r in
+            ((0, .42, .275, .275, .265, .255), (0, .62, .245, .25, .235, .235), (0, .8, .212, .22, .222, .212), (0, .93, .2, .222, .222, .208),
+             (1, .03, .2, .222, .22, .205), (1, .14, .21, .222, .238, .212), (1, .27, .212, .212, .232, .21), (1, .42, .19, .188, .195, .185))]
+    T = [r[0] for r in rows]
+    st = lambda x, a, b: float(smooth01(x, a, b))
+    def height(b, a):
+        """Over the skin at b feet down the arm and angle a from the point of the elbow, outside positive."""
+        h = .030 - .022 * (1 - st(b, GUARD[0], GUARD[0] + .02)) - .022 * st(b, GUARD[1] - .02, GUARD[1])
+        h += .012 * math.exp(-((b - GUARD[1] + .035) / .02) ** 2)                      # a rolled end
+        x, y = a * .27, b - UA
+        def plate(x0, y0, w, l, up, soft=.035):
+            """A pad with rounded corners, its middle at (x0, y0)."""
+            qx, qy = abs(x - x0) - w + .06, abs(y - y0) - l + .06
+            d = math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - .06
+            return up * (1 - st(d, -soft, 0))
+        top = plate(.13, -.335, .26, .125, .046) * (1 - .55 * math.exp(-((x - .13) / .013) ** 2))
+        bot = plate(.13, .285, .25, .098, .044) * (1 - .55 * max(math.exp(-((x - .055) / .012) ** 2), math.exp(-((x - .205) / .012) ** 2)))
+        r = math.hypot(x / 1.06, y)
+        cup = .036 * (1 - st(r, .172, .192)) + (.062 * math.sqrt(max(0.0, 1 - (r / .150) ** 2)) if r < .150 else 0) - .016 * math.exp(-((r - .153) / .008) ** 2)
+        h += max(top, bot, cup, 0.0)
+        # straps
+        for c, w in ((-.31, .034), (.285, .032)):
+            h += .013 * (1 - st(abs(y - c), w - .008, w)) * st(abs(x - .13), .27, .30)
+        return h
+    B_ = np.linspace(*GUARD, along) if isinstance(along, int) else np.array(along)
+    V = []
+    for b in B_:
+        k = st(b, UA - .16, UA + .16)
+        d = np.array(unit(tuple((1 - k) * (el - sh) / UA + k * (hd - el) / FA)))
+        c = sh + (el - sh) * b / UA if b < UA else el + (hd - el) * (b - UA) / FA
+        c = c + np.array([.012, 0, 0]) * math.exp(-((b - UA) / .12) ** 2)             # round the corner, not through it
+        e1 = np.array([-1.0, 0, 0]); e1 -= d * (e1 @ d); e1 /= np.linalg.norm(e1)
+        e2 = np.cross(d, e1); e2 = e2 if e2[2] > 0 else -e2
+        rf, rb, ro, ri = (float(np.interp(b, T, [r[j] for r in rows])) for j in range(1, 5))
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            ca, sa = math.cos(a), math.sin(a)
+            rx, rz = (rb if ca > 0 else rf), (ro if sa > 0 else ri)
+            r = 1 / math.sqrt((ca / rx) ** 2 + (sa / rz) ** 2)
+            V.append(tuple(c + (e1 * ca + e2 * sa) * (r + height(b, a if a < math.pi else a - 2 * math.pi))))
+    m = len(B_)
+    F = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(m - 1) for i in range(n)]
+    o = mesh_ob('guard', [B(v) for v in V], F); fix_normals(o)
     return o
 
 
@@ -355,13 +446,14 @@ if __name__ == '__main__':
     J = joints()
     if a[1] == 'gear':
         g = glove(J); print('glove', len(g.data.vertices), round(time.time() - t0, 1))
+        guard(J)
         sh = shoe(J); print('shoe', sum(len(o.data.vertices) for o in sh.values()), round(time.time() - t0, 1))
         for s in (1,):
             leg(s).name = 'skin'
             arm(J, s).name = 'skin'
     else:
         bd = under(J)
-        h, vol = shorts(J, bd)
+        h, vol = shorts(J)
         print('shorts', round(time.time() - t0, 1))
         j = jersey(J, bd, vol)
         print('jersey', round(time.time() - t0, 1))

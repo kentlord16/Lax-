@@ -40,7 +40,7 @@ changed, `again work sk` rewrites the meshes from the last bake in a couple of s
 | File | What it makes |
 |---|---|
 | `shape.py`, `sdf.py` | the toolbox: lofts, rounded boxes, remeshing, thinning, distance-field modelling |
-| `skater.py` | rest pose, limbs, gloves, shoes, and the cloth simulation for jersey and shorts |
+| `skater.py` | rest pose, limbs, gloves, arm pads, shoes, and the cloth simulation for jersey and shorts |
 | `goalie.py` | chest and shoulder pads under a big jersey, leg boards |
 | `lids.py` | helmet and goalie mask shells, liners, wire cages |
 | `heads.py` | bare heads for the street, and everything that grows on them or gets worn on them |
@@ -52,7 +52,13 @@ How a player is drawn (`src/game/crew3.ts`): the meshes stay on the card. Each f
 texture (bones, colours, how his cloth is swinging) and everyone sharing a mesh goes out in one draw. Colours, the jersey
 design (`TeamDef.cut`), numbers, names, sock stripes, tattoos and helmet paint are done in the shader from two numbers per
 vertex: a zone/part code and a pair of paint coordinates. So a new jersey design is a few lines in `jersey()` there, with no
-new model.
+new model. Gloves, arm pads and the neckband are painted from where a point sits before the bones move it (`glove()`, `guard()`),
+so those numbers have to follow the sculpt: `glove()` and `guard()` in `skater.py`, `NECK` for the slope of the neckline.
+Everybody's mesh has arm pads; on a man without any, `seen()` puts them outside the picture.
+
+Two things that spoil a bake: cloth caught between two surfaces that nearly touch (that's why the shorts hang on `legroom()` and
+not on his real thighs), and parts too close together on the map (a card's own smaller copies of it run one into the next, and
+every seam gets a dark line down it).
 
 Bones follow the same joints the sim's poses compute (`Scene3.figure()`). The jersey has four bones of its own: `cap*`, the
 shoulder, turns half as far as the arm, and `slv*`, the sleeve, turns with the arm but not its twist.
