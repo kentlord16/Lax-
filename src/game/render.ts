@@ -102,6 +102,7 @@ export interface RView {
   P: RP[];
   ball: RB;
   me: number; // team the viewer plays, -1 for none
+  ctl?: number; // who that's running, when it isn't the runner the sim's got down for it (your goalie, with somebody in on him)
   t: number;
   replay: boolean;
   /** Set while the play of the game runs: who scored and how. */
@@ -1272,9 +1273,8 @@ export class Renderer {
 
   private marker(v: RView) {
     if (v.me < 0 || v.replay) return;
-    const s = v.s;
     const g = this.ctx;
-    const p = v.P[s.ctrl[v.me]];
+    const p = v.P[mine(v)];
     if (!p || p.st === PS.BOX) return;
     const z = this.S(p.y);
     const x = this.X(p.x, p.y);
@@ -1403,7 +1403,7 @@ export class Renderer {
     const s = v.s;
     const g = this.ctx;
     const z = this.cam.z;
-    const p = v.P[s.ctrl[v.me]];
+    const p = v.P[mine(v)];
     if (!p || p.st === PS.BOX) return;
     if (!this.gl && p.charge > 0 && s.ball.owner === p.id && s.ball.mode === BM.HELD) this.aimGuide(v, p);
     // who the pass is going to
@@ -1647,23 +1647,29 @@ export class Renderer {
       const o = p.who >= 0 ? v.P[p.who] : null;
       if (o && Math.hypot(o.x - p.x, o.y - p.y) < 6) (p.x = o.x), (p.y = o.y);
       const q = this.pt(p.x, p.y, p.z);
+      if (this.gl && !q[2]) continue;
       // stood on top of whoever it's about, name and all, and drifting up: never printed across him
       const w = (g.measureText(p.text).width * p.size) / 2 + 5 * u;
       const h = 13.5 * p.size * u;
       const clear = p.who >= 0 && p.who === this.tagUp[0] ? this.tagUp[1] - h - (2 + 9 * k) * u : Infinity;
       const y0 = Math.max(Math.min(q[1] - (11 * p.size + 15 + 9 * k) * u, clear), 74 * u);
       let y = y0;
-      for (const o of put) if (Math.abs(q[0] - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
+      // all of it on the glass while he is, and none of it over your grade
+      const edge = this.grade && y0 + h > 112 * u && y0 - h < 184 * u ? 18 * u + this.grade.wide : 6 * u;
+      const lo = this.inn.l + (this.lefty ? 6 * u : edge) + w;
+      const hi = this.W - this.inn.r - (this.lefty ? edge : 6 * u) - w;
+      const x = q[0] < -30 * u || q[0] > this.W + 30 * u ? q[0] : Math.max(lo, Math.min(hi, q[0]));
+      for (const o of put) if (Math.abs(x - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
       p.up = p.up === undefined ? y - y0 : p.up + (y - y0 - p.up) * 0.35;
       if (y < 62 * u) continue; // (no room left under the scoreboard: it's had its moment)
-      put.push({ x: q[0], y, w, h });
+      put.push({ x, y, w, h });
       const old = y < y0 - 1;
       // (and it doesn't hang about: what's just happened is what there is to read)
       if (old) p.life = Math.min(p.life, 0.34);
       const sc = (k < 0.12 ? 0.4 + (k / 0.12) * 0.9 : 1.3 - Math.min(0.3, (k - 0.12) * 2)) * p.size * (old ? 0.86 : 1);
       const a = (k > 0.75 ? (1 - k) / 0.25 : 1) * (old ? 0.85 : 1);
       g.save();
-      g.translate(q[0], y0 + p.up);
+      g.translate(x, y0 + p.up);
       g.rotate(p.rot);
       g.scale(sc, sc);
       g.globalAlpha = a;
@@ -2682,7 +2688,7 @@ export class Renderer {
       const px = x + ((p.x + HL) / (HL * 2)) * w;
       const py = y + ((p.y + HW) / (HW * 2)) * h;
       g.fillRect(px - 2 * ui, py - 2 * ui, 4 * ui, 4 * ui);
-      if (v.me >= 0 && v.s.ctrl[v.me] === p.id) {
+      if (mine(v) === p.id) {
         g.strokeStyle = '#fff';
         g.strokeRect(px - 3 * ui, py - 3 * ui, 6 * ui, 6 * ui);
       }
@@ -2734,7 +2740,7 @@ export class Renderer {
       if (p.st === PS.BOX) continue;
       const px = mx(p.y);
       const py = my(p.x);
-      const meP = v.me >= 0 && v.s.ctrl[v.me] === p.id;
+      const meP = mine(v) === p.id;
       g.fillStyle = this.kits[p.team].c1;
       g.strokeStyle = this.kits[p.team].c2;
       g.beginPath();
@@ -2787,6 +2793,8 @@ export class Renderer {
 
   /** The goal picture: what the goalie covers, and where this one is headed. */
   private goalFace(v: RView, L: NonNullable<ReturnType<Renderer['shotLook']>>, az: number) {
+    // (whatever their captain was saying can stop: this goes where he is)
+    if (this.yap) this.yap.life = Math.min(this.yap.life, v.t - this.yap.t + 0.15);
     const g = this.ctx;
     const ui = this.ui;
     const W = this.W;
@@ -3518,7 +3526,7 @@ export class Renderer {
     const s = v.s;
     this.ox = 0;
     this.oy = 0;
-    const me = v.me >= 0 && !v.replay ? v.P[s.ctrl[v.me]] : null;
+    const me = v.me >= 0 && !v.replay ? v.P[mine(v)] : null;
     const charging = !!me && me.charge > 0 && v.ball.owner === me.id && v.ball.mode === BM.HELD;
     const look = charging ? this.shotLook(v, me!) : null;
     this.gl!.trail = this.trail;
@@ -3558,7 +3566,7 @@ export class Renderer {
     }
     this.overhead(v);
     this.yourMan(v);
-    if (me && !v.replay && !(v.calm! > 0.4)) this.edgeArrow(me);
+    if (me && s.phase === PH.PLAY && !(v.calm! > 0.4)) this.edgeArrow(me);
     this.switchFlash(v, me);
     this.popups(v);
     if (flat) this.weather(v);
@@ -3572,7 +3580,8 @@ export class Renderer {
       this.yapCard(v);
       this.jobChip(v);
       this.lootChip(v);
-      this.radar(v);
+      // (two men and a goal: nobody needs a map for that)
+      if (!s.so) this.radar(v);
       this.gradeChip(v);
     }
     if (look) this.shotUI(v, me!, look);
@@ -3812,7 +3821,7 @@ export class Renderer {
       const out = b.life < 0.25 ? b.life / 0.25 : 1;
       const e = 1 - Math.pow(1 - inn, 3);
       // it slams in across the top, then once the camera's down with the scorers it gets out of their faces
-      const want = this.gl && b.big && !b.low && v.mode === 3 && age > 0.7 ? 1 : 0;
+      const want = this.gl && b.big && !b.low && (v.mode === 3 || (v.mode === 6 && v.s.phase === PH.FINAL)) && age > 0.7 ? 1 : 0;
       if (age < 0.12) this.bDrop = 0;
       // (a clean cut down to them: it's out of the way already)
       else if (this.gl?.hard && v.mode === 3 && b.big && !b.low) this.bDrop = 1;
@@ -4014,6 +4023,9 @@ export class Renderer {
 function p0(v: number) {
   return v >= 0 ? 1 : -1;
 }
+/** Whoever's under the viewer's thumb (-1: he's only watching). */
+const mine = (v: RView) => (v.me < 0 ? -1 : (v.ctl ?? v.s.ctrl[v.me]));
+
 function lum2(c: string) {
   return c.startsWith('#') && c.length === 7 ? lum(c) : 0.3;
 }

@@ -150,7 +150,12 @@ thing worth doing is playing ten games on a real device and adjusting.
   `s.ps`; `setupPenaltyShot` / `psTick` in `sim.ts` run the one-on-one, then a draw at centre.
 - **3 ON 3** (`cfg.three`): best three runners play, the rest sit in the box; `s.gold` makes the next goal count two.
 - **Shootout** (`cfg.shootout`): `s.so` holds each side's attempts; `nextShooter` / `shootoutNext` in
-  `sim.ts` reuse the penalty-shot staging (`psPlace`). HUD tally in `Renderer.hud`; packed in the codec.
+  `sim.ts` reuse the penalty-shot staging (`psPlace`). HUD tally in `Renderer.hud`; packed in the codec. Between shots nobody plays:
+  `onlookers` walks the next one up to the ball, and afterwards sends the beaten one off and the winner's arms up. `soSettled(s, v)`
+  is the one place that knows whether a shot would end it; then the crew runs to whoever won it (`mobKeeper` for a stop).
+  What you see (`match.ts`: `upNow`, `upDone`, `cutIn`): their man's turn is shot from in behind your own net from the moment
+  he's called (camera mode 6, lower and longer the further off he is), `RView.ctl` makes the goalie the man under your thumb, a
+  wipe in the colours of whoever's next goes over the change of ends, and only the goal that settles it is shown again.
 - **Cup rules** (`cfg.soTie`): level at the end of Q4 starts `s.so` instead of overtime. Tie-break goals go in
   the shootout tally, not the score (`goal()`); `soTally(s)` reads it, `finish` picks the winner from it.
 - **RAMPAGE**: the GRIT meter runs to `RAGE_AT` (2) if unspent (`addGrit`, slower past one bar). Going off

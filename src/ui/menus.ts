@@ -413,7 +413,7 @@ export function nextThing(): Next {
   if (three) return three;
   const w = R && R.runs > 0 && raidOn();
   if (w) return { tag: 'TONIGHT ONLY', title: 'TURF WAR', sub: `The ${TEAMS[w.i].name.replace(/^The /, '')} want ${TEAMS[w.i].hood === 'Everywhere' ? 'the city' : TEAMS[w.i].hood} back`, go: () => sting(() => circuitScreen({ at: w.i }), '#d9281c'), cls: 'warn' };
-  return { tag: 'WIN AND STAY ON', title: 'START A RUN', sub: R?.best ? `Best run: ${R.best} straight` : 'First to five. Win and stay on', go: () => (runStart(), sting(nextUp)) };
+  return { tag: 'WIN AND STAY ON', title: 'START A RUN', sub: R?.best ? `Best run: ${R.best} straight` : 'First to five. Every win, a new perk', go: () => (runStart(), sting(nextUp)) };
 }
 
 /** The league tile, lit up when today's matchday bonus is still on the table. */

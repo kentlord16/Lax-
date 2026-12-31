@@ -1,5 +1,5 @@
 // My Crew: your six down the left, whoever you've picked stood out on a floor in the middle, and everything about him on the right.
-import { overall, teamOverall } from '../data/teams';
+import { overall, ownNumbers, teamOverall } from '../data/teams';
 import { audio } from '../game/audio';
 import { SKIN, portrait } from '../game/render';
 import { TRAITS, type Trait, traitsFor } from '../sim/traits';
@@ -26,7 +26,7 @@ let tab = 0;
 export function crewScreen() {
   const crew = save.crew;
   if (sel > 5) sel = 0;
-  const m = soloStage({ id: sel, left: 0.055 });
+  const m = soloStage({ id: sel, left: 0.07 });
   const cashEl = h('div', { class: 'cash' }, `$${save.cash}`);
   const ovrEl = h('small', null, '');
   const listEl = h('div', { class: 'cwlist' });
@@ -93,6 +93,7 @@ export function crewScreen() {
           'aria-label': 'Number',
           onchange: (e: Event) => {
             p.num = Math.max(0, Math.min(99, Math.round(+(e.target as HTMLInputElement).value || 0)));
+            ownNumbers(crew.roster, [myMan(), sel]);
             saved();
             drawMan();
           },

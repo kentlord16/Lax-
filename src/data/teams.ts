@@ -128,14 +128,17 @@ export function genPlayer(r: () => number, pos: PlayerDef['pos'], base: number, 
   let num = 1 + Math.floor(r() * 98);
   while (used.has(num)) num = 1 + Math.floor(r() * 98);
   used.add(num);
-  const first = FIRST[Math.floor(r() * FIRST.length)];
-  // no two of a crew share a last name (it's what goes on the screen); stepping on keeps the dice rolls the same
-  let li = Math.floor(r() * LAST.length);
-  for (let k = 0; k < LAST.length && used.has(1000 + li); k++) li = (li + 1) % LAST.length;
-  used.add(1000 + li);
+  // no two of a crew share a name; stepping on keeps the dice rolls the same
+  const pick = (from: string[], tag: number) => {
+    let i = Math.floor(r() * from.length);
+    for (let k = 0; k < from.length && used.has(tag + i); k++) i = (i + 1) % from.length;
+    used.add(tag + i);
+    return from[i];
+  };
+  const name = `${pick(FIRST, 2000)} ${pick(LAST, 1000)}`;
   return {
     id,
-    name: first + ' ' + LAST[li],
+    name,
     num,
     pos,
     hand: r() < 0.5 ? 1 : -1,
@@ -192,7 +195,9 @@ const SEEDS: Seed[] = [
 
 function buildTeam(sd: Seed, i: number): TeamDef {
   const r = mulberry(1000 + i * 7919);
-  const used = new Set<number>();
+  // (nobody else answers to the star's name)
+  const names = sd.star?.[0].split(' ') ?? [];
+  const used = new Set([2000 + FIRST.indexOf(names[0]), 1000 + LAST.indexOf(names[names.length - 1])]);
   const roster = POS.map((pos, k) => genPlayer(r, pos, sd.base, sd.style, `${sd.id}-${k}`, used));
   if (sd.star) {
     const p = roster[sd.star[1]];
@@ -239,6 +244,22 @@ export function starterCrew(seed: number): TeamDef {
   // five different heads to pick each other out by
   roster.forEach((p, k) => Object.assign(p.look, { top: [TOP.BAND, TOP.CAP, TOP.BARE, TOP.BARE, TOP.LID, TOP.LID][k], eyes: 0, dye: 0, face: (seed + k) % 3 }));
   return { id: 'mine', name: 'Concrete Crew', abbr: 'YOU', hood: 'Your block', c1: '#1f6feb', c2: '#f5f5f5', c3: '#0b0d12', roster, blurb: 'Your crew. Build it up.' };
+}
+
+/** No two shirts in a crew the same. Whoever's in `keep` holds on to his number (first come, first served); anybody else who
+ *  turns up wearing it takes the next one going. */
+export function ownNumbers(roster: PlayerDef[], keep: number[]) {
+  const worn = new Set(roster.map((p) => p.num));
+  const seen = new Set<number>();
+  for (const i of new Set([...keep, ...roster.map((_, k) => k)])) {
+    const p = roster[i];
+    if (!p) continue;
+    if (seen.has(p.num)) {
+      while (worn.has(p.num)) p.num = (p.num % 98) + 1;
+      worn.add(p.num);
+    }
+    seen.add(p.num);
+  }
 }
 
 /** Short display name: nickname if there is one, otherwise the last name. */

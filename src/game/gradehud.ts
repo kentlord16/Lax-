@@ -12,6 +12,9 @@ export class GradeHud {
   private turned = -9;
   private way = 0;
 
+  /** How far in from its corner it reaches just now, with whatever's slid out from behind it. */
+  wide = 0;
+
   /** When it first got as far as somebody wanted it to. */
   private met = -1;
 
@@ -84,6 +87,7 @@ export class GradeHud {
     c.textBaseline = 'middle';
     // what's just counted, sliding out from behind it
     const lh = 17 * ui;
+    this.wide = w;
     this.rows.forEach((r, i) => {
       const a = t - r.t;
       const life = 1.9;
@@ -93,6 +97,7 @@ export class GradeHud {
       c.font = `${Math.round(11 * ui)}px ${FONT}`;
       const tw = c.measureText(r.text).width;
       const rw = tw + 27 * ui;
+      this.wide = Math.max(this.wide, w + 5 * ui + rw);
       const x0 = flip ? x - 5 * ui - rw + (1 - inn) * 30 * ui : x + w + 5 * ui - (1 - inn) * 30 * ui;
       const y0 = y + 3 * ui + i * lh;
       const cc = r.up ? '#2bd65b' : '#ff5a48';

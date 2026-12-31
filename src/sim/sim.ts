@@ -1525,6 +1525,19 @@ export function soTally(s: S): [number, number] {
   return [r[0].reduce((a, b) => a + b, 0), r[1].reduce((a, b) => a + b, 0)];
 }
 
+/** Is the shootout settled if whoever's turn it is gets `v` out of it? In the first five a side can be out of reach; after that it
+ *  goes a round at a time, both sides shooting. */
+export function soSettled(s: S, v: number): boolean {
+  const so = s.so;
+  if (!so) return false;
+  const n = [so.r[0].length, so.r[1].length];
+  const g = soTally(s);
+  n[so.t]++;
+  g[so.t] += v;
+  const left = (t: number) => Math.max(0, 5 - n[t]);
+  return (n[0] <= 5 && n[1] <= 5 && (g[0] > g[1] + left(1) || g[1] > g[0] + left(0))) || (n[0] >= 5 && n[0] === n[1] && g[0] !== g[1]);
+}
+
 function goal(s: S, t: number, pid: number) {
   const b = s.ball;
   const gold = s.gold;
@@ -1658,10 +1671,11 @@ function psPlace(s: S) {
       p.y = 0;
       p.face = home > 0 ? Math.PI : 0;
     } else {
-      // his mates down one wall, theirs down the other, all behind the middle, watching
-      const side = p.team === t ? 1 : -1;
+      // his mates down one wall behind the middle, theirs down the other on their own goalie's side of it, watching
+      const his = p.team === t;
+      const side = his ? 1 : -1;
       const i = k[p.team]++;
-      p.x = -dir * (9 + i * 5.5);
+      p.x = dir * (his ? -9 - i * 5.5 : 7 + i * 5.5);
       p.y = side * (HW - 4);
       p.face = Math.atan2(-p.y * 0.4, dir * 20);
     }
@@ -1699,7 +1713,8 @@ function psTick(s: S, inp: [Input, Input]) {
     ps.live = false;
     ps.shot = true; // marks it finished: the whistle ends in a draw at centre
     s.phase = PH.WHISTLE;
-    s.pt = 1.8;
+    // (that was the one that did it: no need to dwell on it)
+    s.pt = s.so && soSettled(s, 0) ? 1.1 : 1.8;
     s.why = 'NO GOAL';
     for (const p of s.P) {
       p.charge = 0;
@@ -2930,6 +2945,8 @@ export function step(s: S, inp: [Input, Input]) {
     }
     case PH.GOAL: {
       s.pt -= DT;
+      // (in a shootout they stay where they are till there's something won)
+      const party = !s.so || soSettled(s, 1);
       for (const p of s.P) {
         if (p.st === PS.BOX) continue;
         if (p.st === PS.LEAP) falling(s, p);
@@ -2938,7 +2955,7 @@ export function step(s: S, inp: [Input, Input]) {
           // up off the floor and into it
           if (p.stT <= 0) p.st = p.id === s.lastScorer ? PS.CELEB : PS.FREE;
         }
-        if (!p.gk && p.st === PS.CELEB && !s.so && !s.cfg.shootout) {
+        if (!p.gk && p.st === PS.CELEB && party) {
           if (p.id !== s.lastScorer) {
             mobScorer(s, p);
             continue;
@@ -2949,7 +2966,7 @@ export function step(s: S, inp: [Input, Input]) {
         }
         // the other lot: a second to take it in, then they'd sooner be anywhere else
         const by = s.P[s.lastScorer];
-        if (!p.gk && p.st === PS.FREE && by && by.team !== p.team && !s.so && !s.cfg.shootout) {
+        if (!p.gk && p.st === PS.FREE && by && by.team !== p.team && party) {
           if (s.pt < (s.cfg.first ? 3.4 : 4.2) - 0.35 - p.slot * 0.06) {
             const c = partySpot(by);
             trudge(p, c.x, c.y);
@@ -2975,12 +2992,16 @@ export function step(s: S, inp: [Input, Input]) {
     }
     case PH.WHISTLE: {
       s.pt -= DT;
-      if ((s.tick & 7) === 0) teamThink(s, 0);
-      if ((s.tick & 7) === 4) teamThink(s, 1);
-      for (const p of s.P) playerTick(s, p, inp, false);
-      collide(s);
       const b = s.ball;
-      if (b.owner >= 0) {
+      const watch = !!s.ps && (!!s.so || s.ps.shot);
+      if (watch) onlookers(s);
+      else {
+        if ((s.tick & 7) === 0) teamThink(s, 0);
+        if ((s.tick & 7) === 4) teamThink(s, 1);
+        for (const p of s.P) playerTick(s, p, inp, false);
+        collide(s);
+      }
+      if (b.owner >= 0 && !watch) {
         const c = s.P[b.owner];
         for (const o of s.P) {
           if (o.team === c.team || o.st === PS.BOX || o.gk) continue;
@@ -3164,9 +3185,21 @@ function finalTick(s: S) {
       p.y += p.vy * DT;
     }
   const w = s.winner;
-  if (w < 0 || s.cfg.shootout) return;
+  if (w < 0) return;
   const mob = s.P.filter((p) => p.team === w && !p.gk && p.st !== PS.BOX);
   if (!mob.length) return;
+  if (s.so && s.so.t !== w) {
+    // a stop won it: they're all on their way to the goalie
+    const g = goalieOf(s, w);
+    g.st = PS.CELEB;
+    for (const p of mob) mobKeeper(s, p, g);
+    for (const p of s.P)
+      if (p.team !== w && !p.gk && p.st !== PS.BOX && p.st !== PS.LEAP) {
+        if (p.st === PS.CELEB) p.st = PS.FREE;
+        trudge(p, g.x, g.y);
+      }
+    return;
+  }
   const ls = s.P[s.lastScorer];
   let cx = 0;
   let cy = 0;
@@ -3214,6 +3247,61 @@ function finalTick(s: S) {
   });
 }
 
+/** A stop's just won it: down the floor to the goalie, and across the front of him from side to side. */
+function mobKeeper(s: S, p: P, g: P) {
+  if (p.st === PS.LEAP) return;
+  if (p.st === PS.DOWN) {
+    p.stT -= DT;
+    if (p.stT <= 0) p.st = PS.FREE;
+    return;
+  }
+  const mates = s.P.filter((o) => o.team === g.team && !o.gk && o.st !== PS.BOX).sort((a, b) => a.y - b.y || a.id - b.id);
+  const i = mates.indexOf(p);
+  const a = mates.length > 1 ? ((i / (mates.length - 1)) * 2 - 1) * 1.5 : 0.4;
+  const tx = g.x + Math.cos(a) * 4.6 * dirOf(g.team);
+  const ty = g.y + Math.sin(a) * 5.2;
+  steerTo(p, tx, ty, 27);
+  const d = Math.hypot(tx - p.x, ty - p.y);
+  p.st = d < 3 ? PS.CELEB : PS.FREE;
+  if (d < 3) {
+    const w = Math.atan2(g.y - p.y, g.x - p.x) - p.face;
+    p.face += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, DT * 8);
+  }
+}
+
+/** Either side of a shot with only two men in it. Before: the next one walks up to the ball. After: whoever came out of it well
+ *  lets everybody know, and the other one's got a long walk to think it over. Everybody else stays by the boards. */
+function onlookers(s: S) {
+  const ps = s.ps!;
+  const sh = s.P[ps.p];
+  const g = goalieOf(s, 1 - sh.team);
+  const won = ps.shot && soSettled(s, 0);
+  for (const p of s.P) {
+    if (p.st === PS.BOX) continue;
+    if (p.st === PS.LEAP) {
+      falling(s, p);
+      p.x += p.vx * DT;
+      p.y += p.vy * DT;
+    } else if (p.st === PS.DOWN) {
+      p.stT -= DT;
+      p.vx *= 0.9;
+      p.vy *= 0.9;
+      if (p.stT <= 0) p.st = PS.FREE;
+    } else if (p === sh && !ps.shot) steerTo(p, -4 * dirOf(p.team), 0, 10);
+    else if (p === sh) {
+      p.st = PS.FREE;
+      trudge(p, g.x, g.y);
+    } else {
+      p.vx *= 0.8;
+      p.vy *= 0.8;
+      // (a beat to see where it went first)
+      if (!ps.shot || p.team !== g.team || s.pt > (won ? 0.85 : 1.55)) continue;
+      if (won && !p.gk) mobKeeper(s, p, g);
+      else p.st = PS.CELEB;
+    }
+  }
+}
+
 /** Beaten: head down, off toward his bench, and quicker about it while he's in the way of the pile round (cx, cy). */
 function trudge(p: P, cx: number, cy: number) {
   let bx = (p.team === 0 ? -1 : 1) * 24;
@@ -3241,10 +3329,13 @@ function nextShooter(s: S) {
   const sh = order[so.r[t].length % Math.max(1, order.length)];
   s.ps = { p: sh.id, t: 0, shot: false, live: false };
   psPlace(s);
+  if (s.cfg.human[t]) s.ctrl[t] = sh.id;
+  // (he's a few steps to walk up to it)
+  sh.x = -13 * dirOf(t);
   const b = s.ball;
   b.owner = -1;
   b.mode = BM.DEAD;
-  b.x = sh.x + dirOf(t) * 1.5;
+  b.x = -2.5 * dirOf(t);
   b.y = 0;
   b.z = 0.2;
   b.vx = b.vy = b.vz = 0;
@@ -3257,14 +3348,9 @@ function nextShooter(s: S) {
 /** Bank the attempt just taken and either call it or send out the next shooter. */
 function shootoutNext(s: S, scored: number) {
   const so = s.so!;
+  const over = soSettled(s, scored);
   so.r[so.t].push(scored);
-  const n = [so.r[0].length, so.r[1].length];
-  const left = (t: number) => Math.max(0, 5 - n[t]);
-  // the shootout's own tally (in a SHOOTOUT game that's the score too)
-  const g = [so.r[0].reduce((a, b) => a + b, 0), so.r[1].reduce((a, b) => a + b, 0)];
-  // in the first five a side can be out of reach; after that it goes a round at a time, both sides shooting
-  const reach = n[0] <= 5 && n[1] <= 5 && (g[0] > g[1] + left(1) || g[1] > g[0] + left(0));
-  if (reach || (n[0] >= 5 && n[0] === n[1] && g[0] !== g[1])) {
+  if (over) {
     s.ps = null;
     finish(s);
     return;

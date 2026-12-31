@@ -1337,21 +1337,7 @@ export class Scene3 {
     this.shafts(this.li);
     // the venue's name over the far end
     {
-      const cv = document.createElement('canvas');
-      cv.width = 512;
-      cv.height = 128;
-      const q = cv.getContext('2d')!;
-      q.fillStyle = '#0e0f12';
-      q.fillRect(0, 0, 512, 128);
-      q.fillStyle = a.boardTrim;
-      q.fillRect(0, 0, 512, 8);
-      q.fillRect(0, 120, 512, 8);
-      q.fillStyle = a.kick;
-      q.font = `76px ${FONT}`;
-      q.textAlign = 'center';
-      q.textBaseline = 'middle';
-      q.fillText(a.name, 256, 68, 480);
-      const t = gl.texture(cv);
+      const t = (this.signT = gl.texture(this.sign(a.name)));
       this.tex.push(t);
       const sg = new Geo(100, 300);
       const zx = D === 'stands' ? 36 : 30;
@@ -1609,6 +1595,11 @@ export class Scene3 {
   hard = false;
   /** It's the end, and this side's piling on the man in the picture (-1: it isn't, or nobody is). */
   pile = -1;
+  /** In behind your own net: which side of the goalie it's looking past, and how far up the floor (0 the duel, 1 all the way). */
+  private inSd = 1;
+  private inFar = 0;
+  /** How much wider the lens is for the last of it, so he, your goalie and the whole of the net are all in the picture. */
+  private inWide = 0;
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
   diveSd = -1;
 
@@ -1623,7 +1614,7 @@ export class Scene3 {
   follow(tx: number, ty: number, dt: number, snap: boolean, mode: number, focus?: { x: number; y: number }) {
     const fx = this.fx;
     const replay = mode === 2;
-    if (replay !== this.wasReplay) {
+    if (replay !== this.wasReplay || snap) {
       snap = true;
       this.afresh();
     }
@@ -1668,10 +1659,17 @@ export class Scene3 {
       e = [f.x - 21, 17, f.y * 0.6 + this.diveSd * 5];
       c = [GOAL_X, 1.6, f.y * 0.1];
     } else if (mode === 6) {
-      // somebody's in on your goalie: from behind the cage, seeing what he sees
+      // somebody's in on your goalie: from behind the cage, seeing what he sees. With a man who's a long way to come yet it's from
+      // lower down and looks up the floor at him, over the goalie's shoulder; the nearer he gets the higher it goes, to see round him
       const f = focus || { x: tx, y: ty };
-      e = [-HL + 0.6, 12.8, f.y * -0.1 - (f.y > 0 ? 2.5 : -2.5)];
-      c = [-GOAL_X + 13, 2.1, f.y * 0.36];
+      const cold = snap || this.wasMode !== 6;
+      if (cold || Math.abs(f.y) > 2) this.inSd = f.y > 0 ? -1 : 1;
+      const u = Math.max(0, Math.min(1, (f.x + GOAL_X - 36) / 34));
+      const far = u * u * (3 - 2 * u);
+      this.inFar = cold ? far : this.inFar + (far - this.inFar) * (1 - Math.exp(-dt * 6));
+      const k = this.inFar;
+      e = [-HL + 0.6, 12.8 - 3.2 * k, f.y * -0.1 * (1 - k) + this.inSd * 2.5];
+      c = [-GOAL_X + 13 + 8 * k, 3.9 - 1.5 * k, f.y * 0.36 * (1 - k * 0.6)];
     } else if (mode === 7) {
       // RAPID FIRE: a good deal nearer than in a game, him at the bottom of the picture and the net at the top of it
       this.pushS += (this.push - this.pushS) * Math.min(1, dt * 4);
@@ -1727,12 +1725,14 @@ export class Scene3 {
         const [want, side] = this.snug(e, c, Math.min(1, Math.max(0.76, 0.7 * this.zoom)));
         const now = snap || this.recut;
         this.recut = false;
-        this.slide += (side - this.slide) * (now ? 1 : 1 - Math.exp(-dt * 2));
+        // (one man's all there is to look for in JUST YOU, and he's not to be lost for a moment)
+        const haste = (q.hi ?? 1) > 1 ? 1.6 : 1;
+        this.slide += (side - this.slide) * (now ? 1 : 1 - Math.exp(-dt * 2 * haste));
         // back out as soon as somebody's about to be lost; in again only when there's something to be had by it
         const out = want > this.near;
         this.closing = !out && (this.closing ? this.near - want > 0.012 : this.near - want > 0.07);
         if (now) this.near = want;
-        else if (out || this.closing) this.near += (want - this.near) * (1 - Math.exp(-dt * (out ? 2.8 : 1.25)));
+        else if (out || this.closing) this.near += (want - this.near) * (1 - Math.exp(-dt * (out ? 2.8 * haste : 1.25)));
       }
       // the same shot, smaller, round the ball: he stays where he was on the glass and it all gets bigger
       const k = this.near;
@@ -1767,7 +1767,9 @@ export class Scene3 {
     }
     const sh = fx.shake * fx.shake * 0.7 * CALM.shake;
     const ey: V3 = [this.eye[0] + (Math.random() - 0.5) * sh, this.eye[1] + (Math.random() - 0.5) * sh, this.eye[2] + (Math.random() - 0.5) * sh];
-    this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (mode === 8 && this.front && !this.camOverride ? this.front.view.lens : replay ? FOV * 0.92 : FOV);
+    const wide = mode === 6 ? 1 - this.inFar : 0;
+    this.inWide = snap ? wide : this.inWide + (wide - this.inWide) * (1 - Math.exp(-dt * 7));
+    this.fov = this.cine && !this.camOverride ? this.cine.f : this.lens || (mode === 8 && this.front && !this.camOverride ? this.front.view.lens : replay ? FOV * 0.92 : FOV * (1 + 0.22 * this.inWide));
     const proj = perspective(this.fov, this.W / this.H, 2, 3000);
     // a screen with something down one side of it: the middle of the picture goes in the middle of what's left
     const room = mode === 8 && !this.camOverride ? this.front?.view.room : null;
@@ -2001,6 +2003,40 @@ export class Scene3 {
   lamp = 0;
   /** One man under one light, for the locker. */
   solo = false;
+  private signT!: WebGLTexture;
+  /** The board over the far end: the floor's name, or (with a page in front of it that has words of its own) stripes. */
+  private sign(name = '') {
+    const a = this.arena;
+    const cv = document.createElement('canvas');
+    cv.width = 512;
+    cv.height = 128;
+    const q = cv.getContext('2d')!;
+    q.fillStyle = '#0e0f12';
+    q.fillRect(0, 0, 512, 128);
+    q.fillStyle = a.kick;
+    if (name) {
+      q.font = `76px ${FONT}`;
+      q.textAlign = 'center';
+      q.textBaseline = 'middle';
+      q.fillText(name, 256, 68, 480);
+    } else {
+      q.globalAlpha = 0.34;
+      for (let x = -64; x < 512; x += 64) {
+        q.beginPath();
+        for (const [px, py] of [[x, 112], [x + 32, 112], [x + 96, 16], [x + 64, 16]]) q.lineTo(px, py);
+        q.fill();
+      }
+      q.globalAlpha = 1;
+    }
+    q.fillStyle = a.boardTrim;
+    q.fillRect(0, 0, 512, 8);
+    q.fillRect(0, 120, 512, 8);
+    return cv;
+  }
+  /** Nothing to read out there: this is behind a page. */
+  hush() {
+    this.gl.retex(this.signT, this.sign());
+  }
   /** Two captains toe to toe. */
   duo = false;
   /** There's more to see behind him than him: keep it sharp. */

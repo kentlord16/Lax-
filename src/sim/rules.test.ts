@@ -126,6 +126,32 @@ describe('box lacrosse rules', () => {
     }
   });
 
+  it('nobody jumps about while one man has his go, and the crew ends up round whoever won it', () => {
+    let stops = 0;
+    for (const seed of [3, 11, 29, 40, 41, 52]) {
+      const cfg = defaultCfg();
+      cfg.human = [false, false];
+      cfg.shootout = true;
+      const s = createState(cfg, [TEAMS[1], TEAMS[5]], seed);
+      let was = s.P.map((p) => [p.x, p.y]);
+      for (let i = 0; i < 60 * 60 * 6 && !(s.phase === PH.FINAL && s.pt > 4); i++) {
+        step(s, idle);
+        // (the next one's called: everybody to his place)
+        // (goalies throw themselves about: that's their job)
+        if (!s.ev.some((e) => e.k === 'soNext')) s.P.forEach((p, k) => !p.gk && expect(Math.hypot(p.x - was[k][0], p.y - was[k][1])).toBeLessThan(0.7));
+        was = s.P.map((p) => [p.x, p.y]);
+      }
+      const w = s.winner;
+      const stop = s.so!.t !== w;
+      if (stop) stops++;
+      const star = stop ? s.P[w * 6 + 5] : s.P[s.lastScorer];
+      expect(star.team).toBe(w);
+      for (const p of s.P) if (p.team === w && !p.gk) expect(Math.hypot(p.x - star.x, p.y - star.y)).toBeLessThan(9);
+    }
+    expect(stops).toBeGreaterThan(0);
+    expect(stops).toBeLessThan(6);
+  });
+
   it('cup rules: level at the horn goes to a shootout that decides it without touching the score', () => {
     for (const seed of [5, 17]) {
       const cfg = defaultCfg();

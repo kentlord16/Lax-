@@ -17,7 +17,7 @@ import { DAWN, Foe, HOURS, MIXES, MORNING, Perk, Run, RunSave, SIDE, bankGame, c
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { faceId, fixLook, putOn, rollLook } from './data/looks';
-import { TEAMS, capOf, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
+import { TEAMS, capOf, genAttrs, mulberry, ownNumbers, starterCrew, teamOverall } from './data/teams';
 import type { Pad } from './game/input';
 import { holdOn, keep, kept } from './keep';
 import { type Opened, whole } from './backup';
@@ -281,6 +281,8 @@ function load(): Save {
 }
 
 export function persist() {
+  // (your number's yours, whoever's just turned up with the same one on)
+  ownNumbers(save.crew.roster, [capOf(save.crew)]);
   const json = JSON.stringify(save);
   empty = false;
   try {
