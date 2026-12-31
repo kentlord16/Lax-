@@ -53,6 +53,7 @@ import { owedPick, poachScreen } from './poach';
 import { faceOf, helloFrom } from './says';
 import { roughest } from './sky';
 import { SKIES, skyName } from '../weather';
+import { native } from '../shell';
 
 /** However long it takes to get here, up to a point. */
 const cityIn = (ms: number) => Promise.race([getCity(), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
@@ -100,7 +101,15 @@ export function titleScreen() {
     },
     { once: true },
   );
+  // the logo's been up since the page opened (index.html). It's in the same place here, so it doesn't come in twice
+  const boot = document.getElementById('boot');
+  if (boot && !native()) el.classList.add('still');
   mount(el);
+  if (!boot) return;
+  // (and a tap's for what's under it, from now)
+  boot.style.pointerEvents = 'none';
+  requestAnimationFrame(() => (boot.style.opacity = '0'));
+  setTimeout(() => boot.parentNode?.removeChild(boot), 340);
 }
 
 /** Where a link said to go. If it hadn't opened up for them yet, it has now: it's what they came for. */

@@ -30,7 +30,8 @@
     await sleep(500);
     hold = true;
     say('shot', n);
-    await sleep(took++ ? 9000 : 25000);
+    // (a pretend iPhone takes its time over one: any less and it's a picture of whatever came next)
+    await sleep(took++ ? (/iP(hone|ad)/.test(navigator.userAgent) ? 14000 : 9000) : 25000);
     hold = false;
     await sleep(400);
   };
@@ -83,7 +84,7 @@
     const gl = document.createElement('canvas').getContext('webgl');
     const x = gl && gl.getExtension('WEBGL_debug_renderer_info');
     if (/swiftshader|llvmpipe|software/i.test(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '')) {
-      localStorage.setItem('concrete-lax-gfx', '0');
+      localStorage.setItem('concrete-lax-gfx', JSON.stringify({ q: 0, k: 0.5, at: Date.now() }));
       slow = 5;
       gap *= slow;
     }

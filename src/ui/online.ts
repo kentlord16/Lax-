@@ -52,6 +52,9 @@ function wire() {
       waitOver();
       return void onlineScreen();
     }
+    // (another go of its own that's come to nothing: what's up there stays put, and so does the button they're reaching for)
+    if (knocking && net.state !== 'on') return void (net.state === 'off' && inLobby && knock());
+    knocking = false;
     if (inLobby) draw();
   };
   net.on('results', (m) => {
@@ -567,11 +570,7 @@ function draw() {
       net.state === 'off' ? h('div', { class: 'row', style: 'gap:10px;justify-content:center;margin-top:6px' }, btn('TRY AGAIN', connect, 'pri'), btn('PLAY THE CIRCUIT', () => { inLobby = false; circuitScreen(); }, 'ghost')) : null,
       net.state === 'off' ? h('p', { class: 'note', style: 'margin-top:10px' }, 'Trying again on its own every few seconds while you wait here.') : null,
     );
-    // keep knocking while they sit on this screen: a sleeping host wakes in under a minute
-    if (net.state === 'off') {
-      clearTimeout(retryT);
-      retryT = window.setTimeout(() => inLobby && net.state === 'off' && connect(), 6000);
-    }
+    if (net.state === 'off') knock();
   } else if (!save.name) {
     const inp = h('input', { type: 'text', maxLength: 16, placeholder: 'YOUR NAME' });
     body = h(
@@ -665,10 +664,23 @@ function draw() {
 }
 
 function connect() {
+  knocking = false;
+  if (ring()) draw();
+}
+function ring() {
   const url = serverUrl();
-  if (!url) return;
-  net.connect(url, save.online.id, save.online.secret, save.name, save.rep);
-  draw();
+  if (url) net.connect(url, save.online.id, save.online.secret, save.name, save.rep);
+  return !!url;
+}
+let knocking = false;
+/** Keep knocking while they sit on this screen: a sleeping host wakes in under a minute. */
+function knock() {
+  clearTimeout(retryT);
+  retryT = window.setTimeout(() => {
+    if (!inLobby || net.state !== 'off') return;
+    knocking = true;
+    ring();
+  }, 6000);
 }
 
 function dial() {

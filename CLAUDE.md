@@ -17,7 +17,8 @@ breaking the feel.
   The online guest's view is mirrored in `src/game/codec.ts` so every player sees themselves as team 0.
 - Units are feet and seconds. The floor is 200 x 85.
 - Any new sim state the guest needs to *see* must be added to `pack`/`unpack` in `codec.ts`.
-- Everything visual except the Blender packs is drawn in code. No images.
+- Everything visual except the Blender packs is drawn in code. No images (but one: `public/share.jpg`, what a link to the game looks
+  like in a message; `store-shots.cjs share public` takes it again).
 - **Ads are the only income.** Nothing in the game is for sale and nothing ever sells a win: cash, bags, gear and levels are
   all earned by playing. Side bets are in-game cash only. See `ADS.md` before adding a placement.
 - The owner asked for: EA NHL/FIFA-style play adapted to box lacrosse, the gritty feel of the old
@@ -281,6 +282,12 @@ thing worth doing is playing ten games on a real device and adjusting.
 - `styles.css` is long and flat. Check a class or keyframe name isn't taken before you add it (`.top` is the bar at the top of every
   screen, for one).
 
+## The first seconds
+
+`index.html` has the logo in it, letters and all (`tools/boot.sh` cuts them), so it's up before anything's arrived; `titleScreen` puts its own
+in the same place and takes that one away. If the title's logo moves, move it there too. `vite.config.ts` puts the style sheet after it and
+asks for the fonts early. The words and picture a shared link turns into are there as well (no `og:url`: it would lose a challenge's code).
+
 ## Inside an app
 
 - `npm run android` / `npm run ios`: `scripts/phone.mjs` makes the project (Capacitor 8) and dresses it with what's in `scripts/phone/`.
@@ -319,8 +326,13 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   Prop occlusion comes from the pack (`tools/blender/ao.py`); the players' is baked into their map.
 - Frame: shadow map, scene into a float target (MSAA), then bloom, depth of field (goal cam, replays, hero stage: `OUTF` keeps
   in-focus pixels out of the blur so nobody gets a halo), then `COMP` (tone map, grade, vignette). `gl.q` is 2 / 1 / 0
-  (Settings > Graphics: best / auto steps / smooth): 1 lightens the shadows and drops the close-up blur, 0 drops bloom and
-  shrinks the shadow map. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
+  (Settings > Graphics: best / auto steps / smooth): 1 lightens the shadows and drops the close-up blur, 0 drops bloom,
+  shrinks the shadow map and counts half the lamps in a shiny floor. That's WebGL2; WebGL1 draws straight to the canvas with flat shadows.
+- `Renderer.pace` steps down when frames are slow (effects, then sharpness) and remembers it (`learnGfx`). Five frames on the trot over a
+  quarter of a second and it goes straight to the plainest; the title's city does the same and tells the rest (`plainGfx`). A phone that's
+  kept up for three days since gets one step back. Look at `concrete-lax-gfx` = 0 and 1 as well as 2 before you call a picture done.
+- Shaders are sent off together and asked about afterwards (`prog`: the first look at `.u` waits). The men's and the crowd's are built while the
+  title's up (`warm`), so going in doesn't stop for them. A lost context builds the lot again (`init`).
 - Some phones say they can draw into a float target and then show you white. `GL3.check` looks at the first few pictures, and if there's
   nothing in them steps down (`how`: plain 8-bit targets, then no antialiasing, then straight onto the glass) and starts again.
   `tryPaint` asks the same question before the first of them, with a tiny one of its own. (`__how` = 0 to 3 starts it on one.)

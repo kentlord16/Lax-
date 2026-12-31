@@ -55,6 +55,22 @@ const phone = {
     link: (url) => quiet('adb', 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', APP),
     tap: (x, y, k) => quiet('adb', 'shell', 'input', 'tap', String(Math.round(x * k)), String(Math.round(y * k))),
     stop: () => quiet('adb', 'shell', 'am', 'force-stop', APP),
+    // (it's gone quiet: what each part of it's in the middle of, which only the phone's owner gets to ask)
+    stuck() {
+      quiet('adb', 'root');
+      quiet('adb', 'wait-for-device');
+      for (const l of String(quiet('adb', 'shell', 'ps', '-A', '-o', 'PID,NAME')).split('\n')) {
+        const m = /^\s*(\d+)\s+(\S*(?:concretelax|sandboxed_process)\S*)/.exec(l);
+        if (!m) continue;
+        const all = String(quiet('adb', 'shell', 'debuggerd', '-b', m[1]));
+        appendFileSync(join(out, 'stacks.txt'), all);
+        note(`== ${m[2]}`);
+        for (const t of all.split(/\n(?=")/)) {
+          if (!/^"(CrRendererMain|CrGpuMain|Chrome_InProcGp|Compositor|VizCompositor|main|Chrome_InProcRe)/.test(t)) continue;
+          note(t.split('\n').slice(0, 26).map((q) => q.replace(/^\s*(#\d+) pc \S+\s+/, '  $1 ').slice(0, 170)).join('\n'));
+        }
+      }
+    },
   },
   ios: {
     start: () => spawn('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-running-process', 'booted', APP]),
@@ -83,6 +99,7 @@ const end = (why) => {
 };
 const late = setTimeout(() => {
   phone.shot(join(out, '99-stuck.png'));
+  phone.stuck?.();
   end('RAN OUT OF TIME');
 }, (what === 'ios' ? 12 : 22) * 60e3);
 late.unref();

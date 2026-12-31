@@ -25,7 +25,7 @@ import { audio } from '../game/audio';
 import { type Chore, Match, MatchOpts, MatchResult, NetLink } from '../game/match';
 import type { CupMode, CupSet } from '../game/cupshow';
 import { Peer, type Wear, net } from '../game/net';
-import { gfxQ, gfxScale, lum, portrait } from '../game/render';
+import { gfxQ, gfxScale, lum, plainGfx, portrait } from '../game/render';
 import { type BlockLook, City, cityNow } from '../game/city3';
 import { sharedGL } from '../game/gl3';
 import { cfgForDifficulty, defaultCfg, ease, step } from '../sim/sim';
@@ -348,6 +348,7 @@ export function cityStage(look: BlockLook[]): City | null {
   stopMatch();
   g.q = gfxQ();
   town = new City(g, pack, look, canvas, gfxScale());
+  town.onLost = plainGfx;
   town.start();
   audio.music('menu');
   return town;

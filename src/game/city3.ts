@@ -5,6 +5,7 @@ import { dense } from '../fit';
 import { CALM } from './fx';
 import { type Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, type Light, type M4, METAL, type RGBA, SKY, UNLIT, type V3, lookAt, mmul, mul, norm, perspective, rgba } from './gl3';
 import { glow } from './motes3';
+import { peekCrew } from './crew3';
 
 interface Head {
   zones: string[];
@@ -279,6 +280,7 @@ export class City {
   private raf = 0;
   private last = 0;
   private slow = 0;
+  private long = 0;
   private avg = 16;
   private was: [number, number];
   private k: number;
@@ -754,6 +756,8 @@ export class City {
       const dt = Math.min(0.05, ms / 1000);
       this.frame(dt);
       this.onFrame?.(dt);
+      // (it's quiet up here: the men and the crowd they'll want next can be got ready meanwhile)
+      if (this.t > 0.8 && !this.g.crew && this.g.warm()) this.g.setCrew(peekCrew());
     };
     this.raf = requestAnimationFrame(go);
     window.addEventListener('resize', this.resize);
@@ -781,13 +785,23 @@ export class City {
   };
 
   /** A slow phone gets a softer picture rather than a jerky one. */
+  /** It can't manage any of this: nor will it whatever comes next. */
+  onLost: ((k: number) => void) | null = null;
   private pace(ms: number) {
-    if (ms > 250 || (window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
+    if ((window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
+    // (five very long ones on the trot: it's never going to manage, so straight to the plainest)
+    const lost = ms > 250 && ++this.long > 4;
+    if (ms > 250 && !lost) return;
+    this.long = 0;
     this.avg += (ms - this.avg) * 0.06;
     this.slow = this.avg > 23 ? this.slow + ms : 0;
-    if (this.slow < 1200) return;
+    if (this.slow < 1200 && !lost) return;
     this.slow = 0;
-    if (this.g.q > 1) this.g.q = 1;
+    if (lost) {
+      [this.g.q, this.k] = [0, Math.min(this.k, 1, Math.max(0.5, 1 / dense()))];
+      this.onLost?.(this.k);
+    }
+    else if (this.g.q > 1) this.g.q = 1;
     else if (this.k > 0.55) this.k *= 0.8;
     else if (this.g.q > 0) this.g.q = 0;
     City.keep = { q: this.g.q, k: this.k };

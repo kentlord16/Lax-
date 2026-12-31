@@ -206,15 +206,23 @@ const gfx: { mode: GfxMode; q: number; k: number } = { mode: 'auto', q: 2, k: 1 
 /** How sharp the 3D is drawn on this device, as a share of its pixels. */
 export const gfxScale = () => gfx.k;
 const GFXK = 'concrete-lax-gfx';
-function learnGfx(q: number, k: number) {
+/** How long a phone that was turned down has to have kept up before it's given another go at the next one up. */
+const TRY_AGAIN = 3 * 864e5;
+let gfxAt = 0;
+function learnGfx(q: number, k: number, down = false) {
   gfx.q = q;
   gfx.k = k;
+  if (down) gfxAt = Date.now();
   try {
-    localStorage.setItem(GFXK, JSON.stringify({ q, k }));
+    localStorage.setItem(GFXK, JSON.stringify({ q, k, at: gfxAt }));
   } catch {
     // private browsing: it just measures again next time
   }
 }
+/** The city was too much for it: the plainest there is everywhere else too, from the off. */
+export const plainGfx = (k: number) => {
+  if (gfx.mode === 'auto') learnGfx(0, k, true);
+};
 /** How big everything on the glass is on a screen this size. */
 export const hudScale = (w: number, h: number) => Math.max(0.75, Math.min(1.5, Math.min(h / 390, w / 760)));
 /** Every other frame, for a battery that's got to last. */
@@ -230,9 +238,16 @@ export function setGfx(mode: GfxMode, fresh = false) {
     [gfx.q, gfx.k] = [(n.deviceMemory || 8) < 4 || (navigator.hardwareConcurrency || 8) < 4 ? 1 : 2, 1];
     try {
       if (fresh) localStorage.removeItem(GFXK);
-      const l = JSON.parse(localStorage.getItem(GFXK) || 'null');
+      let l = JSON.parse(localStorage.getItem(GFXK) || 'null');
+      // (a plain number's from somebody trying it out)
+      if (typeof l === 'number') l = { q: l, k: 1, at: Date.now() };
       // it may have been a hot day: give a phone that was turned down a little room to climb back
-      if (l && l.q >= 0 && l.q <= 2 && l.k > 0.3 && l.k <= 1) [gfx.q, gfx.k] = [l.q, Math.min(1, l.k * 1.1)];
+      if (l && l.q >= 0 && l.q <= 2 && l.k > 0.3 && l.k <= 1) {
+        gfxAt = l.at || 0;
+        [gfx.q, gfx.k] = [l.q, Math.min(1, l.k * 1.1)];
+        // (and one that's been fine for days might have only been busy with something else at the time)
+        if (l.q < 2 && l.k === 1 && Date.now() - gfxAt > TRY_AGAIN) learnGfx(l.q + 1, 1, true);
+      }
     } catch {
       // nothing learned yet
     }
@@ -415,6 +430,8 @@ export class Renderer {
   private ft = 16.7;
   private slowT = 0;
   private fastT = 0;
+  /** Very long ones in a row. */
+  private long = 0;
   /** Dots to a pixel for the floor and the men. (A tablet's got twice as many to fill as a phone: they all get filled on the top setting only.) */
   private fine() {
     return this.gl!.gl.q > 1 ? this.dpr : Math.min(this.dpr, 2);
@@ -423,7 +440,18 @@ export class Renderer {
    *  the canvas back when there's headroom. What it settles on is remembered for the next game.
    *  The HUD canvas keeps full resolution so text stays sharp. */
   pace(ms: number) {
-    if (!this.gl || ms > 250 || (window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
+    if (!this.gl || (window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
+    const least = Math.min(1, Math.max(0.5, 1 / this.dpr));
+    if (ms > 250) {
+      // one's a phone call, or whatever was being put together behind a wipe. Five on the trot is a phone that can't do anything
+      // like this: the plainest picture there is, now, and not a step at a time
+      if (++this.long < 5) return;
+      this.long = 0;
+      const q = gfx.mode === 'high' ? this.gl.gl.q : 0;
+      if (this.glk > least || this.gl.gl.q > q) this.settle(q, least, true);
+      return;
+    }
+    this.long = 0;
     this.ft += (ms - this.ft) * 0.05;
     if (this.ft > 21) {
       this.slowT += ms;
@@ -432,21 +460,23 @@ export class Renderer {
       this.fastT += ms;
       this.slowT = 0;
     } else this.slowT = this.fastT = 0;
-    let k = this.glk;
-    const g = this.gl.gl;
-    const least = Math.min(1, Math.max(0.5, 1 / this.dpr));
-    if (this.slowT > 1500 && (k > least || g.q > 0)) {
+    const k = this.glk;
+    const q = this.gl.gl.q;
+    if (this.slowT > 1500 && (k > least || q > 0)) {
       // effects, a little sharpness, more effects, then as much sharpness as it takes
-      if (g.q === 2 && gfx.mode !== 'high') g.q = 1;
-      else if (g.q === 1 && k <= 0.82) g.q = 0;
-      else k = Math.max(least, k * 0.82);
-    } else if (this.fastT > 8000 && k < 1) k = Math.min(1, k * 1.15);
-    else return;
+      if (q === 2 && gfx.mode !== 'high') this.settle(1, k, true);
+      else if (q === 1 && k <= 0.82) this.settle(0, k, true);
+      else this.settle(q, Math.max(least, k * 0.82), true);
+    } else if (this.fastT > 8000 && k < 1) this.settle(q, Math.min(1, k * 1.15), false);
+  }
+  /** This much of it, this sharp, from here on. */
+  private settle(q: number, k: number, down: boolean) {
     this.slowT = this.fastT = 0;
     this.glk = k;
-    this.gl.refl = g.q > 0;
-    g.resize(this.W, this.H, this.fine() * k);
-    if (gfx.mode === 'auto') learnGfx(g.q, k);
+    this.gl!.gl.q = q;
+    this.gl!.refl = q > 0;
+    this.gl!.gl.resize(this.W, this.H, this.fine() * k);
+    if (gfx.mode === 'auto') learnGfx(q, k, down);
   }
 
   resize() {

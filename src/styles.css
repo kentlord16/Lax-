@@ -16117,3 +16117,6 @@ button.plate:active {
 .mnq.now::after { content: ''; position: absolute; left: 1px; right: 1px; bottom: -5px; height: 2px; background: var(--y); }
 @media (max-width: 740px) { .mnyear { padding: 7px 8px 8px 10px; } .mnq { width: 16px; height: 16px; } .mnyear div { gap: 3px; } }
 @media (min-width: 1000px) and (min-height: 600px) { .mnq { width: 30px; height: 30px; } .mnyear small { font-size: 15px; } .mnyear div { gap: 7px; } }
+
+/* ------------------------------------------------------------ the first seconds (index.html had the logo up already) */
+.scr.title.still .logo > * { animation: none; }

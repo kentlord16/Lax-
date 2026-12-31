@@ -672,15 +672,14 @@ void main(){
       vec4 nz = texture2D(uNz, vW.xz * 0.13);
       float fade = clamp(1.0 - vD / 150.0, 0.0, 1.0);
       vec4 nf = texture2D(uNz, vW.xz * 0.61);
-      float pud = texture2D(uNz, vW.xz * 0.011 + 0.37).b * 0.7 + nz.b * 0.3;
-      wet = smoothstep(0.96 - uFl.x, 1.2 - uFl.x, pud);
+      if (uFl.x > 0.0) wet = smoothstep(0.96 - uFl.x, 1.2 - uFl.x, texture2D(uNz, vW.xz * 0.011 + 0.37).b * 0.7 + nz.b * 0.3);
       vec2 rut = vec2(0.0);
       if (uWx.y > 0.0) {
         // settled deep along the boards, thin where the wind gets at it, gone where they've been running
         vec2 tu = vW.xz / vec2(208.0, 96.0) + 0.5;
         vec2 px = vec2(1.0 / 1024.0, 1.0 / 512.0);
         float tr = texture2D(uTrk, tu).r;
-        rut = vec2(texture2D(uTrk, tu + vec2(px.x, 0.0)).r, texture2D(uTrk, tu + vec2(0.0, px.y)).r) - vec2(texture2D(uTrk, tu - vec2(px.x, 0.0)).r, texture2D(uTrk, tu - vec2(0.0, px.y)).r);
+        if (uQ > 0.5) rut = vec2(texture2D(uTrk, tu + vec2(px.x, 0.0)).r, texture2D(uTrk, tu + vec2(0.0, px.y)).r) - vec2(texture2D(uTrk, tu - vec2(px.x, 0.0)).r, texture2D(uTrk, tu - vec2(0.0, px.y)).r);
         float e = clamp(max(abs(vW.x) / 100.0, abs(vW.z) / 42.5), 0.0, 1.0);
         e *= e; e *= e; e *= e;
         float q = texture2D(uNz, vW.xz * 0.0173 + 0.21).b * 0.5 + texture2D(uNz, vec2(vW.z + vW.x * 0.3, vW.z * 0.3 - vW.x) * 0.041).b * 0.3 + nf.a * 0.2;
@@ -701,7 +700,7 @@ void main(){
         n = normalize(mix(n, vec3(nz.r - 0.5 + (nf.r - 0.5) * 0.7, 1.0, nz.g - 0.5 + (nf.g - 0.5) * 0.7), snow) + vec3(rut.x, 0.0, rut.y) * 1.5);
         wet *= 1.0 - snow;
       }
-      if (uFl.x > 0.4 && wet > 0.02) {
+      if (uFl.x > 0.4 && wet > 0.02 && uQ > 0.5) {
         // rain keeps the puddles shivering
         vec4 rp = texture2D(uNz, vW.xz * 0.21 + vec2(uT * 0.05, -uT * 0.037));
         vec4 rq = texture2D(uNz, vW.zx * 0.27 - vec2(uT * 0.043, uT * 0.06));
@@ -782,14 +781,21 @@ void main(){
         // lamps in the floor: a broad sheen, and where it's wet a streak, narrow and long toward the eye
         vec3 rs = normalize(vec3(r.x, r.y * 0.6, r.z));
         vec2 rh = normalize(r.xz + 1e-4);
+        // (half of them will do on a slow phone, twice as bright)
+        float lk = uQ > 0.5 ? 1.0 : 2.0;
         for (int i = 0; i < 6; i++) {
+          if (lk > 1.5 && i > 2) break;
           vec3 ld = normalize(uLamp[i] - vW);
           float a = max(dot(rs, normalize(vec3(ld.x, ld.y * 0.6, ld.z))), 0.0);
           sp += pow(a, uFl.y) * 0.5 * (1.0 - 0.8 * wet);
           if (wet > 0.02) sp += wet * pow(a, 60.0) * pow(max(dot(rh, normalize(ld.xz + 1e-4)), 0.0), 420.0) * 4.0;
         }
+        sp *= lk;
         ev += (uFog * 3.0 + uSky * 0.5) * wet * (uLow.w > 0.0 ? 0.12 : 1.0);
-      } else for (int i = 0; i < 6; i++) sp += pow(max(dot(r, normalize(uLamp[i] - vW)), 0.0), 240.0) * 14.0;
+      } else for (int i = 0; i < 6; i++) {
+        if (uQ < 0.5 && i > 2) break;
+        sp += pow(max(dot(r, normalize(uLamp[i] - vW)), 0.0), 240.0) * 14.0;
+      }
       vec3 lamp = F * env * ao * uLampC * sp;
       if (uFloor > 0.5) {
         // seen from down by the boards it would drown the floor it's lying on: bright, and no brighter
@@ -1172,15 +1178,48 @@ export class GL3 {
   setCrew(pack: CrewPack | null) {
     if (!pack || !this.g2 || this.crew?.pack === pack) return;
     try {
-      this.cmain = this.prog(CREW_VS, '#define CREW 1\n' + FS.replace('//CREW', () => CREW_FS), [...UNI, ...CREW_UNI], CREW_ATTR);
-      if (!this.direct) this.cdepth = this.prog(CREW_DVS, SFS, ['uVP', 'uPl', 'uRw', 'uT'], CREW_ATTR);
+      const { men, feet } = this.early ?? this.menProgs();
+      [this.cmain, this.cdepth] = [men, feet];
+      // (either of these throws if it couldn't be built)
+      void men.u;
+      void feet?.u;
       this.crew = new Crew(this.g2, pack);
     } catch (e) {
       if (import.meta.env?.DEV) console.error(e);
-      this.crew = null;
+      this.crew = this.early = null;
+      this.cant = true;
     }
   }
+  private cant = false;
+  private menProgs = () => ({
+    men: this.prog(CREW_VS, '#define CREW 1\n' + FS.replace('//CREW', () => CREW_FS), [...UNI, ...CREW_UNI], CREW_ATTR),
+    feet: this.direct ? null : this.prog(CREW_DVS, SFS, ['uVP', 'uPl', 'uRw', 'uT'], CREW_ATTR),
+  });
+  private crowdProg = () => this.prog(CROWD_VS, FS, [...UNI, ...CROWD_UNI], CROWD_ATTR);
 
+  private early: { men: Prog; feet: Prog | null; stands: Prog } | null = null;
+  /** The men and the crowd, sent off to be built while there's something else to look at. True once they're done (asking about
+   *  one that isn't stops everything till it is; where a phone can't be asked nicely it's a few seconds' grace instead). */
+  warm(): boolean {
+    if (!this.g2 || this.cant) return false;
+    if (this.direct || this.crew) return true;
+    const gl = this.gl;
+    if (!this.early) {
+      this.early = { ...this.menProgs(), stands: this.crowdProg() };
+      this.warmT = performance.now();
+      this.nice = gl.getExtension('KHR_parallel_shader_compile');
+      return false;
+    }
+    const { nice } = this;
+    if (!nice) return performance.now() - this.warmT > 2500;
+    const { men, feet, stands } = this.early;
+    return [men, feet!, stands].every((q) => gl.getProgramParameter(q.p, nice.COMPLETION_STATUS_KHR));
+  }
+  private warmT = 0;
+  private nice: { COMPLETION_STATUS_KHR: number } | null = null;
+
+  /** Sends one off to be built, and doesn't wait: they get done side by side that way. The first look at what's in it does the
+   *  waiting (and throws if it couldn't be). */
   private prog(vs: string, fs: string, un: string[], at: string[]): Prog {
     const gl = this.gl;
     const v2 = !!this.g2;
@@ -1189,19 +1228,34 @@ export class GL3 {
       const fr = t === gl.FRAGMENT_SHADER;
       gl.shaderSource(s, (v2 ? head2(fr) : head1(fr)) + src);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
       return s;
     };
     const p = gl.createProgram()!;
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    const two = [sh(gl.VERTEX_SHADER, vs), sh(gl.FRAGMENT_SHADER, fs)];
+    for (const s of two) gl.attachShader(p, s);
     at.forEach((n, i) => gl.bindAttribLocation(p, i, n));
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
-    const u: Prog['u'] = {};
-    for (const n of un) u[n] = gl.getUniformLocation(p, n);
-    return { p, u, a: at.map((n) => gl.getAttribLocation(p, n)) };
+    const know = () => {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(two.map((s) => gl.getShaderInfoLog(s) || '').join('\n').trim() || gl.getProgramInfoLog(p) || 'link');
+      const u: Prog['u'] = {};
+      for (const n of un) u[n] = gl.getUniformLocation(p, n);
+      Object.defineProperties(q, { u: { value: u }, a: { value: at.map((n) => gl.getAttribLocation(p, n)) } });
+    };
+    const q: Prog = {
+      p,
+      get u() {
+        know();
+        return this.u;
+      },
+      get a() {
+        know();
+        return this.a;
+      },
+    };
+    this.made.push(q);
+    return q;
   }
+  private made: Prog[] = [];
 
   private init() {
     const gl = this.gl;
@@ -1217,6 +1271,8 @@ export class GL3 {
       if (shWay < -1) shWay = tryShadows(g2);
       this.canvas.dataset.sh = String(shWay);
     }
+    this.early = null;
+    this.made = [];
     this.main = this.prog(
       VS,
       FS,
@@ -1242,7 +1298,8 @@ export class GL3 {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.tri);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       // brighter-than-white targets where the device can draw to them; plain 8-bit otherwise
-      if (!this.how && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) this.hdr = [g2.RGBA16F, g2.RGBA, g2.HALF_FLOAT];
+      this.slim = !!gl.getExtension('EXT_color_buffer_float');
+      if (!this.how && (this.slim || gl.getExtension('EXT_color_buffer_half_float'))) this.hdr = [g2.RGBA16F, g2.RGBA, g2.HALF_FLOAT];
       else this.hdr = [g2.RGBA8, g2.RGBA, g2.UNSIGNED_BYTE];
     }
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -1263,6 +1320,8 @@ export class GL3 {
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // (and now they're wanted: one that couldn't be built means none of this, and the flat picture instead)
+    for (const q of this.made) void q.u;
   }
 
   resize(w: number, h: number, dpr: number) {
@@ -1370,11 +1429,20 @@ export class GL3 {
 
   // ---------------------------------------------------------------- targets
 
+  /** What a frame's kept in. (Below the top setting it's half the size: nothing see-through about it and a little less exact, which
+   *  nobody can tell and a slow phone can.) */
+  private get kept(): [number, number, number] {
+    const g = this.g2!;
+    return this.q < 2 && this.slim && this.hdr[0] === g.RGBA16F ? [g.R11F_G11F_B10F, g.RGB, g.UNSIGNED_INT_10F_11F_11F_REV] : this.hdr;
+  }
+  private slim = false;
+
   private target(w: number, h: number): Tgt {
     const g = this.g2!;
     const tex = g.createTexture()!;
+    const how = this.kept;
     g.bindTexture(g.TEXTURE_2D, tex);
-    g.texImage2D(g.TEXTURE_2D, 0, this.hdr[0], w, h, 0, this.hdr[1], this.hdr[2], null);
+    g.texImage2D(g.TEXTURE_2D, 0, how[0], w, h, 0, how[1], how[2], null);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
@@ -1408,12 +1476,13 @@ export class GL3 {
     const W = (this.tw = this.W);
     const H = (this.th = this.H);
     this.tq = this.q;
-    const ok = g.getInternalformatParameter(g.RENDERBUFFER, this.hdr[0], g.SAMPLES) as Int32Array | null;
-    const n = this.how > 1 ? 0 : Math.min(4, ok && ok.length ? ok[0] : 0);
+    const kind = this.kept[0];
+    const ok = g.getInternalformatParameter(g.RENDERBUFFER, kind, g.SAMPLES) as Int32Array | null;
+    const n = this.how > 1 ? 0 : Math.min(this.q > 0 ? 4 : 2, ok && ok.length ? ok[0] : 0);
     const whole = () => g.checkFramebufferStatus(g.FRAMEBUFFER) === g.FRAMEBUFFER_COMPLETE;
     const col = g.createRenderbuffer()!;
     g.bindRenderbuffer(g.RENDERBUFFER, col);
-    g.renderbufferStorageMultisample(g.RENDERBUFFER, n, this.hdr[0], W, H);
+    g.renderbufferStorageMultisample(g.RENDERBUFFER, n, kind, W, H);
     const dep = g.createRenderbuffer()!;
     g.bindRenderbuffer(g.RENDERBUFFER, dep);
     g.renderbufferStorageMultisample(g.RENDERBUFFER, n, g.DEPTH24_STENCIL8, W, H);
@@ -1602,7 +1671,8 @@ export class GL3 {
     gl.uniform3fv(u.uR2, li.r2);
     gl.uniform3fv(u.uR2c, li.r2c);
     const lp = new Float32Array(18);
-    for (let i = 0; i < 6; i++) lp.set(li.lamps[i % li.lamps.length], i * 3);
+    // (every other one first: a slow phone stops half way)
+    [0, 2, 4, 1, 3, 5].forEach((k, i) => lp.set(li.lamps[k % li.lamps.length], i * 3));
     gl.uniform3fv(u.uLamp, lp);
     gl.uniform3fv(u.uLampC, li.lampC);
     gl.uniform3fv(u.uFog, li.fog);
@@ -1881,7 +1951,7 @@ export class GL3 {
   /** Everyone in the stands. */
   crowd(c: Crowd, m: Mood) {
     if (!this.g2) return;
-    const pr = (this.stands ??= this.prog(CROWD_VS, FS, [...UNI, ...CROWD_UNI], CROWD_ATTR));
+    const pr = (this.stands ??= this.early?.stands ?? this.crowdProg());
     const gl = this.gl;
     this.light(pr, this.view, this.li, this.fr);
     gl.activeTexture(gl.TEXTURE0);

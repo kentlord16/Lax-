@@ -6,6 +6,8 @@
 //   node scripts/store-shots.cjs event [dir] [months, e.g. oct,dec | all]
 // a month's cards for both stores' events, with nothing written on them: <month>-card.jpg 1920 x 1080, -page.jpg 1080 x 1920,
 // -square.jpg 1080 x 1080.
+//   node scripts/store-shots.cjs share [dir]
+// what a link to the game turns into in a message: share.jpg 1200 x 630 (it lives in public/, index.html points at it).
 const fs = require('fs');
 const path = require('path');
 const { launch, stage, tick } = require('./rig.cjs');
@@ -26,7 +28,8 @@ const SHOTS = {
   9: { of: 'snow', at: 1.0, say: 'REAL *WEATHER.*', cls: 'left still', all: true },
   10: { of: 'end', at: 0.95, say: 'LIFT *IT.*', cls: 'right still' },
 };
-const SIZE = { phone: { w: 932, h: 430, dpr: 3 }, pad: { w: 1376, h: 1032, dpr: 2 }, play: { w: 1024, h: 500, dpr: 1 } };
+const LOGO = '<div class="logo"><div class="l1">CONCRETE</div><div class="l2">LAX</div><div class="tag">box lacrosse. no mercy.</div></div>';
+const SIZE = { share: { w: 800, h: 420, dpr: 1.5 }, phone: { w: 932, h: 430, dpr: 3 }, pad: { w: 1376, h: 1032, dpr: 2 }, play: { w: 1024, h: 500, dpr: 1 } };
 /** The three a month's event wants, and how far into the scene they're taken. */
 const EVENT = { card: { w: 960, h: 540 }, page: { w: 540, h: 960 }, square: { w: 540, h: 540 } };
 const EVENT_AT = 1.12;
@@ -48,7 +51,7 @@ async function write(b, png, w, h, out) {
 
 (async () => {
   const [, , which = 'all', dir = 'store', kind = 'phone'] = process.argv;
-  const ids = kind === 'play' ? ['play'] : which === 'all' ? Object.keys(SHOTS) : which.split(',');
+  const ids = which === 'share' ? ['share'] : kind === 'play' ? ['play'] : which === 'all' ? Object.keys(SHOTS) : which.split(',');
   fs.mkdirSync(dir, { recursive: true });
   const b = await launch();
   if (which === 'event') {
@@ -72,8 +75,10 @@ async function write(b, png, w, h, out) {
   }
   for (const id of ids) {
     // (the banner is the end of the film: the cup, the crew and the name)
-    const S = id === 'play' ? { of: 'end', at: 2.4 } : SHOTS[id];
-    const { p, ctx } = await stage(b, S.of, SIZE[kind]);
+    const S = id === 'play' ? { of: 'end', at: 2.4 } : id === 'share' ? { ...SHOTS[1], say: '' } : SHOTS[id];
+    const Z = SIZE[id === 'share' ? id : kind];
+    // (a link's looked at all year round: no month's decorations on that one)
+    const { p, ctx } = await stage(b, S.of, id === 'share' ? { ...Z, qs: '?month=0' } : Z);
     await p.evaluate((own) => {
       if (own) return;
       window.__words = window.__say;
@@ -85,8 +90,15 @@ async function write(b, png, w, h, out) {
     // (the words are in place well before it's taken)
     if (S.say) await p.evaluate(([t, s, c]) => window.__at(t, () => window.__words(s, c, 40)), [Math.max(0, S.at - 0.7), S.say, S.cls]);
     for (let i = 0; i <= n; i++) await tick(p, i, 1000 / FPS, !S.all && i < n);
-    const out = path.join(dir, id === 'play' ? 'play-1024x500.jpg' : `${kind === 'pad' ? 'pad' : 'shot'}-${id}.jpg`);
-    const Z = SIZE[kind];
+    if (id === 'share') {
+      await p.evaluate((logo) => {
+        const el = Object.assign(document.createElement('div'), { className: 'scr title still', innerHTML: logo });
+        el.style.cssText = 'inset:auto auto 16px 20px;display:block;padding:0;z-index:99;background:none;transform:scale(1.02);transform-origin:0 100%';
+        document.body.appendChild(el);
+      }, LOGO);
+      await p.waitForTimeout(300);
+    }
+    const out = path.join(dir, id === 'share' ? 'share.jpg' : id === 'play' ? 'play-1024x500.jpg' : `${kind === 'pad' ? 'pad' : 'shot'}-${id}.jpg`);
     await write(b, await p.screenshot({ timeout: 90000 }), Z.w * Z.dpr, Z.h * Z.dpr, out);
     await ctx.close();
     console.log(out, fs.statSync(out).size);
