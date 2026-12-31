@@ -118,7 +118,7 @@ export function todayScreen() {
   const n = due ? due.at - 1 : t.card === STAMPS && !t.stamped ? 0 : t.card;
   const cash = h('div', { class: 'cash' }, `$${due ? save.cash - STAMP_PAY : save.cash}`);
   const k = paper(n, t.stamped && !due);
-  const el = scr('live t3', topBar('TODAY’S THREE', mainMenu, h('div', { class: 'grow' }), cash), h('div', { class: 't3l' }, h('div', { class: 't3r' }, THREE.map((id) => card(id, t.done[id]))), k));
+  const el = scr('live t3', topBar('TODAY’S THREE', mainMenu, cash), h('div', { class: 't3l' }, h('div', { class: 't3r' }, THREE.map((id) => card(id, t.done[id]))), k));
   mount(el);
   if (due) stamp(el, k, due, cash);
 }

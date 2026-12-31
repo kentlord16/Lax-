@@ -259,7 +259,7 @@ export function playSetup(there?: Arena) {
   };
   const el = scr(
     'live quick',
-    topBar('PLAY NOW', mainMenu, h('div', { class: 'grow' }), h('div', { class: 'cash' }, `$${save.cash}`)),
+    topBar('PLAY NOW', mainMenu, h('div', { class: 'cash' }, `$${save.cash}`)),
     grab(0),
     grab(1),
     ...plates,

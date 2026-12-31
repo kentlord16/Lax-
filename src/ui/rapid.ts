@@ -62,7 +62,7 @@ export function rapidScreen() {
   mount(
     scr(
       'live rapidx',
-      topBar('RAPID FIRE', outOf, h('div', { class: 'grow' }), btn('SHOOT AROUND', easy, 'sm rfez', 'no clock'), passItBtn('rapid', rapidScreen), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('RAPID FIRE', outOf, btn('SHOOT AROUND', easy, 'sm rfez', 'no clock'), passItBtn('rapid', rapidScreen), boardsBtn('today'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },

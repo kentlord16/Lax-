@@ -104,7 +104,7 @@ export function runScreen(): void {
   extra();
   const el = scr(
     'live runs',
-    topBar('WINNER STAYS', mainMenu, h('div', { class: 'grow' }), boardsBtn('run'), h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
+    topBar('WINNER STAYS', mainMenu, boardsBtn('run'), h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
     h(
       'div',
       { class: 'rlob' },

@@ -354,7 +354,7 @@ export function crewScreen() {
   mount(
     scr(
       'live crewx',
-      topBar(['MY CREW', ovrEl], mainMenu, h('div', { class: 'grow' }), cashEl),
+      topBar(['MY CREW', ovrEl], mainMenu, cashEl),
       pic,
       h('button', { class: 'cwtap', 'aria-label': 'Show off', onclick: () => m.show() }),
       h(

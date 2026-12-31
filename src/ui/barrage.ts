@@ -64,7 +64,7 @@ export function barrageScreen() {
   mount(
     scr(
       'live rapidx bgx',
-      topBar('BARRAGE', outOf, h('div', { class: 'grow' }), passItBtn('barrage', barrageScreen), boardsBtn('barrageDay'), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar('BARRAGE', outOf, passItBtn('barrage', barrageScreen), boardsBtn('barrageDay'), h('div', { class: 'cash' }, `$${save.cash}`)),
       h(
         'div',
         { class: 'rfl' },

@@ -98,6 +98,6 @@ export function trophyScreen() {
     }),
   );
   standOn(save.crew, bestMan(), 'home', ARENAS[trophyCount() % ARENAS.length], 0);
-  mount(scr('live stx', topBar('STICKERS', mainMenu, h('div', { class: 'grow' }), boardsBtn('stickers'), h('div', { class: 'tcount' }, `${trophyCount()} / ${TROPHIES.length}`)), wall, card));
+  mount(scr('live stx', topBar('STICKERS', mainMenu, boardsBtn('stickers'), h('div', { class: 'tcount' }, `${trophyCount()} / ${TROPHIES.length}`)), wall, card));
   show(at, true);
 }

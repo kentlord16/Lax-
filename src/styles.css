@@ -9106,7 +9106,8 @@ video.reel {
   left: calc(22px + var(--sal));
   top: calc(56px + var(--sat));
   bottom: calc(14px + var(--sab));
-  width: 58%;
+  /* (a notch moves it in, not on: he's standing right beside it) */
+  width: calc(58% - var(--sal));
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -15130,7 +15131,7 @@ button.plate:active {
 /* ---------------------------------------------------------------- SIX DOWN: today's keeper, six slots, nine cards and the net between them */
 .scr.live.s6f { background: linear-gradient(90deg, rgba(9, 10, 13, .95) 0%, rgba(9, 10, 13, .84) 36%, rgba(9, 10, 13, 0) 62%), linear-gradient(0deg, rgba(9, 10, 13, .82) 0%, rgba(9, 10, 13, 0) 24%), linear-gradient(180deg, rgba(9, 10, 13, .7) 0%, rgba(9, 10, 13, 0) 18%); }
 .s6f .top h1 { color: #35e0ff; }
-.s6f .rfl { width: 54%; gap: clamp(5px, 1.9vh, 22px); }
+.s6f .rfl { width: calc(55% - var(--sal)); gap: clamp(5px, 1.9vh, 22px); }
 .s6f .rfl h1 { color: #fff; font-size: clamp(32px, 13.4vh, 92px); }
 .s6f .rfl h1.long { font-size: clamp(26px, 10.4vh, 72px); }
 .cvname em.s6h { padding: 1px 8px; color: #101114; background: var(--c); }
@@ -15396,7 +15397,7 @@ button.plate:active {
 @keyframes fdpip { from { transform: scale(3) skewX(-10deg); opacity: 0; } }
 /* everybody you're at it with */
 .fdx .top h1, .fdm .top h1 { color: #ff9ad2; }
-.fdx .rfl { width: 60%; justify-content: flex-start; padding-top: clamp(4px, 2vh, 30px); }
+.fdx .rfl { width: calc(60% - var(--sal)); justify-content: flex-start; padding-top: clamp(4px, 2vh, 30px); }
 .fdx .rfl .rfgo { margin-top: auto; max-width: none; }
 .fdl { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .fdr { flex: none; display: grid; grid-template-columns: clamp(40px, 13vh, 68px) minmax(0, 1fr) auto clamp(84px, 11vw, 116px); align-items: center; gap: 10px; height: clamp(46px, 14vh, 74px); padding: 0 10px 0 0; overflow: hidden; border: 0; border-left: 5px solid var(--c); background: rgba(22, 23, 29, .9); color: #fff; text-align: left; cursor: pointer; }
@@ -15582,3 +15583,14 @@ button.plate:active {
 /* (a sticker on its way through has that corner to itself) */
 .s6till { transition: opacity .2s; }
 body:has(.slapped.side) .s6till { opacity: 0; }
+/* (what it says on a block's card is anchored to the foot of it: on a small phone it has to be short enough for the top line to be seen) */
+.cname p { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; line-height: 1.15; }
+.cname p > * { margin: 0; }
+@media (max-width: 740px) {
+  .cname { right: 33%; bottom: 5px; }
+  .cname small { display: block; font-size: 10.5px; line-height: 1.15; }
+  .cname h2 { font-size: 22px; }
+  .cname p { margin-top: 2px; }
+}
+/* (and a word at the top of the map goes under the title, not over it) */
+.city ~ .toast { --y0: calc(56px + var(--sat)); }

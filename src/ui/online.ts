@@ -311,7 +311,7 @@ function stageMe() {
 function directPage(): HTMLElement {
   drawnPh = p2p.phase;
   stageMe();
-  const top = (...x: (HTMLElement | null)[]) => topBar('ONLINE', () => (naming ? ((naming = false), draw()) : leaveOnline()), h('div', { class: 'grow' }), ...x);
+  const top = (...x: (HTMLElement | null)[]) => topBar('ONLINE', () => (naming ? ((naming = false), draw()) : leaveOnline()), ...x);
   if (!save.name || naming) return scr('live lnx', top(), h('div', { class: 'rfl' }, namePrompt(() => ((naming = false), draw(), joinNext && dial()))));
   if (p2p.phase === 'joining')
     return scr('live lnx', top(), h('div', { class: 'rfl' }, h('h1', null, `CALLING ${p2p.code}`), h('div', { class: 'lncall' }, h('div', { class: 'spinner' }), h('p', null, 'Hang on. It can take a few seconds to get through.')), h('div', { class: 'lngo' }, btn('HANG UP', () => p2p.cancel(), 'ghost'))));

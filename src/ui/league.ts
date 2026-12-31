@@ -171,7 +171,7 @@ export function leagueScreen() {
   mount(
     scr(
       'live lgx' + (L.po ? ' pox' : '') + (won ? ' won' : ''),
-      topBar(['LEAGUE', h('small', null, `${DIVS[L.div]} · ${days === 1 ? 'last day' : `${days} days left`}`)], mainMenu, h('div', { class: 'grow' }), rankBadge(save.rep), h('div', { class: 'cash' }, `$${save.cash}`)),
+      topBar(['LEAGUE', h('small', null, `${DIVS[L.div]} · ${days === 1 ? 'last day' : `${days} days left`}`)], mainMenu, rankBadge(save.rep), h('div', { class: 'cash' }, `$${save.cash}`)),
       left,
       head,
       foot,

@@ -107,7 +107,7 @@ export function sixScreen() {
   const green = (q?.n || 0) < 2 && !t.over;
   const el = scr(
     'live rapidx s6f',
-    topBar('SIX DOWN', () => ((F = null), outOf()), h('div', { class: 'grow' }), boardsBtn('six'), h('div', { class: 'cash' }, `$${save.cash}`)),
+    topBar('SIX DOWN', () => ((F = null), outOf()), boardsBtn('six'), h('div', { class: 'cash' }, `$${save.cash}`)),
     h(
       'div',
       { class: 'rfl' },

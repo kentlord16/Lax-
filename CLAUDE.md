@@ -79,7 +79,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | Pass buffer / scoop assist | `s.bufA` (0.22 s, only while a pass is coming to you); steered player scoops from 3.2 ft vs 2.7 |
 | Pump fake | `pumpFake` in `src/sim/sim.ts`: human tap under 0.14 charge; goalie lurches 1.7 ft toward aim side and staggers; reuses `cdCheck` as cooldown |
 | Camera look-ahead | `lead` in `Match` camera block (±9 ft x, ±5 ft y, eased) |
-| Camera near either net | `slower` in `Scene3.follow`: the picture stops short of the end boards instead of going on after the ball. `Match.inShot` says who has to be in it (once the ball's down by a net: everybody who could shoot, both sides of it), `snug` how near that lets it come. In JUST YOU your own man gets clear of the buttons before anybody else gets a place |
+| Camera near either net | `slower` in `Scene3.follow`: the picture stops short of the end boards instead of going on after the ball. `Match.inShot` says who has to be in it (once the ball's down by a net: everybody who could shoot, both sides of it), `snug` how near that lets it come. Your own net sits right under the lens, so it's asked in a bit at a time as they come at you: all of it from halfway on would make everybody small. In JUST YOU your own man gets clear of the buttons before anybody else gets a place |
 | Pass target / switching | `s.ptg` sticky target (+0.45/0.6 hysteresis in `passTarget`); `switchCtrl` picks by stick direction when held past 0.55 |
 | Defensive assist | `s.idle`: human defender's stick idle 0.7 s → AI mark movement at 60% (a loose ball: he goes for it) |
 | A ball nobody's got | `chase` in `sim.ts`: every fifth of a second you're handed over to whoever's best placed for it, if that's by 14 ft or more (`hop`). Never with `cfg.autoSwitch` off or in JUST YOU. The camera hangs back for whoever's running it down (`Match.lag`) |
@@ -317,6 +317,7 @@ asks for the fonts early. The words and picture a shared link turns into are the
 - The page calls itself `localhost` in there, so nothing may take that to mean there's a server next door (`defaultServer` in `net.ts`).
 - BACK (`ui/back.ts`: Android's button, the browser's, Esc) presses whatever the way out on the screen is. A new card or screen needs one
   it can find: a `topBar`, or a button that starts with one of the words in `OUT`.
+  (`topBar`'s title already takes all the room that's left: a `.grow` after it halves it.)
 - An Android's keyboard comes up over the game: `ui/typing.ts` lifts the field clear.
 - `share.ts` sends things, `admob.ts` has the app's ads (behind the same functions in `ads.ts`).
 

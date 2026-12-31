@@ -133,7 +133,7 @@ export function duelScreen(back: () => void = out) {
   const sent = save.duelOut;
   const el = scr(
     'live rapidx s6f fdx',
-    topBar('A FRIEND IN NET', leave, h('div', { class: 'grow' }), btn('GOT SENT ONE?', paste, 'ghost sm')),
+    topBar('A FRIEND IN NET', leave, btn('GOT SENT ONE?', paste, 'ghost sm')),
     h(
       'div',
       { class: 'rfl' },
@@ -241,7 +241,7 @@ function meet(d: Duel) {
   const w = book(d.mine, (k) => cardOf(k).name).find((b) => b.good && b.of[1] > 1);
   const el = scr(
     'live rapidx s6f fdm',
-    topBar('A FRIEND IN NET', () => duelScreen(), h('div', { class: 'grow' }), q.k[0] + q.k[1] ? h('div', { class: 'cash' }, `MATCHES ${q.k[0]}–${q.k[1]}`) : null),
+    topBar('A FRIEND IN NET', () => duelScreen(), q.k[0] + q.k[1] ? h('div', { class: 'cash' }, `MATCHES ${q.k[0]}–${q.k[1]}`) : null),
     h(
       'div',
       { class: 'rfl', style: `--k:${lit(t)}` },

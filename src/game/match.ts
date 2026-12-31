@@ -2445,7 +2445,12 @@ export class Match {
       const own = p.id === one ? 1 : 0;
       pts.push([p.x, p.y, 0, m, 0, own], [p.x, p.y, 7, 0, 0, own]);
     }
-    if (bt >= 0 && ball.x * dir > 25) pts.push([GOAL_X * dir, 4, 6], [GOAL_X * dir, -4, 6], [GOAL_X * dir, 0, 0]);
+    if (bt >= 0 && ball.x * dir > 25) {
+      // (your own net's right under the lens: having all of it in from halfway on would make everybody small. It comes in as they do)
+      const short = dir < 0 ? 18 * Math.max(0, Math.min(1, (76 + ball.x) / 34)) : 0;
+      const gx = (GOAL_X - short) * dir;
+      pts.push([gx, 4, 6], [gx, -4, 6], [gx, 0, 0]);
+    }
     return pts;
   }
 

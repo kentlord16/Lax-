@@ -235,7 +235,7 @@ export function passScreen(back: () => void) {
   mount(
     scr(
       'live passx',
-      topBar('STREET PASS', back, h('div', { class: 'grow' }), h('button', { class: 'season', style: `--m1:${M.c1}`, 'aria-label': `About ${M.name}`, onclick: () => (audio.play('click'), monthCard(() => passScreen(back), true)) }, monthSign(M), h('b', null, M.name), h('small', null, `${M.cal} · ${daysLeft()} DAY${daysLeft() > 1 ? 'S' : ''} LEFT`), h('u', null, '▸'))),
+      topBar('STREET PASS', back, h('button', { class: 'season', style: `--m1:${M.c1}`, 'aria-label': `About ${M.name}`, onclick: () => (audio.play('click'), monthCard(() => passScreen(back), true)) }, monthSign(M), h('b', null, M.name), h('small', null, `${M.cal} · ${daysLeft()} DAY${daysLeft() > 1 ? 'S' : ''} LEFT`), h('u', null, '▸'))),
       h('button', { class: 'cwtap', 'aria-label': 'Show off', onclick: () => tryIt(all[at]) }),
       left,
       card,

@@ -154,7 +154,7 @@ export function roundScreen(g: Game = game, back: () => void = out) {
   mount(
     scr(
       'live ppx',
-      topBar('PASS THE PHONE', out, h('div', { class: 'grow' }), best),
+      topBar('PASS THE PHONE', out, best),
       how,
       row,
       foot,
