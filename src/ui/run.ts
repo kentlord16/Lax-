@@ -58,7 +58,7 @@ const rowOf = (perks: Record<string, number>, ids = Object.keys(perks)) => [...n
 
 export function runLine() {
   const R = save.run;
-  if (R?.cur && !R.cur.down) return `${R.cur.n} straight · it’s ${timeNow(R.cur)}`;
+  if (R?.cur && !R.cur.down) return `game ${R.cur.n + 1} next`;
   if (!R?.best) return 'win, draft, repeat';
   const l = reached(R);
   return R.nights ? `best ${R.best} · seen the sun up` : l ? `best ${R.best} · as late as ${HOURS[l].at}` : `best run: ${R.best} straight`;
@@ -273,6 +273,7 @@ export function nextUp() {
       star.trait ? h('small', { style: `color:${TRAITS[star.trait].color}` }, `★ ${TRAITS[star.trait].name}`) : h('small', null, `${overall(star)} OVR`),
     ),
     bubble(helloFrom(t), 'nsay'),
+    h('button', { class: 'back nback', onclick: () => (audio.play('back'), runScreen()) }, '◀ BACK'),
     h(
       'div',
       { class: 'ninfo' },
@@ -290,7 +291,6 @@ export function nextUp() {
       h(
         'div',
         { class: 'nfoot' },
-        btn('◀', runScreen, 'ghost'),
         h('span', { class: 'npay' }, `WIN PAYS +$${winPay(run, f.game)}`, f.game % ROUND === 0 ? h('span', { class: 'nnext', style: `--lc:${f.last ? '#ffd23a' : HOURS[f.hour + 1].c}` }, f.last ? 'AND IT’S MORNING' : `AND IT’S ${HOURS[f.hour + 1].at}`) : soon ? h('span', { class: 'nmix' }, halves(soon), onTape(soon.id) ? ` = ${soon.name}` : ' = NEW MIX') : null),
         btn(`PLAY · FIRST TO ${f.first}`, go, 'pri big'),
       ),
@@ -581,7 +581,7 @@ function closeOut(): void {
       h('small', null, run.dawn ? 'ALL NIGHT LONG' : `${run.day ? 'DAILY · ' : ''}OUT AT ${time}`),
       h('div', { class: 'enum' }, count, h('span', null, 'STRAIGHT')),
       nb ? h('div', { class: 'enb' }, 'NEW BEST') : h('div', { class: 'enb' + (short < 3 ? ' near' : ' dim') }, short === 0 ? 'LEVEL WITH YOUR BEST' : short < 3 ? `${short === 1 ? 'ONE' : 'TWO'} SHORT OF YOUR BEST` : `BEST ${was}`),
-      nightLine(hourOf(run), Math.max(run.hr || 0, hourOf(run)), undefined, 'end'),
+      hourOf(run) || reached(R) ? nightLine(hourOf(run), Math.max(run.hr || 0, hourOf(run)), undefined, 'end') : null,
       h('div', { class: 'esq' }, sq),
       h('div', { class: 'emeta' }, `${run.gf} for · ${run.ga} against · $${run.cash.toLocaleString('en-US')} made`),
       gains(() => (him(), mount(el))),

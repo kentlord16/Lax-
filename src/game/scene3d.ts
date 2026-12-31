@@ -21,7 +21,7 @@ import { LOOT_T, LOOT_THEIRS, type Month } from '../season';
 import { type Drop, LOOT_UP } from './loot';
 import { signCol } from '../data/seasonart';
 import { paintBall } from './gearfx';
-import { BAG_LOOK, BagShow } from './bagshow';
+import { BAG_LOOK, BOX_K, BOX_TOP, BagShow, DropShow } from './bagshow';
 import { NetFront, plainBottle } from './netfront';
 import { ME, PLANE } from '../barrage';
 import { BELT_GRIP, BELT_K, BELT_MAT, CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, beltCols, cupCols, getBelt, peekBelt, prizeLook } from './cupshow';
@@ -33,7 +33,7 @@ import { maskArt, wreck } from './maskart';
 import { looseAt, PARKED, type Flight } from './maskoff';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 import { Crowd, Fan, getCrowd, Mood, peekCrowd, seen, signSheet } from './crowd3';
-import { dress, getSet, peekSet, Perch, PERCHES, Stage, strike } from './setdress';
+import { dress, getSet, peekSet, PERCHES, Stage, strike } from './setdress';
 import { capOf, shortName, TEAMS } from '../data/teams';
 import { STAGE_ARENA } from '../turf';
 
@@ -255,6 +255,7 @@ const GLOSS: Record<Arena['surface'], number> = { asphalt: 0.5, turf: 0, concret
 const IRIS = ['#3a2415', '#2b1a10', '#4a3420', '#35546e', '#4d6a45', '#20140c'];
 /** Props: metal, team paint, rubber, white, trim, wood, glass. */
 const PROP_MAT = [METAL, SHINY, LIT, LIT, SHINY, LIT, LIT];
+const BOX_MAT = [METAL, CLOTH, LIT, LIT, LIT, LIT, LIT];
 
 function rnd(seed: number) {
   let a = seed | 0;
@@ -482,7 +483,6 @@ export class Scene3 {
   }
   private wasReplay = false;
   private li: SceneLight;
-  private netPts: { side: number; idx: number }[] = [];
   W = 1;
   H = 1;
   zoom = 1;
@@ -807,7 +807,7 @@ export class Scene3 {
       // across in bands, wall to wall. (a fan from centre floor makes long slivers that reach behind the lens, and now
       // and then a renderer drops one)
       const ROWS = 6;
-      const cols = far.filter((p, i) => i > 0 && i < far.length - 1);
+      const cols = far.slice(1, -1);
       const first = g.nv;
       for (const [x, y] of cols)
         for (let k = 0; k <= ROWS; k++) {
@@ -1997,6 +1997,8 @@ export class Scene3 {
   /** The gear bag, when there's one being opened, and something floating in front of him to have a look at. */
   bag: BagShow | null = null;
   float: { x: number; y: number; z: number; r: number } | null = null;
+  /** How much light there is on the man the picture's of (GL3.face). */
+  lamp = 0;
   /** One man under one light, for the locker. */
   solo = false;
   /** Two captains toe to toe. */
@@ -2078,8 +2080,9 @@ export class Scene3 {
       if (this.bagB) this.bagB.n = 0;
       return;
     }
-    const g = (this.gBag ||= new Geo(b.shut.nv + 8, b.shut.ni + 24));
+    const g = (this.gBag ||= new Geo(b.shut.nv + b.wide.nv + 8, b.shut.ni + b.wide.ni + 24));
     g.reset();
+    if (b instanceof DropShow) return this.dropDraw(g, b);
     const m = (this.bagM ||= { ...b.shut, pos: new Float32Array(b.shut.pos), nrm: new Float32Array(b.shut.nrm), ao: new Float32Array(b.shut.ao) });
     if (Math.abs(b.open - this.bagAt) > 0.002) {
       const k = (this.bagAt = b.open);
@@ -2108,6 +2111,37 @@ export class Scene3 {
     this.rigid(g, m, [0, 0, 0], [w, 0, 0], [0, 1 - b.sq, 0], [0, 0, w], Wd, k, [b.x, b.z + Math.abs(sr) * 0.7, b.y], cols, 6);
     // canvas doesn't shine like paint does; a gold one's another matter
     if (b.tier < 3) for (let i = 0; i < g.nv; i++) if (g.v[i * FL + 12] === SHINY) g.v[i * FL + 12] = CLOTH;
+    if (this.bagB) this.gl.upload(this.bagB, g);
+    else this.bagB = this.gl.batch(g, null, true);
+  }
+
+  /** THE DROP's crate, and its lid wherever that's got to. */
+  private dropDraw(g: Geo, b: DropShow) {
+    const h = b.heat * b.heat;
+    const lit = rgba(BAG_LOOK[b.tier].glow);
+    const out = b.crack * (1.1 + b.open * 0.7 + 0.25 * Math.sin(b.t * 9));
+    const hot = (c: string): RGBA => {
+      const q = rgba(c);
+      return [q[0] + (lit[0] * 1.5 - q[0]) * h, q[1] + (lit[1] * 1.5 - q[1]) * h, q[2] + (lit[2] * 1.5 - q[2]) * h, 1];
+    };
+    const cols: RGBA[] = [...['#a7afba', '#ff7a1a', '#17120d', '#d8c79c', '#82552a', '#c0894c'].map(hot), [0.03 + lit[0] * out, 0.02 + lit[1] * out, 0.015 + lit[2] * out, 1]];
+    const yaw = this.yaw(0.32 + b.yaw);
+    const [cr, sr] = [Math.cos(b.roll), Math.sin(b.roll)];
+    const Wd = (l: V3): V3 => yaw([l[0] * cr - l[1] * sr, l[0] * sr + l[1] * cr, l[2]]);
+    const k = BOX_K * (1 - b.gone * b.gone);
+    const w = 1 + b.sq * 0.4;
+    const O: V3 = [b.x, b.z + Math.abs(sr) * 0.8, b.y];
+    this.rigid(g, b.shut!, [0, 0, 0], [w, 0, 0], [0, 1 - b.sq, 0], [0, 0, w], Wd, k, O, cols, 6, BOX_MAT);
+    // (over backwards, then crooked, then whatever the box is doing)
+    const { x, y, z, a, b: q } = b.lid;
+    const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(q), Math.sin(q)];
+    const R = (l: V3): V3 => {
+      const u = l[0] * ca - l[1] * sa;
+      const v = l[0] * sa + l[1] * ca;
+      return Wd([u, v * cb - l[2] * sb, v * sb + l[2] * cb]);
+    };
+    const at = Wd([x, BOX_TOP * (1 - b.sq) + y, z]);
+    this.rigid(g, b.wide!, [0, 0, 0], [w, 0, 0], [0, 1, 0], [0, 0, w], R, k, [O[0] + at[0] * k, O[1] + at[1] * k, O[2] + at[2] * k], cols, 6, BOX_MAT);
     if (this.bagB) this.gl.upload(this.bagB, g);
     else this.bagB = this.gl.batch(g, null, true);
   }
@@ -4492,6 +4526,7 @@ export class Scene3 {
     const cn = this.cine;
     const at = cn?.at || this.focus || (v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look);
     gl.dof = close ? { at: Math.max(cn ? 6 : this.mirror || this.brawl ? 4 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : this.open ? 5 : this.brawl ? 11 : this.mirror ? 11 : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
+    gl.face = this.lamp;
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     for (const s of this.plain) gl.draw(s);

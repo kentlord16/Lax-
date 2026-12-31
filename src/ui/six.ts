@@ -253,7 +253,7 @@ function landed(S: Sit, l: Aim[], r: Tried[], res: Res) {
   const f = F!;
   f.m.hurry = 1;
   if (!L?.el.isConnected) return;
-  if (res.won && S.kind === 'row') return through(S, res);
+  if (res.won && S.kind === 'row') return through(res);
   if (res.won || res.over) return over(S, res);
   // straight back to it, with what that's told you about him
   f.back(new Hands(S.T.k));
@@ -301,7 +301,7 @@ function callOut(S: Sit) {
   setTimeout(off, 2600);
 }
 /** By him, and there's another one stood there already. */
-function through(S: Sit, res: Res) {
+function through(res: Res) {
   const R = save.six!.row!;
   gamePlayed();
   const e = h('div', { class: 's6past' }, h('b', null, `${R.had} BEATEN`), h('span', null, `+${ROW_MORE} GOES`), h('span', { class: 'y' }, `+$${res.total}`), res.best ? h('em', null, 'NEW BEST') : null);

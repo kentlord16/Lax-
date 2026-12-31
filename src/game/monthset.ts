@@ -4,7 +4,7 @@
 // place itself (setdress.ts), so either can go up without the other.
 import { type Bit, type Month, type MonthId, monthOf } from '../season';
 import { BITS, SIGN, spray } from '../data/seasonart';
-import { GOAL_H, GOAL_HALF, GOAL_X, HL, HW } from '../sim/types';
+import { GOAL_H, GOAL_HALF, GOAL_X } from '../sim/types';
 import { BIT_COLS } from './bits';
 import { Batch, FL, GL3, GLOW, GLOSS, Geo, LIT, M4, RGBA, UNLIT, V3, mul, rgba } from './gl3';
 import { loadModels, type SkinMesh } from './models';

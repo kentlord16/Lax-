@@ -39,13 +39,13 @@ describe('street pass', () => {
   });
 
   it('pays about a tier for a normal game, more for a long one, little for a shootout', () => {
-    const win = sum(xpFor({ won: true, qLen: 120, goals: 4 }));
+    const win = sum(xpFor({ won: true, qLen: 60, goals: 4 }));
     expect(win).toBeGreaterThanOrEqual(80);
     expect(win).toBeLessThanOrEqual(110);
-    expect(sum(xpFor({ won: true, qLen: 180, goals: 4 }))).toBeGreaterThan(win);
+    expect(sum(xpFor({ won: true, qLen: 120, goals: 4 }))).toBeGreaterThan(win);
     expect(sum(xpFor({ won: true, qLen: 30, goals: 0 }))).toBeLessThan(win * 0.7);
     // the boost doubles the lot
-    expect(sum(xpFor({ won: true, qLen: 120, goals: 4, boost: true }))).toBe(win * 2);
+    expect(sum(xpFor({ won: true, qLen: 60, goals: 4, boost: true }))).toBe(win * 2);
     expect(sum(xpFor({ won: false, qLen: 120, goals: 0, flat: 35, first: true }))).toBe(65);
   });
 

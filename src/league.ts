@@ -86,9 +86,9 @@ export function repDelta(rep: number, g: RepGame): number {
     else if (g.kind === 'league') d *= 1.2;
     // beating the computer on an easy setting stops paying once you've climbed
     if (g.kind !== 'online' && g.diff < Math.min(3, Math.floor(t * 0.75))) d *= 0.5;
-    // (a shootout's over in two minutes, a quick game in five)
-    if (g.qLen < 60) d *= 0.7;
-    else if (g.qLen < 90) d *= 0.85;
+    // (a shootout's over in two minutes, a raid in four)
+    if (g.qLen < 40) d *= 0.7;
+    else if (g.qLen < 60) d *= 0.85;
     return Math.round(d);
   }
   const loss = (g.kind === 'online' ? 10 : 8) + t * 5;
@@ -102,7 +102,8 @@ export const DIVS = ['DIVISION 5', 'DIVISION 4', 'DIVISION 3', 'DIVISION 2', 'DI
 export const DIV_DIFF = [0, 1, 1, 2, 3];
 /** And what that really plays like: the crews up there are better to begin with. */
 export const DIV_HARD = [0.2, 0.7, 1.1, 1.6, 2.3];
-export const LEAGUE_QLEN = 90;
+/** Quarters, in seconds. A minute, here as everywhere: five minutes start to finish, so there's always time for another. */
+export const LEAGUE_QLEN = 60;
 const PRIZES = [600, 400, 250, 150, 75, 75, 0, 0];
 /** Top two go up, bottom two go down. */
 export const UP = 2;
@@ -248,8 +249,8 @@ function pois(r: () => number, lam: number): number {
 /** A believable box-lacrosse score between two crews; ties go to sudden death. */
 export function simScore(r: () => number, oa: number, ob: number): { s: [number, number]; ot: boolean } {
   const d = (oa - ob) * 0.035;
-  let a = pois(r, 6.5 * Math.exp(d));
-  let b = pois(r, 6.5 * Math.exp(-d));
+  let a = pois(r, 4.9 * Math.exp(d));
+  let b = pois(r, 4.9 * Math.exp(-d));
   let ot = false;
   if (a === b) {
     ot = true;

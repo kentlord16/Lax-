@@ -285,7 +285,7 @@ export function headPic(cv: HTMLCanvasElement, plastic: string, mesh: string) {
 
 /** What a shot leaves behind it, for a menu. */
 export function trailPic(cv: HTMLCanvasElement, t: Trail) {
-  const W = (cv.width = 150);
+  cv.width = 150;
   const H = (cv.height = 116);
   const g = cv.getContext('2d')!;
   const dark = t.id === 'smoke';
@@ -414,7 +414,6 @@ export function paintBall(g: Geo, c: V3, r: number, b: Ball, q: Spin, t: number,
       const m2 = l[o + w + 1];
       const x = (m[0] + m2[0]) / 2;
       const y = (m[1] + m2[1]) / 2;
-      const z = (m[2] + m2[2]) / 2;
       const on = map ? map[j * seg + k] : 0;
       let col: RGBA = A;
       let flag = shine;

@@ -274,7 +274,6 @@ export function pickAt(s: S, p: P, on = -1): { d: P; x: number; y: number } | nu
   return { d, x: d.x - uy * k + ux * 0.6, y: d.y + ux * k + uy * 0.6 };
 }
 
-export const active = (p: P) => p.st !== PS.BOX;
 export const able = (p: P) => p.st !== PS.BOX && p.st !== PS.DOWN;
 
 export function goalieOf(s: S, team: number): P {

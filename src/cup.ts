@@ -33,7 +33,7 @@ export interface CupLevel {
   prize: [number, number, number];
 }
 
-export const CUP_QLEN = 75;
+export const CUP_QLEN = 60;
 export const CUP_LEVELS: CupLevel[] = [
   { name: 'ROOKIE CUP', diff: 0, hard: 0.15, pool: ['rats', 'dogs', 'wreck', 'ghosts', 'bulls', 'vipers', 'shift'], prize: [60, 120, 300] },
   { name: 'PRO CUP', diff: 1, hard: 0.85, pool: ['dogs', 'wreck', 'ghosts', 'bulls', 'vipers', 'shift', 'kings'], prize: [100, 180, 450] },

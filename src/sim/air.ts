@@ -37,6 +37,15 @@ export function leapOk(s: S, p: P, minV = 15): boolean {
   return sp >= minV && (p.vx * gx + p.vy * gy) / (sp * d) > 0.5;
 }
 
+/** SHOOT held down since just before he got there, and here he is: up he goes, the same as pressing it on the dot. (In a lesson about
+ *  it, however long he's had it down and however slowly he's come.) */
+export const LEAP_EARLY = 0.3;
+export function leapLate(s: S, p: P): boolean {
+  if (p.charge <= 0) return false;
+  if (s.cfg.drill?.air) return leapOk(s, p, 5);
+  return p.charge < LEAP_EARLY && leapOk(s, p, 12) && Math.hypot(GOAL_X - dirOf(p.team) * p.x, p.y) > leapReach(s) - 1.2;
+}
+
 /**
  * Chance a finish from the air goes in, letting it go at `u` of the flight and aiming at `ty` across the mouth. It's
  * all about where the goalie has gone: put it behind him and it's better than a coin flip, throw it at him and it isn't.

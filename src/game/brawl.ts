@@ -143,7 +143,6 @@ export class Brawl {
   tick(dt: number, real: number) {
     const f = this.f;
     this.t += dt;
-    const t = this.t;
     for (const e of f.ev) {
       const i = e.k === 'took' ? 0 : 1;
       const [x, y, z] = this.head(i);

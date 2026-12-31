@@ -152,7 +152,7 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
     started = true;
     const stake = Math.max(0, Math.floor(info.stake || 0));
     const r = info.rules;
-    play({ kind: 'online', teams: [mine, theirs], arena: seeded(arenaById(info.arena), info.seed, 0), diff: 2, qLen: 90, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p, wear } });
+    play({ kind: 'online', teams: [mine, theirs], arena: seeded(arenaById(info.arena), info.seed, 0), diff: 2, qLen: 60, street: r === 'three' || r === 'so', three: r === 'three', shootout: r === 'so', bet: stake, online: { role: info.role, link, seed: info.seed, opp: info.opp, p2p: viaP2p, wear } });
   };
   link.onMsg = (m) => {
     if (m?.t === 'team') {
@@ -356,7 +356,7 @@ function directPage(): HTMLElement {
       'div',
       { class: 'rfl' },
       h('h1', null, 'WHO WANTS IT?'),
-      h('p', null, 'Their phone against yours, ninety-second quarters.'),
+      h('p', null, 'Their phone against yours, one-minute quarters.'),
       h('div', { class: 'lngo' }, btn('FIND A GAME ▶', findGame, 'pri big', 'shoot around while you wait'), btn(owe ? `${owe.n}’S WAITING` : 'A FRIEND IN NET', () => ((inLobby = false), sting(() => duelScreen(onlineScreen), '#35e0ff')), owe ? 'pri' : '', owe ? 'A FRIEND IN NET' : 'by message, any time')),
       h(
         'div',
@@ -565,10 +565,9 @@ function draw() {
       'div',
       { style: 'margin:auto;text-align:center' },
       net.state === 'connecting' ? h('div', { class: 'spinner' }) : null,
-      h('p', { class: net.state === 'connecting' ? 'note' : 'err' }, net.state === 'connecting' ? 'Connecting…' : "Can't reach the server."),
-      net.state === 'off' ? h('p', { class: 'note' }, 'A free host naps when nobody is on. Give it half a minute and try again.') : null,
+      h('p', { class: net.state === 'connecting' ? 'note' : 'err' }, net.state === 'connecting' ? 'Connecting…' : 'NOBODY’S PICKING UP'),
+      net.state === 'off' ? h('p', { class: 'note' }, 'The online floor takes half a minute to wake up when it’s been quiet. It keeps trying while you’re here.') : null,
       net.state === 'off' ? h('div', { class: 'row', style: 'gap:10px;justify-content:center;margin-top:6px' }, btn('TRY AGAIN', connect, 'pri'), btn('PLAY THE CIRCUIT', () => { inLobby = false; circuitScreen(); }, 'ghost')) : null,
-      net.state === 'off' ? h('p', { class: 'note', style: 'margin-top:10px' }, 'Trying again on its own every few seconds while you wait here.') : null,
     );
     if (net.state === 'off') knock();
   } else if (!save.name) {
@@ -605,7 +604,7 @@ function draw() {
       pane = h(
         'div',
         { style: 'text-align:center;padding:10px' },
-        h('p', { class: 'note' }, `${net.onlineCount} on the floor right now. 90-second quarters, league rules. Every game moves your ladder rating.`),
+        h('p', { class: 'note' }, `${net.onlineCount} on the floor right now. One-minute quarters, league rules. Every game moves your ladder rating.`),
         btn('FIND A GAME ▶', queueUp, 'pri big', 'shoot around till somebody turns up'),
       );
     } else if (tab === 'friends') {

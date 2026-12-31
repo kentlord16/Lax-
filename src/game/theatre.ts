@@ -3,7 +3,7 @@
 // turned into a file a frame at a time.
 import { ballById, blastById, headById, trailById } from '../data/gear';
 import { createState } from '../sim/sim';
-import { GOAL_X, PH, PS, S } from '../sim/types';
+import { GOAL_X, PH, S } from '../sim/types';
 import { Cine } from './cine';
 import { Clip, CutId, Plan, landing, plan, stepAt, tailOf, tween } from './clip';
 import { LookId, overlay } from './clipart';

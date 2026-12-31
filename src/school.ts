@@ -234,7 +234,7 @@ const DRILLS: Drill[] = [
   },
   {
     title: 'DIVE',
-    say: ['Run to the ring. Hold SHOOT and you take off. Let go to finish.', 'Run to the ring. Hold K and you take off. Let go to finish.'],
+    say: ['Run at the net. Hold SHOOT as you cross the ring and you take off.', 'Run at the net. Hold K as you cross the ring and you take off.'],
     key: 'b',
     on: 'b',
     ring: [73, -5],
@@ -247,9 +247,12 @@ const DRILLS: Drill[] = [
           c.flew = true;
           c.line = 'Aim where the goalie is not. Let go!';
         }
-        if (e.k === 'goal') return c.flew ? 'YOU CAN FLY' : '!Good goal. Now get to the ring first, then hold SHOOT.';
+        if (e.k === 'goal') return c.flew ? 'YOU CAN FLY' : '!Good goal. Now run through the ring with SHOOT held.';
       }
-      if (!c.flew && s.P[ME].st === PS.FREE && s.P[ME].x > 81) return '!Straight at the net. Hold SHOOT at the ring.';
+      const me = s.P[ME];
+      if (!c.flew && me.st === PS.FREE && me.x > 81) return '!Straight at the net. Hold SHOOT at the ring.';
+      // stood there with it wound up, waiting to take off
+      if (!c.flew && me.charge > 0.4 && Math.hypot(me.vx, me.vy) < 5) c.line = 'Don’t stop. Run at the net and you take off.';
       return null;
     },
   },

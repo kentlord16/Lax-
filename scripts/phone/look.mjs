@@ -70,6 +70,10 @@ const phone = {
           note(t.split('\n').slice(0, 26).map((q) => q.replace(/^\s*(#\d+) pc \S+\s+/, '  $1 ').slice(0, 170)).join('\n'));
         }
       }
+      // (and what the phone's maker has to say about it)
+      try {
+        note(readFileSync(join(process.env.RUNNER_TEMP || '/tmp', 'emulator.log'), 'utf8').split('\n').slice(-30).join('\n'));
+      } catch {}
     },
   },
   ios: {

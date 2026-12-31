@@ -17,6 +17,8 @@ export const stampOf = (at: number) => h('div', { class: 'grstamp', style: `--gc
 export function gradePanel(g: { at: number; up: [Mark, number][]; down: [Mark, number][] }, me?: { usual: number; best: boolean }) {
   const row = ([k, n]: [Mark, number], up: boolean) => h('div', { class: up ? 'u' : 'd' }, h('i', null), h('span', null, markText(k)), h('b', null, n > 1 ? `×${n}` : ''));
   const diff = me && me.usual >= 0 ? g.at - me.usual : 0;
+  // (did nothing, good or bad, and there's nothing to hold it up against)
+  if (!g.up.length && !g.down.length && !me?.best && !(me && me.usual >= 0)) return null;
   return h(
     'div',
     { class: 'panel grpan' },

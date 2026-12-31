@@ -12,8 +12,9 @@ export const STAGE_DIFF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3];
  *  growing at a normal rate wins 100, 100, 100, 75, 75, 73, 65, 45, 38 and 35 in a hundred. */
 export const STAGE_HARD = [0, 0.3, 0.65, 0.95, 1.1, 1.25, 1.35, 1.4, 1.45, 1.6];
 export const BLOCKS = STAGE_ARENA.length;
-/** Quarters, in seconds: a block takes about as long as a bus ride. */
-export const BLOCK_QLEN = 90;
+/** Quarters, in seconds: a block takes about as long as a bus ride, a crew at the door asking for theirs back less. */
+export const BLOCK_QLEN = 60;
+export const RAID_QLEN = 45;
 /** Winning by this many is beating them properly. */
 export const BY = [3, 3, 3, 3, 3, 2, 2, 2, 2, 2];
 
@@ -40,13 +41,13 @@ export interface Job {
 
 /** The third star: done win or lose, whatever that crew would hate most. */
 export const JOBS: Job[] = [
-  { text: 'SCORE 7 GOALS', tag: 'GOALS', need: 7, n: (t) => t.score[0] },
+  { text: 'SCORE 6 GOALS', tag: 'GOALS', need: 6, n: (t) => t.score[0] },
   { text: 'SCORE ONE IN MID-AIR', tag: 'IN MID-AIR', need: 1, n: (t) => t.x.airg || 0 },
-  { text: 'LAND 15 HITS', tag: 'HITS', need: 15, n: (t) => t.hits },
-  { text: 'HOLD THEM TO 3 GOALS', tag: 'LET IN', need: 3, n: (t) => t.score[1], hold: true },
+  { text: 'LAND 10 HITS', tag: 'HITS', need: 10, n: (t) => t.hits },
+  { text: 'HOLD THEM TO 2 GOALS', tag: 'LET IN', need: 2, n: (t) => t.score[1], hold: true },
   { text: 'FILL YOUR GRIT TWICE', tag: 'GRIT', need: 2, n: (t) => t.x.grit },
-  { text: 'READ THREE OF THEIR SHOTS', tag: 'SHOTS READ', need: 3, n: (t) => t.x.read || 0 },
-  { text: 'TAKE IT OFF THEM 12 TIMES', tag: 'TAKEAWAYS', need: 12, n: (t) => t.ta },
+  { text: 'READ TWO OF THEIR SHOTS', tag: 'SHOTS READ', need: 2, n: (t) => t.x.read || 0 },
+  { text: 'TAKE IT OFF THEM 9 TIMES', tag: 'TAKEAWAYS', need: 9, n: (t) => t.ta },
   { text: 'SCORE ONE BEHIND THE BACK', tag: 'BEHIND THE BACK', need: 1, n: (t) => t.x.btbg },
   { text: 'HAT TRICK FOR ONE MAN', tag: 'BY ONE MAN', need: 3, n: (t) => t.top },
   { text: 'NEVER FALL BEHIND', tag: 'BEHIND', need: 0, n: (t) => t.x.down, hold: true },

@@ -1,7 +1,7 @@
 // Tonight's weather, wherever there's a floor on the screen: the forecast on it, and a badge that says so.
 import type { Arena } from '../game/arenas';
 import { save } from '../store';
-import { ROUGH, SKIES, type Sky, TURN_H, draw, outdoors, skyAt, skyName, skyOf, turnsAt, under } from '../weather';
+import { ROUGH, SKIES, type Sky, draw, outdoors, skyAt, skyName, skyOf, turnsAt, under } from '../weather';
 import { h, ico } from './dom';
 
 /** Your first couple of games are played in the dry: there's enough to take in. */
@@ -20,7 +20,6 @@ export function turnsIn(): string {
   const m = Math.max(1, Math.ceil((turnsAt(Date.now()) - Date.now()) / 60e3));
   return m >= 60 ? `${Math.floor(m / 60)}H ${String(m % 60).padStart(2, '0')}M` : `${m} MIN`;
 }
-export const TURN_MS = TURN_H * 3600e3;
 
 const pct = (s: Sky) => `+${Math.round(SKIES[s].pay * 100)}%`;
 /** What it's doing on this floor, if it's doing anything: a picture, a word, and what a win's worth in it. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
 import { pack, unpack } from '../game/codec';
-import { LEAP_T, leapOk, leapProb } from './air';
+import { LEAP_T, leapOk, leapProb, leapReach } from './air';
 import { createState, defaultCfg, step } from './sim';
 import { BM, GOAL_HALF, type Input, PH, PS, S, noInput } from './types';
 
@@ -44,6 +44,23 @@ describe('the dive', () => {
     step(f, [press(), noInput()]);
     expect(f.P[2].st).toBe(PS.FREE);
     expect(f.P[2].charge).toBeGreaterThan(0);
+  });
+
+  it('a thumb that’s down a step too soon still gets him up; one that’s been winding up from way out doesn’t', () => {
+    const flies = (front: number) => {
+      const s = live();
+      onTheRun(s, front);
+      expect(leapOk(s, s.P[2])).toBe(false);
+      for (let i = 0; i < 60; i++) {
+        step(s, [press(), noInput()]);
+        if (s.P[2].st === PS.LEAP) return true;
+      }
+      return false;
+    };
+    const r = leapReach(live());
+    expect(flies(r + 1)).toBe(true);
+    expect(flies(r + 2.5)).toBe(true);
+    expect(flies(r + 12)).toBe(false);
   });
 
   it('standing still at the crease is just a shot', () => {

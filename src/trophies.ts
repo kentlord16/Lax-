@@ -72,7 +72,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'heads', name: 'HEAD HUNTER', text: 'Take the mask off all ten crews’ goalies and keep it', cash: 400, test: () => false },
   { id: 'gold', name: 'GOLD RUSH', text: 'Score three gold balls in one 3 ON 3 game', cash: 120, test: (c) => c.three && c.f.goldg >= 3 },
   { id: 'block', name: 'SELL OUT', text: 'Block two shots laid out in one game', cash: 80, test: (c) => c.f.lay >= 2 },
-  { id: 'grit', name: 'GRITTY', text: 'Go off on GRIT three times in one game', cash: 80, test: (c) => c.f.grit >= 3 },
+  { id: 'grit', name: 'GRITTY', text: 'Go off on GRIT twice in one game', cash: 80, test: (c) => c.f.grit >= 2 },
   { id: 'spin', name: 'OFF THE GLASS', text: 'Three wall spins in one game', cash: 80, test: (c) => (c.f.wall || 0) >= 3 },
   { id: 'style', name: 'FULL COMBO', text: 'Finish a x4 style chain with a goal: four different moves, one trip', cash: 150, test: (c) => (c.f.sty || 0) >= 4 },
   { id: 'rage', name: 'RAMPAGE', text: 'Score while your crew is on a RAMPAGE', cash: 120, test: (c) => (c.f.rgoal || 0) >= 1 },

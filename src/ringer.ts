@@ -134,7 +134,7 @@ export function ringUp(R: RingSave, n: number, seed: string, floors = 6): Call {
   const crew = free.find((t) => (k -= heat(t)) <= 0) || free[free.length - 1];
   const i = TEAMS.indexOf(crew);
   // somebody about as good as they are
-  const near = TEAMS.filter((t, j) => j !== i && Math.abs(j - i) <= 3 && j <= known + 1);
+  const near = TEAMS.filter((_, j) => j !== i && Math.abs(j - i) <= 3 && j <= known + 1);
   const foe = pick(near);
   const lvl = stepAt(R.trust[crew.id] || 0);
   const diff = Math.min(3, DIFF[i] + (lvl >= 3 ? 1 : 0));

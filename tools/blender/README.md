@@ -9,7 +9,7 @@ Everything is built procedurally in Blender (no hand-made or third-party assets)
 | `crowd.bin` | the people in the stands | `crowd.py` |
 | `set.bin` | what stands round each floor: cars, brick blocks, a crane and a ship, pines, a train, a barn's insides | `street.py` |
 | `city.bin` | the city on the Circuit map | `city.py` |
-| `bag.bin` | the gear bag, fetched only when there's one to open | `append.py` (`bag.py`) |
+| `bag.bin` | the gear bag and The Drop's crate, fetched only when there's one to open | `append.py` (`bag.py`, `drop.py`) |
 | `belt.bin` | the league belt, fetched only when somebody's wearing it | `append.py` (`belt.py`) |
 
 The game never waits for any of them. Until the players arrive (or on a card without WebGL2) they're drawn as simple
@@ -133,10 +133,11 @@ The file (CLX4) is described at the top of `clx.py`.
 - `prop_speaker` and `prop_woofer` (`props.py`): a sound-system stack (bass bin, mid-top with a horn, crew-colour
   stripe) behind each end, and its woofer cones as a separate mesh that the game pumps on the beat, harder with the crowd.
 
-## The gear bag
+## The gear bag, the crate and the belt
 
 ```sh
 bl/bin/python tools/blender/append.py -- public/models/bag.bin bag     # about twenty seconds
+bl/bin/python tools/blender/append.py -- public/models/bag.bin drop    # the same
 bl/bin/python tools/blender/append.py -- public/models/belt.bin belt   # the same
 ```
 
@@ -147,6 +148,8 @@ bl/bin/python tools/blender/append.py -- public/models/belt.bin belt   # the sam
   open, so the game can pull it from one to the other. Painted with prop zones: body (1), webbing (2), lettering (3),
   trim (4), metal (0) and the light in its mouth (6). `src/game/bagshow.ts` has the colours for each of the four grades
   and moves it: the drop, the squash when it's thumped, and the light coming out of the top.
+- `prop_drop` / `prop_droplid` (`drop.py`): a plywood crate on skids with steel corners, two straps and the stencil on its front, and its
+  lid as a piece of its own so it can be blown off. `DropShow` in the same file lands it, rocks it and throws the lid.
 
 ## The app icon
 

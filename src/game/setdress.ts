@@ -829,7 +829,6 @@ const PLANS: Record<string, Plan> = {
 
   // where it started: hay to the rafters, and every year they won it
   barn(d) {
-    const { R } = d;
     d.wet = [0, 8, 0.015, 0.7];
     const [X, Y] = [152, 78];
     d.ground = [[-X, -Y, X, Y, -0.05]];

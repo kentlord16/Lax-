@@ -77,7 +77,7 @@ export class Controls {
   constructor(el: HTMLElement) {
     this.el = el;
     this.touchUsed = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const on = <K extends keyof HTMLElementEventMap>(t: EventTarget, k: string, f: (e: any) => void, o?: AddEventListenerOptions) => {
+    const on = (t: EventTarget, k: string, f: (e: any) => void, o?: AddEventListenerOptions) => {
       t.addEventListener(k, f, o);
       this.off.push(() => t.removeEventListener(k, f, o));
     };

@@ -5,7 +5,7 @@ import { arenaById } from '../game/arenas';
 import { BELT_PAY, BETS, CHAMP_BONUS, CUT, DIVS, DIV_DIFF, DIV_HARD, DOWN, LEAGUE_QLEN, League, LeagueGame, PO_HARD, UP, beltOf, betOdds, champOf, daysLeft, myGame, myPlayoff, ordinal, poPay, poRun, prizeFor, standings, titles, wonBy } from '../league';
 import type { TeamDef } from '../sim/types';
 import { currentLeague, save, takeSeasonEnd } from '../store';
-import { beltPic, poBracket } from './belt';
+import { poBracket } from './belt';
 import { btn, cycler, h, ico, mount, scr, seg, topBar } from './dom';
 import { DIFFS, cupStage, duoStage, play, standOn, topMan } from './game';
 import { STAGE_ARENA } from '../turf';

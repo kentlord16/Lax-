@@ -1394,8 +1394,11 @@ export class Renderer {
 
   /** Whose name is under his feet instead of over his head. */
   private tagLow = -1;
+  /** Whose name's up over his head this frame, and where the top of it is. */
+  private tagUp: [number, number] = [-1, 0];
 
   private overhead(v: RView) {
+    this.tagUp[0] = -1;
     if (v.me < 0 || v.replay) return;
     const s = v.s;
     const g = this.ctx;
@@ -1470,6 +1473,7 @@ export class Renderer {
     const low = !!this.gl && ((off < 132 * ui + more && y - th < 40 * ui + more) || (off < 42 * ui + more && y - th < 74 * ui + more));
     this.tagLow = low ? p.id : -1;
     if (low) y = this.pt(p.x, p.y, 0)[1] + th + 10 * ui;
+    else this.tagUp = [p.id, y - th - ui];
     g.fillStyle = 'rgba(14,15,18,0.78)';
     g.fillRect(x - tw / 2, y - th - 1 * ui, tw, th);
     g.fillStyle = '#ffe14a';
@@ -1644,9 +1648,10 @@ export class Renderer {
       if (o && Math.hypot(o.x - p.x, o.y - p.y) < 6) (p.x = o.x), (p.y = o.y);
       const q = this.pt(p.x, p.y, p.z);
       // stood on top of whoever it's about, name and all, and drifting up: never printed across him
-      const y0 = Math.max(q[1] - (11 * p.size + 15 + 9 * k) * u, 74 * u);
       const w = (g.measureText(p.text).width * p.size) / 2 + 5 * u;
       const h = 13.5 * p.size * u;
+      const clear = p.who >= 0 && p.who === this.tagUp[0] ? this.tagUp[1] - h - (2 + 9 * k) * u : Infinity;
+      const y0 = Math.max(Math.min(q[1] - (11 * p.size + 15 + 9 * k) * u, clear), 74 * u);
       let y = y0;
       for (const o of put) if (Math.abs(q[0] - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
       p.up = p.up === undefined ? y - y0 : p.up + (y - y0 - p.up) * 0.35;
@@ -3285,7 +3290,7 @@ export class Renderer {
   }
 
   /** When your man is off screen, an arrow on the edge says where. */
-  private edgeArrow(v: RView, p: RP) {
+  private edgeArrow(p: RP) {
     const q = this.pt(p.x, p.y, 3);
     const W = this.W;
     const H = this.H;
@@ -3553,7 +3558,7 @@ export class Renderer {
     }
     this.overhead(v);
     this.yourMan(v);
-    if (me && !v.replay && !(v.calm! > 0.4)) this.edgeArrow(v, me);
+    if (me && !v.replay && !(v.calm! > 0.4)) this.edgeArrow(me);
     this.switchFlash(v, me);
     this.popups(v);
     if (flat) this.weather(v);
@@ -3913,16 +3918,13 @@ export class Renderer {
         g.fillStyle = '#ffe14a';
         g.fillText(line, W / 2, yy + 28 * ui);
       } else if (!live && this.tips) {
-        g.font = `${Math.round(12 * ui)}px ${FONT}`;
-        g.strokeText('TAP ANY BUTTON ON THE WHISTLE', W / 2, yy + 30 * ui);
+        // (one thing at a time: when to hit it, and from the second one on, where the stick sends it)
+        const first = s.tick < 600;
+        const line = first ? (this.touch ? 'HIT DRAW ON THE WHISTLE' : 'ANY BUTTON ON THE WHISTLE') : 'STICK BACK: DRAW IT BACK  ·  FORWARD: CLAMP AND GO';
+        g.font = `${Math.round((first ? 19 : 14) * ui)}px ${FONT}`;
+        g.strokeText(line, W / 2, yy + 32 * ui);
         g.fillStyle = '#ffe14a';
-        g.fillText('TAP ANY BUTTON ON THE WHISTLE', W / 2, yy + 30 * ui);
-        // the stick picks where a won draw goes
-        g.font = `${Math.round(10 * ui)}px ${FONT}`;
-        g.lineWidth = 5;
-        g.strokeText('HOLD THE STICK BACK TO DRAW IT BACK · FORWARD TO CLAMP AND GO', W / 2, yy + 47 * ui);
-        g.fillStyle = 'rgba(255,255,255,0.85)';
-        g.fillText('HOLD THE STICK BACK TO DRAW IT BACK · FORWARD TO CLAMP AND GO', W / 2, yy + 47 * ui);
+        g.fillText(line, W / 2, yy + 32 * ui);
       }
     }
     const meC = v.me >= 0 ? v.P[s.ctrl[v.me]] : null;

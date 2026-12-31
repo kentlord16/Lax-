@@ -1,7 +1,7 @@
 // The side with the ball, as five men who know where the other four are. Who fills which spot, who cuts and when, who
 // comes up to set a pick: worked out for the whole side here (offThink, about eight times a second) and walked by each
 // man on his own (offBall, every tick).
-import { BM, DT, GOAL_X, HW, Intent, Off, P, PS, S, dirOf } from './types';
+import { BM, DT, GOAL_X, HW, Intent, Off, P, S, dirOf } from './types';
 import { able, clamp, dist, laneOpen, lone, nearestOpp, pickAt, rnd } from './util';
 
 /** How often offThink runs: every eighth tick. */
@@ -159,7 +159,7 @@ export function offThink(s: S, t: number) {
   }
   // JUST YOU: he gets told where he's wanted and when to go, same as the rest of them. What he does about it is up to him
   const you = lone(s, t);
-  const all = you >= 0 && you !== own && able(s.P[you]) ? [...mates, s.P[you]] : mates;
+  const all = you >= 0 && you !== own && able(s.P[you]) && !mates.includes(s.P[you]) ? [...mates, s.P[you]] : mates;
 
   // ---- somebody cuts through
   let going = 0;

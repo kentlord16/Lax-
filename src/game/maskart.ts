@@ -728,7 +728,7 @@ const ART: Record<string, (p: Paint, m: C) => void> = {
     p.poly([...run(16, (t) => round(lerp(-0.62, 0.62, t), 0.338)), ...run(16, (t) => round(lerp(0.62, -0.62, t), 0.242))], '#0b0c0f');
   },
   dragon(p, m) {
-    p.scales(0.105, (q, w, i, j) => {
+    p.scales(0.105, (q, w) => {
       const f = lie(q);
       const top = clamp((q[1] + 0.1) / 0.6, 0, 1);
       const col = mixc(mixc(m.shell, '#2fa862', 0.55 * p.r()), m.a, 0.15 + 0.25 * (1 - top));
@@ -858,7 +858,7 @@ const ART: Record<string, (p: Paint, m: C) => void> = {
     for (let i = 0; i < 12; i++) nail(rim((i + 0.5) / 12, 0.036));
   },
   viper(p, m) {
-    p.scales(0.088, (q, w, i, j) => {
+    p.scales(0.088, (q, w) => {
       const f = lie(q);
       const az = Math.abs(Math.atan2(q[2], q[0] + 0.03));
       const belly = q[0] > 0 && q[1] < 0.06 ? step(0.95 - az, 0, 0.25) : 0;

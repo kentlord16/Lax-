@@ -19,20 +19,20 @@ describe('the map', () => {
 
   it('gives a star for the win, one for the margin and one for the job', () => {
     expect(starsWon(0, game({ score: [5, 4], won: true }))).toBe(1);
-    expect(starsWon(0, game({ score: [6, 3], won: true }))).toBe(3);
-    expect(starsWon(0, game({ score: [7, 4], won: true }))).toBe(7);
+    expect(starsWon(0, game({ score: [5, 2], won: true }))).toBe(3);
+    expect(starsWon(0, game({ score: [6, 3], won: true }))).toBe(7);
     expect(count(7)).toBe(3);
     // two up is enough against the hard ones
     expect(starsWon(9, game({ score: [5, 3], won: true, x: { ...noFeats(), down: 1 } }))).toBe(3);
   });
 
   it('pays the job even in a loss, but not one you only keep by finishing', () => {
-    expect(starsWon(2, game({ score: [3, 6], hits: 15 }))).toBe(4);
-    expect(starsWon(2, game({ score: [3, 6], hits: 14 }))).toBe(0);
-    const held = game({ score: [2, 3] });
+    expect(starsWon(2, game({ score: [3, 6], hits: 10 }))).toBe(4);
+    expect(starsWon(2, game({ score: [3, 6], hits: 9 }))).toBe(0);
+    const held = game({ score: [1, 2] });
     expect(jobDone(3, held, false)).toBe(false);
     expect(jobDone(3, held, true)).toBe(true);
-    expect(jobDone(3, game({ score: [3, 4] }), true)).toBe(false);
+    expect(jobDone(3, game({ score: [3, 3] }), true)).toBe(false);
     expect(jobDone(9, game({ x: { ...noFeats(), down: 0 } }), true)).toBe(true);
     expect(jobDone(9, game({ x: { ...noFeats(), down: 2 } }), true)).toBe(false);
   });

@@ -5,39 +5,38 @@ import { nextUp, runLine, runScreen } from './run';
 import { partyCard } from './party';
 import { cupLine, cupScreen } from './cup';
 import { myTie } from '../cup';
-import { clutchLine, clutchScreen } from './clutch';
-import { dareModal, rapidLine, rapidScreen } from './rapid';
+import { clutchLine } from './clutch';
+import { dareModal, rapidLine } from './rapid';
 import { roundScreen } from './round';
 import { barrageDareModal, barrageLine } from './barrage';
-import { passScreen, passStrip } from './pass';
+import { passStrip } from './pass';
 import { bannerSlot, readyAds } from '../ads';
 import { blown } from '../fit';
 import { TEAMS, overall, shortName, teamOverall } from '../data/teams';
-import { ARENAS, Arena, arenaById } from '../game/arenas';
+import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
-import { GfxMode, portrait, setGfx } from '../game/render';
-import { defaultServer } from '../game/net';
 import type { TeamDef } from '../sim/types';
 import type { RapidDare } from '../rapid';
 import type { BarrageDare } from '../barrage';
 import type { Place } from '../links';
-import { DIVS, MATCHDAY, beltOf, betOdds, dayKey, daysLeft, myPlayoff, titles } from '../league';
-import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, owedSix, sixIn, takeSixIn, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, resetSave, starTotal, runStart, save, takeSeasonEnd } from '../store';
+import { DIVS, MATCHDAY, beltOf, dayKey, daysLeft, myPlayoff, titles } from '../league';
+import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, owedSix, sixIn, takeSixIn, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
-import { btn, cut, h, ico, modal, mount, picker, roll, root, scr, seg, sting, toast, topBar } from './dom';
-import { DIFFS, beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, play, startDemo } from './game';
+import { btn, cut, h, ico, mount, roll, root, scr, sting, toast } from './dom';
+import { beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
 import { leagueLine, leagueScreen, leagueTeam } from './league';
 import { playSetup } from './quick';
-import { canInstall, install, installNudge } from './install';
+import { canInstall, installNudge } from './install';
 import { postBoards } from './boards';
 import { joinFromLink, onlineDirect, onlineScreen } from './online';
 import { trophyScreen } from './stickers';
 import { playbook } from './playbook';
 import { careerOf } from '../career';
 import { cardScreen, whoScreen } from './you';
-import { betPicker, dailyCard, rankBadge, repBar, seasonCard } from './rank';
+import { repBar, seasonCard } from './rank';
+import { dayCard } from './day';
 import { applySettings, goFull, settingsScreen } from './settings';
 import { sixLine } from './six';
 import { duelIn, duelScreen } from './duel';
@@ -174,8 +173,12 @@ export function mainMenu(floor?: Arena) {
   pendingBg = takeBarrageDare();
   const to = !pendingCh && !pendingRf && !pendingBg && takeGo();
   if (to) return follow(to);
-  // the first of the month, or the first time they've been in since
-  if (!pendingCh && !pendingRf && !pendingBg && monthDue()) return monthCard(() => mainMenu(floor));
+  if (!pendingCh && !pendingRf && !pendingBg) {
+    // the first of the month, or the first time they've been in since; then the first time today
+    if (monthDue()) return monthCard(() => mainMenu(floor));
+    const d = claimDaily();
+    if (d) return dayCard(d, () => mainMenu(floor), floor);
+  }
   const best = heroStage(floor);
   postBoards();
   readyAds();
@@ -320,14 +323,9 @@ export function mainMenu(floor?: Arena) {
     if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
     return showChallenge();
   }
-  // once a day: the streak reward, then last season's result if the week has turned
-  const season = () => {
-    const e = takeSeasonEnd();
-    if (e) seasonCard(e, mainMenu);
-  };
-  const d = claimDaily();
-  if (d) dailyCard(d, () => (save.league?.done ? season() : mainMenu()));
-  else if (save.league?.done) season();
+  // last season's result if the week has turned
+  const e = save.league?.done ? takeSeasonEnd() : null;
+  if (e) seasonCard(e, mainMenu);
   else if (dueOpen(save.modes, st.games)) reveal(el, dueOpen(save.modes, st.games)!, fill);
   else if (newsDue()) newsCard();
   else if (st.games >= 3 && !save.askedInstall && canInstall()) {

@@ -45,6 +45,6 @@ export function maskPanel(r: MatchResult, got: Gear | undefined, foe: TeamDef): 
 export function maskTag(foe: TeamDef, diff: number, all = false): HTMLElement | null {
   const q = maskStake(foe, diff);
   if (!q || (q.own && !all)) return null;
-  const how = q.own ? 'GOT HIS MASK' : q.need ? `ONLY ON ${q.need}` : `${STRAIGHT} STRAIGHT TAKES IT`;
+  const how = q.own ? 'GOT HIS MASK' : q.need ? `ONLY ON ${q.need}` : `${STRAIGHT} GOALS IN A ROW`;
   return h('div', { class: 'mktag' + (q.own ? ' has' : q.need ? ' no' : '') }, maskPic(foe), h('span', null, h('b', null, MASKS[q.i].name), h('em', null, how)));
 }

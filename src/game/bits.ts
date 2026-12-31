@@ -1,6 +1,6 @@
 // The months' small stuff: petals, leaves, hearts, little lights. What shape each of them is (the outlines themselves are
 // in motes3.ts), how it moves when there's nothing but air under it, and how it comes off a shot or out of a net.
-import { type Bit, type Month, type MonthId, monthOf, monthWith } from '../season';
+import { type Bit, type Month, type MonthId } from '../season';
 import type { Trail } from '../data/gear';
 import type { Fx } from './fx';
 import type { Motes } from './motes3';
@@ -164,6 +164,3 @@ export function shower(fx: Fx, m: Month, x: number, y: number, n = 40, ix = 0) {
     letGo(fx, m.air, cols[i % cols.length], x, y, 1.5 + R() * 4, Math.cos(a) * v + ix * 10, Math.sin(a) * v, 12 + R() * 22, 1.15);
   }
 }
-
-/** The month a trail belongs to, or the one it is now. */
-export const monthFor = (T?: Trail) => (T && monthWith('trail', T.id)) || monthOf();

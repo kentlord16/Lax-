@@ -37,7 +37,6 @@ const keep = (key: string, cv: HTMLCanvasElement) => {
 
 /** The part of the mirror that's open, kept between visits. */
 let part: Part = 'HAIR';
-export const mirrorOn = () => part !== 'BODY';
 
 export function mirror(o: {
   crew: TeamDef;

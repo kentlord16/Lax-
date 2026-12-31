@@ -2,7 +2,7 @@
 // layer reads `s.ev` after each step to drive sound, effects and commentary.
 import { aiIntent, teamThink } from './ai';
 import { clearOff, newOff } from './spacing';
-import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapOk, leapProb, leapU, leapZ } from './air';
+import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapLate, leapOk, leapProb, leapU, leapZ } from './air';
 import { BUZZER_AT, DEEP_AT, LATE_AT, Mods, NOMODS } from './mods';
 import { heart, lift, lvlOf } from './heart';
 import { clutchOn, isPerfect } from './traits';
@@ -386,7 +386,7 @@ export function setupFaceoff(s: S) {
     s.gold = true;
     ev(s, { k: 'gold' });
   }
-  s.fo.wait = 1.4 + rnd(s) * 1.1;
+  s.fo.wait = 1.1 + rnd(s) * 0.9;
   s.fo.live = 0;
   s.fo.r = [-1, -1];
   s.fo.early = [false, false];
@@ -2141,7 +2141,7 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     if (eA) s.bufA[tm] = 0.25;
     it.pass = p.st === PS.FREE && s.bufA[tm] > 0;
     if (it.pass) s.bufA[tm] = 0;
-    it.leap = eB && leapOk(s, p);
+    it.leap = (eB && leapOk(s, p)) || (inp.b && !eB && leapLate(s, p));
     const late = s.snap[tm] < 0 && s.snap[tm] > -1;
     it.snap = late && eB && !it.leap;
     s.snap[tm] = late && !eB ? Math.min(0, s.snap[tm] + DT) : 0;

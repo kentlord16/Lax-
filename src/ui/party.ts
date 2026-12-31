@@ -153,7 +153,7 @@ const LOST = ['SOMEBODY SPILLED IT', 'SHAKE IT OFF', 'PARTY FOUL', 'RUN IT BACK'
 export function partyResult(r: MatchResult, spec: Spec) {
   const n: Night = spec.night!;
   const won = r.winner === 0;
-  const pay = settle(r, 'quick', spec.diff, false, 0, { opp: { key: spec.teams[1].id, name: spec.teams[1].name }, qLen: PARTY_CLOCK, party: true });
+  const pay = settle(r, 'quick', spec.diff, false, 0, { opp: { key: spec.teams[1].id, name: spec.teams[1].name }, qLen: PARTY_CLOCK / 2, party: true });
   gamePlayed();
   const him = () => partyStage(n, won ? 'win' : 'loss');
   him();

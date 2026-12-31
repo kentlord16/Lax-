@@ -18,7 +18,7 @@ import { bank, reelCard } from './clips';
 import { rateMoment } from './nudges';
 import { passPanel } from './pass';
 import { careerOf } from '../career';
-import { TEAMS, capOf, overall, shortName, teamOverall } from '../data/teams';
+import { TEAMS, capOf, shortName, teamOverall } from '../data/teams';
 import { cardScreen, nightPanel } from './you';
 import { ARENAS, Arena } from '../game/arenas';
 import { audio } from '../game/audio';
@@ -385,8 +385,8 @@ export const bestMan = myMan;
 const anyFloor = () => tonight(ARENAS[Math.floor(Math.random() * ARENAS.length)]);
 /** Somebody from your crew on his own out there, to dress up or cheer on (a copy: nothing sticks until it's saved), with
  *  a gear bag in front of him if there's one to open. The match is handed back so the screen can run it. */
-export function soloStage(o: { id?: number; bag?: number; left: number; far?: number; beside?: [number, number] }): Match {
-  heroOn({ ...save.crew }, o.id ?? bestMan(), 'home', anyFloor(), '', undefined, { bag: o.bag, left: o.left, far: o.far, beside: o.beside, solo: true });
+export function soloStage(o: { id?: number; bag?: number; left: number; far?: number; beside?: [number, number]; arena?: Arena }): Match {
+  heroOn({ ...save.crew }, o.id ?? bestMan(), 'home', o.arena ?? anyFloor(), '', undefined, { bag: o.bag, left: o.left, far: o.far, beside: o.beside, solo: true });
   return cur!;
 }
 
@@ -396,15 +396,19 @@ export function ringStage(t: TeamDef, slot: number, arena: Arena, left: number):
   return cur!;
 }
 
-/** Your best player, on a floor somewhere in the city. */
-export function heroStage(arena?: Arena) {
+/** Your best player, on a floor somewhere in the city: right of the menu, or (`left`) wherever a page wants him first. Ask again
+ *  and he walks over. */
+export function heroStage(arena?: Arena, left = 0.02) {
   const c = save.crew;
   const best = bestMan();
   const belt = strapped(c);
   const key = JSON.stringify([c.c1, c.c2, c.abbr, c.cut, c.lid, c.mask, c.roster[best], save.head, save.celly, belt]);
-  if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', arena || anyFloor(), key, undefined, { belt });
+  if (!(cur && isDemo && heroKey === key)) heroOn(c, best, 'home', arena || anyFloor(), key, undefined, { belt, left });
+  else cur.o.hero!.to = left;
   return best;
 }
+/** Whatever's stood behind the page. */
+export const stageNow = () => cur!;
 /** Your best man out on tonight's floor, with tonight's rules done to him. */
 export function partyStage(n: Night, mood: 'home' | 'win' | 'loss' = 'home') {
   const c = save.crew;

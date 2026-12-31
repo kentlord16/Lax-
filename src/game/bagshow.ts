@@ -11,11 +11,10 @@ export const BAG_LOOK = [
   { body: '#f0a800', trim: '#fff0a8', web: '#2a1c06', glow: '#ffc832' },
 ];
 
-let mesh: Promise<{ shut: SkinMesh; open: SkinMesh } | null> | null = null;
-/** The model comes down the first time there's one to open. */
-export function bagModel() {
-  return (mesh ||= loadModels('models/bag.bin').then((m) => (m?.m.prop_bag && m.m.prop_bago ? { shut: m.m.prop_bag, open: m.m.prop_bago } : null)));
-}
+let file: ReturnType<typeof loadModels> | null = null;
+/** The models come down the first time there's one to open: the bag zipped and open, or THE DROP's crate and its lid. */
+export const bagModel = () => pair('prop_bag', 'prop_bago');
+const pair = (a: string, b: string) => (file ||= loadModels('models/bag.bin')).then((m) => (m?.m[a] && m.m[b] ? { shut: m.m[a], open: m.m[b] } : null));
 
 export class BagShow {
   x = 7.5;
@@ -34,22 +33,23 @@ export class BagShow {
   rays = 0;
   gone = 0;
   t = 0;
-  private vz = -12;
+  protected vz = -12;
   private vs = 0;
   private vr = 0;
   private vy = 0;
   private opening = false;
-  private down = false;
+  protected down = false;
   private leaving = false;
   shut: SkinMesh | null = null;
   wide: SkinMesh | null = null;
 
   constructor(
-    private fx: Fx,
+    protected fx: Fx,
     tier: number,
+    model = bagModel(),
   ) {
     this.tier = tier;
-    bagModel().then((m) => {
+    model.then((m) => {
       if (m) [this.shut, this.wide] = [m.shut, m.open];
     });
   }
@@ -148,5 +148,73 @@ export class BagShow {
   /** Done with it. */
   leave() {
     this.leaving = true;
+  }
+}
+
+/** How high the box is, before the lid (in its own feet: it's drawn at BOX_K). */
+export const BOX_TOP = 1.45;
+export const BOX_K = 1.28;
+
+/** THE DROP's crate: the same drop and thump, only what's in it gets out round the lid first, and then the lid goes. White
+ *  light is money, blue there's some of the pass in with it, gold is the jackpot. */
+export class DropShow extends BagShow {
+  /** Where the lid's got to from its place on top (toward you, up, along), how far over backwards, and how crooked. */
+  lid = { x: 0, y: 0, z: 0, a: 0, b: 0 };
+  /** How much light's getting out round it. */
+  crack = 0;
+  private v = { x: 0, y: 0, z: 0, a: 0, b: 0 };
+  private off = false;
+
+  constructor(fx: Fx) {
+    super(fx, 0, pair('prop_drop', 'prop_droplid'));
+  }
+
+  tick(dt: number) {
+    const was = this.landed;
+    super.tick(dt);
+    if (!this.shut) return;
+    const { lid: l, v } = this;
+    // (it's nailed on badly: it jumps when the crate lands)
+    if (!was && this.landed) v.y = 5;
+    v.y -= 58 * dt;
+    for (const k of ['x', 'y', 'z', 'a', 'b'] as const) l[k] += v[k] * dt;
+    const floor = this.off ? 0.02 - BOX_TOP : 0;
+    if (l.y < floor) {
+      l.y = floor;
+      if (this.off && v.y < -8) {
+        this.fx.thud(this.x + l.x, this.y + l.z, 7, '#a8a196');
+        this.fx.sound?.('thud', 0.6, 1.5);
+      }
+      v.y = v.y < -5 ? -v.y * 0.32 : 0;
+      v.x *= 0.45;
+      v.z *= 0.45;
+      if (this.off) {
+        // down flat, one way up or the other
+        v.a *= 0.3;
+        v.b *= 0.3;
+      }
+    }
+    if (l.y <= floor + 0.01) {
+      const flat = Math.round(l.a / Math.PI) * Math.PI;
+      l.a += (flat - l.a) * Math.min(1, dt * 14);
+      if (this.off) l.b *= 1 - Math.min(1, dt * 14);
+      v.a = v.b = 0;
+      if (this.off) v.x = v.z = 0;
+    }
+  }
+
+  tap(to: number | null) {
+    super.tap(to || null);
+    this.crack = 0.75;
+    this.v.y = 9;
+    this.v.b = this.lid.b > 0 ? -1.1 : 1.1;
+  }
+
+  burst() {
+    super.burst(true);
+    this.off = true;
+    this.crack = 1;
+    this.v = { x: -5.5, y: 21, z: 7.5, a: 8.4, b: 1.6 };
+    this.fx.sound?.('thud', 0.9, 1.3);
   }
 }

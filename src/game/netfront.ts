@@ -143,8 +143,6 @@ export class NetFront {
   /** Shifting about while he's nothing to do: how much, and how long for. */
   private fidget = 0;
   private T = 0;
-  private W = 0;
-  private H = 0;
   /** Where along the bar each of them stands. */
   readonly bar: readonly number[];
   /** Where it's going when you're looking at it from out front, and where it's got to. */
@@ -197,8 +195,6 @@ export class NetFront {
   /** Everything where it is `u` of the way from the last tick to this one. `pocket`: where the head of a man's stick is. */
   sync(W: number, H: number, dt: number, u: number, pocket: (id: number) => V3 | undefined) {
     const { R } = this;
-    this.W = W;
-    this.H = H;
     const t = R.t - (1 - u) * DT;
     const [y0, z0, b0] = this.was;
     this.y = y0 + (R.y - y0) * u;

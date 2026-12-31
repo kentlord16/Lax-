@@ -17,7 +17,7 @@ import { DAWN, Foe, HOURS, MIXES, MORNING, Perk, Run, RunSave, SIDE, bankGame, c
 import { DROP_SKIPS, DropItem, DropSave, dropTick, dropWait, rollDrop } from './drop';
 import { PARTY_CUTS, PartySave, TRACK, partyTick } from './party';
 import { faceId, fixLook, putOn, rollLook } from './data/looks';
-import { TEAMS, capOf, genAttrs, mulberry, overall, starterCrew, teamOverall } from './data/teams';
+import { TEAMS, capOf, genAttrs, mulberry, starterCrew, teamOverall } from './data/teams';
 import type { Pad } from './game/input';
 import { holdOn, keep, kept } from './keep';
 import { type Opened, whole } from './backup';
@@ -31,7 +31,7 @@ import { STAMP_PAY, STAMP_XP, type StampCard, type Three, stampIt, threeNow } fr
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
-import { type Duel, type Msg, type Who, readMsg, writeMsg } from './duel';
+import { type Duel, type Who } from './duel';
 import { site } from './shell';
 import type { House, Pal, Round } from './round';
 import { STAKE, THEIRS, WALL } from './data/masks';
@@ -436,7 +436,7 @@ const BOUNTY_POOL: BountyDef[] = [
   { id: 'wins', text: (n) => `Win ${n} games`, goals: [2, 3], reward: 150, val: (r) => (r.winner === 0 ? 1 : 0), sum: true },
   { id: 'blow', text: (n) => `Win a game by ${n}+`, goals: [3, 5], reward: 130, val: (r) => (r.winner === 0 ? r.score[0] - r.score[1] : 0), sum: false },
   { id: 'big', text: (n) => `Score ${n}+ in one game`, goals: [6, 8], reward: 130, val: (r) => r.score[0], sum: false },
-  { id: 'wall', text: (n) => `Hold them to ${n} or fewer and win`, goals: [4, 3], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
+  { id: 'wall', text: (n) => `Hold them to ${n} or fewer and win`, goals: [3, 2], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
   { id: 'hat', text: (n) => `Get a hat trick with one player (${n} goals)`, goals: [3], reward: 110, val: (r) => Math.max(...r.stats.slice(0, 6).map((s) => s.g)), sum: false },
   { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [12, 20], reward: 90, val: (r) => r.ts[0].saves, sum: true },
   { id: 'air', text: (n) => `Score ${n} goals in mid-air`, goals: [2, 4], reward: 140, val: (r) => r.x?.airg || 0, sum: true },
@@ -1012,7 +1012,7 @@ export function settle(r: MatchResult, kind: Kind, diff: number, firstClear = fa
   if (r.fw) lines.push([r.fw > 1 ? `WON ${r.fw} SCRAPS` : 'WON A SCRAP', r.fw * 25]);
   const mask = maskLines(lines, r);
   if (won && r.ot) lines.push(['SUDDEN DEATH WINNER', 30]);
-  if (won && r.score[1] <= (x.run || x.party ? 0 : 3) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
+  if (won && r.score[1] <= (x.run || x.party ? 0 : (x.qLen ?? 60) > 75 ? 3 : 2) && !x.so) lines.push([x.run ? 'SHUTOUT' : 'LOCKDOWN', 30]);
   if (kind === 'circuit' && won && firstClear) lines.push(['TOOK THE BLOCK', 150 + stage * 50]);
   const block = kind === 'circuit' ? turfLines(lines, r, stage, !!x.raid) : undefined;
   const st = save.stats;
@@ -1515,7 +1515,7 @@ export const dailyOpen = () => runState().daily?.day !== today();
 export function runGame(r: MatchResult, foe: Foe, sky?: Sky) {
   const R = runState();
   const cur = R.cur!;
-  const pay = settle(r, 'quick', foe.diff, false, 0, { run: foe.game, qLen: 60, sky });
+  const pay = settle(r, 'quick', foe.diff, false, 0, { run: foe.game, qLen: 40, sky });
   cur.cash += pay.total;
   if (!r.quit) met(foe.team, TEAMS.find((t) => t.id === foe.team)?.name || '', r.winner === 0, r.score[0] - r.score[1]);
   // walking off mid-game is a loss

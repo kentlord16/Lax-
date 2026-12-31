@@ -21,7 +21,8 @@ emulator -accel-check || true
 
 booted() { [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
 up=
-for gpu in swiftshader_indirect swiftshader auto; do
+# (the older way of drawing with no graphics chip locks the whole phone up once there's a floor full of men to draw)
+for gpu in swangle_indirect swiftshader_indirect swiftshader auto; do
   say "starting it ($gpu)"
   nohup emulator -avd lax -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -camera-front none -gpu "$gpu" -memory 4096 -cores 3 >"$LOG" 2>&1 &
   me=$!

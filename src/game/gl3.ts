@@ -522,7 +522,7 @@ uniform sampler2D uTex; uniform float uUseTex; uniform sampler2D uNz; uniform sa
 uniform vec3 uL; uniform vec3 uSun; uniform vec3 uSky; uniform vec3 uGnd;
 uniform vec3 uR1; uniform vec3 uR1c; uniform vec3 uR2; uniform vec3 uR2c;
 uniform vec3 uLamp[6]; uniform vec3 uLampC;
-uniform vec3 uFog; uniform vec3 uTop; uniform vec3 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim;
+uniform vec3 uFog; uniform vec3 uTop; uniform vec3 uFogR; uniform float uShF; uniform float uShA; uniform vec3 uEye; uniform float uRim; uniform float uFace;
 uniform float uRef; uniform float uK; uniform float uFloor; uniform vec4 uFl; uniform float uGlow; uniform float uT; uniform float uQ;
 uniform float uDirect; uniform float uExp; uniform vec3 uLift; uniform vec3 uGain; uniform vec2 uCS;
 uniform vec4 uSpot[4]; uniform float uDark; uniform float uDisco; uniform vec4 uLow;
@@ -745,6 +745,14 @@ void main(){
     float f5 = pow(1.0 - nv, 5.0);
     // a soft fill from the camera side when he's close, so faces read behind the cage
     lit += uRim * (uSky * 0.7 + key * 0.16) * nv * smoothstep(30.0, 9.0, vD) * (0.35 + 0.65 * ao) * (1.0 - 0.85 * sh * max(nl, 0.0));
+#ifdef CREW
+    if (uFace > 0.0) {
+      // somebody's holding a big soft light up for the picture, over the lens's shoulder: no cap's going to hide him from that
+      vec3 pl = normalize(v + vec3(v.z, 0.0, -v.x) * 0.55 + vec3(0.0, 0.3, 0.0));
+      float pf = max(dot(n, pl) * 0.75 + 0.25, 0.0);
+      lit += uFace * (mix(vec3(dot(uSun, vec3(0.333))), uSun, 0.55) * 0.34 + uSky * 0.3) * pf * pf * (cloth ? 0.35 : 1.0) * (0.35 + 0.65 * ao) * smoothstep(34.0, 20.0, vD);
+    }
+#endif
     // two coloured back lights, seen on the edges of bodies
     float e1 = max(dot(n, uR1), 0.0); float e2 = max(dot(n, uR2), 0.0);
     float edge = pow(1.0 - nv, 2.2);
@@ -992,7 +1000,7 @@ interface Tgt {
 
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; a: number[] };
 
-const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv', 'uWx', 'uTrk', 'uSk', 'uNt'];
+const UNI = ['uVP', 'uSh', 'uShadow', 'uT', 'uHype', 'uTex', 'uUseTex', 'uNz', 'uLM', 'uLMr', 'uL', 'uSun', 'uSky', 'uGnd', 'uR1', 'uR1c', 'uR2', 'uR2c', 'uLamp', 'uLampC', 'uFog', 'uTop', 'uFogR', 'uShF', 'uShA', 'uEye', 'uRim', 'uFace', 'uRef', 'uK', 'uFloor', 'uFl', 'uGlow', 'uQ', 'uDirect', 'uExp', 'uLift', 'uGain', 'uCS', 'uSM', 'uSMm', 'uSMt', 'uSpot', 'uDark', 'uDisco', 'uLow', 'uWv', 'uWx', 'uTrk', 'uSk', 'uNt'];
 
 const LMX = 200; // the light map covers this far each way from centre floor
 const LMY = 130;
@@ -1651,6 +1659,7 @@ export class GL3 {
     if (this.crew && this.cmain) {
       this.light(this.cmain, vp, li, o);
       gl.uniform1f(this.cmain.u.uRim, 1);
+      gl.uniform1f(this.cmain.u.uFace, this.face);
       this.crew.bind(this.cmain.u);
     }
     this.light(this.main, vp, li, o);
@@ -1838,6 +1847,8 @@ export class GL3 {
 
   /** Somebody's gone off (0 not at all, 1 a RAMPAGE): the whole night goes hot and hard round them. */
   hot = 0;
+  /** A light on whoever the picture's of, 0..1. The scene says, each frame. */
+  face = 0;
   private gain(li: Light): V3 {
     const h = this.hot;
     return h > 0 ? [li.gain[0] * (1 + 0.05 * h), li.gain[1] * (1 - 0.05 * h), li.gain[2] * (1 - 0.13 * h)] : li.gain;

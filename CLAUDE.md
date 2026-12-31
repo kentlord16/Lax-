@@ -100,10 +100,12 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | Shake, hit-stop, slow motion, banners, words on screen | `events()` in `src/game/match.ts`; `CALM` in `fx.ts` is what Settings turns down |
 | Economy | `settle`, `upgradeCost` in `src/store.ts` |
 
-Quarters are 60 s to 4 minutes in Quick Game, 90 in the league and on the Circuit, 75 in the cup; a run or a party game is one
-short period. A game of 90-second quarters takes about seven and a half minutes with everything in it, ten to twelve goals, and
-something worth looking at every two seconds or so. A scripted player with ordinary thumbs and a crew that's kept up wins
-nearly every game on Rookie, five in six on Pro, a bit over half on All-Star and one in five on Legend, and more than half of
+Quarters are 60 s everywhere: the league (`LEAGUE_QLEN`), the Circuit (`BLOCK_QLEN`; 45 in a turf war), the cup (`CUP_QLEN`), the
+Ringer and online. Quick Game starts there and goes up to 4 minutes; a run or a party game is one short period. That's a game in about
+**five minutes** with everything in it, six to eight goals, and something worth looking at every two seconds or so: long enough to
+come back in, short enough for one more. Hold it there. Anything new that stops play (a replay, a card, a walk back to the middle) has to
+pay for its seconds. A scripted player with ordinary thumbs and a crew that's kept up wins
+nearly every game on Rookie, nine in ten on Pro, about half on All-Star and one in six on Legend, and half of
 the last three finish within two goals. One who times the rings at both ends wins three in four on All-Star and one in three on Legend. Re-run `scripts/bot.ts` and `scripts/probe.ts` after touching anything in the table. All of that was tuned by simulation, **not by a human with a phone in their hands**: the first
 thing worth doing is playing ten games on a real device and adjusting.
 
@@ -164,8 +166,8 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **Style chain**: `s.sty[t]` is a bit mask of `STY` kinds (types.ts) strung together this possession; `style()` in
   sim adds one (once per kind). `setOwner` clears the other side's; `setupFaceoff` and `goal()` clear both. A goal off x2+
   fills extra grit and its event `s` gets ` styN`; x3+ is called SHOWTIME!. Packed into the codec's rage number (bits 2-17).
-- **Fights** (`src/game/fight.ts` + `brawl.ts`): offered after a big hit (`Match.maybeFight`: 10% off the boards, 2.8% otherwise,
-  at most one a game, never in the first 75 s). `fight.ts` is the bout: who's winding up, who's caught, over your man's
+- **Fights** (`src/game/fight.ts` + `brawl.ts`): offered after a big hit (`Match.maybeFight`: 12% off the boards, 4.5% otherwise,
+  at most one a game, never in the first 45 s). `fight.ts` is the bout: who's winding up, who's caught, over your man's
   shoulder. `brawl.ts` turns it into how the two of them stand on the real floor, with both crews round them. The sim's
   frozen meanwhile and `fightResult` banks it. Tables at the top of `fight.ts` (TELL/GAP/STUN/REACT).
 - **Dares**: `src/dares.ts` watches `s.ev` after each tick (`Dares.see`), one at a time, 4 a game (2 in a run). Paid in `settle`.
@@ -175,6 +177,9 @@ thing worth doing is playing ten games on a real device and adjusting.
   Never with a bet on, on Legend, in runs, challenges or online.
 - **Getting harder**: `src/flow.ts`. `save.form` is how far they've outgrown the level they play quick games at; `levelFor` adds up to
   half a level for it, and at 1 the results screen says STEP UP. `save.beat`: the hardest level beaten (each pays once).
+- **Which goals you see again** (`worth` in `Match.events`): yours if it was pretty, settles something or finishes a hat trick, else every
+  other one; theirs never, unless it's your mask that's come off. The rest are over in 3.4 s (2.4 for theirs) and it wipes to the draw.
+- **A dive forgives an early thumb**: SHOOT held up to `LEAP_EARLY` before he's in range still takes off (`leapLate` in `air.ts`).
 - **After a goal**: `mobScorer` (sim) runs the crew in on the net side; `Fx.flare` smoke goes up on the wall behind him as the goal
   camera will frame it; `Match.potg*` scores each goal and replays the best after the horn. **Between quarters** (`PH.QEND`, 3 s): `sim/notice.ts` picks the man of the quarter (`S.man`, sent with the `horn` event), `breather` brings his nearest two over and sends the rest off, and from half a second after the horn the picture's of him (`Match.his`, camera 3 cut to with `Scene3.hard`, a third of the screen right of the middle with `off`) with the score card down the other side (`Renderer.breakCard`, `manCard`). A tap moves it on. A game that's settled doesn't stop for any of it: 0.6 s after the last horn it's `PH.FINAL`. **Wipes**: `Match.wipeTo(at, team)` sends two bands in a crew's colours across the glass so that the picture can change behind them (into and out of replays and breaks; off with reduced flashes). **Final horn**: `finish` points `S.lastScorer` at `heroOf` (whoever the winners pile on: the last scorer if he's one of them, else their best man of the night, yours first), `finalTick` runs them in to him. Win or lose the picture wipes straight to the pile (`Match.finAt`, `winCam`; `pileBack` says which side of it is open, `Scene3.pile` whose it is), holding the last play's view till then. Paper cannons and rockets for one of yours come after the cut (`Match.paper`), a cup win goes on to a gold CHAMPIONS wipe and the lift, and a tap moves it along.
 - **MASK OFF** (`src/game/maskoff.ts`): four past the other goalie without an answer and his mask comes off, and it's yours if they were
@@ -255,7 +260,9 @@ thing worth doing is playing ten games on a real device and adjusting.
   cups and online games take theirs from their seed (`ui/sky.ts`). First couple of games are dry.
 - **Your man**: `crew.cap` is the one who's you. He's the captain on every card, keeps a career (`src/career.ts`) and has a card of his
   own (`ui/cardart.ts`). Everybody levels up by playing (`src/level.ts`).
-- **Gear bags** `src/bag.ts` (three sorts in `save.bags`: plain, elite, legend: `kindTier`), **Street Pass** `src/pass.ts`, **The Drop** `src/drop.ts`, **stickers** `src/trophies.ts` + `data/stickers.ts`.
+- **Gear bags** `src/bag.ts` (three sorts in `save.bags`: plain, elite, legend: `kindTier`), **Street Pass** `src/pass.ts`, **The Drop** `src/drop.ts` (a crate that
+  comes down on your floor and blows its lid: `DropShow` in `game/bagshow.ts`, `ui/drop.ts`), **stickers** `src/trophies.ts` +
+  `data/stickers.ts`. The first time in each day there's a page before home (`ui/day.ts`): how many days in a row, and today's cash.
 - **The months**: `src/season.ts` is all twelve (name, colours, what's in the air, what falls out of people, which ball, trail and hat). The
   drawing's in `data/seasonart.ts` (the sign), `game/bits.ts` (small things: in the air, underfoot, off a shot) and `game/monthset.ts` (the
   rope, the big pieces, banners, paint; `tools/blender/season.py` makes the pieces). `ui/month.ts` is the page you get once a month, and only
@@ -273,6 +280,9 @@ thing worth doing is playing ten games on a real device and adjusting.
 - `MatchOpts.hero` makes a demo `Match` a still life. Home is `heroStage()`, results `heroOn(..., 'win' | 'loss')`; `soloStage`,
   `duoStage`, `cupStage`, `lessonStage`, `partyStage`, `momentStage`, `rapidStage` and `barrageStage` (all in ui/game.ts) are the others. A screen on
   top of one uses `scr('live ...')`.
+- The light on their faces on these pages is `Scene3.lamp` (`uFace` in the crew shader), set by `Match.heroCam`; it isn't on in a game.
+- A page with something in the middle between a head and a foot is a grid: give it `grid-template-rows: minmax(0, 1fr)` or it grows with
+  what's in it and pushes the foot off the glass.
 - `standOn` puts anybody from any crew on any floor. Ask for the same man on the same floor and nothing's rebuilt: he moves across
   (`left`) and the light goes round to the hour (`arena.hr`).
 - `play(spec)` is versus card then game; `begin(spec)` goes straight in; `postGame` is the results. `play(spec, true)` shortens the card.

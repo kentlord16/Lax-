@@ -189,7 +189,7 @@ function itemCard(b: Bag): HTMLElement[] {
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-    return [h('div', { class: 'bkind' }, 'COLD HARD'), v];
+    return [h('div', { class: 'bkind' }, 'COLD HARD CASH'), v];
   }
   const p = save.crew.roster[it.slot];
   const cv = h('canvas', { class: 'bface' });

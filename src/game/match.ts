@@ -22,7 +22,7 @@ import { ballTeam, bestAim, blockLane, lone, lookWhy, partySpot, pickAt, sharp, 
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
-import { BagShow } from './bagshow';
+import { BagShow, DropShow } from './bagshow';
 import { CupSet, CupShow, getBelt, prizeLook } from './cupshow';
 import { Brawl } from './brawl';
 import { Fight } from './fight';
@@ -146,7 +146,7 @@ export interface MatchOpts {
   /** What time it'll be by the end of this one (the floor knows what time it is now). */
   until?: number;
   /** Not a game at all: one of your own on an empty floor, close up, for the home screen. */
-  /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold. `left` stands him that much of the screen's
+  /** `bag` puts a gear bag on the floor in front of him: 0 plain, 2 gold, -1 a crate. `left` stands him that much of the screen's
    *  width left of the middle; `solo` puts the lights down on everything else; `back` has him stood the other way round, with
    *  the sky behind him. */
   hero?: { id: number; mood: 'home' | 'win' | 'loss'; off?: number; bag?: number; left?: number; /** (Where `left`'s on its way to.) */ to?: number; solo?: boolean; duo?: number; still?: boolean; far?: number; cups?: CupSet; back?: boolean; /** Where the month's big thing stands: feet to his left on the glass, and behind him. */ beside?: [number, number] };
@@ -323,8 +323,6 @@ export class Match {
   private lag = 0;
   private after = -1;
   private hintSeen = new Set<string>();
-  private lastSnap = 0;
-  private lastRaw: Input = noInput();
   private lastIn: Input = noInput(); // the same input turned to floor directions
   private aimKeep = { y: NaN, z: NaN, t: -1 };
   private aimCur = { on: false, y: 0, z: 0.3, by: 0, bz: 0.3 };
@@ -343,7 +341,7 @@ export class Match {
   private askIds: [number, number] = [-1, -1];
   private fightsLeft = 1;
   private lastScv = 0;
-  private fightCd = 75;
+  private fightCd = 45;
   private fw = 0;
   private feats = noFeats();
   private did: Record<string, number> = {};
@@ -462,8 +460,8 @@ export class Match {
     if (this.r.gl) this.r.gl.belt = o.belt ?? null;
     if (o.belt || o.trophy?.belt || o.hero?.cups?.belt) void getBelt();
     if (o.hero?.bag !== undefined && this.r.gl) {
-      this.bag = this.r.gl.bag = new BagShow(this.fx, o.hero.bag);
-      this.camK = this.camTo = 0;
+      this.nextBag(o.hero.bag);
+      this.camK = 0;
     }
     this.ctl = new Controls(o.canvas);
     this.ctl.lefty = !!o.lefty;
@@ -611,7 +609,6 @@ export class Match {
     if (m.t === 'i' && this.o.mode === 'host') unpackInput(m.i, this.guestIn);
     else if (m.t === 's' && this.o.mode === 'guest') {
       unpack(this.s, m.d, true, 0.55);
-      this.lastSnap = performance.now();
       if (m.e && m.e.length) this.events(mirrorEvents(m.e));
       this.record();
       if (this.replay && this.s.phase !== PH.GOAL) this.endReplay();
@@ -949,10 +946,10 @@ export class Match {
   lookAt(him: boolean) {
     this.camTo = him ? 1 : 0;
   }
-  /** Another one. */
+  /** Another one. (-1's THE DROP: a crate) */
   nextBag(tier: number) {
     if (!this.r.gl) return;
-    this.bag = this.r.gl.bag = new BagShow(this.fx, tier);
+    this.bag = this.r.gl.bag = tier < 0 ? new DropShow(this.fx) : new BagShow(this.fx, tier);
     this.r.gl.float = null;
     this.orbit = false;
     this.lookAt(false);
@@ -1106,7 +1103,8 @@ export class Match {
     const sky = !!this.o.hero!.back;
     const a = sky ? Math.PI + 0.1 + Math.sin(this.t * 0.22) * 0.05 : 0.42 + Math.sin(this.t * 0.22) * 0.16;
     const back = this.o.hero!.far ?? 0;
-    const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5 + back;
+    const big = (this.s.cfg.house?.head ?? 1) - 1;
+    const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5 + back + big * 2.6;
     const sx = Math.sin(a);
     const cx = Math.cos(a);
     const h = this.o.hero!;
@@ -1120,9 +1118,9 @@ export class Match {
     // (dressing him up: he stands a little lower, clear of the title)
     // (stood further back, there's something along the bottom to keep his feet out of)
     const c: V3 = [p.x + sx * off, sky ? 5.5 : back ? 2.9 : this.o.hero!.solo || q ? 4.8 : 4.2, p.y - cx * off];
-    // (a big man in a tall hat: look up a little)
+    // (a big man in a tall hat, or anybody on a night of enormous heads: look up a little)
     const lk = this.o.teams[0].roster[id]?.look;
-    const up = Math.max(0, 1.2 * (lk?.build ?? 1) * (6.1 + (id === 5 ? 0 : TOPS[lk?.top ?? 0]?.high ?? 0)) - 8.5) * 0.8;
+    const up = Math.max(0, 1.2 * (lk?.build ?? 1) * (6.1 + big * 1.5 + (id === 5 ? 0 : TOPS[lk?.top ?? 0]?.high ?? 0) * (1 + big)) - 8.5) * 0.8;
     this.upK = this.upK < 0 ? up : this.upK + (up - this.upK) * Math.min(1, dt * 5);
     c[1] += this.upK;
     if (gl.float) {
@@ -1170,6 +1168,7 @@ export class Match {
       }
     }
     gl.camOverride = { e, c };
+    gl.lamp = (mood === 'loss' ? 0.45 : 0.85) * (b ? this.camK : 1);
     gl.focus = b && this.camK < 0.5 ? [b.x, 1.2, b.y] : near > 0.4 ? [p.x + 0.6, 6.4, p.y] : null;
   }
   /** A situation, held just as it starts, with the camera drifting round it. */
@@ -1780,6 +1779,8 @@ export class Match {
     this.r.zoomMul = 1.22;
   }
   private camWas: Cam | null = null;
+  /** Goals of yours since the last one that was shown again (the first of a game always is). */
+  private plain = 1;
 
   /** Your goal, with a couple of seconds either side, put by for the results. */
   private keepClip() {
@@ -1939,7 +1940,6 @@ export class Match {
           this.slowK = 0.3;
         }
       }
-      this.lastRaw = raw;
       const sim = this.toSim(raw, dt);
       this.lastIn = sim;
       if (this.potgPend && this.t >= this.potgPend.at) {
@@ -1961,6 +1961,8 @@ export class Match {
         const q = this.cues.shift()!;
         if (s.phase === PH.GOAL) q.f();
       }
+      // nobody's seeing that one again: over to the draw behind the same wipe
+      if (s.phase === PH.GOAL && !this.replay && this.replayAt < 0 && s.pt < 0.17 && s.pt > 0 && this.canSkip() && !this.o.rapid && s.clock > 0 && s.q <= 4 && !s.so && !(this.cut && this.cut.at > this.t - 0.5) && !(s.cfg.first && Math.max(s.score[0], s.score[1]) >= s.cfg.first)) this.wipeTo(this.t + s.pt, s.P[s.lastScorer]?.team ?? 0);
       if (this.askAt > 0 && this.t >= this.askAt) {
         this.askAt = -1;
         const [a, b] = this.askIds;
@@ -2948,7 +2950,7 @@ export class Match {
     const b = s.P[e.p2];
     if (!a || !b || a.team === b.team || a.gk || b.gk) return;
     // rare: a fight should feel like an event, not a routine
-    if (Math.random() > (e.s === 'boards' ? 0.1 : 0.028)) return;
+    if (Math.random() > (e.s === 'boards' ? 0.12 : 0.045)) return;
     this.askIds = a.team === 0 ? [a.id, b.id] : [b.id, a.id];
     this.askAt = this.t + 0.8;
   }
@@ -3364,8 +3366,19 @@ export class Match {
           this.slow = off ? 1.15 : 0.5;
           this.slowK = off ? 0.36 : 0.32;
           this.goalIdx = this.frames.length;
-          // a run keeps moving: only the pretty ones and the winner get a second look
-          const worth = !(this.o.run || this.o.party) || pretty0 || s.q > 4 || s.score[t] >= (s.cfg.first || 99);
+          // Seen again if it's worth it: pretty, or one that settles something, or yours when there hasn't been one for a while. The
+          // plain ones they get are over and done with before they've had time to sting. (Online there's somebody at the other end
+          // of it, so nobody's side counts.)
+          const net = this.o.mode === 'host' || this.o.mode === 'guest';
+          const settles = s.q > 4 || s.score[t] >= (s.cfg.first || 99) || (s.q === 4 && s.clock < 45 && Math.abs(s.score[0] - s.score[1]) <= 1);
+          const quick = !!(this.o.run || this.o.party);
+          const worth = net || t === 0 || this.me < 0 ? pretty0 || settles || g === 3 || this.lastShot.includes(' snap') || !!e.s?.startsWith('ps') || (!net && !quick && this.plain > 0) : off;
+          if (t === 0) this.plain = worth ? 0 : this.plain + 1;
+          // (cut short a moment later, so the beaten side still get their second to take it in)
+          if (!worth && this.canSkip()) {
+            const t0 = this.t;
+            this.cues.push({ at: t0 + 0.8, f: () => (s.pt = Math.min(s.pt, (t === 0 ? 3.4 : 2.4) - (this.t - t0))) });
+          }
           if (worth && this.o.replays !== false && this.o.mode !== 'demo') {
             this.replayAt = this.t + (this.r.gl ? 2.4 + (off ? MASK_SHOT - 1 : 0) : 1.5);
             this.wipeTo(this.replayAt, e.t ?? 0);

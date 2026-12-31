@@ -361,7 +361,7 @@ describe('perks on the floor', () => {
     for (const g of l.filter((q) => !/ (dish|gold|deep|blood|late|b2b)/.test(q.why))) expect(g.worth).toBe(1);
   });
   it('OVERTIME PAY: the last thirty seconds count two, and not a second sooner', () => {
-    const l = goals({ lastcall: 1, fuse: 1, overtime: 1 }, 5, (s) => (s.clock = 29));
+    const l = goals({ lastcall: 1, fuse: 1, overtime: 1 }, 8, (s) => (s.clock = 29));
     // (level at the horn, the next one wins it whatever it counts)
     const us = l.filter((g) => g.t === 0 && g.q === 4);
     expect(us.length).toBeGreaterThan(2);
