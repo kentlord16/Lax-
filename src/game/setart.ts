@@ -426,40 +426,46 @@ export const steel = (name: string): Cell => ({
   },
 });
 
+/** A fir with snow on it, `t` tall, stood on the bottom edge: skirts from the ground up, each hanging over the one below it, and
+ *  the light on its left side. */
+const fir = (g: Q2, x: number, h: number, t: number, W: number, jag: number, leaf: string, snow: string) => {
+  const N = 7;
+  for (let k = N - 1; k >= 0; k--) {
+    const y0 = h - t + (t * k * 0.96) / N;
+    const y1 = h - t + (t * (k + 1.45)) / N;
+    const r = W * (0.1 + (0.9 * (k + 1)) / N) * (k % 2 ? 1 + jag : 1 - jag);
+    // from its tip down to a row of bough ends, the outside ones hanging lowest
+    const fan = (col: string, a: number, u0: number, u1: number, m: number, deep: number) => {
+      g.globalAlpha = a;
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(x, y0);
+      for (let j = 0; j <= m; j++) {
+        const u = u0 + ((u1 - u0) * j) / m;
+        // (never past the slope of the skirt itself)
+        g.lineTo(x + u * r, y0 + (y1 - y0) * Math.max(Math.abs(u) * 1.02, deep + u * u * 0.12 - (j % 2 ? 0.2 : 0)));
+      }
+      g.fill();
+    };
+    fan(leaf, 1, -1, 1, 8, 0.9);
+    fan('#06161e', 0.34, 0.06, 1, 4, 0.9);
+    fan(snow, 1, -0.9, 0.1, 4, 0.62);
+    fan(snow, 0.5, 0.1, 0.84, 4, 0.56);
+  }
+  g.globalAlpha = 1;
+};
+
 /** A stretch of forest seen from the ice, clear above the treetops. */
 export const forest = (R: Rnd, near: string, far: string, snow: string): Cell => ({
   w: 512,
   h: 150,
   paint(g, w, h) {
-    for (const [n, col, lo, hi, wd] of [[34, far, 0.55, 0.9, 20], [26, near, 0.5, 0.98, 28]] as [number, string, number, number, number][])
-      for (let i = 0; i < n; i++) {
-        const x = ((i + R() * 0.8) / n) * w;
-        const t = h * (lo + R() * (hi - lo));
-        const ww = wd * (0.7 + R() * 0.6);
-        for (const dx of [-w, 0, w]) {
-          for (let k = 0; k < 6; k++) {
-            const y = h - t + (t * k) / 6;
-            const r = ww * (0.16 + 0.17 * k);
-            const yb = y + (t / 6) * 1.55;
-            g.fillStyle = col;
-            g.beginPath();
-            g.moveTo(x + dx, y);
-            g.lineTo(x + dx + r, yb);
-            g.lineTo(x + dx, yb - 3);
-            g.lineTo(x + dx - r, yb);
-            g.fill();
-            g.fillStyle = snow;
-            g.globalAlpha = 0.85;
-            g.beginPath();
-            g.moveTo(x + dx, y);
-            g.lineTo(x + dx + r * 0.82, yb - t / 28);
-            g.lineTo(x + dx + r * 0.2, yb - t / 16);
-            g.lineTo(x + dx - r * 0.34, yb - t / 22);
-            g.fill();
-            g.globalAlpha = 1;
-          }
-        }
-      }
+    for (const [n, col, lo, hi, wd] of [[17, far, 0.6, 0.94, 0.21], [11, near, 0.46, 0.99, 0.26]] as [number, string, number, number, number][]) {
+      const row = Array.from({ length: n }, (_, i) => ({ x: ((i + R() * 0.8) / n) * w, t: h * (lo + R() * (hi - lo)), k: wd * (0.9 + R() * 0.3), j: R() * 0.1 }));
+      // (the short ones stand in front)
+      row.sort((a, b) => b.t - a.t);
+      for (const q of row) for (const dx of [-w, 0, w]) fir(g, q.x + dx, h, q.t, q.t * q.k, q.j, col, col === far ? '#b9cfdc' : snow);
+    }
     g.fillStyle = near;
     g.fillRect(0, h - 5, w, 5);
   },
