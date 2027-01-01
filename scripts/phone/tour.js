@@ -581,11 +581,23 @@
     await sleep(3000);
     await shot('game2');
     const droid = window.Capacitor.getPlatform() === 'android';
-    if (droid) await edge('a game');
-    await back('a game');
+    // (an iPhone's got no BACK to press: the key does it)
+    if (droid) {
+      await edge('a game');
+      await back('a game');
+    } else {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await sleep(2500);
+      say('ESC from a game ->', where());
+    }
     await shot('paused');
     say('paused, kept lit:', await lit());
-    await (droid ? edge : back)('the pause card');
+    if (droid) await edge('the pause card');
+    else {
+      press('RESUME');
+      await sleep(2500);
+      say('RESUME ->', where(), 'kept lit:', await lit());
+    }
     // a link of ours, from outside: it's in the middle of a game, so that's to stop where it is and say so. (An iPhone asks first, and
     // nobody's here to say yes. But the game should have stopped underneath the question)
     say('link', 'concretelax://rapid');

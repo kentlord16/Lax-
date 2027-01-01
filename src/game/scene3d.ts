@@ -510,7 +510,13 @@ export class Scene3 {
     this.atlas = gl.texture(this.numbers());
     this.paintMasks();
     if (peekCrew()) gl.setCrew(peekCrew());
-    else getCrew().then((c) => gl.setCrew(c));
+    else {
+      this.due = !!gl.g2;
+      getCrew().then((c) => {
+        gl.setCrew(c);
+        this.due = false;
+      });
+    }
     this.dyn = gl.batch(this.gDyn, this.atlas, true);
     this.ghostB = gl.batch(this.gGhost, this.atlas, true);
     this.rings = gl.batch(this.gRing, null, true);
@@ -2085,10 +2091,15 @@ export class Scene3 {
     q.fillRect(0, 120, 512, 8);
     return cv;
   }
-  /** Nothing to read out there: this is behind a page. */
+  /** This is behind a page: nothing to read out there, and nobody's on till he's himself. (In a game there has to be somebody to play
+   *  with, so a stand-in's body does till the men are here. Up close he's a tailor's dummy.) */
   hush() {
     this.gl.retex(this.signT, this.sign());
+    this.stage = true;
   }
+  private stage = false;
+  /** The men are still on their way. */
+  private due = false;
   /** Two captains toe to toe. */
   duo = false;
   /** There's more to see behind him than him: keep it sharp. */
@@ -4226,6 +4237,10 @@ export class Scene3 {
     // (between quarters his own lot can stand where they like round him, as long as it isn't in front of him)
     const rest = v.mode === 3 && v.s.phase === PH.QEND;
     for (const p of v.P) {
+      if (this.stage && this.due) {
+        this.ghA[p.id] = 0;
+        continue;
+      }
       let want = 1;
       if ((follow || close) && !this.camOverride && (close || (p.id !== ex.ctrl && p.id !== ex.passTo)) && (p.id !== v.ball.owner || rest) && p.st !== PS.BOX && !(close && p.id === star)) {
         const q = this.project(p.x, p.y, 3, this.prj);

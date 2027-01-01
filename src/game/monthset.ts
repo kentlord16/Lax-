@@ -7,15 +7,13 @@ import { BITS, SIGN, spray } from '../data/seasonart';
 import { GOAL_H, GOAL_HALF, GOAL_X } from '../sim/types';
 import { BIT_COLS } from './bits';
 import { Batch, FL, GL3, GLOW, GLOSS, Geo, LIT, M4, RGBA, UNLIT, V3, mul, rgba } from './gl3';
-import { loadModels, type SkinMesh } from './models';
+import { meshes, type SkinMesh } from './models';
 import { lay, type Pal, PAL, SHINE, ZONES } from './setdress';
 
 type Pack = Record<string, SkinMesh>;
-let got: Promise<Pack | null> | null = null;
-let have: Pack | null = null;
-/** The pieces, fetched once. Null where they can't be had. */
-export const getPieces = () => (got ??= loadModels('models/season.bin').then((m) => (have = m?.m ?? null)));
-export const peekPieces = () => have;
+const pieces = meshes('season');
+export const getPieces = pieces.get;
+export const peekPieces = pieces.now;
 
 const G = (x: number, y: number, z = 0): V3 => [x, z, y];
 type Rnd = () => number;

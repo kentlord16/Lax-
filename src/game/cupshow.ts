@@ -2,7 +2,7 @@
 // Only where they are and how lit; scene3d.ts draws them, ui/cup.ts runs the screen.
 import type { Fx } from './fx';
 import { GLOSS, LIT, PLATE, RGBA, rgba } from './gl3';
-import { SkinMesh, loadModels } from './models';
+import { meshes } from './models';
 
 /** A plated trash can on a lump of kerb. The can, what's bolted to it, and the light that comes off it. */
 export const CUP_LOOK = [
@@ -39,12 +39,11 @@ export function beltCols(lvl: number, holder: string): RGBA[] {
 /** What's being lifted: one of the cups, or a belt. */
 export const prizeLook = (lvl: number, belt?: boolean) => (belt ? BELT_LOOK[lvl] : CUP_LOOK[lvl]) ?? CUP_LOOK[2];
 
-let strap: Promise<Record<string, SkinMesh> | null> | null = null;
-let straps: Record<string, SkinMesh> | null = null;
+const straps = meshes('belt');
 /** The belt, buckled round a man (prop_belt) and pulled tight between his hands (prop_beltup). In a file of its own
  *  (tools/blender/belt.py): only fetched once there's somebody to put it on. */
-export const getBelt = () => (strap ??= loadModels('models/belt.bin').then((m) => (straps = m?.m.prop_belt && m.m.prop_beltup ? m.m : null)));
-export const peekBelt = () => straps;
+export const getBelt = straps.get;
+export const peekBelt = straps.now;
 /** How big it is over his head, and how far apart that puts his fists. */
 export const BELT_K = 1.2;
 export const BELT_GRIP = 2.6 * BELT_K;

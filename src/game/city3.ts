@@ -7,6 +7,7 @@ import { type Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, type Light, type M4, METAL,
 import { glow } from './motes3';
 import { Watch, due } from './pace';
 import { peekCrew } from './crew3';
+import { shared } from './packs';
 
 interface Head {
   zones: string[];
@@ -41,10 +42,7 @@ export interface CityPack {
   m: Raw[];
 }
 
-async function load(url: string): Promise<CityPack | null> {
-  const r = await fetch(url);
-  if (!r.ok) return null;
-  const buf = await r.arrayBuffer();
+async function unpack(buf: ArrayBuffer): Promise<CityPack | null> {
   if (new DataView(buf).getUint32(0, false) !== 0x43495459) return null; // 'CITY'
   const z = new Blob([new Uint8Array(buf, 4)]).stream().pipeThrough(new DecompressionStream('gzip'));
   const raw = new Uint8Array(await new Response(z).arrayBuffer());
@@ -73,21 +71,10 @@ async function load(url: string): Promise<CityPack | null> {
   return { h, m };
 }
 
-let got: Promise<CityPack | null> | null = null;
-let have: CityPack | null = null;
+const city = shared('city', unpack);
+export const getCity = city.get;
 /** The city if it's already here. */
-export const cityNow = () => have;
-/** The city, fetched once. Null where it can't be had (no file, or a browser too old to unpack it). */
-export function getCity(): Promise<CityPack | null> {
-  if (typeof DecompressionStream === 'undefined') return Promise.resolve(null);
-  return (got ??= load('models/city.bin')
-    .catch(() => null)
-    .then((p) => {
-      have = p;
-      if (!p) got = null;
-      return p;
-    }));
-}
+export const cityNow = city.now;
 
 // ---------------------------------------------------------------- how it looks
 

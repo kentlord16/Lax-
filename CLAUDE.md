@@ -316,6 +316,18 @@ thing worth doing is playing ten games on a real device and adjusting.
 in the same place and takes that one away. If the title's logo moves, move it there too. `vite.config.ts` puts the style sheet after it and
 asks for the fonts early. The words and picture a shared link turns into are there as well (no `og:url`: it would lose a challenge's code).
 
+- **Packs of models come down through `shared()` in `src/game/packs.ts`, never by their bare name.** It puts what's in the file into its
+  address. Without that, somebody who'd played in the last ten minutes got this week's code with last week's men, and men who don't
+  match the code don't get drawn at all. One that didn't arrive is asked for again by the next page that wants it.
+- `main.ts` fetches them in the order they're looked at: the city, the men, then the rest. On a slow line (`1.6 Mbit`) that's the title's
+  city at about 6 s and a lesson you can play at 8, with a stand-in's body till the men are in. Close up, behind a page, a stand-in is a
+  tailor's dummy, so there nobody's on till he's himself (`Scene3.hush`).
+- **`public/sw.js` keeps one whole version of the web game on the phone**, never half of two. The page carries the names of all it's made
+  of (`<meta name="files">`, put in by `vite.config.ts`); a new page is only kept once all of those are here, and only then does the last
+  version's go. Built files and packs come off the phone first, the page off the network, unless that takes two seconds. A mistake in there
+  stays on people's phones, so `src/sw.test.ts` plays all of it through: first visit, new version, bad signal, no signal, half an update.
+  A file somebody should be able to play without a signal has to be in `files` (anything under `assets/` and `models/` is by itself).
+
 ## Inside an app
 
 - `npm run android` / `npm run ios`: `scripts/phone.mjs` makes the project (Capacitor 8) and dresses it with what's in `scripts/phone/`.

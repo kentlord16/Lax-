@@ -11,9 +11,12 @@ Everything is built procedurally in Blender (no hand-made or third-party assets)
 | `city.bin` | the city on the Circuit map | `city.py` |
 | `bag.bin` | the gear bag and The Drop's crate, fetched only when there's one to open | `append.py` (`bag.py`, `drop.py`) |
 | `belt.bin` | the league belt, fetched only when somebody's wearing it | `append.py` (`belt.py`) |
+| `season.bin` | what each month puts up round every floor, and the small stuff that falls out of people | `season.py` |
 
-The game never waits for any of them. Until the players arrive (or on a card without WebGL2) they're drawn as simple
-tube-and-ball figures; the stands, the scenery and the map each have a plain version too.
+A game never waits for any of them. Until the players arrive (or on a card without WebGL2) they're drawn as simple tube-and-ball
+figures; the stands, the scenery and the map each have a plain version too. Behind a page, where a man's close up, nobody's on till
+he's himself (`Scene3.hush`). What's in a pack is part of its address (`src/game/packs.ts`), so a new one goes out like new code does:
+build it, commit it, nothing else to change.
 
 ```sh
 python3 -m venv bl && bl/bin/pip install bpy scikit-image pillow   # Blender as a Python module, plus what the sculpts use
@@ -158,6 +161,15 @@ The file (CLX4) is described at the top of `clx.py`.
   charred bed and logs. Set out past the corner boards in the street arenas; the flames, glow and embers are live.
 - `prop_speaker` and `prop_woofer` (`props.py`): a sound-system stack (bass bin, mid-top with a horn, crew-colour
   stripe) behind each end, and its woofer cones as a separate mesh that the game pumps on the beat, harder with the crowd.
+
+## What a month puts up
+
+```sh
+bl/bin/python tools/blender/season.py -- public/models/season.bin all        # every piece from scratch
+bl/bin/python tools/blender/season.py -- public/models/season.bin duck gift  # just those
+```
+
+The same helpers, zones and coordinates as `street.py`. Where they go and their colors are in `src/game/monthset.ts`.
 
 ## The gear bag, the crate and the belt
 

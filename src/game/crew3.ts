@@ -5,6 +5,7 @@
 
 import type { V3 } from './gl3';
 import { MASK_UV } from './maskart';
+import { shared } from './packs';
 
 /** Bones in a row, in the order the pack is weighted to. */
 export const BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick', 'capL', 'capR', 'slvL', 'slvR', 'cufL', 'cufR'] as const;
@@ -63,43 +64,35 @@ async function decode(pic: Uint8Array<ArrayBuffer>, s: number): Promise<Uint8Arr
   return d;
 }
 
-export async function loadCrew(url = 'models/crew.bin'): Promise<CrewPack | null> {
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const buf = await r.arrayBuffer();
-    const dv = new DataView(buf);
-    if (dv.getUint32(0, false) !== 0x43524557) return null; // 'CREW'
-    const ml = dv.getUint32(4, true);
-    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, ml)));
-    const zn = dv.getUint32(8 + ml, true);
-    const z = new Blob([new Uint8Array(buf, 12 + ml, zn)]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const raw = new Uint8Array(await new Response(z).arrayBuffer());
-    const p: CrewPack = { order: meta.order, rest: meta.bones, restGk: meta.bonesGk, meshes: {}, px: {} };
-    for (const { name, nv, ni, o } of meta.meshes as { name: string; nv: number; ni: number; o: number }[]) {
-      // packed as byte planes, which squeeze far better than whole records
-      const v = new Uint8Array(nv * 32);
-      for (let c = 0; c < 32; c++) for (let k = 0, q = o + c * nv; k < nv; k++) v[k * 32 + c] = raw[q + k];
-      const i = new Uint16Array(ni);
-      const b = o + nv * 32;
-      for (let k = 0, at = 0; k < ni; k++) i[k] = at = (at + raw[b + k] + (raw[b + ni + k] << 8)) & 65535;
-      p.meshes[name] = { nv, ni, v, i };
-    }
-    const pics = 12 + ml + zn;
-    await Promise.all((meta.maps as { name: string; o: number; n: number; s: number }[]).map(async (m) => (p.px[m.name] = { s: m.s, d: await decode(new Uint8Array(buf, pics + m.o, m.n), m.s) })));
-    return p;
-  } catch {
-    return null;
+async function unpack(buf: ArrayBuffer): Promise<CrewPack | null> {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, false) !== 0x43524557) return null; // 'CREW'
+  const ml = dv.getUint32(4, true);
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, ml)));
+  // (some other version's men: the plain bodies, sooner than nobody at all)
+  if (String(meta.order) !== String(BONES)) return null;
+  const zn = dv.getUint32(8 + ml, true);
+  const z = new Blob([new Uint8Array(buf, 12 + ml, zn)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const raw = new Uint8Array(await new Response(z).arrayBuffer());
+  const p: CrewPack = { order: meta.order, rest: meta.bones, restGk: meta.bonesGk, meshes: {}, px: {} };
+  for (const { name, nv, ni, o } of meta.meshes as { name: string; nv: number; ni: number; o: number }[]) {
+    // packed as byte planes, which squeeze far better than whole records
+    const v = new Uint8Array(nv * 32);
+    for (let c = 0; c < 32; c++) for (let k = 0, q = o + c * nv; k < nv; k++) v[k * 32 + c] = raw[q + k];
+    const i = new Uint16Array(ni);
+    const b = o + nv * 32;
+    for (let k = 0, at = 0; k < ni; k++) i[k] = at = (at + raw[b + k] + (raw[b + ni + k] << 8)) & 65535;
+    p.meshes[name] = { nv, ni, v, i };
   }
+  const pics = 12 + ml + zn;
+  await Promise.all((meta.maps as { name: string; o: number; n: number; s: number }[]).map(async (m) => (p.px[m.name] = { s: m.s, d: await decode(new Uint8Array(buf, pics + m.o, m.n), m.s) })));
+  return p;
 }
 
-let cache: Promise<CrewPack | null> | null = null;
-let ready: CrewPack | null = null;
+const men = shared('crew', unpack);
 /** One shared download for every match and portrait. */
-export function getCrew(): Promise<CrewPack | null> {
-  return (cache ??= loadCrew().then((p) => (ready = p)));
-}
-export const peekCrew = () => ready;
+export const getCrew = men.get;
+export const peekCrew = men.now;
 
 // ---------------------------------------------------------------- shaders
 

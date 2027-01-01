@@ -26,18 +26,27 @@ takeLinkParam();
 onLink((url) => takeLink(linkParts(url)) && arrived());
 onNudge((go) => takeLink(new URLSearchParams({ go })) && arrived());
 
-// installed to the home screen, it plays with no signal (offline: everything but online games). The app's got it all with it
+// what comes down while the title's up, in the order it's wanted: the city it flies over, the men, then what stands round them.
+// (A page that can't wait for one asks for it itself)
+const here = getCity()
+  .then(getCrew)
+  .then(() => Promise.all([getModels(), getCrowd(), getSet()]));
+
+// it plays with no signal (everything but online games), on the home screen or not: public/sw.js. The app's got it all with it
 // already, and keeping copies there would only show them the last version after an update
 if (import.meta.env.PROD && !native() && 'serviceWorker' in navigator && window.isSecureContext) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  const sw = navigator.serviceWorker;
+  window.addEventListener('load', () => {
+    // (asked outright whether there's a newer one: left to itself a browser gets round to that when it likes)
+    sw.register('./sw.js')
+      .then((r) => r.update())
+      .catch(() => {});
+    // (once the game's had what it wanted for itself, or a slow line has to carry the men twice)
+    const files = document.querySelector<HTMLMetaElement>('meta[name=files]')?.content;
+    if (files) void Promise.all([sw.ready, here]).then(([r]) => setTimeout(() => r.active?.postMessage(files), 5000));
+  });
 }
 
-// start the player and prop downloads while the menus are up
-void getCity();
-void getModels();
-void getCrew();
-void getCrowd();
-void getSet();
 initAds();
 
 watchEdges();

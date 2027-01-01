@@ -18,7 +18,12 @@ const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 type PJ = typeof import('peerjs');
 let lib: Promise<PJ> | null = null;
-const load = () => (lib ??= import('peerjs'));
+/** What does the talking, fetched the first time somebody wants a game. With no signal it says so, and it can be tried again. */
+const load = () =>
+  (lib ??= import('peerjs').catch(() => {
+    lib = null;
+    throw { type: 'network' };
+  }));
 
 export interface Me {
   id: string;

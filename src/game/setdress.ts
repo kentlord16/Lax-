@@ -5,16 +5,14 @@
 import { CORNER, HL, HW } from '../sim/types';
 import type { Arena } from './arenas';
 import { BACK, Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, M4, METAL, RGBA, UNLIT, V3, cross, mul, norm, rgba, sub } from './gl3';
-import { SkinMesh, loadModels } from './models';
+import { SkinMesh, meshes } from './models';
 import * as Art from './setart';
 import { Cell, Foot, GX, GY, Rnd, UV } from './setart';
 
 type Pack = Record<string, SkinMesh>;
-let got: Promise<Pack | null> | null = null;
-let have: Pack | null = null;
-/** The pieces, fetched once. Null where they can't be had. */
-export const getSet = () => (got ??= loadModels('models/set.bin').then((m) => (have = m?.m ?? null)));
-export const peekSet = () => have;
+const pieces = meshes('set');
+export const getSet = pieces.get;
+export const peekSet = pieces.now;
 
 const PI = Math.PI;
 const G = (x: number, y: number, z = 0): V3 => [x, z, y];

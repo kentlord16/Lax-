@@ -1,7 +1,7 @@
 // The gear bag on the floor: dropped in from above, thumped until it gives up what it's got. Only how it moves and what
 // it throws up; scene3d.ts draws it, ui/bag.ts runs the show.
 import type { Fx } from './fx';
-import { SkinMesh, loadModels } from './models';
+import { SkinMesh, meshes } from './models';
 
 /** Each kind of bag: canvas, trim, and the light that comes off it. */
 export const BAG_LOOK = [
@@ -11,10 +11,10 @@ export const BAG_LOOK = [
   { body: '#f0a800', trim: '#fff0a8', web: '#2a1c06', glow: '#ffc832' },
 ];
 
-let file: ReturnType<typeof loadModels> | null = null;
+const bags = meshes('bag');
 /** The models come down the first time there's one to open: the bag zipped and open, or THE DROP's crate and its lid. */
 export const bagModel = () => pair('prop_bag', 'prop_bago');
-const pair = (a: string, b: string) => (file ||= loadModels('models/bag.bin')).then((m) => (m?.m[a] && m.m[b] ? { shut: m.m[a], open: m.m[b] } : null));
+const pair = (a: string, b: string) => bags.get().then((m) => (m?.[a] && m[b] ? { shut: m[a], open: m[b] } : null));
 
 export class BagShow {
   x = 7.5;

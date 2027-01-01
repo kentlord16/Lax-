@@ -1,4 +1,5 @@
 // Rinkside props, built in Blender (tools/blender/append.py). The players are in crew3.ts, the stands in crowd3.ts.
+import { shared } from './packs';
 
 export interface SkinMesh {
   nv: number;
@@ -47,28 +48,10 @@ async function parseModels(buf: ArrayBuffer): Promise<PlayerModels> {
   return { m };
 }
 
-export async function loadModels(url = 'models/props.bin'): Promise<PlayerModels | null> {
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    return await parseModels(await r.arrayBuffer());
-  } catch {
-    return null;
-  }
-}
+/** Everything in the small packs is just so many meshes by name. */
+export const meshes = (name: string) => shared(name, (buf) => parseModels(buf).then((p) => p.m));
 
-let cache: Promise<PlayerModels | null> | null = null;
-let ready: PlayerModels | null = null;
-/** One shared download for every match. */
-export function getModels(): Promise<PlayerModels | null> {
-  if (!cache)
-    cache = loadModels().then((m) => {
-      ready = m;
-      return m;
-    });
-  return cache;
-}
+const props = shared('props', parseModels);
+export const getModels = props.get;
 /** The models if they have already arrived (static scenery is built synchronously). */
-export function peekModels(): PlayerModels | null {
-  return ready;
-}
+export const peekModels = props.now;

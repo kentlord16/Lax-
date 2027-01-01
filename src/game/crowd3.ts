@@ -4,6 +4,7 @@
 // for their crew, so a goal lifts one end of the place while the other sits on its hands. WebGL2 only; without it the
 // scene bakes simple figures into the bleachers instead.
 import type { M4, RGBA, V3 } from './gl3';
+import { shared } from './packs';
 
 interface Mesh {
   name: string;
@@ -42,10 +43,7 @@ export interface Fan {
   still?: boolean;
 }
 
-async function load(url: string): Promise<CrowdPack | null> {
-  const r = await fetch(url);
-  if (!r.ok) return null;
-  const buf = await r.arrayBuffer();
+async function unpack(buf: ArrayBuffer): Promise<CrowdPack | null> {
   if (new DataView(buf).getUint32(0, false) !== 0x43525744) return null; // 'CRWD'
   const z = new Blob([new Uint8Array(buf, 4)]).stream().pipeThrough(new DecompressionStream('gzip'));
   const raw = new Uint8Array(await new Response(z).arrayBuffer());
@@ -64,16 +62,9 @@ async function load(url: string): Promise<CrowdPack | null> {
   return out;
 }
 
-let got: Promise<CrowdPack | null> | null = null;
-let have: CrowdPack | null = null;
-export const peekCrowd = () => have;
-/** The fans, fetched once. Null where they can't be had. */
-export function getCrowd(): Promise<CrowdPack | null> {
-  if (typeof DecompressionStream === 'undefined') return Promise.resolve(null);
-  return (got ??= load('models/crowd.bin')
-    .catch(() => null)
-    .then((p) => (have = p)));
-}
+const fans = shared('crowd', unpack);
+export const getCrowd = fans.get;
+export const peekCrowd = fans.now;
 
 // ---------------------------------------------------------------- shader
 

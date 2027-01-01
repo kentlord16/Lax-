@@ -108,8 +108,9 @@ export function titleScreen() {
   if (boot && !native()) el.classList.add('still');
   mount(el);
   if (!boot) return;
-  // (and a tap's for what's under it, from now)
+  // (and a tap's for what's under it, from now. Its line's where TAP TO START is)
   boot.style.pointerEvents = 'none';
+  boot.querySelector('i')?.setAttribute('hidden', '');
   requestAnimationFrame(() => (boot.style.opacity = '0'));
   setTimeout(() => boot.parentNode?.removeChild(boot), 340);
 }
