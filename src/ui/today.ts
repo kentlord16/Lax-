@@ -12,6 +12,7 @@ import { bagsWaiting, barrageToday, myMan, rapidToday, save, sixToday, stampDue,
 import { STAMPS, STAMP_PAY, THREE, type ThreeId } from '../three';
 import { bagScreen } from './bag';
 import { floorOf, go as barrageGo } from './barrage';
+import { num } from '../game/plates';
 import { type Kid, btn, h, ico, mount, roll, scr, topBar } from './dom';
 import { heroJolt, heroShow, standOn } from './game';
 import { bagIcon } from './gearpic';
@@ -21,7 +22,6 @@ import { medal, go as rapidGo } from './rapid';
 import { keeperNow, till } from './six';
 import { slapOn } from './stickers';
 
-const num = (v: number) => Math.round(v).toLocaleString('en-US');
 const NAME: Record<ThreeId, string> = { rapid: 'RAPID FIRE', barrage: 'BARRAGE', six: 'SIX DOWN' };
 
 /** They're a set once all three have opened up. */
@@ -163,6 +163,8 @@ function stamp(el: HTMLElement, k: HTMLElement, due: { at: number; full: boolean
 
 /** On the results of one of them: on to the next of the three, or to the stamp. Null if there's neither. */
 export function onward(from: ThreeId): HTMLButtonElement | null {
+  // (came in on a link, and this is all they've seen)
+  if (!save.seenIntro) return btn('PLAY ▶', () => between(from, mainMenu), 'pri big', 'there’s a whole game behind this');
   if (!trio()) return null;
   if (stampDue || threeToday().ready) return btn('GET YOUR STAMP ▶', () => between(from, todayScreen), 'pri big t3get');
   const t = threeToday();

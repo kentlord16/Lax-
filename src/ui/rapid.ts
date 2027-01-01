@@ -8,6 +8,7 @@ import type { Match, MatchResult } from '../game/match';
 import { DARE_PAY, EXTRA_NAME, type ExtraK, MEDALS, MORE, Rapid, type RapidDare, STEPS, medalsFor, todaysSet } from '../rapid';
 import { myMan, newChallengeId, rapidLink, rapidToday, save, settleRapid, today } from '../store';
 import { adOffer } from './adoffer';
+import { num } from '../game/plates';
 import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } from './dom';
 import { rapidStage, standOn } from './game';
 import { boardsBtn, postBoards } from './boards';
@@ -19,7 +20,6 @@ import { rewardName } from './pass';
 import { onward, outOf } from './today';
 
 type Kind = 'free' | 'day' | 'dare';
-const num = (v: number) => Math.round(v).toLocaleString('en-US');
 const NAME: Record<Kind, string> = { free: 'RAPID FIRE', day: 'TODAY’S SIXTY', dare: 'RAPID FIRE' };
 
 /** What the tile says. */
@@ -112,7 +112,7 @@ function easy() {
 }
 
 /** Somebody's sent you theirs. */
-export function dareModal(d: RapidDare) {
+export function dareModal(d: RapidDare, no?: () => void) {
   const done = (save.chBeat || []).includes(d.id);
   const m = medalsFor(d.p);
   const close = modal(
@@ -123,7 +123,7 @@ export function dareModal(d: RapidDare) {
       h('div', { class: 'chbar' }, h('span', null, 'BEAT'), h('b', null, num(d.p)), h('span', null, done ? 'ALREADY BEATEN' : `+$${DARE_PAY}`)),
     ],
     [
-      ['NOT NOW', () => close(), 'ghost'],
+      ['NOT NOW', () => (close(), no?.()), 'ghost'],
       ['BEAT IT', () => (close(), go('dare', d)), 'pri'],
     ],
   );
@@ -204,7 +204,9 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
         ? h('em', null, `${num(res.was - R.score + 1)} OFF YOUR BEST`)
         : null;
   const tags = (Object.entries(R.got) as [ExtraK, number][]).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const on = kind === 'day' ? onward('rapid') : null;
+  // (somebody who's only ever seen this, off a friend's link)
+  const green = !save.seenIntro;
+  const on = green || kind === 'day' ? onward('rapid') : null;
   const link = () =>
     rapidLink({ id: newChallengeId(), n: (save.name || save.crew.name).slice(0, 16), s: R.seed, p: R.score });
   const send = () => brag(`${num(R.score)} in sixty seconds of Rapid Fire. Same chances, your turn:`, link());
@@ -250,7 +252,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
       h(
         'div',
         { class: 'cvfoot' },
-        btn('DONE', () => between('rapid', on ? outOf : rapidScreen), 'ghost'),
+        green ? null : btn('DONE', () => between('rapid', on ? outOf : rapidScreen), 'ghost'),
         R.score ? btn(dare ? 'SEND IT BACK' : 'SEND IT', send, 'ghost', dare ? '' : 'same set, their turn') : null,
         h('div', { class: 'grow' }),
         kind === 'free' && !R.more ? adOffer('rapid', `+${MORE} SECONDS`, 'carry on from here', () => (mount(null), m.again()), 'GO!') : null,

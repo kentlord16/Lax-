@@ -278,34 +278,41 @@ export class School implements Teacher {
   private tries = 0;
   over = false;
   readonly touch: boolean;
+  private readonly list: Drill[];
 
-  constructor(touch: boolean) {
+  /** `want` says which of them (all six, if it's not there). */
+  constructor(touch: boolean, want: (title: string) => boolean = () => true) {
     this.touch = touch;
+    this.list = DRILLS.filter((d) => want(d.title));
+  }
+
+  private get d() {
+    return this.list[this.i];
   }
 
   /** The sim asks: can he leave his feet? */
   get air() {
-    return this.wait <= 0 && !!DRILLS[this.i].air;
+    return this.wait <= 0 && !!this.d.air;
   }
 
   /** Buttons that do anything right now. */
   get on() {
-    return this.wait > 0 ? '' : DRILLS[this.i].on;
+    return this.wait > 0 ? '' : this.d.on;
   }
 
   get hits() {
-    return DRILLS[this.i].title === 'HIT';
+    return this.d.title === 'HIT';
   }
 
   get card(): Card {
-    const d = DRILLS[this.i];
-    return { n: this.i, of: DRILLS.length, title: this.title, line: this.line, key: this.wait > 0 ? null : this.key, ring: this.wait > 0 || this.flew ? undefined : d.ring, blind: this.i === 1 };
+    const d = this.d;
+    return { n: this.i, of: this.list.length, title: this.title, line: this.line, key: this.wait > 0 ? null : this.key, ring: this.wait > 0 || this.flew ? undefined : d.ring, blind: d.title === 'SHOOT' };
   }
 
   /** The dodge drill slows right down as he winds up, till you go; the dive does once you're close enough to jump. */
   slow(s: S): boolean {
     if (this.air) return !this.flew && leapOk(s, s.P[ME], 9);
-    if (this.i !== 3 || this.wait > 0 || this.dodged > 0) return false;
+    if (this.d.title !== 'DODGE' || this.wait > 0 || this.dodged > 0) return false;
     const a = s.P[ME];
     const b = s.P[MAN];
     return b.x > a.x - 1 && Math.hypot(a.x - b.x, a.y - b.y) < SWING;
@@ -313,7 +320,7 @@ export class School implements Teacher {
 
   /** Lay the floor out for the current drill. */
   set(s: S, keep = '') {
-    const d = DRILLS[this.i];
+    const d = this.d;
     this.t = 0;
     this.wait = 0;
     this.redo = false;
@@ -341,7 +348,7 @@ export class School implements Teacher {
       this.wait -= DT;
       if (this.wait <= 0) {
         if (this.redo) this.set(s, this.said);
-        else if (this.i + 1 < DRILLS.length) {
+        else if (this.i + 1 < this.list.length) {
           this.i++;
           this.tries = 0;
           this.set(s);
@@ -349,7 +356,7 @@ export class School implements Teacher {
       }
       return null;
     }
-    const d = DRILLS[this.i];
+    const d = this.d;
     let r = d.see(this, s, s.ev);
     // stuck for a while: lay it out again rather than leave anybody wandering
     if (!r && this.t > 30) r = '!' + d.say[this.touch ? 0 : 1];
@@ -368,6 +375,6 @@ export class School implements Teacher {
 
   /** The sim asks this for everyone who isn't you (goalies look after themselves). */
   think(s: S, p: P, it: Intent) {
-    if (this.wait <= 0) DRILLS[this.i].think?.(this, s, p, it);
+    if (this.wait <= 0) this.d.think?.(this, s, p, it);
   }
 }

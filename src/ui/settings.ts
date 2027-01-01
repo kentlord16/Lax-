@@ -11,6 +11,7 @@ import { blown, dense } from '../fit';
 import { canSend, send } from '../share';
 import { askNudge, canNudge, native } from '../shell';
 import { type Save, myMan, oldSave, persist, resetSave, save, swapSave } from '../store';
+import { num } from '../game/plates';
 import { type Kid, bar, brag, btn, h, ico, modal, mount, scr, seg, toast, topBar } from './dom';
 import { beginSchool, heroJolt, standOn } from './game';
 import { canInstall, install } from './install';
@@ -117,7 +118,6 @@ const bit = (k: Bit, then?: (v: boolean) => void) =>
   });
 
 const coarse = () => matchMedia('(pointer: coarse)').matches;
-const num = (v: number) => Math.round(v).toLocaleString('en-US');
 
 /** A little picture of your screen with the buttons on it, as they are now. */
 function padPic() {

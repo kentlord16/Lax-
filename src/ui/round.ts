@@ -13,6 +13,7 @@ import { type Game, LEAST, MOST, NAME_MAX, NICKS, type Pal, Round, type Row, ban
 import type { TeamDef } from '../sim/types';
 import { myMan, persist, save, settleBarrage, settleRapid, settleRound } from '../store';
 import { floorOf } from './barrage';
+import { num } from '../game/plates';
 import { btn, cut, h, ico, modal, mount, roll, scr, sting, toast, topBar } from './dom';
 import { barrageStage, gearFor, heroShow, rapidStage, standOn } from './game';
 import { soon } from './gearpic';
@@ -22,7 +23,6 @@ import { slapOn } from './stickers';
 
 const GOALIE = 5;
 const LEFT = -0.2;
-const num = (v: number) => Math.round(v).toLocaleString('en-US');
 const SAME = 'One phone between you. Everybody gets exactly the same shots, and the best score takes it.';
 const GAMES: Record<Game, { name: string; d: string; icon: string; c: string; say: string }> = {
   barrage: { name: 'BARRAGE', d: 'you’re in net', icon: 'barrage', c: '#9be82b', say: SAME },

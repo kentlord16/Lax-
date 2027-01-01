@@ -13,6 +13,7 @@ import { DAWN, HOURS } from '../run';
 import { barrageLink, barrageToday, newChallengeId, persist, save, settleBarrage, today, wallMasks, wearGear } from '../store';
 import { adOffer } from './adoffer';
 import { boardsBtn, postBoards } from './boards';
+import { num } from '../game/plates';
 import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } from './dom';
 import { barrageStage, standOn } from './game';
 import { gearPic } from './gearpic';
@@ -26,7 +27,6 @@ import { slapOn } from './stickers';
 import { onward, outOf } from './today';
 
 type Kind = 'free' | 'day' | 'dare';
-const num = (v: number) => Math.round(v).toLocaleString('en-US');
 const NAME: Record<Kind, string> = { free: 'BARRAGE', day: 'TODAY’S BARRAGE', dare: 'BARRAGE' };
 const GOALIE = 5;
 /** Colour of the water bottles, and of everything else to do with it. */
@@ -125,7 +125,7 @@ function won1(g: Gear, T: number, m: Match) {
 }
 
 /** Somebody's sent you theirs. */
-export function barrageDareModal(d: BarrageDare) {
+export function barrageDareModal(d: BarrageDare, no?: () => void) {
   const done = (save.chBeat || []).includes(d.id);
   const m = medalsFor(d.p);
   const close = modal(
@@ -136,7 +136,7 @@ export function barrageDareModal(d: BarrageDare) {
       h('div', { class: 'chbar' }, h('span', null, 'BEAT'), h('b', null, num(d.p)), h('span', null, done ? 'ALREADY BEATEN' : `+$${DARE_PAY}`)),
     ],
     [
-      ['NOT NOW', () => close(), 'ghost'],
+      ['NOT NOW', () => (close(), no?.()), 'ghost'],
       ['BEAT IT', () => (close(), go('dare', d)), 'pri'],
     ],
   );
@@ -219,7 +219,9 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: BarrageDare | undefine
         : res.was && res.was - R.score < res.was * 0.25
           ? h('em', null, `${num(res.was - R.score + 1)} OFF YOUR BEST`)
           : null;
-  const on = kind === 'day' ? onward('barrage') : null;
+  // (somebody who's only ever seen this, off a friend's link)
+  const green = !save.seenIntro;
+  const on = green || kind === 'day' ? onward('barrage') : null;
   const link = () => barrageLink({ id: newChallengeId(), n: (save.name || save.crew.name).slice(0, 16), s: R.seed, p: R.score });
   const [how, till] = lasted(R.n);
   const send = () => brag(`${num(R.score)} in Barrage, ${(how + till).toLowerCase().replace(/ (am|pm)$/, (q) => q.toUpperCase())}. Same shots, your turn in net:`, link());
@@ -269,7 +271,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: BarrageDare | undefine
     h(
       'div',
       { class: 'cvfoot' },
-      btn('DONE', () => between('barrage', on ? outOf : barrageScreen), 'ghost'),
+      green ? null : btn('DONE', () => between('barrage', on ? outOf : barrageScreen), 'ghost'),
       R.score ? btn(dare ? 'SEND IT BACK' : 'SEND IT', send, 'ghost', dare ? '' : 'same shots, their turn') : null,
       h('div', { class: 'grow' }),
       g.up ? btn('LEVEL UP ▲', () => levelScreen(barrageScreen), 'bgup', shortName(g.name)) : null,

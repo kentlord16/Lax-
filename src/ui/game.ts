@@ -219,32 +219,38 @@ const mine = () => {
 /** What's in the locker is yours: a crew of anybody else's plays in what they came in. */
 export const gearFor = (t: TeamDef) => (t.id === save.crew.id ? { celly: save.celly, trail: save.trail, head: save.head, ball: save.ball, blast: save.blast } : { celly: undefined, trail: undefined, head: undefined, ball: undefined, blast: undefined });
 
-/** The first minute: six drills on a live floor, then `then`. */
-export function beginSchool(then: () => void) {
+/** What's been gone over already, this time in. */
+const shown: string[] = [];
+/** The first minute: six drills on a live floor, then `then`. `only` some of them, if what they're here for doesn't want the rest (those
+ *  come later). `to` is what they're here for. */
+export function beginSchool(then: () => void, only?: string[], to = '') {
   stopMatch();
   audio.music('');
   const st = save.settings;
-  const c = new School(matchMedia('(pointer: coarse)').matches);
+  const c = new School(matchMedia('(pointer: coarse)').matches, (t) => (only ? only.includes(t) : !shown.includes(t)));
   const cfg = cfgForDifficulty(0, 60, true);
   cfg.autoSwitch = false;
   let out = false;
   const leave = () => {
     if (out) return;
     out = true;
-    save.seenIntro = true;
-    persist();
+    if (only) shown.push(...only);
+    else {
+      save.seenIntro = true;
+      persist();
+    }
     stopMatch();
     then();
   };
   const pause = () => {
     if (out || root.querySelector('.over')) return;
     m.setPaused(true);
-    modal('PAUSED', [h('p', null, 'Six quick drills, then a real game.')], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
+    modal('PAUSED', [h('p', null, `${only ? 'Two' : 'A few'} quick drills, then ${only ? 'you’re on' : 'a real game'}.`)], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
   };
   const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, ...mine(), school: c, onPause: pause, onEnd: leave });
   cur = m;
   isDemo = false;
-  mount(h('div', { class: 'scr schoolui' + (st.lefty ? ' lefty' : '') }, btn('SKIP', leave, 'ghost sm')));
+  mount(h('div', { class: 'scr schoolui' + (st.lefty ? ' lefty' : '') }, btn('SKIP', leave, 'ghost sm', to && `to ${to}`)));
   if (import.meta.env.DEV) (window as any).__m = m;
   m.start();
 }

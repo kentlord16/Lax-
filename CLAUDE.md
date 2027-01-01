@@ -319,7 +319,8 @@ asks for the fonts early. The words and picture a shared link turns into are the
   bundled with the web game. `native()` and `platform()` say where we are.
 - Links sent from inside an app have to point at the web (`site()`), never at `location`. No service worker there, and no "install me".
 - Links that open the game on something (`src/links.ts`): `concretelax://<place>` in the app, `?go=<place>` on the web. The stores' event
-  cards need one.
+  cards need one. Somebody who's never played gets what the link's for first, with only as much of the lesson in front of it as that
+  wants (`newHere` in `ui/menus.ts`); the rest of it, and who they are, come after.
 - The page calls itself `localhost` in there, so nothing may take that to mean there's a server next door (`defaultServer` in `net.ts`).
 - BACK (`ui/back.ts`: Android's button, the browser's, Esc) presses whatever the way out on the screen is. A new card or screen needs one
   it can find: a `topBar`, or a button that starts with one of the words in `OUT`.

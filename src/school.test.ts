@@ -4,8 +4,8 @@ import { DRILL_N, School } from './school';
 import { cfgForDifficulty, createState, step } from './sim/sim';
 import { type Input, PS, noInput } from './sim/types';
 
-const setup = () => {
-  const c = new School(true);
+const setup = (want?: (t: string) => boolean) => {
+  const c = new School(true, want);
   const cfg = cfgForDifficulty(0, 60, true);
   cfg.drill = c;
   const s = createState(cfg, [TEAMS[0], TEAMS[1]], 5);
@@ -66,6 +66,24 @@ describe('the first minute', () => {
     expect(said.filter((x) => x[0] !== '!')).toHaveLength(DRILL_N);
     if (!drift) expect(said.filter((x) => x[0] === '!')).toHaveLength(0);
     expect(n / 60).toBeLessThan(45);
+  });
+
+  it('can be just the bits somebody needs for what they came for, and the rest another time', () => {
+    const now = ['SHOOT', 'PASS'];
+    for (const want of [(t: string) => now.includes(t), (t: string) => !now.includes(t)]) {
+      const { c, s } = setup(want);
+      const of = c.card.of;
+      const seen = new Set<string>();
+      for (let n = 0; n < 60 * 40 && !c.over; n++) {
+        if (c.card.title !== 'FINISH IT') seen.add(c.card.title);
+        step(s, [pupil(c, s), noInput()]);
+        c.see(s);
+      }
+      expect(c.over).toBe(true);
+      expect(seen.size).toBe(of);
+      expect([...seen].every(want)).toBe(true);
+    }
+    expect(setup((t) => now.includes(t)).c.card.of + setup((t) => !now.includes(t)).c.card.of).toBe(DRILL_N);
   });
 
   it('nobody gets stuck: three goes and it moves on', () => {

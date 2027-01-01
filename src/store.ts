@@ -194,7 +194,7 @@ export interface Save {
   /** Hats and face paint found, for anybody in the crew to wear. */
   tops?: number[];
   faces?: string[];
-  /** You've said which of them is you (it's his armband: `crew.cap`). */
+  /** You've said which of them is you (it's his armband: `crew.cap`). False: you've yet to be asked. */
   made?: boolean;
   fresh?: string[];
   /** When they were last asked to rate it. */

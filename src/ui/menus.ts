@@ -64,7 +64,7 @@ export function titleScreen() {
     'title',
     h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}’S CHALLENGE` : six0 ? `${six0.n}’S GOT SIX SHOTS FOR YOU. TAP TO GET IN NET` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}’S CHALLENGE` : six0 ? `${six0.n}’S GOT SIX SHOTS FOR YOU. TAP TO GET IN NET` : goTo && (save.seenIntro || ['barrage', 'six', 'rapid'].includes(goTo)) && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
   );
   let city: City | null = null;
   let gone = false;
@@ -136,6 +136,29 @@ export function arrived() {
   mainMenu();
 }
 
+/** The first time on this phone. What they came for goes first, with as much of the lesson in front of it as it wants: none of it, if
+ *  it's all in one thumb; how to shoot and pass, for sixty seconds of that; all of it for a game. The rest comes after, and so does who
+ *  they are. */
+function newHere(floor?: Arena) {
+  save.made ||= false;
+  // day one of the streak is banked quietly; the daily card shows from tomorrow
+  claimDaily();
+  const sent = (show: (no: () => void) => void) => {
+    heroStage(floor);
+    mount(scr('live'));
+    show(mainMenu);
+  };
+  const shoot = ['SHOOT', 'PASS'];
+  const net = takeBarrageDare();
+  if (net) return sent((no) => barrageDareModal(net, no));
+  const sixty = takeRapidDare();
+  if (sixty) return beginSchool(() => sent((no) => dareModal(sixty, no)), shoot, sixty.n);
+  if (goTo === 'barrage' || goTo === 'six') return follow(takeGo() as Place);
+  if (goTo === 'rapid') return beginSchool(() => follow(takeGo() as Place), shoot);
+  if (challenge) return beginSchool(mainMenu, undefined, challenge.n);
+  beginSchool(() => whoScreen(firstGame));
+}
+
 let pendingCh: Challenge | null = null;
 let pendingRf: RapidDare | null = null;
 let pendingBg: BarrageDare | null = null;
@@ -162,11 +185,7 @@ export function mainMenu(floor?: Arena) {
   // somebody's sent them six to stop. All that wants is a thumb, so it doesn't wait for anything, the first lesson included
   const six = takeSixIn();
   if (six) return duelIn(six);
-  if (!save.seenIntro) {
-    // day one of the streak is banked quietly; the daily card shows from tomorrow
-    claimDaily();
-    return beginSchool(() => whoScreen(firstGame));
-  }
+  if (!save.seenIntro) return newHere(floor);
   // a friend's "beat my score" link: that goes in front of them once this is up. One that's to a way to play goes straight there
   pendingCh = takeChallenge();
   pendingRf = takeRapidDare();
@@ -174,6 +193,8 @@ export function mainMenu(floor?: Arena) {
   const to = !pendingCh && !pendingRf && !pendingBg && takeGo();
   if (to) return follow(to);
   if (!pendingCh && !pendingRf && !pendingBg) {
+    // (been straight at something a friend sent: who they are is still to come)
+    if (save.made === false) return whoScreen(save.stats.games ? mainMenu : firstGame);
     // the first of the month, or the first time they've been in since; then the first time today
     if (monthDue()) return monthCard(() => mainMenu(floor));
     const d = claimDaily();
@@ -472,8 +493,8 @@ export function arenaUnlocked(a: Arena) {
 /** A new player's first game: the easiest crew, Rookie, short quarters, on the home floor. */
 /** Out of the drills and straight into something real: a run, one game at a time. */
 function firstGame() {
-  // came in on a friend's challenge: that first
-  if (pendingCh || sixIn) return mainMenu();
+  // came in on a link: that first
+  if (challenge || rapidDare || barrageDare || sixIn || goTo) return mainMenu();
   runStart();
   nextUp();
 }
