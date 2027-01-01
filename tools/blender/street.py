@@ -760,33 +760,36 @@ def bollard():
 # ------------------------------------------------------------------ the snow
 
 def pine():
-    """A pine with a winter's worth on it. 30 tall."""
+    """A pine with a winter's worth on it: five skirts of boughs, the snow lying on top of each and the green showing under it. 30 tall."""
     cyl((0, 0, 0), (0, 6, 0), 1.0, 'wood', 7, 0.8)
-    n = 11
-    for k in range(6):
-        t = k / 5
-        r = 8.6 * (1 - t) ** 0.85 + 1.5
-        y = 4.0 + 21.5 * t
-        h = 7.4 - 2.6 * t
-        off = k * 0.9
-        jag = lambda i, j: 1.0 if j == 0 else (1.12 if (i + k) % 2 else 0.8) * (0.93 + 0.14 * ((i * 7 + k * 5) % 5) / 5)
-        v, f, zn = [], [], []
-        ang = [i / n * math.tau + off for i in range(n)]
-        rows = [(0.12 * r, h, 0), (0.5 * r, h * 0.52, 0), (0.92 * r, h * 0.1, 1), (r, -0.5, 2)]
-        for (q, hh, j) in rows:
-            for i, a in enumerate(ang):
-                g = 1.0 if j == 0 else jag(i, j)
-                dip = 0 if j == 0 else -0.9 * (g - 0.8)
-                v.append((math.cos(a) * q * g, y + hh + dip, math.sin(a) * q * g))
-        ix = lambda j, i: j * n + i % n
-        snow = [(ix(j, i), ix(j, i + 1), ix(j + 1, i + 1), ix(j + 1, i)) for j in (0, 1) for i in range(n)]
-        dark = [(ix(2, i), ix(2, i + 1), ix(3, i + 1), ix(3, i)) for i in range(n)]
-        # snow on the shoulders, needles showing at the ends
-        mesh(v, [q for q in snow if (q[0] + k) % 3], 'snow', ang=50, fix=False)
-        mesh(v, [q for q in snow if not (q[0] + k) % 3] + dark, 'leaf', ang=50, fix=False)
-        c = len(v)
-        mesh(v + [(0, y + h * 0.35, 0)], [(ix(3, i), ix(3, i + 1), c) for i in range(n)], 'leaf', ang=50, fix=False)
-    lathe([(1.3, 28.2), (0.5, 30.4), (0, 32)], 'snow', 7)
+    tiers = 5
+    for k in range(tiers):
+        t = k / (tiers - 1)
+        r = 9.0 * (1 - t) ** 0.9 + 2.0
+        y = 3.9 + 20.6 * t
+        h = 9.0 - 3.0 * t
+        n = (9, 8, 8, 7, 6)[k]
+        m = n * 2
+        off = k * 1.1
+        # every other column runs down the back of a bough, the ones between down the gap to the next
+        reach = [(1.1 if c % 2 == 0 else 0.78) * R.uniform(0.94, 1.06) for c in range(m)]
+        ang = [(c + R.uniform(-0.14, 0.14)) / m * math.tau + off for c in range(m)]
+        def at(c, u, up=0.0):
+            c %= m
+            top = c % 2 == 0
+            q = r * u * reach[c]
+            hh = h * (1 - u) ** 1.25 + (0.55 if top else -0.45) * math.sin(min(1, u * 1.3) * math.pi * 0.5) - 1.15 * u ** 3
+            return (math.cos(ang[c]) * q, y + hh + up, math.sin(ang[c]) * q)
+        ix = lambda j, c: j * m + c % m
+        quads = lambda js: [(ix(j, c), ix(j, c + 1), ix(j + 1, c + 1), ix(j + 1, c)) for j in js for c in range(m)]
+        v = [at(c, u) for u in (0.34, 0.72, 1.0) for c in range(m)]
+        e = len(v)
+        mesh(v + [(0, y + h * 0.3, 0)], quads((0, 1)) + [(ix(2, c), ix(2, c + 1), e) for c in range(m)], 'leaf', ang=42, fix=False)
+        # the snow: thick at the middle, further down a bough than down a gap, its edge rolled under
+        edge = [(0.86 if c % 2 == 0 else 0.56) * R.uniform(0.93, 1.05) for c in range(m)]
+        v = [at(c, 0.05, 0.5) for c in range(m)] + [at(c, edge[c] * 0.55, 0.6) for c in range(m)] + [at(c, edge[c] * 0.95, 0.42) for c in range(m)] + [at(c, edge[c], -0.1) for c in range(m)]
+        mesh(v, quads((0, 1, 2)), 'snow', ang=62, fix=False)
+    lathe([(0.95, 29.4), (0.6, 31.2), (0, 33)], 'snow', 7)
     return dict(k=2.2, reach=4.0)
 
 
@@ -1120,9 +1123,15 @@ def barnside():
     lathe([(3.0, 0.5), (3.4, 0.5), (3.4, 0.9), (3.0, 0.9), (3.0, 0.5)], 'wood', 18, (0, 16, -9), 'x')
     for i in range(5): a = i / 5 * math.pi; bar((0.7, 16 - math.sin(a) * 3.1, -9 - math.cos(a) * 3.1), (0.7, 16 + math.sin(a) * 3.1, -9 + math.cos(a) * 3.1), 0.2, 'wood')
     for s in (-1, 1):
-        bar((0.6, 12, 4 - s * 4.5), (0.6, 19, 4 + s * 3.6), 0.2, 'wood')
-        e = (0.6, 19.6, 4 + s * 4.3)
-        path([(e[0], e[1] - 0.6, e[2] - s * 0.7), (e[0], e[1], e[2] - s * 1.1), (e[0], e[1] + 1.8, e[2] + s * 0.3), (e[0], e[1] + 1.7, e[2] + s * 1.6), (e[0], e[1] + 0.3, e[2] + s * 1.2)], 0.17, 'white', 4, closed=True)
+        # bent wood, hooked over at the tip, and strung: `q` is (up the stick, out to the side of it)
+        a = math.atan2(8.1, 7.0)
+        on = lambda q: (0.6, 19 + q[0] * math.cos(a) - q[1] * math.sin(a), 4 + s * (3.6 + q[0] * math.sin(a) + q[1] * math.cos(a)))
+        bar((0.6, 12, 4 - s * 4.5), on((3.5, -0.75)), 0.2, 'wood')
+        wall = [(0, 0), (1.3, -0.62), (3.1, -0.86), (4.3, -0.5), (4.55, 0.3), (4.1, 0.95)]
+        path([on(q) for q in wall], 0.17, 'white', 5)
+        path([on(q) for q in ((4.1, 0.95), (2.4, 0.82), (1.1, 0.5), (0, 0))], 0.09, 'white', 4)
+        for u in (1.2, 1.9, 2.6, 3.3, 4.0): bar(on((u, -0.42 - u * 0.1)), on((u + 0.1, 0.34 + u * 0.15)), 0.045, 'white', 3)
+        for v in (-0.36, 0.0, 0.36): bar(on((0.5, v * 0.4)), on((4.3, v * 1.3)), 0.045, 'white', 3)
     return dict(k=4.0, reach=7.0)
 
 

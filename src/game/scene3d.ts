@@ -32,7 +32,7 @@ import { MASKS, type Mask } from '../data/masks';
 import { maskArt, wreck } from './maskart';
 import { looseAt, PARKED, type Flight } from './maskoff';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
-import { Crowd, Fan, getCrowd, Mood, peekCrowd, seen, signSheet } from './crowd3';
+import { Crowd, Fan, getCrowd, Mood, peekCrowd, seen, signFor, signSheet } from './crowd3';
 import { dress, getSet, peekSet, PERCHES, Stage, strike } from './setdress';
 import { capOf, shortName, TEAMS } from '../data/teams';
 import { STAGE_ARENA } from '../turf';
@@ -452,9 +452,8 @@ export class Scene3 {
   private gph: number[] = [];
   /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
   private downAt: number[] = [];
-  /** When each man without it found himself wide open (0 he isn't), and when we last looked. */
-  private openAt: number[] = new Array(12).fill(0);
-  private lookT: number[] = new Array(12).fill(-9);
+  /** Who's calling for the ball (-1 nobody: one at a time), since when, and when we last looked who's the most open. */
+  private caller = { id: -1, at: 0, look: -9 };
   private layAt: number[] = [];
   private celAt: number[] = [];
   private freeAt: V3[] = [];
@@ -947,6 +946,7 @@ export class Scene3 {
     // whose floor is it? they bring more people
     const own = this.teams.map((t) => STAGE_ARENA[TEAMS.findIndex((q) => q.id === t.id)] === a.id);
     const lean = own[0] === own[1] ? 0 : own[0] ? 0.22 : -0.22;
+    const dealt = [0, 0, 0];
     /** A seat with somebody in it: the first crew's people round the net they shoot at, the other crew's round theirs, and mixed between. */
     const sit = (x: number, y: number, z: number, row: number, face?: number) => {
       const end = Math.abs(x) > HL;
@@ -989,7 +989,7 @@ export class Scene3 {
       if (face !== undefined) fan.still = true;
       else if (row < 4 && R() < 0.07) {
         fan.kind = 5;
-        fan.sign = side === 2 ? 6 + Math.floor(R() * 2) : side + 2 * Math.floor(R() * 3);
+        fan.sign = signFor(side, dealt[side]++);
         if (hat) fan.col[3] = hair();
       }
       if (this.wetK && R() < 0.4) {
@@ -2754,12 +2754,12 @@ export class Scene3 {
       const k = Math.max(0, Math.min(1, (sp - 17) / 5)) * Math.max(0, along) * Math.max(0, Math.min(1, (Math.hypot(c.x - p.x, c.y - p.y) - 9) / 6));
       if (k > 0) Z = pump(cycle, k, Z);
       if (!moving && s.phase !== PH.PLAY && !v.replay) Z = loaf(v.t, p.id);
-    } else if (this.open3(p, s, v)) {
-      // nobody near him and he knows it: stick up for a target, other hand waving for it
+    } else if (this.calling(p, s, v)) {
+      // nobody near him and he knows it: stick held out for a target, the other hand straight up and waving
       const w = Math.sin(v.t * 10 + p.id);
-      B = [0.4, 5.05, 0.85 * h];
-      d = [0.16, 1, 0.12 * h];
-      free = [0.75, 7.15 + 0.12 * w, (-0.85 + 0.3 * w) * h];
+      B = [0.6, 3.85, 0.95 * h];
+      d = [0.3, 1, 0.16 * h];
+      free = [0.45, 7.35 + 0.12 * w, (-0.55 + 0.34 * w) * h];
       lean = Math.min(lean, 0.12);
     } else if (p.st === PS.FREE && moving) {
       const k = Math.max(0, Math.min(1, (sp - 13) / 5)) * Math.max(0, along);
@@ -3665,35 +3665,36 @@ export class Scene3 {
       st: null,
     };
   }
-  /** Is he wide open, in range, with a clear lane to him? Then he's calling for it. */
-  private open3(p: RP, s: RView['s'], v: RView): boolean {
-    const i = p.id;
+  /** Whoever's got the most room, in range and with a clear lane to him, calls for it. One of them at a time, or it says nothing. */
+  private calling(p: RP, s: RView['s'], v: RView): boolean {
+    const C = this.caller;
     const c = v.ball.owner >= 0 ? v.P[v.ball.owner] : null;
-    if (p.gk || v.replay || s.phase !== PH.PLAY || p.st !== PS.FREE || !c || c.id === i || c.team !== p.team || c.gk) {
-      this.openAt[i] = 0;
-      return false;
-    }
-    if (Math.abs(v.t - this.lookT[i]) > 0.14) {
-      this.lookT[i] = v.t;
-      const gx = p.team === 0 ? GOAL_X : -GOAL_X;
-      let ok = Math.hypot(gx - p.x, p.y) < 36 && Math.abs(p.x) < GOAL_X - 4;
-      const dx = p.x - c.x;
-      const dy = p.y - c.y;
-      const L = dx * dx + dy * dy || 1;
-      if (ok)
+    if (!c || c.gk || c.id === p.id || c.team !== p.team || v.replay || s.phase !== PH.PLAY || p.st !== PS.FREE) return false;
+    if (Math.abs(v.t - C.look) > 0.14) {
+      C.look = v.t;
+      const gx = c.team === 0 ? GOAL_X : -GOAL_X;
+      let best = -1;
+      let most = 0;
+      for (const m of v.P) {
+        if (m.team !== c.team || m.id === c.id || m.gk || m.st !== PS.FREE || Math.hypot(gx - m.x, m.y) > 36 || Math.abs(m.x) > GOAL_X - 4) continue;
+        const dx = m.x - c.x;
+        const dy = m.y - c.y;
+        const L = dx * dx + dy * dy || 1;
+        let room = 14;
+        let lane = 6;
         for (const q of v.P) {
-          if (q.team === p.team || q.gk || q.st === PS.BOX || q.st === PS.DOWN) continue;
+          if (q.team === m.team || q.gk || q.st === PS.BOX || q.st === PS.DOWN) continue;
           const u = Math.max(0.08, Math.min(1, ((q.x - c.x) * dx + (q.y - c.y) * dy) / L));
-          if (Math.hypot(q.x - p.x, q.y - p.y) < 6 || Math.hypot(c.x + dx * u - q.x, c.y + dy * u - q.y) < 3) {
-            ok = false;
-            break;
-          }
+          room = Math.min(room, Math.hypot(q.x - m.x, q.y - m.y));
+          lane = Math.min(lane, Math.hypot(c.x + dx * u - q.x, c.y + dy * u - q.y));
         }
-      // (once it's up it stays up a moment)
-      if (ok) this.openAt[i] ||= v.t;
-      else if (v.t - this.openAt[i] > 0.6) this.openAt[i] = 0;
+        // (once it's up it stays up, unless somebody's a good deal better off)
+        const k = room + lane + (m.id === C.id ? 3 : 0);
+        if (room > 6.5 && lane > 3 && k > most) [most, best] = [k, m.id];
+      }
+      if (best !== C.id && (best >= 0 || v.t - C.at > 0.6)) [C.id, C.at] = [best, v.t];
     }
-    return this.openAt[i] > 0 && v.t - this.openAt[i] > 0.1;
+    return C.id === p.id;
   }
 
   private square(g: Geo, p: RP, b: Boxer, S: number, v: RView) {
@@ -4011,7 +4012,7 @@ export class Scene3 {
   }
 
   private ring(g: Geo, x: number, y: number, r0: number, r1: number, col: RGBA, a0 = 0, a1 = Math.PI * 2) {
-    const n = 28;
+    const n = Math.max(3, Math.ceil((28 * Math.abs(a1 - a0)) / (Math.PI * 2)));
     const base = g.nv;
     for (let i = 0; i <= n; i++) {
       const an = a0 + ((a1 - a0) * i) / n;
@@ -4151,8 +4152,13 @@ export class Scene3 {
     gl.crew?.clear();
     const gh = this.gGhost;
     gh.reset();
-    // bodies right under the lens in the follow cameras go see-through, so they don't wall off the play
+    // a body right under the lens goes see-through in the follow cameras, if there's something behind him you need to see
     const follow = v.mode === 0 || v.mode === 1 || v.mode === 4 || v.mode === 5;
+    const need: number[][] = [];
+    if (follow && v.mode !== 5) {
+      for (const id of [ex.ctrl, ex.passTo, v.ball.owner]) if (v.P[id]) need.push([...this.project(v.P[id].x, v.P[id].y, 3, this.prj)]);
+      need.push([...this.project(v.ball.x, v.ball.y, v.ball.z, this.prj)]);
+    }
     const close = v.mode === 2 || v.mode === 3;
     const star = v.on ?? v.s.lastScorer;
     // somebody's gone off: the whole night heats up with them
@@ -4183,12 +4189,16 @@ export class Scene3 {
           const low = q[1] / this.H;
           // (never the goalie: he's the one to beat)
           if (v.mode === 5) want = big > 0.2 && low > 0.45 && !p.gk && p.id !== star ? 0.14 : 1;
-          else if (follow) want = 1 - Math.max(0, Math.min(1, (big - 0.1) / 0.07)) * Math.max(0, Math.min(1, (low - 0.7) / 0.12)) * 0.5;
+          else if (follow) {
+            let hides = 0;
+            for (const n of need) if (n[2] > 0 && q[2] > n[2] * 1.02) hides = Math.max(hides, 1 - Math.max(0, Math.min(1, (Math.max(Math.abs(q[0] - n[0]) / 1.5, Math.abs(q[1] - n[1]) / 3.1) / q[2] - 1) / 0.5)));
+            want = 1 - Math.max(0, Math.min(1, (big - 0.1) / 0.07)) * hides * 0.5;
+          }
           else {
             // low replay / goal cameras: only a man standing in the way fades, and then he really goes
             let cover = big > 1.6 ? 1 : 0;
             for (const [sx, sk] of seen) if (q[2] > sk * 1.12) cover = Math.max(cover, 1 - Math.max(0, Math.min(1, (Math.abs(q[0] - sx) / q[2] - 1.3) / 0.7)));
-            want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * (p.gk ? 0.62 : 0.84);
+            want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * (p.gk ? 0.42 : 0.84);
             // it's not the other lot's party: anyone of theirs nearer the lens than the scorer clears right out
             if (v.mode === 3 && star >= 0 && p.team !== (star < 6 ? 0 : 1) && seen.length && q[2] > seen[0][1] * (v.s.phase === PH.FINAL ? 0.94 : 1.08)) want = Math.min(want, 0.08);
             // and in a clip nobody at all gets between him and the lens
@@ -4350,11 +4360,17 @@ export class Scene3 {
         if (ice > 0) this.ring(r, p.x, p.y, 0.2, 2.3 + ice * 3, rgba('#a8e4ff', 0.2 + ice * 1.4));
       }
       if (calm < 0.98) this.ring(r, p.x, p.y, 1.75, 2.1, rgba(this.kits[p.team].c1, 0.75 * (1 - calm)));
-      // signature trait at work: a ring in its colour, like a badge lighting up
+      // signature trait at work: notches in its colour turning round him (a whole ring in blue would be "pass it here")
       const sp = v.replay ? null : v.s.P[p.id];
       if (sp?.tr && traitLive(v.s, sp)) {
         const pu = 0.5 + 0.5 * Math.sin(v.t * 12 + p.id);
-        this.ring(r, p.x, p.y, 2.2, 2.55 + pu * 0.25, rgba(TRAITS[sp.tr].color, 0.6 + pu * 0.35));
+        const c = rgba(TRAITS[sp.tr].color, 0.6 + pu * 0.35);
+        // (outside whatever else he's got round his feet)
+        const r0 = p.id === ex.ctrl ? 3.55 : p.id === v.ball.owner || p.id === ex.passTo ? 3.05 : 2.25;
+        for (let k = 0; k < 8; k++) {
+          const a0 = v.t * 2 + (k * Math.PI) / 4;
+          this.ring(r, p.x, p.y, r0, r0 + 0.45 + pu * 0.25, c, a0, a0 + 0.3);
+        }
       }
     }
     if (ex.ctrl >= 0 && v.P[ex.ctrl] && calm < 0.95) {

@@ -87,13 +87,13 @@ FANS = {
     'D': dict(kind='jersey', hair='cap', beard=1, thin=1.18,
               sit=sat(-0.06, elR=(-0.42, 2.9, 1.12), wrR=(0.32, 3.12, 0.2), haR=(0.36, 3.2, -0.14), elL=(-0.42, 2.84, -1.12), wrL=(0.4, 2.98, -0.2), haL=(0.5, 3.0, 0.14)),
               up=stood(elR=(0.2, 5.5, 1.76), wrR=(0.34, 6.4, 2.16), haR=(0.36, 6.7, 2.28))),
-    # foam finger on his right hand, cap on backwards; it goes straight up
+    # foam finger on his right hand, cap on backwards: stood up by his shoulder while he's sat, over his head when he isn't
     'E': dict(kind='tee', hair='back', finger=1,
-              sit=sat(0.2, elR=(-0.2, 2.7, 0.96), wrR=(0.66, 2.6, 0.72), haR=(0.98, 2.62, 0.68), elL=(-0.1, 2.56, -0.94), wrL=(0.62, 2.32, -0.54), haL=(0.86, 2.24, -0.46)),
+              sit=sat(0.2, elR=(-0.02, 2.62, 1.14), wrR=(0.52, 3.46, 1.2), haR=(0.6, 3.77, 1.2), elL=(-0.1, 2.56, -0.94), wrL=(0.62, 2.32, -0.54), haL=(0.86, 2.24, -0.46)),
               up=stood(elR=(0.1, 5.96, 1.1), wrR=(0.14, 7.0, 1.06), haR=(0.16, 7.34, 1.05), elL=(0.4, 4.42, -1.44), wrL=(0.98, 5.2, -1.62), haL=(1.12, 5.48, -1.66))),
-    # a sign across the knees; held up over the head in two hands
+    # a sign stood on the knees, for the floor to read; held up over the head in two hands
     'F': dict(kind='hood', hair='pony', sign=1, thin=0.94,
-              sit=sat(0.16, elR=(-0.3, 2.62, 1.0), wrR=(0.4, 2.36, 1.0), haR=(0.66, 2.3, 0.98)),
+              sit=sat(0.02, elR=(-0.34, 2.66, 1.16), wrR=(0.42, 2.7, 1.42), haR=(0.7, 2.76, 1.42)),
               up=stood(elR=(0.24, 5.74, 1.26), wrR=(0.36, 6.78, 1.14), haR=(0.38, 7.1, 1.12))),
 }
 
@@ -368,12 +368,12 @@ def fan(k, want):
             m.n[side].extend(n.tolist())
         m.q += [(z, float(w), 0, 0) for z, w in zip(zs, W[:, NECK])]
         m.i += [re[i] for q in F for i in q]
-    if want is NEAR: features(m, J)
+    features(m, J, want is NEAR)
     if f.get('sign'):
-        # a board between the hands: across the knees face up, then over the head face out
+        # a board between the hands: stood on the knees leaning back a bit, then over the head face out
         hw, hh = 1.42, 0.86
         n0 = len(m.q)
-        for side, (c, tilt) in enumerate((((0.72, 2.42, 0), 1.25), ((0.44, 7.86, 0), 0.08))):
+        for side, (c, tilt) in enumerate((((0.72, 2.96, 0), 0.42), ((0.44, 7.86, 0), 0.08))):
             U, X = np.array([-math.sin(tilt), math.cos(tilt), 0]), np.array([math.cos(tilt), math.sin(tilt), 0])
             for face in (1, -1):
                 for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1)):
@@ -386,21 +386,29 @@ def fan(k, want):
     return m
 
 
-def features(m, J):
-    """Eyes, and a mouth: shut when he's sat, wide open when he's up."""
+def features(m, J, near):
+    """Eyes under a pair of brows, and a mouth: shut when he's sat, wide open when he's up. (From across the floor, two eyes.)"""
     flat = lambda y, z: 0.08 + 0.38 * math.sqrt(max(0.0, 1 - ((y - 6.04) / 0.45) ** 2 - (z / 0.33) ** 2))
-    for c, r in (((6.1, 0.135), (0.062, 0.05)), ((6.1, -0.135), (0.062, 0.05)), ((5.79, 0), None)):
+    SIX = ((0, -1), (0.8, -0.55), (0.8, 0.55), (0, 1), (-0.8, 0.55), (-0.8, -0.55))
+    bits = []
+    for s in (1, -1):
+        bits.append((SIX if near else ((1, -1), (1, 1), (-1, 1), (-1, -1)), ((6.1, 0.135 * s, 0.062, 0.05),) * 2, 0.035))
+        # (the outside end sits lower; up go the brows with the rest of him)
+        if near: bits.append((((1, -1), (1, 1), (-1, 1), (-1, -1)), ((6.205, 0.14 * s, 0.014, 0.078), (6.235, 0.14 * s, 0.014, 0.078)), 0.05))
+    if near: bits.append((SIX, ((5.79, 0, 0.012, 0.1), (5.79, 0, 0.1, 0.085)), 0.075))
+    for ring, at, out in bits:
         n0 = len(m.q)
         for side in (0, 1):
-            h, w = r or ((0.012, 0.1), (0.1, 0.085))[side]
-            V = np.array([(flat(c[0], c[1]) + (0.035 if r else 0.075), c[0] + a * h, c[1] + b * w) for a, b in ((0, -1), (0.8, -0.55), (0.8, 0.55), (0, 1), (-0.8, 0.55), (-0.8, -0.55))])
-            W = np.zeros((6, len(BONES)))
+            y, z, h, w = at[side]
+            drop = 0.2 if len(ring) == 4 and near else 0
+            V = np.array([(flat(y, z) + out, y + a * h - drop * max(0.0, b * (1 if z > 0 else -1)) * w, z + b * w) for a, b in ring])
+            W = np.zeros((len(ring), len(BONES)))
             W[:, NECK] = 1
             p, M = pose(V, W, J[side])
             m.p[side].extend(p.tolist())
             m.n[side].extend((M @ np.array([1.0, 0.1, 0])).tolist())
-        m.q += [(EYE, 1.0, 0, 0)] * 6
-        m.i += [n0, n0 + 1, n0 + 2, n0, n0 + 2, n0 + 3, n0, n0 + 3, n0 + 4, n0, n0 + 4, n0 + 5]
+        m.q += [(EYE, 1.0, 0, 0)] * len(ring)
+        for k in range(1, len(ring) - 1): m.i += [n0, n0 + k, n0 + k + 1]
 
 
 def shade(m, N=64, reach=1.6):

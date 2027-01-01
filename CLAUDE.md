@@ -170,7 +170,8 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **Wall spin**: `startDodge` with the ball within 4.2 ft of the boards and moving rolls off them along the
   wall (`boardNormal` in util), staggers whoever is pinning him, adds grit. Event `dodge` with `s: 'wall'`.
 - **Traits**: `traitLive(s, p)` (traits.ts) says when a signature trait is doing something; scene3d draws
-  a ring in its colour under the player (not in replays).
+  eight notches in its colour turning round his feet (not in replays). Round somebody's feet, a whole ring in light blue
+  always means "pass it here" and three red arcs "he's got it": nothing else may look like those.
 - **Style chain**: `s.sty[t]` is a bit mask of `STY` kinds (types.ts) strung together this possession; `style()` in
   sim adds one (once per kind). `setOwner` clears the other side's; `setupFaceoff` and `goal()` clear both. A goal off x2+
   fills extra grit and its event `s` gets ` styN`; x3+ is called SHOWTIME!. Packed into the codec's rage number (bits 2-17).
@@ -188,7 +189,8 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **Which goals you see again** (`worth` in `Match.events`): yours if it was pretty, settles something or finishes a hat trick, else every
   other one; theirs never, unless it's your mask that's come off. The rest are over in 3.4 s (2.4 for theirs) and it wipes to the draw.
 - **A dive forgives an early thumb**: SHOOT held up to `LEAP_EARLY` before he's in range still takes off (`leapLate` in `air.ts`).
-- **After a goal**: `mobScorer` (sim) runs the crew in on the net side; `Fx.flare` smoke goes up on the wall behind him as the goal
+- **After a goal**: the ball runs down the string and lies in the net (`PH.GOAL` in `ballTick`; the shape's the drawn one's: lower and
+  narrower toward the back). `mobScorer` (sim) runs the crew in on the net side; `Fx.flare` smoke goes up on the wall behind him as the goal
   camera will frame it; `Match.potg*` scores each goal and replays the best after the horn. **Between quarters** (`PH.QEND`, 3 s): `sim/notice.ts` picks the man of the quarter (`S.man`, sent with the `horn` event), `breather` brings his nearest two over and sends the rest off, and from half a second after the horn the picture's of him (`Match.his`, camera 3 cut to with `Scene3.hard`, a third of the screen right of the middle with `off`) with the score card down the other side (`Renderer.breakCard`, `manCard`). A tap moves it on. A game that's settled doesn't stop for any of it: 0.6 s after the last horn it's `PH.FINAL`. **Wipes**: `Match.wipeTo(at, team)` sends two bands in a crew's colours across the glass so that the picture can change behind them (into and out of replays and breaks; off with reduced flashes). **Final horn**: `finish` points `S.lastScorer` at `heroOf` (whoever the winners pile on: the last scorer if he's one of them, else their best man of the night, yours first), `finalTick` runs them in to him. Win or lose the picture wipes straight to the pile (`Match.finAt`, `winCam`; `pileBack` says which side of it is open, `Scene3.pile` whose it is), holding the last play's view till then. Paper cannons and rockets for one of yours come after the cut (`Match.paper`), a cup win goes on to a gold CHAMPIONS wipe and the lift, and a tap moves it along.
 - **MASK OFF** (`src/game/maskoff.ts`): four past the other goalie without an answer and his mask comes off, and it's yours if they were
   playing hard enough (`STAKE` in `data/masks.ts`, `maskStake` in store.ts). All of it runs in `Match` off the goal events, not in the
@@ -389,8 +391,10 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   blends into them through `this.pose[id]`.
 - The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into
   starts, stops and cuts. New poses: set `B` (lower hand), `d` (stick direction), `lean`, `crouch`, `kn` / `k1` (knees).
-- See-through bodies: `ghA` per player. Follow cams fade big low bodies to 50%, replay/goal cams fade only a man standing between
-  the lens and the scorer (never ctrl, carrier, pass target, scorer, and never the goalie in the dive camera).
+- See-through bodies: `ghA` per player. In open play a man only fades (to 50% at most) while he's between the lens and something you
+  need: the ball, whoever has it, your own man, the one you'd pass to. Replay and goal cams fade only a man standing between the lens
+  and the scorer, goalies hardly at all. Never ctrl, carrier, pass target or scorer, and never the goalie in the dive camera.
+- One man at a time calls for the ball (`calling`): the one with the most room and a clear lane. Two arms up is a celebration.
 - Menu portraits (`portrait()` in render.ts) render the same models through a second, alpha WebGL context and a bare `Scene3`
   (`bare = true` skips the arena; `studio()` frames one player), then `drawImage` into the 2D canvas. Without WebGL or models they
   fall back to the 2D sprite.

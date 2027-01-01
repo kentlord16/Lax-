@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
 import { mirrorEvents, pack, unpack } from '../game/codec';
 import { createState, defaultCfg, fightResult, step } from './sim';
-import { BM, GRIT_TIME, PH, PS, RAGE_AT, RAGE_TIME, S, STY, noInput, styLinks } from './types';
+import { BM, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, OUT, PH, PS, RAGE_AT, RAGE_TIME, S, STY, noInput, styLinks } from './types';
 
 const idle: any = [noInput(), noInput()];
 
@@ -335,6 +335,29 @@ describe('box lacrosse rules', () => {
     expect(s.phase).toBe(PH.GOAL);
     runUntil(s, (k) => k.includes('faceoffSet'), 600);
     expect(s.phase).toBe(PH.FACEOFF);
+  });
+
+  it('a ball that goes in stays in: down the string to the floor, whatever corner it went in by', () => {
+    for (const d of [1, -1])
+      for (const y of [-2.9, 0, 2.9])
+        for (const z of [0.4, 4.6]) {
+          const s = fresh();
+          toPlay(s);
+          const t = d > 0 ? 0 : 1;
+          for (const p of s.P) p.x = -d * (30 + p.slot * 4);
+          Object.assign(s.ball, { mode: BM.SHOT, owner: -1, from: t * 6 + 1, fromTeam: t, x: d * 84, y, z, vx: d * 90, vy: y * 3, vz: 0, out: OUT.GOAL, ty: y, tz: z, life: 0.1, miss: 4095 });
+          for (let i = 0; i < 12 && s.phase === PH.PLAY; i++) step(s, idle);
+          expect(s.phase).toBe(PH.GOAL);
+          for (let i = 0; i < 90; i++) {
+            step(s, idle);
+            const deep = (s.ball.x * d - GOAL_X) / GOAL_DEPTH;
+            expect(deep).toBeGreaterThan(0);
+            expect(deep).toBeLessThan(0.95);
+            expect(Math.abs(s.ball.y)).toBeLessThan(GOAL_HALF * (1 - 0.45 * deep));
+            if (i > 2) expect(s.ball.z).toBeLessThan(GOAL_H * (1 - deep) + 0.3);
+          }
+          expect(s.ball.z).toBeCloseTo(0.2, 1);
+        }
   });
 
   it('tied after four quarters goes to sudden death', () => {

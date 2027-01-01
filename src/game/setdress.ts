@@ -4,7 +4,7 @@
 // x along the floor, y across it, z up. The game camera looks up +x, so the corners behind that net get the best of it.
 import { HL, HW } from '../sim/types';
 import type { Arena } from './arenas';
-import { BACK, Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, M4, METAL, RGBA, UNLIT, V3, mul, rgba } from './gl3';
+import { BACK, Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, M4, METAL, RGBA, UNLIT, V3, cross, mul, norm, rgba, sub } from './gl3';
 import { SkinMesh, loadModels } from './models';
 import * as Art from './setart';
 import { Cell, Foot, GX, GY, Rnd, UV } from './setart';
@@ -633,28 +633,45 @@ const PLANS: Record<string, Plan> = {
         const a = ((i + 0.3 + R() * 0.3) / n) * PI * 2;
         d.card(i % 2 ? 'f0' : 'f1', Math.cos(a) * rx, Math.sin(a) * ry, -1.5, w * (0.9 + R() * 0.2), h * (0.85 + R() * 0.35), a + PI, { tint: mul(dusk, k), flag: BACK });
       }
-    // hills
-    for (const [r, h0, h1, col, seg] of [[1040, 120, 330, '#9fb8cc', 34], [700, 46, 150, '#c2d4e0', 40]] as [number, number, number, string, number][]) {
-      const P = Array.from({ length: seg }, () => h0 + R() * (h1 - h0));
-      for (let i = 0; i < seg; i++) {
-        const j = (i + 1) % seg;
-        const p = (k: number, rr: number, z: number): V3 => G(Math.cos((k / seg) * PI * 2) * rr, Math.sin((k / seg) * PI * 2) * rr, z);
-        const c = mul(rgba(col), d.a.party ? 0.35 : 0.9 + R() * 0.16);
-        const [b0, b1, t0, t1] = [p(i, r - 160, -4), p(i + 1, r - 160, -4), p(i, r, P[i]), p(i + 1, r, P[j])];
-        const cut = d.g;
-        const n = (x: V3, y: V3, z: V3): V3 => {
-          const u = [y[0] - x[0], y[1] - x[1], y[2] - x[2]];
-          const v = [z[0] - x[0], z[1] - x[1], z[2] - x[2]];
-          const q: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-          const l = Math.hypot(...q) * (q[1] < 0 ? -1 : 1) || 1;
-          return [q[0] / l, q[1] / l, q[2] / l];
+    // the mountains: each one a fan of facets, the left of them in the light, snow on all but a few of the low ones and haze round
+    // their feet. near enough that the air between doesn't wash them out
+    for (const [r, n, h0, h1] of [[480, 16, 84, 168], [405, 21, 36, 88]])
+      for (let i = 0; i < n; i++) {
+        const an = ((i + R() * 0.5) / n) * PI * 2;
+        const [ux, uy] = [Math.cos(an), Math.sin(an)];
+        const H = h0 + R() * (h1 - h0);
+        const W = ((r * PI) / n) * (1.25 + R() * 0.5);
+        const M = 8;
+        // across it (right as you look at it), out of it toward the floor, up
+        const at = (x: number, o: number, z: number): V3 => G(ux * r - uy * x - ux * o, uy * r + ux * x - uy * o, z);
+        const ring = (q: number, z: number, rough: number): V3[] =>
+          Array.from({ length: M + 1 }, (_, k) => {
+            const t = ((k + (k && k < M ? (R() - 0.5) * 0.5 : 0)) / M) * PI;
+            const g = q * W * (1 + (k % 2 ? rough : -rough) * (0.6 + R() * 0.8));
+            return at(Math.cos(t) * g, Math.sin(t) * g * 0.56, z * (k % 2 ? 1.1 : 0.9));
+          });
+        const top = at((R() - 0.5) * W * 0.3, 0, H);
+        const rows = [ring(0.36, H * 0.6, 0.2), ring(0.68, H * 0.27, 0.16), ring(1, -4, 0.06)];
+        const face = (x: V3, y: V3, z: V3, rock: boolean) => {
+          const q = norm(cross(sub(y, x), sub(z, x)));
+          const f = q[1] < 0 ? -1 : 1;
+          // (looking out at it, left is -x across it)
+          const lit = Math.min(1, Math.max(0, 0.42 + f * (q[1] * 0.3 - (-uy * q[0] + ux * q[2]) * 0.72)));
+          const low = 1 - (x[1] + y[1] + z[1]) / 3 / H;
+          const [c0, c1] = rock ? [[0.22, 0.34, 0.48], [0.46, 0.58, 0.7]] : [[0.42, 0.56, 0.72], [1, 1, 1]];
+          const c = [0, 1, 2].map((k) => (c0[k] + (c1[k] - c0[k]) * lit) * (1 - low * 0.3) + [0.68, 0.79, 0.88][k] * low * 0.3);
+          const v = (o: V3) => d.g.vert(o, [0, 1, 0], -1, -1, [c[0] * dusk[0], c[1] * dusk[1], c[2] * dusk[2], 1], BACK);
+          d.g.tri(v(x), v(y), v(z));
         };
-        for (const [x, y, z] of [[b0, b1, t0], [t0, b1, t1]]) {
-          const m = n(x, y, z);
-          cut.tri(cut.vert(x, m, -1, -1, c), cut.vert(y, m, -1, -1, c), cut.vert(z, m, -1, -1, c));
+        for (let k = 0; k < M; k++) {
+          face(top, rows[0][k], rows[0][k + 1], false);
+          for (const j of [0, 1]) {
+            const bare = R() < [0.3, 0.45][j];
+            face(rows[j][k], rows[j + 1][k], rows[j + 1][k + 1], bare);
+            face(rows[j][k], rows[j + 1][k + 1], rows[j][k + 1], bare && R() < 0.5);
+          }
         }
       }
-    }
     // the corner by the net
     const hut = d.put('cabin', 119, 47, deg(212), { a: '#b3261e', b: '#d8a028', wood: '#7a5236', stone: '#7d8288', glass: '#a8cfe0' });
     d.tag(hut, 'hut', 3.7, 8.3, 0, 11, 2.1);

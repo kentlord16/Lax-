@@ -18,6 +18,7 @@ import {
   OVER,
   Ev,
   AIM_REACH,
+  GOAL_DEPTH,
   GOAL_H,
   GOAL_HALF,
   aimHeight,
@@ -1778,9 +1779,9 @@ function resolveShot(s: S) {
   switch (b.out) {
     case OUT.GOAL: {
       b.mode = BM.DEAD;
-      b.x = gx + dir * 1.2;
-      b.vx = dir * 6;
-      b.vy *= 0.05;
+      b.x = gx + dir * 0.3;
+      b.vx = dir * 24;
+      b.vy = 0;
       b.vz = -2;
       goal(s, t, b.from);
       break;
@@ -1848,10 +1849,17 @@ function ballTick(s: S) {
   }
   if (b.mode === BM.DEAD) {
     if (s.phase === PH.GOAL) {
-      b.x += b.vx * DT;
-      b.vx *= 0.8;
+      // into the string and down it to the floor. the net gets lower and narrower toward the back (the one you see's the same
+      // shape): it stays in there, whatever corner it went in by
+      const d = b.x < 0 ? -1 : 1;
+      const r = 0.3 * Math.min(3, s.cfg.house?.ball ?? 1);
       b.z = Math.max(0.2, b.z + b.vz * DT);
       b.vz -= 20 * DT;
+      const deep = clamp(b.x * d + b.vx * d * DT - GOAL_X, 0.15, Math.max(0.15, GOAL_DEPTH * (1 - b.z / GOAL_H) - r));
+      b.vx *= 0.94;
+      b.x = d * (GOAL_X + deep);
+      const w = Math.max(0.4, GOAL_HALF * (1 - (0.45 * deep) / GOAL_DEPTH) - r);
+      b.y = clamp(b.y, -w, w);
     }
     return;
   }

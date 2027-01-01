@@ -131,7 +131,7 @@ void main(){
   if (uFlag > 0.5 && dot(vN, uEye - w) < 0.0) vN = -vN;
   vec4 c = z == 0 ? iC0 : z == 1 ? iC1 : z == 2 ? iC2 : z == 3 ? iC3 : z == 4 ? iC4 : z == 5 ? vec4(0.10, 0.10, 0.11, 1.0) : z == 6 ? vec4(1.0) : z == 7 ? vec4(0.05, 0.03, 0.03, 1.0) : mix(vec4(0.13, 0.09, 0.07, 1.0), vec4(0.40, 0.27, 0.16, 1.0), fract(iA.w * 3.7) * fract(iA.w * 9.1));
   float cell = floor(iC0.a * 255.0 + 0.5);
-  vU = z == 6 ? (vec2(mod(cell, 2.0), floor(cell / 2.0)) + aM.zw / 255.0 * 0.98 + 0.01) * vec2(0.5, 0.25) : vec2(-1.0);
+  vU = z == 6 ? (vec2(mod(cell, 4.0), floor(cell / 4.0)) + aM.zw / 255.0 * 0.98 + 0.01) * 0.25 : vec2(-1.0);
   vC = vec4(pow(c.rgb, vec3(2.2)), 1.0);
   vF = 10.0; vO = ao; vW = w;
   gl_Position = uVP * vec4(w, 1.0); vD = gl_Position.w;
@@ -173,7 +173,7 @@ export class Crowd {
     pack: CrowdPack,
     fans: Fan[],
     flags: Fan[],
-    /** Eight signs, two across. */
+    /** Sixteen signs, four across. */
     public signs: WebGLTexture,
   ) {
     const buf = (t: number, d: ArrayBufferView<ArrayBuffer>) => {
@@ -298,10 +298,16 @@ export function seen(m: M4, lo: V3, hi: V3): boolean {
 
 // ---------------------------------------------------------------- what's on the signs
 
-/** Eight hand-drawn signs, two across: three for each crew and two from people who came for the game. */
+/** How many signs there are for each crew's people, and for the ones who came for the game. */
+export const SIGNS = [6, 6, 4];
+/** Which one's the `n`th for somebody on that side: they're dealt out in turn, so no two near each other say the same. */
+export const signFor = (side: 0 | 1 | 2, n: number) => (side === 2 ? 12 + (n % SIGNS[2]) : side + 2 * (n % SIGNS[side]));
+
+/** Sixteen hand-drawn signs, four across: six for each crew and four from people who came for the game. */
 export function signSheet(names: [string, string], stars: [string, string], cols: [[string, string], [string, string]], font: string, rnd: () => number): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = c.height = 512;
+  c.width = 1024;
+  c.height = 512;
   const g = c.getContext('2d')!;
   const pick = <T>(a: T[]) => a.splice(Math.floor(rnd() * a.length), 1)[0];
   const card = ['#f4f1e6', '#ffe14a', '#f4f1e6', '#d8b483', '#ffffff'];
@@ -311,11 +317,11 @@ export function signSheet(names: [string, string], stars: [string, string], cols
     ['MARRY ME|#', '# FOR|MAYOR', "THAT'S MY|BOY #", '#|IS A PROBLEM'],
   ];
   const all = ['I SKIPPED|WORK FOR THIS', 'HI MOM!', 'MY DOG|LOVES LAX', 'FREE|HUGS', 'HONK IF|YOU LAX', 'BOX IS|LIFE', 'IS THIS|THE LINE FOR|TACOS?'];
-  for (let i = 0; i < 8; i++) {
-    const t = i < 6 ? i % 2 : 2;
-    const x = (i % 2) * 256;
-    const y = (i >> 1) * 128;
-    const say = t < 2 ? pick(crew[i >> 1]).replace('$', names[t]).replace('#', stars[t]) : pick(all);
+  for (let i = 0; i < 16; i++) {
+    const t = i < 12 ? i % 2 : 2;
+    const x = (i % 4) * 256;
+    const y = (i >> 2) * 128;
+    const say = t < 2 ? pick(crew[(i >> 1) % 3]).replace('$', names[t]).replace('#', stars[t]) : pick(all);
     const ink = t < 2 ? cols[t][0] : ['#1a1a1a', '#b3001e', '#16489a'][Math.floor(rnd() * 3)];
     g.fillStyle = card[Math.floor(rnd() * card.length)];
     g.fillRect(x, y, 256, 128);

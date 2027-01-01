@@ -48,6 +48,8 @@ export function damp(cur: V3, to: V3, v: V3, time: number, dt: number): V3 {
 const deg = Math.PI / 180;
 const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** How much of the picture shows between the black bars. */
+const BARS = 0.8;
 
 /** The spots round the net worth setting up in: how far behind the goal line, how high, how far across from him. The keeper's
  *  always between you and the shooter from the first of them, until he moves; the others see over him or round him. */
@@ -86,7 +88,18 @@ function want(cam: Cam, b: Pt & { z: number }, m: Pt, d: number, sd: number, tal
     // across the cage from him, so it's coming at you and not past you
     const [bk, up, wd] = NETS[st];
     const e: V3 = [gx + d * bk, up + (tall ? 1.2 : 0), sd * -wd - m.y * 0.08];
-    return { e, c: [mix(gx - d * 5, m.x, 0.6), tall ? 3.4 : 3.6, mix(0, m.y, 0.6)], f: (tall ? 54 : 40) * deg, at: [m.x, 4, m.y], k: 9 };
+    const c: V3 = [mix(gx - d * 5, m.x, 0.6), tall ? 3.4 : 3.6, mix(0, m.y, 0.6)];
+    // the nearer he gets the higher he stands in it: what's in his stick stays under the top bar, and the crossbar over the other
+    // one. once it's gone, down with it into the net
+    const gone = (b.x - m.x) * d > 4;
+    const tilt = (x: number, y: number, z: number) => Math.atan2(z - e[1], Math.hypot(x - e[0], y - e[2]));
+    const top = tilt(m.x, m.y, gone ? 6.4 : 9.4) + 0.02;
+    const low = Math.min(tilt(gx, 0, 4.6), top - 0.3);
+    const f = cl(2 * Math.atan(Math.tan((top - low) / 2) / BARS), (tall ? 54 : 40) * deg, 58 * deg);
+    const half = Math.atan(Math.tan(f / 2) * BARS);
+    const up0 = Math.max(tilt(c[0], c[2], c[1]), top - half);
+    c[1] = e[1] + Math.tan(gone ? Math.min(up0, tilt(gx, 0, 0.5) + half) : up0) * Math.hypot(c[0] - e[0], c[2] - e[2]);
+    return { e, c, f, at: [m.x, 4, m.y], k: 9 };
   }
   if (cam === 'line') {
     // across the crease from him, so he flies at the lens: him one side of the picture, the cage the other
