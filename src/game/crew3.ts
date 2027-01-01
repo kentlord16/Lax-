@@ -7,7 +7,7 @@ import type { V3 } from './gl3';
 import { MASK_UV } from './maskart';
 
 /** Bones in a row, in the order the pack is weighted to. */
-export const BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick', 'capL', 'capR', 'slvL', 'slvR'] as const;
+export const BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick', 'capL', 'capR', 'slvL', 'slvR', 'cufL', 'cufR'] as const;
 /** Colour slots in a row (tools/blender/crew.py paints the meshes with these numbers). */
 export const C = {
   SKIN: 0, JER: 1, TRIM: 2, SHORTS: 3, SOCK: 4, SHOE: 5, SOLE: 6, GLOVE: 7, HELM: 8, CAGE: 9, PAD: 10, DARK: 11, LACE: 12, PLATE: 13,
@@ -17,7 +17,7 @@ export const C = {
 export const NB = BONES.length;
 const PAL = NB * 3; // first colour texel
 const KIT = PAL + 32; // first settings texel
-export const ROW_W = 100;
+export const ROW_W = KIT + 8;
 export const ROW_N = 32;
 const MAXI = 24;
 
@@ -293,14 +293,15 @@ void glove(float cav, inout vec3 c){
   vec3 p = vec3(vRs.xy, abs(vRs.z)) - vec3(0.2, 3.1583, mix(2.13, 2.2794, uGk));
   p = vec3(dot(p, GRIP), dot(p, FORE), dot(p, OUT)) / mix(1.0, 1.16, uGk);
   vec3 c2 = pal(${C.PLATE}), dark = pal(${C.DARK});
-  float x = p.x - 0.2 * clamp(floor(p.x / 0.2 + 0.5), -1.0, 1.0), back = smoothstep(0.02, 0.06, p.z);
+  float x = p.x - 0.2 * clamp(floor(p.x / 0.2 + 0.5), -1.0, 1.0), back = smoothstep(0.0, 0.02, p.z);
   // the back of the hand and the wrist: what's between the blocks is lining
   float wrist = aa(max(p.y + 0.072, -0.365 - p.y)) * back;
   c = mix(c, dark, 0.8 * wrist * aa(max(p.z, abs(p.x) - 0.3) - 0.165));
   c = mix(c, c2, wrist * smoothstep(0.150, 0.175, p.z));
-  // the cuff: three plates and a rolled edge
+  // the cuff: three plates and a rolled edge (the outer plates have a side to them, and what's under that is cuff)
   float u = p.x - 0.178 * clamp(floor(p.x / 0.178 + 0.5), -1.0, 1.0);
-  c = mix(c, c2, max(box(vec2(u, p.y + 0.545), vec2(0.070, 0.092)) * back, aa(p.y + 0.690)));
+  if (abs(p.x) > 0.178) u *= 0.84;
+  c = mix(c, c2, max(box(vec2(u, p.y + 0.545), vec2(0.070, 0.092)) * smoothstep(0.115, 0.135, p.z), aa(p.y + 0.690)));
   // leather where he holds on, and dark inside the fist
   c = mix(c, dark, 0.86 * aa(max(p.z - 0.015, max(-0.355 - p.y, p.y + 0.085))) * aa(p.x - 0.245));
   float r = length(vec2(p.y - 0.015, p.z));

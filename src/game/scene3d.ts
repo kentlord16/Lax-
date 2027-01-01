@@ -3411,6 +3411,7 @@ export class Scene3 {
     legs.forEach((l, i) => seg(l[2], add(l[2], J.toes ? sc(J.toes[i], 0.594) : [0.5, -0.32, 0]), [0, 0, 1]));
     for (const a of arms) seg(a[0], a[1], bendOf(a), bulk);
     for (const a of arms) seg(a[1], a[2], bendOf(a), bulk);
+    const grip: V3[] = [];
     for (const a of arms) {
       // gloves close round the shaft, knuckles down the line of the forearm
       const fore = norm(sub(a[2], a[1]));
@@ -3419,6 +3420,7 @@ export class Scene3 {
       if (Math.abs(dot(x, fore)) > 0.94) x = norm(add(x, sc(bendOf(a), 0.4)));
       const y = square(fore, x);
       set(a[2], x, y, cross(x, y), 1, 1, 1);
+      grip.push(x);
     }
     // the jersey's own bones: the shoulder turns half as far as the arm, the sleeve all the way but without the
     // arm's twist, and it slides down towards the shoulder and closes up as he reaches overhead
@@ -3445,6 +3447,14 @@ export class Scene3 {
     set(s.o, s.X, s.Y, s.Z, 1, 1, 1);
     for (const [o, y, z, l] of cap) set(o, cross(y, z), y, z, bulk * (1 + 0.12 * l), 1, bulk * (1 + 0.12 * l));
     for (const [o, y, z, l] of slv) set(o, cross(y, z), y, z, bulk * (1 - 0.24 * l), 1 - 0.08 * l, bulk * (1 - 0.24 * l));
+    // a glove's cuff points down the forearm and turns with the hand (round with the forearm, it's wrung like a wet cloth)
+    arms.forEach((a, i) => {
+      const d = sub(a[2], a[1]);
+      const L = len(d) || 1;
+      const y = sc(d, 1 / L);
+      const x = square(grip[i], y);
+      set(a[1], x, y, cross(x, y), bulk, L / rest[k].len, bulk);
+    });
   }
 
   private rests = new Map<object, Rest[]>();
@@ -3465,6 +3475,10 @@ export class Scene3 {
       }
       const [a, b] = src[n];
       const y = norm(sub(b, a));
+      if (n.startsWith('cuf')) {
+        const x = square([1, 0, 0], y);
+        return { h: a, x, y, z: cross(x, y), len: len(sub(b, a)) || 1 };
+      }
       const roll: V3 = n.startsWith('thigh') || n.startsWith('shin') ? bendOf(limb('leg', sd)) : n.includes('arm') || n.startsWith('cap') || n.startsWith('slv') ? bendOf(limb('arm', sd)) : [0, 0, 1];
       const z = square(roll, y);
       return { h: a, x: cross(y, z), y, z, len: len(sub(b, a)) || 1 };

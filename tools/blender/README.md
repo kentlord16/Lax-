@@ -31,20 +31,23 @@ $PY $B/crew.py -- game work gk
 $PY $B/crew.py -- extras work        # hair that shows under a lid, sticks
 for k in 0 1 2 3; do $PY $B/heads.py -- build work/mesh_h$k.npz $k 4; done     # bare heads, haircuts, beards, caps, shades (four shares, side by side if you like)
 $PY $B/hats.py -- build work/mesh_h4.npz     # the ten crews' hats
+$PY $B/masks.py -- build work/mesh_h5.npz    # ears, horns, fins and crowns for the painted goalie masks
 $PY $B/crew.py -- pack work /path/to/repo/public/models/crew.bin
 ```
 
 Each step takes about a minute; `sk` and `gk` can run side by side. When only the weights, looseness or paint coordinates
-changed, `again work sk` rewrites the meshes from the last bake in a couple of seconds.
+changed, `again work sk` rewrites the meshes from the last bake in a couple of seconds. A new bone (`BONES`, here and in
+`src/game/crew3.ts`) is one more column of weights in every mesh, so then all of them have to be made again.
 
 | File | What it makes |
 |---|---|
 | `shape.py`, `sdf.py` | the toolbox: lofts, rounded boxes, remeshing, thinning, distance-field modelling |
 | `skater.py` | rest pose, limbs, gloves, arm pads, shoes, and the cloth simulation for jersey and shorts |
-| `goalie.py` | chest and shoulder pads under a big jersey, leg boards |
+| `goalie.py` | chest and shoulder pads under a big jersey, leg boards that hinge at the break over the knee |
 | `lids.py` | helmet and goalie mask shells, liners, wire cages |
 | `heads.py` | bare heads for the street, and everything that grows on them or gets worn on them |
 | `hats.py` | the ten hats the crews give away: a bin lid, dog ears, a hard hat, a hood, horns, a fedora, a head lamp, cans, straw, a top hat |
+| `masks.py` | what sticks out of a painted goalie mask |
 | `face.py`, `hair.py`, `stick.py` | the face behind the cage, flow and beards, the stick with its strung pocket |
 | `crew.py` | light meshes, unwrap, bake, bone weights, and the file format (described at `pack()` and `rec()`) |
 
@@ -55,6 +58,17 @@ vertex: a zone/part code and a pair of paint coordinates. So a new jersey design
 new model. Gloves, arm pads and the neckband are painted from where a point sits before the bones move it (`glove()`, `guard()`),
 so those numbers have to follow the sculpt: `glove()` and `guard()` in `skater.py`, `NECK` for the slope of the neckline.
 Everybody's mesh has arm pads; on a man without any, `seen()` puts them outside the picture.
+
+Things that went wrong once, so they don't again:
+
+- A hand can be turned right round from the way its forearm is (a goalie's always is). A glove's cuff hung on the forearm got wrung like
+  a wet cloth, so it has bones of its own (`cufL`, `cufR`): the way the forearm points, but round with the hand.
+- Blender paints a part's margin over the edge of whatever lies next to it on the map: black cracks in somebody's sleeve. So `bake()` asks
+  for none, and `spread()` fills in the gaps afterwards, when everything's there.
+- A triangle that bridges a gap in the sculpt gets baked from the inside and comes out black in the middle of something light. `nicks()`
+  finds those, and they take after what's round them.
+- The pose he's modelled in isn't one he plays in: a goalie's boards stand in each other there. They only shade themselves.
+- A board is stiff between its breaks and bends at the one over the knee, so the weights (`weights()`) and that break (`board()`) go together.
 
 Two things that spoil a bake: cloth caught between two surfaces that nearly touch (that's why the shorts hang on `legroom()` and
 not on his real thighs), and parts too close together on the map (a card's own smaller copies of it run one into the next, and

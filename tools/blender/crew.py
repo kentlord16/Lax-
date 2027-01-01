@@ -15,7 +15,8 @@ from shape import *
 import skater, lids
 
 BONES = ['pel', 'spine', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'stick',
-         'capL', 'capR', 'slvL', 'slvR']   # the shoulder of the jersey (halfway round to the arm) and its sleeve
+         'capL', 'capR', 'slvL', 'slvR',   # the shoulder of the jersey (halfway round to the arm) and its sleeve
+         'cufL', 'cufR']                   # the cuff of a glove: it goes the way the forearm goes, but round with the hand
 BI = {n: i for i, n in enumerate(BONES)}
 # palette slots (the renderer fills these per player)
 SKIN, JER, TRIM, SHORTS, SOCK, SHOE, SOLE, GLOVE, HELM, CAGE, PAD, DARK, LACE, PLATE = range(14)
@@ -255,7 +256,7 @@ def plug(ob, most=9):
     bm.to_mesh(ob.data); bm.free()
 
 
-def low_skater(hi, J, tj=2300, ts=1000, tg=900):
+def low_skater(hi, J, tj=2300, ts=1000, tg=1500):
     low, pairs = {}, {}
     # jersey and shorts: thinned sculpts, cut front from back
     o = copy(hi['jersey'], 'jersey'); decimate(o, tj); plug(o)
@@ -379,7 +380,7 @@ def bake(work, kind, low, hi, pairs):
     S = MAP * 2
     nm = bpy.data.images.new('nm', S, S, float_buffer=True, alpha=False); nm.colorspace_settings.name = 'Non-Color'
     ao = bpy.data.images.new('ao', MAP, MAP, float_buffer=True, alpha=False); ao.colorspace_settings.name = 'Non-Color'
-    nm.generated_color = (.5, .5, 1, 1); ao.generated_color = (1, 1, 1, 1)
+    for im, s in ((nm, S), (ao, MAP)): im.pixels.foreach_set(np.full(s * s * 4, EMPTY, 'f'))
     w = bpy.data.worlds.new('w'); sc.world = w
     w.light_settings.distance = .9
     m = bpy.data.materials.new('bake'); m.use_nodes = True
@@ -399,23 +400,75 @@ def bake(work, kind, low, hi, pairs):
         o = low[k]
         o.hide_render = False
         # (not everybody wears arm pads: they may only shade themselves)
+        # (and the way he's modelled, never the way he plays, a goalie's leg guards stand in each other, in his legs and up his shorts)
         for h in bpy.data.objects:
             if h.name in ('hi_guard', 'mx_guard'): h.hide_render = k != 'guard'
-        for typ, img, smp in (('NORMAL', nm, 1), ('AO', ao, 48)):
+            elif h.name[:3] in ('hi_', 'mx_'): h.hide_render = k == 'board' and h.name != 'hi_board'
+        for typ, img, smp in (('NORMAL', nm, 1), ('AO', ao, 128)):
             tx.image = img
             for q in list(bpy.context.selected_objects): q.select_set(False)
             for h in src: hi[h].select_set(True)
             o.select_set(True); bpy.context.view_layer.objects.active = o
             sc.cycles.samples = smp
             ext = {'jersey': .055, 'shorts': .035, 'board': .07}.get(k, .05)
-            bpy.ops.object.bake(type=typ, use_selected_to_active=True, cage_extrusion=ext, max_ray_distance=ext * 2.4, margin=8 if typ == 'NORMAL' else 4, use_clear=False, normal_space='TANGENT')
+            bpy.ops.object.bake(type=typ, use_selected_to_active=True, cage_extrusion=ext, max_ray_distance=ext * 2.4, margin=0, use_clear=False, normal_space='TANGENT')
         o.hide_render = True
     for q in extra: bpy.data.objects.remove(q)
-    a = np.empty(S * S * 4, 'f'); nm.pixels.foreach_get(a); a = a.reshape(S, S, 4)[:, :, :3] * 2 - 1
+    from skimage.restoration import denoise_bilateral
+    a = np.empty(S * S * 4, 'f'); nm.pixels.foreach_get(a); a = a.reshape(S, S, 4)[:, :, :3]
+    b = np.empty(MAP * MAP * 4, 'f'); ao.pixels.foreach_get(b); b = b.reshape(MAP, MAP, 4)[:, :, 0]
+    for k in pairs:
+        T = nicks(low[k], b)
+        if len(T): print('  mended', k, len(T)); wipe(a, T * 2); wipe(b, T)
+    a = spread(a, a[:, :, 0] < EMPTY) * 2 - 1
     a = a.reshape(MAP, 2, MAP, 2, 3).mean((1, 3))
     a /= np.maximum(1e-6, np.linalg.norm(a, axis=2, keepdims=True))
-    b = np.empty(MAP * MAP * 4, 'f'); ao.pixels.foreach_get(b); b = b.reshape(MAP, MAP, 4)[:, :, 0]
-    np.savez_compressed(f'{work}/map_{kind}.npz', n=a[::-1], ao=np.maximum(b, .1)[::-1])
+    b = denoise_bilateral(spread(b, b < EMPTY).astype('f8'), win_size=5, sigma_color=.09, sigma_spatial=1.1)
+    np.savez_compressed(f'{work}/map_{kind}.npz', n=a[::-1], ao=np.maximum(b, .1)[::-1].astype('f'))
+
+
+EMPTY = 2.0           # a place on the map nothing's been baked to
+
+
+def spread(a, full):
+    """What's empty takes after the nearest place that isn't. (Blender's own margins go over the edge of whatever lies next to a part.)"""
+    from scipy.ndimage import distance_transform_edt
+    return a[tuple(distance_transform_edt(~full, return_distances=False, return_indices=True))]
+
+
+def nicks(o, ao):
+    """Triangles the bake saw from the inside, where thinning bridged a gap in the sculpt: pitch dark in the middle of something light."""
+    me = o.data; n = len(me.polygons)
+    F = np.empty(n * 3, 'i'); me.polygons.foreach_get('vertices', F); F = F.reshape(-1, 3)
+    U = np.empty(n * 6, 'f'); me.uv_layers[0].data.foreach_get('uv', U); T = U.reshape(-1, 3, 2) * ao.shape[0]
+    P = verts(o)[F]; size = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+    at = np.einsum('bk,tkc->tbc', np.array([(1, 1, 1), (1.8, .6, .6), (.6, 1.8, .6), (.6, .6, 1.8), (1.35, 1.35, .3), (.3, 1.35, 1.35), (1.35, .3, 1.35)]) / 3, T)
+    i = np.clip(at.astype(int), 0, ao.shape[0] - 1)
+    A = ao[i[..., 1], i[..., 0]]; ok = A < EMPTY; A = np.where(ok, A, 0).sum(1) / np.maximum(1, ok.sum(1)); has = ok.any(1)
+    E = {}
+    for t, (a, b, c) in enumerate(F):
+        for e in ((a, b), (b, c), (c, a)): E.setdefault((min(e), max(e)), []).append(t)
+    by = [set() for _ in F]
+    for ts in E.values():
+        for t in ts: by[t].update(u for u in ts if u != t and has[u])
+    bad = []
+    for t in range(n):
+        m = list((by[t] | {v for u in by[t] for v in by[u]}) - {t})
+        if not has[t] or len(m) < 3 or A[t] > .45: continue
+        if min((A[m] * size[m]).sum() / max(1e-9, size[m].sum()), np.median(A[m]) + .05) - A[t] > .3: bad.append(t)
+    return T[bad]
+
+
+def wipe(a, T):
+    """Empty these triangles of the map again."""
+    for t in T:
+        lo, hi = np.maximum(0, np.floor(t.min(0)).astype(int)), np.ceil(t.max(0)).astype(int) + 1
+        x, y = np.meshgrid(np.arange(lo[0], min(hi[0], a.shape[1])) + .5, np.arange(lo[1], min(hi[1], a.shape[0])) + .5)
+        (ax, ay), (bx, by), (cx, cy) = t
+        k = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if abs(k) < 1e-6: continue
+        u = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / k; v = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / k
+        r = a[lo[1]:lo[1] + x.shape[0], lo[0]:lo[0] + x.shape[1]]; r[(u > -.02) & (v > -.02) & (u + v < 1.02)] = EMPTY
 
 
 def tri_normals(o):
@@ -426,6 +479,13 @@ def tri_normals(o):
 
 
 # ------------------------------------------------------------------ weights and export
+
+GLOVES = 1.16         # how much bigger a goalie's are
+
+
+def is_gk(J):
+    return J['sh'][2] > skater.SHZ * 1.05
+
 
 def seg_t(P, a, b):
     a, b = np.array(a), np.array(b)
@@ -478,15 +538,16 @@ def weights(P, key, J, side=0, E=None):
     PR = np.stack([P[:, 0], y, az], 1)
     if key == 'glove':
         t, L = seg_t(PR, J['el'], J['hand'])
-        k = smooth01(t, .56, .80)
-        W[idx, sd('handL', 'handR')] = k; W[idx, sd('farmL', 'farmR')] = 1 - k; return W
+        k = smooth01(1 - (1 - t) / (GLOVES if is_gk(J) else 1), .56, .80)
+        W[idx, sd('handL', 'handR')] = k; W[idx, sd('cufL', 'cufR')] = 1 - k; return W
     if key in ('arm', 'guard'):
         t, L = seg_t(PR, J['sh'], J['el'])
         k = smooth01(t, .84, 1.16)
         W[idx, sd('uarmL', 'uarmR')] = 1 - k; W[idx, sd('farmL', 'farmR')] = k; return W
     if key in ('leg', 'board'):
         t, L = seg_t(PR, J['hip'], J['knee'])
-        k = smooth01(t, .86, 1.14) if key == 'leg' else smooth01(t, .80, 1.02)
+        # (a goalie's boards hinge at the break over the knee, each panel stiff; his leg bends over more of itself behind them)
+        k = smooth01(t, .795, .875) if key == 'board' else smooth01(t, .80, 1.02) if is_gk(J) else smooth01(t, .86, 1.14)
         t2, _ = seg_t(PR, J['knee'], J['ank'])
         f = smooth01(t2, .95, 1.08)
         W[idx, sd('thighL', 'thighR')] = 1 - k; W[idx, sd('shinL', 'shinR')] = k * (1 - f); W[idx, sd('footL', 'footR')] = k * f; return W
@@ -514,7 +575,9 @@ def weights(P, key, J, side=0, E=None):
         slv = np.clip(2 * u - 1, 0, 1) * over + web * (1 - over)
         cap = (1 - np.abs(2 * u - 1)) * over
         low = 1 - smooth01(y, 3.35, 4.45)
-        thigh = leg * .62
+        # (a goalie's so low in his crouch that his thighs push the front of it up)
+        front = smooth01(P[:, 0], .0, .5) if is_gk(J) else 0
+        thigh = leg * .62 * (1 - front) + (1 - smooth01(y, 2.95, 3.85)) * front
         body = np.clip(1 - slv - cap, 0, 1)
         fore = smooth01(t, .84, 1.2)      # a goalie's sleeves run on past the elbow
         W[idx, sd('slvL', 'slvR')] = slv * (1 - fore)
@@ -660,6 +723,7 @@ def export(work, kind, low, hi, J):
                 if k in drop.get(lv, ()): continue
                 r = rate[g][lv]
                 if k in ('leg', 'arm') and lv: r = (.5, .26)[lv - 1]
+                if k == 'glove' and lv: r = (.22, .09)[lv - 1]
                 if k == 'neck': r = 1
                 o = low[k] if r == 1 else lod(low[k], r, k)
                 if lv == 0 and k in ('jersey', 'shorts'): hem(o); tri_normals(o)
@@ -688,6 +752,7 @@ def rest_bones(J):
         b['foot' + n] = (a, (a[0] + .5, a[1] - .32, a[2]))
         b['uarm' + n], b['farm' + n] = (sh, el), (el, hd)
         b['cap' + n] = b['slv' + n] = (sh, el)
+        b['cuf' + n] = (el, hd)
     return {k: [list(p), list(q)] for k, (p, q) in b.items()}
 
 
@@ -757,7 +822,7 @@ def pack(work, out):
     meta = {'order': BONES, 'bones': rest_bones(skater.joints()), 'bonesGk': rest_bones(skater.joints(True)), 'meshes': [], 'maps': []}
     blob, pics = b'', b''
     for kind in ('sk', 'gk', 'x', 'h0', 'h1', 'h2', 'h3', 'h4', 'h5'):
-        if not os.path.exists(f'{work}/mesh_{kind}.npz'): continue
+        if not os.path.exists(f'{work}/mesh_{kind}.npz'): sys.exit(f'no mesh_{kind}.npz in {work} yet: nothing written')
         d = np.load(f'{work}/mesh_{kind}.npz')
         for k in [q[:-2] for q in d.files if q.endswith('_v')]:
             V, F = d[k + '_v'], d[k + '_f']

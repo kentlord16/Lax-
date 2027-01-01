@@ -16,7 +16,8 @@ def armour(J):
         sh, el, hd = (skater.mir(J[k], s) for k in ('sh', 'el', 'hand'))
         P.append(rbox('cap', (0, 5.36, s * 1.02), (.52, .25, .50), .85, rot=(s * .26, 0, 0)))
         P.append(loft('arm', [(*lerp(sh, el, .0), .42, .42, .40, .40, 2.5), (*lerp(sh, el, .3), .48, .45, .47, .42, 2.6), (*lerp(sh, el, .75), .44, .42, .43, .38, 2.6), (*lerp(sh, el, 1.0), .40, .40, .41, .36, 2.5),
-                              (*lerp(el, hd, .3), .37, .36, .38, .33, 2.4), (*lerp(el, hd, .55), .29, .29, .29, .27, 2.2), (*lerp(el, hd, .8), .2, .2, .2, .2, 2)], side=s, n=28))
+                              # (and as big round as the cuffs of his gloves, for the sleeves to lie over)
+                              (*lerp(el, hd, .25), .385, .385, .385, .36, 2.2), (*lerp(el, hd, .58), .385, .385, .385, .37, 2), (*lerp(el, hd, .66), .25, .25, .25, .25, 2), (*lerp(el, hd, .8), .2, .2, .2, .2, 2)], side=s, n=28))
         P.append(skater.leg(s, .03, 28, 3))
     return P
 
@@ -45,13 +46,13 @@ def jersey(J, body, vol, hem=3.12):
         sh, el, hd = (skater.mir(J[k], s) for k in ('sh', 'el', 'hand'))
         P.append(rbox('cap', (0, 5.37, s * 1.02), (.56, .285, .54), .85, rot=(s * .26, 0, 0)))
         P.append(loft('s', [(*lerp(sh, el, .04), .44, .44, .40, .40, 2.4), (*lerp(sh, el, .3), .53, .50, .52, .46, 2.5), (*lerp(sh, el, .75), .50, .48, .49, .44, 2.5), (*lerp(sh, el, 1.0), .48, .47, .48, .43, 2.4),
-                            (*lerp(el, hd, .25), .45, .44, .45, .40, 2.3), (*lerp(el, hd, .47), .40, .40, .40, .37, 2.2), (*lerp(el, hd, .56), .40, .40, .40, .37, 2.2)], side=s, n=30))
+                            (*lerp(el, hd, .25), .465, .46, .465, .43, 2.3), (*lerp(el, hd, .47), .45, .45, .45, .43, 2.1), (*lerp(el, hd, .56), .45, .45, .45, .43, 2.1)], side=s, n=30))
     o = remesh(join(P, 'jersey'), .05, 3)
     cut_off(o, (0, hem, 0), (0, -1, 0))
     skater.neckline(o, .05)
     for s in (-1, 1):
         el, hd = skater.mir(J['el'], s), skater.mir(J['hand'], s)
-        d = tuple(hd[k] - el[k] for k in range(3)); ce = lerp(el, hd, .47)
+        d = tuple(hd[k] - el[k] for k in range(3)); ce = lerp(el, hd, .44)
         cut_off(o, ce, d, near=lambda p, ce=ce: math.dist(p, ce) < .55)
     skater.keep_pre(o)
     cloth(o, col, lambda p: max(0.0, min(1.0, (p[1] - 5.2) / .22)), frames=42, bend=10, tens=16, comp=8, shrink=-.05)
@@ -75,11 +76,11 @@ def board(h=.022):
     d = su(su(face, wing_o, .08), wing_i, .06)
     d = su(d, roll, .05)
     # stitched breaks: above and below the knee and across the shin
-    for yy, w in ((1.36, .05), (1.94, .05), (.62, .032), (2.42, .032), (.02, .032)):
+    # (the one over the knee is where it hinges, so it's wider: it opens when he crouches, and he's always crouching)
+    for yy, w in ((1.36, .05), (1.94, .13), (.62, .032), (2.42, .032), (.02, .032)):
         d = ss(d, np.maximum(np.abs(y - yy) - w * .5, .30 - (x - cx)), .05)
-    # room for the leg and the shoe
-    leg = cap(x, y, z, (.0, -.7, -.02), (.02, 3.2, -.02), .27)
-    d = ss(d, leg, .04)
+    # room for the shoe (his leg just sits in the back of it: hollowed out for that, the breaks were thin enough for the
+    # inside to come through when he bends his knees)
     foot = ell(x, y, z, (.20, -.42, 0), (.55, .32, .30))
     d = ss(d, foot, .05)
     d = np.maximum(d, -(x + .16))
@@ -92,6 +93,7 @@ def board(h=.022):
 
 
 def build():
+    import crew
     J = skater.joints(True)
     bd = remesh(join(armour(J), 'bodycol'), .055, 2)
     pa, vol = pants(J)
@@ -99,7 +101,7 @@ def build():
     co = skater.collar(je)
     bpy.data.objects.remove(vol); bpy.data.objects.remove(bd)
     hi = {'jersey': je, 'shorts': pa, 'collar': co, 'leg': skater.leg(1), 'board': board(), 'glove': skater.glove(J)}
-    P = verts(hi['glove']); c = np.array(J['hand']); set_verts(hi['glove'], (P - c) * 1.16 + c)
+    P = verts(hi['glove']); c = np.array(J['hand']); set_verts(hi['glove'], (P - c) * crew.GLOVES + c)
     for k, o in skater.shoe(J).items(): hi['shoe_' + k] = o
     hi['neck'] = loft('neck', skater.NECKROWS, n=28)
     ob, li, _ = lids.mask()
@@ -123,9 +125,11 @@ def low(hi):
     crew.low_neck(low, pairs, hi, J)
     L = [list(s) for s in skater.LEG]
     R = [crom(L, y) for y in (1.6, 2.6, 3.6, 4.4, 5.0, 5.7, 6.9, 8.2, 9.5, 11.0, 12.5)]
+    # (only the back of it ever shows, between the straps: the front stays well inside the board when he bends his knees)
+    R = [(x, y, z, f * (1 - .5 * float(smooth01(np.array(y), 2.9, 2.5))), *r) for x, y, z, f, *r in R]
     o, m = crew.rows_loft(crew.tuck(R), 10); crew.paint(o, crew.code(crew.SOCK)); low['leg'] = o
     o = copy(hi['board'], 'board'); decimate(o, 900); crew.unwrap_smart(o, 60); crew.paint(o, crew.code(crew.PAD, crew.LID)); low['board'] = o; pairs['board'] = ['board']
-    low['glove'], pairs['glove'] = crew.low_glove(hi['glove'], 900), ['glove']
+    low['glove'], pairs['glove'] = crew.low_glove(hi['glove'], 1500), ['glove']
     crew.low_shoe(low, pairs, hi)
     crew.low_lid(low, pairs, hi, lids.mask, 1150)
     o = copy(hi['dang'], 'dang'); decimate(o, 80); crew.paint(o, crew.code(crew.CAGE)); low['dang'] = o

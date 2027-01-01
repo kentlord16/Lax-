@@ -3,6 +3,7 @@ import type { Look } from '../sim/types';
 import { GEAR, gearOf } from './gear';
 import { BEARDS, DYES, EYEWEAR, HAIR, HAIRS, N_FACE, PAINTS, TOP, TOPS, crownOf, faceId, fixLook, headgear, putOn, rollLook } from './looks';
 import { TEAMS } from './teams';
+import { BONES } from '../game/crew3';
 
 const ok = (l: Look) => {
   expect(HAIRS[l.hair]).toBeTruthy();
@@ -60,8 +61,13 @@ describe('looks', () => {
     const fs = await import(/* @vite-ignore */ 'node:fs' as string);
     const b: Uint8Array = fs.readFileSync('public/models/crew.bin');
     const head = new TextDecoder().decode(b.subarray(8, 8 + new DataView(b.buffer, b.byteOffset).getUint32(4, true)));
-    const have = new Set((JSON.parse(head) as { meshes: { name: string }[] }).meshes.map((m) => m.name));
+    const pack = JSON.parse(head) as { order: string[]; meshes: { name: string }[] };
+    const have = new Set(pack.meshes.map((m) => m.name));
+    // (a pack made for other bones than the game's hangs everything on the wrong ones)
+    expect(pack.order).toEqual([...BONES]);
     const want = new Set<string>();
+    for (const k of ['sk', 'gk']) for (const n of ['_body0', '_body1', '_body2', '_lid0', '_lid1', '_lid2']) want.add(k + n);
+    for (const k of ['sk', 'gk']) for (const lv of [0, 1]) want.add('stick_' + k + lv);
     for (const gk of [false, true]) for (let hair = 0; hair < HAIRS.length; hair++) for (let top = 0; top < TOPS.length; top++) for (let beard = 0; beard < BEARDS.length; beard++) for (let eyes = 0; eyes < EYEWEAR.length; eyes++) for (let face = 0; face < N_FACE; face++) {
       const h = headgear({ ...fixLook({}, 1), hair, top, beard, eyes, face }, gk);
       for (const lv of [0, 1, 2]) want.add(h.face + lv);
