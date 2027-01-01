@@ -3304,7 +3304,8 @@ export class Scene3 {
       if (pr[2] > 0 && pr[0] > -this.H * 0.2 - pr[2] * 9 && pr[0] < this.W + pr[2] * 9 && pr[1] > -pr[2] * 9 && pr[1] < this.H + pr[2] * 12) {
         const tall = (pr[2] * 7.6) / this.H;
         const lv = tall > (gl3.q > 1 ? 0.3 : 0.42) ? 2 : tall > (gl3.q > 0 ? 0.1 : 0.16) ? 1 : 0;
-        this.wear(cr3, p.id, p.gk, lv, def.look, !lift, alpha < 0.97, true, !!tend, p.gk ? this.maskOf(p.team) : undefined, bare);
+        // (once he's as good as gone his shadow goes with him: four of them left lying on an empty floor is a strange thing to see)
+        this.wear(cr3, p.id, p.gk, lv, def.look, !lift, alpha < 0.97, alpha > 0.3, !!tend, p.gk ? this.maskOf(p.team) : undefined, bare);
       }
     } else {
       const v0 = g.nv;
@@ -4165,8 +4166,8 @@ export class Scene3 {
     const fired = v.s.cfg?.house?.rage ? 0 : Math.max(0, ...[0, 1].map((t) => (v.s.gritT?.[t] > 0 ? (v.s.rage?.[t] ? 1 : 0.35) : 0)));
     gl.hot += (fired - gl.hot) * Math.min(1, dt * 7);
     this.men = v.P;
-    // (a cut: whoever's in the way of this one was never there)
-    const cutTo = close && Math.hypot(this.eye[0] - this.eyeWas[0], this.eye[1] - this.eyeWas[1], this.eye[2] - this.eyeWas[2]) > 7;
+    // (a cut: whoever's in the way of this one was never there, and whoever isn't was there all along)
+    const cutTo = Math.hypot(this.eye[0] - this.eyeWas[0], this.eye[1] - this.eyeWas[1], this.eye[2] - this.eyeWas[2]) > 7;
     this.eyeWas = [...this.eye] as V3;
     // what the close cameras are there to show: the scorer, and the spot they're looking at
     const seen: [number, number][] = [];
@@ -4199,8 +4200,12 @@ export class Scene3 {
             let cover = big > 1.6 ? 1 : 0;
             for (const [sx, sk] of seen) if (q[2] > sk * 1.12) cover = Math.max(cover, 1 - Math.max(0, Math.min(1, (Math.abs(q[0] - sx) / q[2] - 1.3) / 0.7)));
             want = 1 - Math.max(0, Math.min(1, (big - 0.3) / 0.15)) * cover * (p.gk ? 0.42 : 0.84);
-            // it's not the other lot's party: anyone of theirs nearer the lens than the scorer clears right out
-            if (v.mode === 3 && star >= 0 && p.team !== (star < 6 ? 0 : 1) && seen.length && q[2] > seen[0][1] * (v.s.phase === PH.FINAL ? 0.94 : 1.08)) want = Math.min(want, 0.08);
+            // it's not the other lot's party: anyone of theirs nearer the lens than the scorer clears right out as it gets to him
+            // (from up in the stands they're just men with their heads down, and that's part of it)
+            if (v.mode === 3 && star >= 0 && p.team !== (star < 6 ? 0 : 1) && seen.length) {
+              if (v.s.phase === PH.FINAL) want = q[2] > seen[0][1] * 0.94 ? 0 : want;
+              else if (q[2] > seen[0][1] * 1.08) want = Math.min(want, big > 0.3 ? 0 : 1);
+            }
             // and in a clip nobody at all gets between him and the lens
             // (somebody right up against it fills the picture however faint he is)
             if (big > 1.15) want = 0;
@@ -4219,7 +4224,7 @@ export class Scene3 {
       // BARRAGE: you're looking over his shoulder, and he's not to be in the way of what's coming at him
       if (this.front && p.id === ME) want = this.front.R.over || this.front.face ? 1 : 0.52;
       const a = cutTo ? want : (this.ghA[p.id] ??= 1);
-      this.ghA[p.id] = a + (want - a) * Math.min(1, dt * (want ? 8 : 16));
+      this.ghA[p.id] = a + (want - a) * Math.min(1, dt * (want ? 8 : 20));
       const al = this.ghA[p.id];
       if (al < 0.03) continue;
       this.figure(al < 0.97 && !gh.full(6000, 18000) ? gh : g, p, v, dt, al < 0.97 ? al : 1);
@@ -4343,13 +4348,16 @@ export class Scene3 {
       }
     for (const p of v.P) {
       if (p.st === PS.BOX) continue;
-      this.blob(r, p.x, p.y, 2.6, 0.42);
-      if (this.gl.footless) this.smear(r, p.x, p.y, 0.46 - this.arena.dark * 0.16);
+      const al = this.ghA[p.id] ?? 1;
+      // (see-through he keeps what's round his feet; on his way out of the picture he takes it with him)
+      const on = Math.min(1, al * 2);
+      this.blob(r, p.x, p.y, 2.6, 0.42 * al);
+      if (this.gl.footless) this.smear(r, p.x, p.y, (0.46 - this.arena.dark * 0.16) * al);
       if (v.s.gritT[p.team] > 0 && calm < 0.98) {
         const rg = !!v.s.rage?.[p.team];
         const pu = 0.5 + 0.5 * Math.sin(v.t * (rg ? 14 : 10) + p.id);
-        this.pool(r, p.x, p.y, (rg ? 6 : 4.4) + pu * 0.7, rgba(rg ? '#ff3a10' : '#ff8a1a', (rg ? 0.42 : 0.26) + pu * 0.1));
-        this.ring(r, p.x, p.y, 2.0, rg ? 2.5 : 2.35, rgba(rg ? '#ff2410' : '#ff8a1a', 0.7 + pu * 0.25));
+        this.pool(r, p.x, p.y, (rg ? 6 : 4.4) + pu * 0.7, rgba(rg ? '#ff3a10' : '#ff8a1a', ((rg ? 0.42 : 0.26) + pu * 0.1) * on));
+        this.ring(r, p.x, p.y, 2.0, rg ? 2.5 : 2.35, rgba(rg ? '#ff2410' : '#ff8a1a', (0.7 + pu * 0.25) * on));
       }
       const mods = v.replay || calm > 0.97 ? null : v.s.cfg?.mods;
       if (mods && !p.gk) {
@@ -4359,7 +4367,7 @@ export class Scene3 {
         if (go > 0) this.ring(r, p.x, p.y, 2.1, 2.9 + 0.4 * Math.sin(v.t * 12 + p.id), rgba('#2bff7a', Math.min(1, go) * 0.6));
         if (ice > 0) this.ring(r, p.x, p.y, 0.2, 2.3 + ice * 3, rgba('#a8e4ff', 0.2 + ice * 1.4));
       }
-      if (calm < 0.98) this.ring(r, p.x, p.y, 1.75, 2.1, rgba(this.kits[p.team].c1, 0.75 * (1 - calm)));
+      if (calm < 0.98) this.ring(r, p.x, p.y, 1.75, 2.1, rgba(this.kits[p.team].c1, 0.75 * (1 - calm) * on));
       // signature trait at work: notches in its colour turning round him (a whole ring in blue would be "pass it here")
       const sp = v.replay ? null : v.s.P[p.id];
       if (sp?.tr && traitLive(v.s, sp)) {

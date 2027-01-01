@@ -393,7 +393,8 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   starts, stops and cuts. New poses: set `B` (lower hand), `d` (stick direction), `lean`, `crouch`, `kn` / `k1` (knees).
 - See-through bodies: `ghA` per player. In open play a man only fades (to 50% at most) while he's between the lens and something you
   need: the ball, whoever has it, your own man, the one you'd pass to. Replay and goal cams fade only a man standing between the lens
-  and the scorer, goalies hardly at all. Never ctrl, carrier, pass target or scorer, and never the goalie in the dive camera.
+  and the scorer, goalies hardly at all; after a goal any of the beaten lot the lens comes close to (30% of the picture's height) clears
+  right out. Under 30% seen a man's shadow goes with him. Never ctrl, carrier, pass target or scorer, and never the goalie in the dive camera.
 - One man at a time calls for the ball (`calling`): the one with the most room and a clear lane. Two arms up is a celebration.
 - Menu portraits (`portrait()` in render.ts) render the same models through a second, alpha WebGL context and a bare `Scene3`
   (`bare = true` skips the arena; `studio()` frames one player), then `drawImage` into the 2D canvas. Without WebGL or models they
