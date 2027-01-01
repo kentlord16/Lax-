@@ -895,7 +895,6 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   s.stats[p.id].sh++;
   s.ts[t].shots++;
   if (out !== OUT.WIDE) {
-    s.ts[t].sog++;
     // pressure: shots on him in a hurry shake a goalie; one he gloves settles him a little
     const r0 = s.rat[1 - t];
     s.rat[1 - t] = Math.min(1, r0 + (out === OUT.CATCH ? 0.16 : 0.3) + (d < 16 ? 0.06 : 0));
@@ -1570,6 +1569,8 @@ export function soSettled(s: S, v: number): boolean {
 
 function goal(s: S, t: number, pid: number) {
   const b = s.ball;
+  // (what's on goal is what goes in and what he stops, so that it adds up on the page after: not the post, and not one that never got there)
+  s.ts[t].sog++;
   const gold = s.gold;
   s.gold = false;
   // a tie-break shootout goal goes in the shootout tally, not the game score
@@ -1791,6 +1792,7 @@ function resolveShot(s: S) {
       g.y = b.ty * 0.9;
       s.stats[g.id].sv++;
       s.ts[g.team].saves++;
+      s.ts[t].sog++;
       addGrit(s, g.team, 0.04);
       if (b.fs) {
         const Mg = mod(s, g.team);
@@ -1807,6 +1809,7 @@ function resolveShot(s: S) {
       g.y = b.ty * 0.9;
       s.stats[g.id].sv++;
       s.ts[g.team].saves++;
+      s.ts[t].sog++;
       addGrit(s, g.team, 0.03);
       ev(s, { k: 'save', p: g.id, t: g.team, v: 0, x: b.x, y: b.y });
       b.x = gx - dir * 2.5;

@@ -13,7 +13,7 @@ describe('the note after a game', () => {
 
   it('goes for what hurt', () => {
     expect(noteFor(game({ won: false, score: [2, 5], ts: [ts({ fo: 1 }), ts({ fo: 9 })] }))?.move).toBe('draw');
-    expect(noteFor(game({ won: false, score: [1, 5], ts: [ts({ sog: 14 }), ts()], did: { ...game().did, fake: 0 } }))?.move).toBe('fake');
+    expect(noteFor(game({ won: false, score: [1, 5], ts: [ts({ sog: 14 }), ts({ saves: 11 })], did: { ...game().did, fake: 0 } }))).toMatchObject({ move: 'fake', head: 'THEIR GOALIE STOPPED 11' });
     expect(noteFor(game({ won: false, score: [3, 5], ts: [ts(), ts({ ta: 24 })] }))?.move).toBe('ankles');
     expect(noteFor(game({ won: false, did: { ...game().did, grit: 0, gritReady: 2 } }))?.move).toBe('grit');
     // (it was never full: nothing to be told off for)
@@ -23,7 +23,7 @@ describe('the note after a game', () => {
   });
 
   it('never the same thing twice running, and not what you’ve already got', () => {
-    const q = game({ won: false, score: [0, 9], ts: [ts({ sog: 12, fo: 0, ta: 0, hits: 0 }), ts({ fo: 11, ta: 20, shots: 20 })], did: {} });
+    const q = game({ won: false, score: [0, 9], ts: [ts({ sog: 12, fo: 0, ta: 0, hits: 0 }), ts({ fo: 11, ta: 20, shots: 20, saves: 11 })], did: {} });
     const all: string[] = [];
     const done: Record<string, number> = {};
     for (let i = 0; i < 20; i++) {

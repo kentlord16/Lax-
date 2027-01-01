@@ -25,9 +25,9 @@ type Rule = (q: Seen) => { k: number; head: string; say: string } | null;
 
 /** Each looks for its own trouble, and says how bad it is (0..1 and a bit). */
 const RULES: Record<string, Rule> = {
-  fake: ({ ts: [me], score, did, so }) => {
-    const n = me.sog - score[0];
-    if (me.sog < (so ? 3 : 7) || score[0] / me.sog > 0.52 || (did.fake || 0) > 1) return null;
+  fake: ({ ts: [me, them], did, so }) => {
+    const n = them.saves;
+    if (me.sog < (so ? 3 : 7) || n / me.sog < 0.48 || (did.fake || 0) > 1) return null;
     return { k: 0.5 + (n / me.sog) * 0.6, head: `THEIR GOALIE STOPPED ${n}`, say: 'He goes early if you make him. Fake it first, then shoot where he isn’t.' };
   },
   qs: ({ ts: [me], score, did }) =>
