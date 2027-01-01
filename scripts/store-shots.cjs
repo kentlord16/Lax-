@@ -30,7 +30,13 @@ const SHOTS = {
   10: { of: 'end', at: 0.8, say: 'LIFT *IT.*', cls: 'right still' },
 };
 const LOGO = '<div class="logo"><div class="l1">CONCRETE</div><div class="l2">LAX</div><div class="tag">box lacrosse. no mercy.</div></div>';
-const SIZE = { share: { w: 800, h: 420, dpr: 1.5 }, phone: { w: 932, h: 430, dpr: 3 }, pad: { w: 1376, h: 1032, dpr: 2 }, play: { w: 1024, h: 500, dpr: 1 } };
+const SIZE = { phone: { w: 932, h: 430, dpr: 3 }, pad: { w: 1376, h: 1032, dpr: 2 } };
+/** The two with the game's name on them instead of words: the first picture's dive, and where the name goes. In the banner he's a
+ *  bit further over, clear of the middle: that's where Google puts the play button once there's a video. */
+const NAMED = {
+  share: { file: 'share.jpg', w: 800, h: 420, dpr: 1.5, out: [1200, 630], logo: 'inset:auto auto 16px 20px;transform:scale(1.02)' },
+  play: { file: 'play-1024x500.jpg', w: 1024, h: 500, dpr: 2, out: [1024, 500], logo: 'inset:auto auto 20px 32px;transform:scale(1.08)', cam: SHOTS[1].cam.replace('4.3, h.y * 0.85 + 0.6]', '4.05, h.y * 0.85 + 1.35]') },
+};
 /** The three a month's event wants, and how far into the scene they're taken. */
 const EVENT = { card: { w: 960, h: 540 }, page: { w: 540, h: 960 }, square: { w: 540, h: 540 } };
 const EVENT_AT = 1.12;
@@ -86,32 +92,31 @@ async function write(b, png, w, h, out) {
     return;
   }
   for (const id of ids) {
-    // (the banner is the end of the film: the cup, the crew and the name)
-    const S = id === 'play' ? { of: 'end', at: 2.4 } : id === 'share' ? { ...SHOTS[1], say: '' } : SHOTS[id];
-    const Z = SIZE[id === 'share' ? id : kind];
+    const N = NAMED[id];
+    const S = N ? { ...SHOTS[1], say: '', cam: N.cam || SHOTS[1].cam } : SHOTS[id];
+    const Z = N || SIZE[kind];
     const { p, ctx } = await stage(b, S.of, Z);
     await cheese(p);
-    await p.evaluate((own) => {
-      if (own) return;
+    await p.evaluate(() => {
       window.__words = window.__say;
       window.__say = () => {};
-    }, id === 'play');
+    });
     if (S.cam) await p.evaluate((f) => window.__shoot(new Function('m', 't', 'c', 'S', f)), S.cam);
     if (S.hide) await p.addStyleTag({ content: `${S.hide} { visibility: hidden !important; }` });
     const n = Math.round(S.at * FPS);
     // (the words are in place well before it's taken)
     if (S.say) await p.evaluate(([t, s, c]) => window.__at(t, () => window.__words(s, c, 40)), [Math.max(0, S.at - 0.7), S.say, S.cls]);
     for (let i = 0; i <= n; i++) await tick(p, i, 1000 / FPS, !S.all && i < n);
-    if (id === 'share') {
-      await p.evaluate((logo) => {
+    if (N) {
+      await p.evaluate(([logo, at]) => {
         const el = Object.assign(document.createElement('div'), { className: 'scr title still', innerHTML: logo });
-        el.style.cssText = 'inset:auto auto 16px 20px;display:block;padding:0;z-index:99;background:none;transform:scale(1.02);transform-origin:0 100%';
+        el.style.cssText = `display:block;padding:0;z-index:99;background:none;transform-origin:0 100%;${at}`;
         document.body.appendChild(el);
-      }, LOGO);
+      }, [LOGO, N.logo]);
       await p.waitForTimeout(300);
     }
-    const out = path.join(dir, id === 'share' ? 'share.jpg' : id === 'play' ? 'play-1024x500.jpg' : `${kind === 'pad' ? 'pad' : 'shot'}-${id}.jpg`);
-    await write(b, await p.screenshot({ timeout: 90000 }), Z.w * Z.dpr, Z.h * Z.dpr, out);
+    const out = path.join(dir, N ? N.file : `${kind === 'pad' ? 'pad' : 'shot'}-${id}.jpg`);
+    await write(b, await p.screenshot({ timeout: 90000 }), ...(Z.out || [Z.w * Z.dpr, Z.h * Z.dpr]), out);
     await ctx.close();
     console.log(out, fs.statSync(out).size);
   }
