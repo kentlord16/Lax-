@@ -55,10 +55,13 @@ const phone = {
     },
     shot: (f) => writeFileSync(f, quiet('adb', 'exec-out', 'screencap', '-p')),
     back: () => quiet('adb', 'shell', 'input', 'keyevent', '4'),
-    // (twice: with the phone's own bars away, the first one in from the edge only fetches them, and it's the next that's BACK)
+    // (twice: with the phone's own bars away, the first one in from the edge only fetches them, and it's the next that's BACK. A pretend
+    // phone takes its time over that. First of all, which edges the phone's been told to leave alone: the lot in a game, none on a page)
     edge(w, h, k) {
       const one = 'input swipe ' + [2, h * 0.6, w * 0.45, h * 0.6].map((q) => Math.round(q * k)).join(' ') + ' 150';
-      quiet('adb', 'shell', `${one}; ${one}`);
+      const said = quiet('adb', 'shell', 'dumpsys', 'window', 'displays').toString();
+      note('hands off: ' + (/mSystemGestureExclusion=(.*)/.exec(said)?.[1] || 'it doesn’t say').slice(0, 120));
+      quiet('adb', 'shell', `${one}; sleep 1.5; ${one}`);
     },
     link: (url) => quiet('adb', 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', APP),
     tap: (x, y, k) => quiet('adb', 'shell', 'input', 'tap', String(Math.round(x * k)), String(Math.round(y * k))),

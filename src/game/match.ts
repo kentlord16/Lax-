@@ -3366,10 +3366,12 @@ export class Match {
           else if (e.s?.startsWith('ps')) head = s.so ? 'SCORES!' : 'PENALTY SHOT GOAL!';
           if (e.s?.includes('gold') && head === 'GOAL!') head = 'GOLD GOAL!';
           if (e.s?.includes('rage') && (head === 'GOAL!' || head === 'UNSTOPPABLE!')) head = 'RAMPAGE GOAL!';
-          // where it went in, so picking a spot pays off on screen
+          // where it went in, so picking a spot pays off on screen. (Nothing goes in off a post: one that hits it stays out)
           const by = Math.abs(s.ball.y);
           const bz = s.ball.z;
-          const spot = by > GOAL_HALF * 0.55 ? (bz > GOAL_H * 0.55 ? 'TOP CORNER' : bz < 1.4 ? 'LOW CORNER' : 'OFF THE POST') : bz < 1.3 ? 'FIVE HOLE' : bz > GOAL_H * 0.7 ? 'UNDER THE BAR' : '';
+          const mid = by > GOAL_HALF * 0.72 ? 'INSIDE THE POST' : 'PAST HIS HIP';
+          const low = Math.abs(s.ball.y - s.P[t ? 5 : 11].y) < 0.9 ? 'FIVE HOLE' : 'ALONG THE FLOOR';
+          const spot = by > GOAL_HALF * 0.55 ? (bz > GOAL_H * 0.55 ? 'TOP CORNER' : bz < 1.4 ? 'LOW CORNER' : mid) : bz < 1.3 ? low : bz > GOAL_H * 0.7 ? 'UNDER THE BAR' : '';
           const who = `#${this.num(e.p!)} ${this.nm(e.p!)}`;
           const mph = this.mph[t];
           const heat = s.P[e.p!]?.hot && s.P[e.p!].qg === 2;
