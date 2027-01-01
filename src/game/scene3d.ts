@@ -1589,7 +1589,8 @@ export class Scene3 {
   /** In open play: where the ball is, and everybody and everything that has to stay in the picture round it ([x, y, height]).
    *  The lens closes in as far as they'll let it. No points and it stays as near as it's got. A fourth number (and `clr` for
    *  the ball) is how far over they'd sooner be, in half-screens, right or left (minus): it goes to that side for them if it
-   *  can, and doesn't back off for it. (With a fifth, that's all they want: they needn't be in it at all.) */
+   *  can, and doesn't back off for it. (With a fifth, that's all they want: they needn't be in it at all. With a seventh, he's in it
+   *  before anybody but the ball's man, if there's any getting him in; if there isn't, nobody moves for him.) */
   keep: { x: number; y: number; pts: number[][] | null; hi?: number; clr?: number } | null = null;
   private near = 1;
   private slide = 0;
@@ -1840,6 +1841,8 @@ export class Scene3 {
     const br = dot(E, R) * gx;
     const bu = dot(E, U) * gy;
     let k = lo;
+    // (a squarer screen sees less to either side, and has the room to stand back)
+    const hi = (q.hi ?? 1) * (this.W < this.H * 1.6 ? 1.2 : 1);
     // left and right: how far over it has to stand (at least, and at most) goes up and down in a straight line with how near
     // it is. [at least: base, slope, margin; at most: the same]. The ball's man first, out from under either thumb
     const S: number[][] = [[0, -br - 0.56 * bf, 0.56, 0, -br + 0.64 * bf, 0.64]];
@@ -1851,6 +1854,8 @@ export class Scene3 {
       else if (m! < 0) under.push([ar - m! * af, -br - m! * bf]);
     };
     ask(q.clr, 0, 0);
+    const like: number[][] = [];
+    let need = 0;
     for (const p of q.pts!) {
       const P: V3 = [p[0] - q.x, p[2], p[1] - q.y];
       const af = dot(P, F);
@@ -1859,11 +1864,25 @@ export class Scene3 {
       ask(p[3], af, ar);
       if (p[4]) continue;
       const edge = (a: number, b: number, m: number) => (a - m * af) / Math.max(1e-3, m * bf + b);
-      k = Math.max(k, edge(au, bu, 0.78), edge(-au, -bu, 0.88));
-      S.push([ar - 0.92 * af, -br - 0.92 * bf, 0.92, ar + 0.92 * af, -br + 0.92 * bf, 0.92, p[5] ? 0 : 1]);
+      const v = Math.max(edge(au, bu, 0.78), edge(-au, -bu, 0.88));
+      // (the one it might be going to: all of him, and his name)
+      const w = p[6] ? 0.84 : 0.92;
+      const side = [ar - w * af, -br - w * bf, w, ar + w * af, -br + w * bf, w, p[5] ? 0 : 1];
+      if (p[6]) {
+        need = Math.max(need, v);
+        like.push(side);
+        continue;
+      }
+      k = Math.max(k, v);
+      S.push(side);
     }
-    for (const a of S) for (const b of S) k = Math.max(k, (a[0] - b[3]) / (bf * (a[2] + b[5])));
-    k = Math.min(q.hi ?? 1, k);
+    const both = (a: number[], b: number[]) => (a[0] - b[3]) / (bf * (a[2] + b[5]));
+    for (const a of like) need = Math.max(need, both(a, S[0]), both(S[0], a));
+    // (and it'll stand a bit further back for a long one than for anything else)
+    if (need > hi * 1.12) like.length = 0;
+    S.push(...like);
+    for (const a of S) for (const b of S) k = Math.max(k, both(a, b));
+    k = Math.max(Math.min(hi, k), like.length ? need : 0);
     let least = -1e9;
     let most = 1e9;
     // (the same for the ball's man and yours alone)
@@ -1889,7 +1908,13 @@ export class Scene3 {
       most = most1;
     }
     to = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, to));
-    return [k, Math.max(k * S[0][1], Math.min(k * S[0][4], to)) / gx];
+    let lo1 = k * S[0][1];
+    let hi1 = k * S[0][4];
+    for (const a of like) {
+      lo1 = Math.max(lo1, a[0] + k * a[1]);
+      hi1 = Math.min(hi1, a[3] + k * a[4]);
+    }
+    return [k, Math.max(lo1, Math.min(hi1, to)) / gx];
   }
 
   /** The goal camera's heading round the scorer, t seconds into its swing. */

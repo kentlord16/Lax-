@@ -2436,8 +2436,8 @@ export class Match {
   }
 
   /** Who you've got to be able to see: whoever's up with the ball or ahead of it on the side that has it, the net they're
-   *  after once they're near it, and the man you're on. */
-  private inShot(P: RP[], ball: RB) {
+   *  after once they're near it, the man you're on, and the one a pass is going to or would be. */
+  private inShot(P: RP[], ball: RB, passTo: number) {
     const s = this.s;
     const bt = ballTeam(s);
     const dir = bt === 1 ? -1 : 1;
@@ -2447,14 +2447,19 @@ export class Match {
     // (JUST YOU: he's always in it)
     const one = lone(s, 0);
     const reach = one >= 0 ? 80 : 45;
+    const air = s.ball.mode === BM.PASS;
+    const to = air ? s.ball.tgt : passTo;
     for (const p of P) {
       if (p.gk || p.st === PS.BOX || p.id === s.ball.owner) continue;
       const d = Math.hypot(p.x - ball.x, p.y - ball.y);
-      const mine = (this.me >= 0 && p.id === s.ctrl[0] && d < reach) || (p.id === this.after && d < 90);
+      const mine = (this.me >= 0 && p.id === s.ctrl[0] && d < reach) || (p.id === this.after && d < 90) || (air && p.id === to && d < 60);
       // (one of yours down in the corner where the buttons are: round far enough to have him out from under them, if there's room)
       // (and in JUST YOU it's you that matters: whoever has to go out of the picture for it, goes)
       const m = p.team === 0 && this.me >= 0 && (one < 0 ? d < 58 : p.id === one) ? this.clearOf(p) : 0;
-      if (!mine && !(p.team === bt && (p.x - ball.x) * dir > -back && d < 58)) {
+      const up = p.team === bt && (p.x - ball.x) * dir > -back && d < 58;
+      // (where you're pointing it: him before the rest of them, if he can be had. He may be right behind the lens)
+      if (p.id === to && d < 60) pts.push([p.x, p.y, 0, 0, 0, 0, 1], [p.x, p.y, 7, 0, 0, 0, 1]);
+      if (!mine && !up) {
         if (m && p.team === bt) pts.push([p.x, p.y, 0, m, 1]);
         continue;
       }
@@ -2681,7 +2686,7 @@ export class Match {
       r.gl.cine = l ? this.cine.go('mask', { x: l[0], y: l[1], z: l[2] }, { x: P[11].x, y: P[11].y, face: mo!.fly!.face }, dirOf(0), mo!.fly!.sd, false, this.t, dt) : q ? this.cine.go(q.cam, up ? { x: up[0], y: up[1], z: up[2], up: true } : ball, m && !(q.cam === 'chase' && q.pos >= q.rel) ? { x: m.x, y: m.y, vx: m.vx * this.rate, vy: m.vy * this.rate, low: landing(m) } : q.pos >= q.rel ? q.f[q.rel].P[q.p] : ball, q.d, q.sd, false, this.t, dt, q.st) : null;
     }
     if (r.gl && still && r.gl.keep) r.gl.keep.pts = null;
-    else if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade || this.lag > 4 ? 1.25 : 1, clr: this.me >= 0 ? this.clearOf(ball) : 0, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball) : null } : null;
+    else if (r.gl) r.gl.keep = mode < 2 ? { x: ball.x, y: ball.y, hi: this.grade || this.lag > 4 ? 1.25 : 1, clr: this.me >= 0 ? this.clearOf(ball) : 0, pts: s.phase === PH.PLAY && !this.fight ? this.inShot(P, ball, passTo) : null } : null;
     if (this.front) {
       r.part = this.paused || this.freeze > 0 ? 1 : pv.a;
       const held = this.o.barrage!.run.waiting;

@@ -1417,24 +1417,31 @@ export class Renderer {
     if (this.passNameT > 0) this.passNameT -= v.dt;
     if (v.passTo >= 0 && v.P[v.passTo]) {
       const m = v.P[v.passTo];
-      const q = this.pt(m.x, m.y, 9.2 + Math.sin(v.t * 9) * 0.5);
-      const mx = q[0];
-      const my = q[1];
+      const off = this.offGlass(m, 5 * this.ui);
+      const at = off || this.pt(m.x, m.y, 9.2 + Math.sin(v.t * 9) * 0.5);
+      // (however near the edge he is, all of it's on the glass)
+      const inside = (x: number, half: number) => Math.max(this.inn.l + half, Math.min(this.W - this.inn.r - half, x));
+      const mx = inside(at[0], 7 * this.ui);
+      const my = at[1];
       // the arrow pops when the target hops to someone new, so the change is noticed
       const w = 6 * this.ui * (1 + Math.max(0, this.passPopT) * 3);
-      g.beginPath();
-      g.moveTo(mx - w, my - w * 1.2);
-      g.lineTo(mx + w, my - w * 1.2);
-      g.lineTo(mx, my);
-      g.closePath();
       // (it can't go back over halfway: said before it's thrown, not by the whistle)
       const no = tooFarBack(s, m);
-      if (no) this.passNameT = Math.max(this.passNameT, 0.3);
+      if (no || off) this.passNameT = Math.max(this.passNameT, 0.3);
+      g.save();
+      g.translate(mx, my);
+      if (off) g.rotate(off[2] - Math.PI / 2);
+      g.beginPath();
+      g.moveTo(-w, -w * 1.2);
+      g.lineTo(w, -w * 1.2);
+      g.lineTo(0, 0);
+      g.closePath();
       g.fillStyle = no ? '#ff5a48' : '#3cf0ff';
       g.strokeStyle = 'rgba(0,0,0,0.8)';
       g.lineWidth = 2.5;
       g.stroke();
       g.fill();
+      g.restore();
       const na = Math.max(0, Math.min(1, this.passNameT / 0.3));
       if (this.gl && na > 0) {
         const d2 = this.teams[m.team].roster[m.id % 6];
@@ -1445,12 +1452,13 @@ export class Renderer {
         g.textAlign = 'center';
         g.textBaseline = 'bottom';
         const tw = g.measureText(t).width + 10 * this.ui;
+        const x = inside(mx, tw / 2 + 4 * this.ui);
         g.fillStyle = 'rgba(12,13,16,0.8)';
-        g.fillRect(mx - tw / 2, my - w * 1.2 - 16 * this.ui, tw, 14 * this.ui);
+        g.fillRect(x - tw / 2, my - w * 1.2 - 16 * this.ui, tw, 14 * this.ui);
         g.fillStyle = no ? '#ff8a7a' : '#3cf0ff';
-        g.fillText(t, mx, my - w * 1.2 - 3 * this.ui);
+        g.fillText(t, x, my - w * 1.2 - 3 * this.ui);
         g.restore();
-        this.tags.push({ id: m.id, x: mx, y: my - w * 1.2 - 9 * this.ui, w: tw / 2, h: 8 * this.ui });
+        this.tags.push({ id: m.id, x, y: my - w * 1.2 - 9 * this.ui, w: tw / 2, h: 8 * this.ui });
       }
     }
     // in 3D the ring already marks you: the name only shows in open play, and steps aside for the shot HUD
@@ -3304,23 +3312,33 @@ export class Renderer {
     }
   }
 
+  /** Somebody who's off the glass: the spot on its edge nearest to him with no thumb on it, and which way he is from there
+   *  (radians, 0 to the right). Null when he's on it. */
+  private offGlass(p: RP, m: number): [number, number, number] | null {
+    const { W, H } = this;
+    const q = this.pt(p.x, p.y, 3);
+    const ahead = q[2] > 0;
+    const px = ahead ? q[0] : W / 2;
+    const py = ahead ? q[1] : H * 2;
+    if (ahead && px > 0 && px < W && py > 0 && py < H) return null;
+    const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+    const t = this.touch;
+    // (along the bottom it keeps between the thumbs, up a side it keeps above them)
+    const low = py >= H;
+    const [a, b] = t && low ? (this.lefty ? [0.38, 0.75] : [0.25, 0.62]) : [0, 1];
+    const x = cl(px, Math.max(this.inn.l + m, a * W), Math.min(W - this.inn.r - m, b * W));
+    const y = cl(py, m + 60 * this.ui, t && !low ? H * 0.46 : H - this.foot - m);
+    return [x, y, Math.atan2(py - y, px - x || 0.001)];
+  }
+
   /** When your man is off screen, an arrow on the edge says where. */
   private edgeArrow(p: RP) {
-    const q = this.pt(p.x, p.y, 3);
-    const W = this.W;
-    const H = this.H;
-    const m = 30 * this.ui;
-    const off = !q[2] || q[0] < 0 || q[0] > W || q[1] < 0 || q[1] > H;
-    if (!off) return;
-    let x = q[2] ? q[0] : W / 2;
-    let y = q[2] ? q[1] : H - m;
-    x = Math.max(m, Math.min(W - m, x));
-    y = Math.max(m + 60 * this.ui, Math.min(H - m, y));
-    const an = Math.atan2((q[2] ? q[1] : H * 2) - y, (q[2] ? q[0] : x) - x || 0.001);
+    const e = this.offGlass(p, 16 * this.ui);
+    if (!e) return;
     const g = this.ctx;
     g.save();
-    g.translate(x, y);
-    g.rotate(an);
+    g.translate(e[0], e[1]);
+    g.rotate(e[2]);
     g.fillStyle = '#ffe14a';
     g.strokeStyle = '#0c0d10';
     g.lineWidth = 2.5;

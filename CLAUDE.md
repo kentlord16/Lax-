@@ -160,7 +160,9 @@ thing worth doing is playing ten games on a real device and adjusting.
   is the one place that knows whether a shot would end it; then the crew runs to whoever won it (`mobKeeper` for a stop).
   What you see (`match.ts`: `upNow`, `upDone`, `cutIn`): their man's turn is shot from in behind your own net from the moment
   he's called (camera mode 6, lower and longer the further off he is), `RView.ctl` makes the goalie the man under your thumb, a
-  wipe in the colours of whoever's next goes over the change of ends, and only the goal that settles it is shown again.
+  wipe in the colours of whoever's next goes over the change of ends, and only the goal that settles it is shown again. `stake()`
+  says what the next one's worth (win with it, or lose without it) for the banner and the voice. On the phone that joined, team 1
+  goes first and `s.ps` is always null: use `upNow`.
 - **Cup rules** (`cfg.soTie`): level at the end of Q4 starts `s.so` instead of overtime. Tie-break goals go in
   the shootout tally, not the score (`goal()`); `soTally(s)` reads it, `finish` picks the winner from it.
 - **RAMPAGE**: the GRIT meter runs to `RAGE_AT` (2) if unspent (`addGrit`, slower past one bar). Going off
@@ -407,7 +409,9 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 
 **Default is the 3D view**: behind the play looking up the floor, your goal to attack at the top of the screen. It closes in round the
 ball as far as everybody who matters still fits (`Scene3.keep` from `Match.inShot`, `snug`): nobody level with the ball or ahead of
-it may leave the picture, and it eases rather than jumps except at whistles (`recut`). It
+it may leave the picture, and it eases rather than jumps except at whistles (`recut`). The man you're pointing a pass at gets a place
+before any of them, all of him, if standing a bit further back will do it; if he's right behind the lens nobody moves for him and his
+name's on the edge of the glass instead (`Renderer.offGlass`, the same for your own man's arrow). A tablet may stand back further. It
 leans away from whatever's behind the buttons, too: `Controls.men` thins out a button with somebody worth passing to under it. `Renderer.use3d()`
 turns it on (Settings → 3D camera); with no WebGL, or the setting off, the old 2D sideline view below is used.
 - GL axes are (sim x, height, sim y). Everything but the men, the crowd and the city is CPU-built triangles: `Geo.tube / ball / box / quad`.
