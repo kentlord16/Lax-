@@ -1707,14 +1707,14 @@ export class Renderer {
         g.fillRect(sx, sy, 2 + (i % 3), 2 + (i % 3));
       }
     } else if (a.weather === 'dust' || a.weather === 'steam') {
-      g.fillStyle = a.weather === 'steam' ? 'rgba(220,230,225,0.05)' : 'rgba(255,220,170,0.05)';
+      const puff = this.puff(a.weather === 'steam' ? '#dce6e1' : '#ffdcaa');
+      g.globalAlpha = 0.14;
       for (let i = 0; i < 7; i++) {
         const sx = (((i * 211 + v.t * (12 + i * 3)) % (W + 300)) + W + 300) % (W + 300);
         const sy = H * (0.2 + 0.1 * i) + Math.sin(v.t * 0.4 + i) * 20;
-        g.beginPath();
-        g.ellipse(sx - 150, sy, 150, 34, 0, 0, Math.PI * 2);
-        g.fill();
+        g.drawImage(puff, sx - 340, sy - 44, 380, 88);
       }
+      g.globalAlpha = 1;
     }
   }
 

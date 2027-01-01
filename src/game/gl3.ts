@@ -15,6 +15,7 @@ export const FL = 14; // floats per vertex: pos3 normal3 uv2 colour4 flag1 occlu
 // flags: what a surface is made of. 10+ is a fan (lit, bobbing with the crowd).
 export const LIT = 0; // matte
 export const UNLIT = 1;
+export const HAZE = 1.3; // a beam of light in the air (Geo.beam)
 export const SKY = 2; // the dome
 export const METAL = 3;
 export const GLOSS = 4; // helmet shells, painted plastic
@@ -168,6 +169,34 @@ export class Geo {
           this.vert([p[0] + u[0] * cs * ru + w[0] * sn * rv, p[1] + u[1] * cs * ru + w[1] * sn * rv, p[2] + u[2] * cs * ru + w[2] * sn * rv], n, -1, -1, end ? c1 : col, flag);
         }
         for (let k = 0; k < seg; k++) this.tri(cidx, first + k, first + k + 1);
+      }
+    }
+  }
+  /** A beam of light in the air from `a` to `b`, strongest where it starts and gone by the end, and thinning out to nothing at its
+   *  edges from wherever it's looked at (the shader does that: it's told which way the beam goes, and how fast it spreads). */
+  beam(a: V3, b: V3, ru0: number, rv0: number, ru1: number, rv1: number, col: RGBA) {
+    const d = sub(b, a);
+    const l = Math.sqrt(dot(d, d));
+    const dn = sc(d, 1 / l);
+    const k0: V3 = Math.abs(dn[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const u = norm(sub(k0, sc(dn, dot(k0, dn))));
+    const w = cross(dn, u);
+    // (two numbers are enough for which way it goes, if the third's never less than nothing)
+    const up = dn[1] < 0 ? -1 : 1;
+    const spread = (up * (ru1 + rv1 - ru0 - rv0)) / 2 / l;
+    const seg = 16;
+    const o = this.nv;
+    for (let k = 0; k <= seg; k++) {
+      const an = (k / seg) * Math.PI * 2;
+      const cs = Math.cos(an);
+      const sn = Math.sin(an);
+      for (const [p, ru, rv, al] of [[a, ru0, rv0, col[3]], [b, ru1, rv1, 0]] as [V3, number, number, number][]) {
+        this.vert(add(p, add(sc(u, cs * ru), sc(w, sn * rv))), norm(add(sc(u, cs * rv), sc(w, sn * ru))), dn[0] * up, dn[2] * up, [col[0], col[1], col[2], al], HAZE, spread);
+      }
+      if (k < seg) {
+        const i = o + k * 2;
+        this.tri(i, i + 1, i + 3);
+        this.tri(i, i + 3, i + 2);
       }
     }
   }
@@ -476,7 +505,7 @@ const head1 = (frag: boolean) => (frag ? '#ifdef GL_FRAGMENT_PRECISION_HIGH\npre
 
 const VS = `
 attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute vec4 aC; attribute float aF; attribute float aO;
-uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow; uniform float uT; uniform float uHype; uniform float uWv;
+uniform mat4 uVP; uniform mat4 uSh; uniform float uShadow; uniform float uT; uniform float uHype; uniform float uWv; uniform vec3 uEye;
 varying vec3 vN; varying vec2 vU; varying vec4 vC; varying float vF; varying float vD; varying vec3 vW; varying float vO;
 void main(){
   vec3 p = aP;
@@ -490,6 +519,18 @@ void main(){
   }
   gl_Position = uVP * w;
   vN = aN; vU = aU; vF = aF; vD = gl_Position.w; vW = w.xyz; vO = aO;
+  if (aF > 1.1 && aF < 1.5) {
+    // light in the air: how much of it there is to look through here, one down the middle of the beam and none along its outline
+    // (aU's which way it goes, aO how fast it spreads)
+    vec3 x = vec3(aU.x, sqrt(max(0.0, 1.0 - dot(aU, aU))), aU.y);
+    vec3 n = aN;
+    if (uShadow > 0.5) { x = (uSh * vec4(x, 0.0)).xyz; n = (uSh * vec4(n, 0.0)).xyz; }
+    vec3 v = normalize(uEye - w.xyz);
+    float l = dot(v, x);
+    float e = dot(v, n) - l * aO;
+    float m = length(v - x * l);
+    vO = e / max(e > 0.0 ? m - l * aO : m + l * aO, 0.02);
+  }
   // colours are authored in sRGB; light them in linear
   vC = vec4(pow(aC.rgb, vec3(2.2)), aC.a);
 }`;
@@ -616,6 +657,7 @@ void main(){
   bool skyF = fl > 1.5 && fl < 2.5;
   if (fl > 7.5 && fl < 8.5) col *= uGlow;
   else if (fl > 8.5 && fl < 9.5) col *= uNt;
+  else if (fl > 1.1 && fl < 1.5) { float e = min(abs(vO), 1.0); al *= e * e * e * 1.5; }
   else if (skyF) {
     vec3 d = normalize(vW - uEye);
     float h = clamp(d.y * 2.6 + 0.12, 0.0, 1.0);

@@ -401,6 +401,9 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   hair less than nothing (`dot(n, v)` can be 1.0000001: clamp it) and from in-between values along the edge of something thin right up against
   the lens, which can come out at a million (`vO` and `vC` are clamped for it). `whole()` in gl3.ts keeps them out of the glow and the blur.
   The software renderer here forgives a `pow()` like that; a phone doesn't.
+- Light in the air (lamps, headlights, searchlights) is `Geo.beam`, made of `HAZE`: strongest at the lamp, gone by its end and along its
+  outline from wherever it's looked at. A see-through cone of one strength ends in a hard line. And what's added to the picture fades by how
+  much light it is, not by how see-through: 0.3% of a floodlight is still a line in a night sky.
 - Texture units: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow, 8 the goalies' masks. A
   phone has to have sixteen, and WebGL1 ones only eight.
 - Glossy floors: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k); strength per surface in `GLOSS`.

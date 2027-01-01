@@ -340,7 +340,7 @@ class Dresser {
   /** A shaft of light through the dust. */
   beam(p: [number, number, number], q: [number, number, number], r0: number, r1: number, hex: string, k: number, g = this.hz) {
     const c = rgba(hex);
-    if (!g.full(40, 120)) g.tube(G(...p), G(...q), null, r0, r0, r1, r1, [c[0], c[1], c[2], k], 10, false, UNLIT, [c[0], c[1], c[2], 0]);
+    if (!g.full(40, 120)) g.beam(G(...p), G(...q), r0, r0, r1, r1, [c[0], c[1], c[2], k]);
   }
 
   // things made of several things

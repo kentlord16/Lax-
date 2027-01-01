@@ -1388,13 +1388,12 @@ export class Scene3 {
     const sh = li.shaft;
     const mx = Math.max(sh[0], sh[1], sh[2], 0.001);
     const lit: RGBA = [(sh[0] / mx) ** 0.4545, (sh[1] / mx) ** 0.4545, (sh[2] / mx) ** 0.4545, mx];
-    const none: RGBA = [lit[0], lit[1], lit[2], 0];
     if (D !== 'tunnel' && D !== 'stands') {
-      for (const x of [-70, 0, 70]) for (const sd of [-1, 1]) hz.tube(G(x, sd * (HW + 17.5), 46), G(x * 0.9, sd * 14, 0), null, 1.6, 1.6, 22, 22, lit, 12, false, UNLIT, none);
+      for (const x of [-70, 0, 70]) for (const sd of [-1, 1]) hz.beam(G(x, sd * (HW + 17.5), 46), G(x * 0.9, sd * 14, 0), 1.6, 1.6, 22, 22, lit);
     } else if (D === 'stands') {
-      for (let x = -120; x <= 120; x += 40) for (const y of [-22, 22]) hz.tube(G(x, y, 47), G(x, y, 0), null, 1.2, 1.2, 15, 15, lit, 10, false, UNLIT, none);
+      for (let x = -120; x <= 120; x += 40) for (const y of [-22, 22]) hz.beam(G(x, y, 47), G(x, y, 0), 1.2, 1.2, 15, 15, lit);
     } else {
-      for (let x = -200; x <= 200; x += 40) hz.tube(G(x, 0, 53), G(x, 0, 0), null, 6, 1, 26, 14, lit, 10, false, UNLIT, none);
+      for (let x = -200; x <= 200; x += 40) hz.beam(G(x, 0, 53), G(x, 0, 0), 6, 1, 26, 14, lit);
     }
     if (this.hazeB) gl.free(this.hazeB);
     this.hazeB = gl.batch(hz, null);
@@ -4630,7 +4629,7 @@ export class Scene3 {
       if (on && !gl.motes) {
         const a = v.t * 9;
         const tip = G(lx - sd * 30, Math.sin(a) * 26, 10.1 + Math.cos(a) * 8);
-        r.tube(G(lx, 0, 10.1), tip, null, 0.6, 0.6, 6, 6, [1, 0.25, 0.12, 0.35 * Math.min(1, rip * 2) * this.offBeam(tip, G(lx, 0, 10.1), 12)], 8, false, UNLIT, [1, 0.25, 0.12, 0]);
+        r.beam(G(lx, 0, 10.1), tip, 0.6, 0.6, 6, 6, [1, 0.25, 0.12, 0.35 * Math.min(1, rip * 2) * this.offBeam(tip, G(lx, 0, 10.1), 12)]);
       }
     }
     gl.upload(this.rings, r);

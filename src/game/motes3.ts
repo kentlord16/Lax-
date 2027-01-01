@@ -159,7 +159,8 @@ void main(){
     c = c * (0.35 + uAmb * 0.55) * (0.62 + 0.5 * max(0.0, dot(n, vec3(-0.4, 0.75, 0.5)))) + 1.1 * pow(max(0.0, dot(n, normalize(vec3(-0.35, 0.6, 0.75)))), 26.0);
     add = 0.0;
   }
-  if (a < 0.003) discard;
+  // (by how much light it is: a floodlight's so bright that the last of its glow would end in a line)
+  if (a * (1.0 + c.r + c.g + c.b) < 0.003) discard;
   if (uSolid > 0.5 && (a < 0.5 || k < 2.5 || k > 9.5 || (k > 3.5 && k < 8.5))) discard;
   gl_FragColor = vec4(c * a, a * (1.0 - add));
 }`;
