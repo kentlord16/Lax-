@@ -10,7 +10,7 @@ import { portrait } from '../game/render';
 import { LV_MAX, needFor, progress } from '../level';
 import { Payout, bagAdReady, bagFromAd, bagsWaiting, kit, levelUps, myMan, openBag, save, wearGear, winsToBag } from '../store';
 import { adOffer } from './adoffer';
-import { btn, h, modal, mount, scr } from './dom';
+import { btn, h, modal, mount, scr, TAP } from './dom';
 import { soloStage } from './game';
 import { RARITY, RAR_CSS, bagIcon, gearPic } from './gearpic';
 import { levelScreen } from './levels';
@@ -35,7 +35,7 @@ export function bagScreen(back: () => void) {
     let state: 'in' | 'tap' | 'busy' | 'out' = 'in';
     const name = h('h1', null, BAG_NAMES[tier]);
     const pips = Array.from({ length: TAPS }, () => h('i'));
-    const hint = h('div', { class: 'bhint' }, 'TAP THE BAG');
+    const hint = h('div', { class: 'bhint' }, TAP() + ' THE BAG');
     const still = live ? null : h('div', { class: 'bstill' }, bagIcon(tier));
     const card = h('div', { class: 'bcard' });
     const skip = btn('SKIP', () => state !== 'out' && show(true), 'ghost sm bskip');

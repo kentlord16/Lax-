@@ -3,7 +3,7 @@ import { DROP_MAX, clockText } from '../drop';
 import { audio } from '../game/audio';
 import { bonusCash, dropState, openDrop } from '../store';
 import { adOffer } from './adoffer';
-import { btn, h, modal, mount, roll, scr } from './dom';
+import { btn, h, modal, mount, roll, scr, TAP } from './dom';
 import { soloStage } from './game';
 import { RAR_CSS } from './gearpic';
 import { nudgeAsk } from './nudges';
@@ -84,7 +84,7 @@ export function dropScreen(early: boolean, after: () => void) {
       'bagscr',
       h('div', { class: 'bhead' }, h('small', null, more ? `${more} MORE AFTER THIS` : 'EVERY FOUR HOURS'), h('h1', null, 'THE DROP')),
       still,
-      h('div', { class: 'bfoot' }, h('div', { class: 'bhint' }, 'TAP THE CRATE'), h('div', { class: 'btaps' }, pips)),
+      h('div', { class: 'bfoot' }, h('div', { class: 'bhint' }, TAP() + ' THE CRATE'), h('div', { class: 'btaps' }, pips)),
       card,
       skip,
     );

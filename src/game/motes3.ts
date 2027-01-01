@@ -69,6 +69,9 @@ void cut(vec2 q, float k, inout vec3 c, inout float a, inout float add){
     float hi = s.x < 0.12 ? 0.22 + 0.24 * max(0.0, 1.0 - abs(s.x - 0.08) / 0.05) : 0.12 + 0.44 * sin(3.1416 * pow(u, 0.72));
     float lo = mix(-0.46, 0.10, pow(s.x, 0.62)) + 0.20 * abs(sin(s.x * 7.854)) * (1.0 - 0.6 * s.x);
     e = min(hi - q.y, q.y - lo) * 1.4;
+    // the moon round the edge of it, and it's looking at you: black on a black sky was nothing at all
+    c = mix(vec3(0.50, 0.26, 0.92), c, smoothstep(0.03, 0.17, e));
+    c = mix(c, vec3(3.2, 1.5, 0.2), 1.0 - smoothstep(0.030, 0.052, length(vec2(s.x - 0.055, q.y - 0.06))));
   } else if (k < 9.5) {
     e = 0.96 - r;
     c *= r > 0.74 ? 1.15 : 0.66 + 0.7 * step(max(s.x * 1.7, s.y * sign(s.y)), 0.46);

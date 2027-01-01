@@ -10,7 +10,7 @@ import type { Note } from '../barrage';
 import { Again, type Aim, CARDS, type CardId, HIGH, LOW, type Mark, SIX, SixNet, type Stand, type Tried, WIDE, aimAt, cardOf, sameAs } from '../six';
 import type { TeamDef } from '../sim/types';
 import { save } from '../store';
-import { type Kid, btn, h, mount, scr } from './dom';
+import { type Kid, btn, h, mount, scr, touch } from './dom';
 import { barrageStage, gearFor, onNow } from './game';
 
 /** Each of them as a picture: the way it goes. */
@@ -31,7 +31,6 @@ export function cardArt(k: CardId) {
   return el;
 }
 
-export const touch = () => matchMedia('(pointer: coarse)').matches;
 
 // ------------------------------------------------------------ the floor it's all on
 
@@ -90,7 +89,11 @@ export class Floor {
 /** Nobody in there: whoever's net it is just stands in it. */
 export const NOBODY = (): Stand => new Again([]);
 /** Where a net goes when there's something to read next to it. */
-export const wide = (): Room => ({ top: innerHeight * 0.2, foot: innerHeight * 0.86, x: innerWidth * 0.25 });
+export const wide = (): Room => {
+  const foot = innerHeight * 0.86;
+  // (on a squarer screen he's further off: the other half's for what's written)
+  return { top: foot - Math.min(innerHeight * 0.66, innerWidth * 0.405), foot, x: innerWidth * 0.25 };
+};
 
 /** In you go, and it's off the moment there's a thumb down. */
 export function ready(f: Floor, who: string, go: () => void) {

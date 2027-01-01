@@ -5002,7 +5002,7 @@ export class Scene3 {
           const lit: V3 = [0.42 + amb[0] * 0.6, 0.42 + amb[1] * 0.6, 0.42 + amb[2] * 0.6];
           const o = Math.min(clear, a * 3);
           if (p.sh === SHAPE.bubble) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(lit, 1.5), o);
-          else if (p.sh === SHAPE.bat) M.cut(G(p.x, p.y, p.z), p.size * 0.55, p.sh, [c[0] * lit[0], c[1] * lit[1], c[2] * lit[2]], o, s * 0.1, 0.68 + 0.36 * Math.sin(p.life * 34 + p.x));
+          else if (p.sh === SHAPE.bat) M.cut(G(p.x, p.y, p.z), p.size * 0.85, p.sh, [c[0] * lit[0], c[1] * lit[1], c[2] * lit[2]], o, Math.sin(p.life * 5 + p.y) * 0.35, 0.68 + 0.36 * Math.sin(p.life * 34 + p.x));
           else if (p.sh === SHAPE.flake) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(c, 1.1), o, s * 0.5);
           else tumble(M, G(p.x, p.y, p.z), p.size * 0.5, p.sh, c, lit, o, s, b);
           continue;

@@ -39,7 +39,7 @@ import { FIRST_PAY, LEVELS, LEVEL_SAYS, levelFor, outgrown } from '../flow';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
 import { beltPic } from './belt';
-import { brag, btn, h, ico, modal, mount, root, scr, seg, sting, toast } from './dom';
+import { brag, btn, h, ico, modal, mount, root, scr, seg, sting, toast, touch, TAP } from './dom';
 import { leagueScreen } from './league';
 import { circuitScreen, turfPanel } from './citymap';
 import { owedPick, poachScreen } from './poach';
@@ -227,7 +227,7 @@ export function beginSchool(then: () => void, only?: string[], to = '') {
   stopMatch();
   audio.music('');
   const st = save.settings;
-  const c = new School(matchMedia('(pointer: coarse)').matches, (t) => (only ? only.includes(t) : !shown.includes(t)));
+  const c = new School(touch(), (t) => (only ? only.includes(t) : !shown.includes(t)));
   const cfg = cfgForDifficulty(0, 60, true);
   cfg.autoSwitch = false;
   let out = false;
@@ -585,7 +585,7 @@ export function play(spec: Spec, again = false) {
           ? `  ·  ${DIVS[save.league.div]} ${spec.po === 'final' ? 'FINAL' : 'SEMIFINAL'}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`
           : `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.ring ? `THE RINGER · ${DIFFS[spec.diff]}` : spec.raid ? `TURF WAR · ${DIFFS[spec.diff]}` : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
     ),
-    h('div', { class: 'vtip' }, h('b', null, 'TIP'), h('span', null, TIPS[Math.floor(Math.random() * TIPS.length)]), spec.kind !== 'online' ? h('i', { class: 'tapgo' }, 'TAP TO PLAY ▶') : null),
+    h('div', { class: 'vtip' }, h('b', null, 'TIP'), h('span', null, TIPS[Math.floor(Math.random() * TIPS.length)]), spec.kind !== 'online' ? h('i', { class: 'tapgo' }, TAP() + ' TO PLAY ▶') : null),
     h(
       'div',
       { class: 'stakes' },

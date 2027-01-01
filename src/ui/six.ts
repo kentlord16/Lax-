@@ -17,7 +17,7 @@ import { heroShow } from './game';
 import { maskPic } from './mask';
 import { rateMoment } from './nudges';
 import { rewardName } from './pass';
-import { Floor, Loader } from './sixload';
+import { Floor, Loader, wide } from './sixload';
 import { duelScreen } from './duel';
 import { slapOn } from './stickers';
 import { onward, outOf } from './today';
@@ -68,7 +68,6 @@ function sit(kind: Kind): Sit {
 
 let F: Floor | null = null;
 let L: Loader | null = null;
-const wide = (): Room => ({ top: innerHeight * 0.2, foot: innerHeight * 0.86, x: innerWidth * 0.25 });
 /** Him in his net, wherever it is on the glass. The floor's kept if it's the same one. */
 function stood(S: Sit, face: Room) {
   if (F && F.m.front && F.keeper.id === S.him.id && F.R.seed === S.T.seed) {

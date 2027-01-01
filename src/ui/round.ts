@@ -14,7 +14,7 @@ import type { TeamDef } from '../sim/types';
 import { myMan, persist, save, settleBarrage, settleRapid, settleRound } from '../store';
 import { floorOf } from './barrage';
 import { num } from '../game/plates';
-import { btn, cut, h, ico, modal, mount, roll, scr, sting, toast, topBar } from './dom';
+import { btn, cut, h, ico, modal, mount, roll, scr, sting, toast, topBar, touch } from './dom';
 import { barrageStage, gearFor, heroShow, rapidStage, standOn } from './game';
 import { soon } from './gearpic';
 import { mainMenu } from './menus';
@@ -281,18 +281,17 @@ function go(g: Round) {
   const t = crewOf(p);
   const lead = g.lead;
   const known = [...(p.k?.[g.game] || []), ...(p.t === 'mine' && g.game !== 'six' ? save[g.game]?.known || [] : [])];
-  const touch = matchMedia('(pointer: coarse)').matches;
   const x = { best: lead?.p || 0, who: lead ? g.pals[lead.who].n : '', you: { n: p.n, c: lit(t) } };
   const on = () => {
     mount(null);
     if (g.game === 'barrage') {
-      const run = new Barrage(g.seed, [t, foe], touch, known);
+      const run = new Barrage(g.seed, [t, foe], touch(), known);
       // (never been in there: the first couple wait for him)
       run.learn = !p.k?.barrage && !(p.t === 'mine' && save.barrage?.n);
       if (m) m.defend({ run, ...x });
       else m = barrageStage({ run, ...x }, foe, arena, pause, over, t);
     } else {
-      const run = new Rapid(g.seed, [t, foe], manOf(t, 'rapid'), touch, known);
+      const run = new Rapid(g.seed, [t, foe], manOf(t, 'rapid'), touch(), known);
       if (m) m.again({ run, ...x });
       else m = rapidStage({ run, ...x }, foe, arena, pause, over, t);
     }

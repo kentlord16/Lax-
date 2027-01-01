@@ -15479,3 +15479,9 @@ body:has(.slapped.side) .s6till { opacity: 0; }
   .rgasks > div { padding: 3px 0 2px; font-size: 12px; }
   .rgside .btn.big { padding-top: 5px; padding-bottom: 5px; }
 }
+@media (min-width: 1000px) and (min-height: 600px) {
+  /* (up to his post, and no further: that's as wide as sixload.ts has the net) */
+  .s6f .rfl { width: calc(75vw - min(37.4vh, 23vw) - 34px - var(--sal)); }
+  .s6f .rfl h1 { font-size: min(92px, 7.9vw); }
+  .s6f .rfl h1.long { font-size: min(72px, 6.2vw); }
+}

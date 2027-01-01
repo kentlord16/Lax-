@@ -510,6 +510,112 @@ export class Controls {
     }
   }
 
+  /** On a keyboard: the keys themselves, what each of them does right now, and which of them wants pressing. They light up, close
+   *  in and wind up just as the buttons do. */
+  private drawKeys(g: CanvasRenderingContext2D, lab: Labels, gritLv: number, gritOn: boolean, charge: number, t: number, color: string, gritLeft: number, rageOn: boolean, gritSecs: number) {
+    const ui = this.ui;
+    const full = g.globalAlpha;
+    const C = 15 * ui;
+    const box = (x: number, y: number, e: number) => {
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x - C - e, y - C - e, 2 * (C + e), 2 * (C + e), 6 * ui + e * 0.7);
+      else g.rect(x - C - e, y - C - e, 2 * (C + e), 2 * (C + e));
+    };
+    const ring = (x: number, y: number, e: number, c: string, w: number) => {
+      g.strokeStyle = c;
+      g.lineWidth = w * ui;
+      box(x, y, e * ui);
+      g.stroke();
+    };
+    const word = (s: string, x: number, y: number, px: number) => {
+      g.font = `${Math.round(px * ui)}px ${FONT}`;
+      g.lineWidth = 3 * ui;
+      g.strokeStyle = 'rgba(0,0,0,0.6)';
+      g.strokeText(s, x, y);
+      g.fillStyle = '#fff';
+      g.fillText(s, x, y);
+    };
+    const cap = (x: number, y: number, ch: string, down: boolean, fill: string) => {
+      const d = down ? 3 * ui : 0;
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      box(x, y + 4 * ui, 0);
+      g.fill();
+      g.fillStyle = fill;
+      box(x, y + d, 0);
+      g.fill();
+      g.strokeStyle = down ? '#fff' : 'rgba(255,255,255,0.62)';
+      g.lineWidth = 2 * ui;
+      g.stroke();
+      word(ch, x, y + d + ui, 17);
+      return y + d;
+    };
+    const bar = (x: number, y: number, k: number, c: string) => {
+      g.fillStyle = 'rgba(0,0,0,0.6)';
+      g.fillRect(x - C - 3 * ui, y, 2 * C + 6 * ui, 6 * ui);
+      g.fillStyle = c;
+      g.fillRect(x - C - 2 * ui, y + ui, (2 * C + 4 * ui) * Math.max(0, Math.min(1, k)), 4 * ui);
+    };
+    const dark = 'rgba(16,18,24,0.78)';
+    const has = (...k: string[]) => k.some((q) => this.keys.has(q));
+    const beat = 0.55 + 0.45 * Math.sin(t * 12);
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    // J K L where they are on the keyboard, whatever they're for. (Clear of the line a tip goes on)
+    const y = this.H - 74 * ui;
+    const at = (n: number) => this.W - 48 * ui - this.inset - n * 64 * ui;
+    for (const [n, id, ch, s, on] of [
+      [2, 'a', 'J', lab.a, has('j', 'z')],
+      [1, 'b', 'K', lab.b, has('k', 'x', ' ')],
+      [0, 'c', 'L', lab.c, has('l', 'c')],
+    ] as const) {
+      if (!s) continue;
+      const x = at(n);
+      const main = id === 'b';
+      const under = !this.teach && this.men.some(([mx, my, h]) => Math.abs(x - mx) < C + 12 * ui && Math.abs(y + 6 * ui - my) < h + C + 10 * ui);
+      const thin = (this.thin[id] = (this.thin[id] || 0) + ((under ? 1 : 0) - (this.thin[id] || 0)) * 0.16);
+      g.globalAlpha = full * (1 - thin * 0.55);
+      const top = cap(x, y, ch, on, main ? color : dark);
+      if ((main && this.hot.b) || (id === 'c' && this.hot.c)) ring(x, top, 4 + beat * 3, `rgba(255,225,74,${0.5 + beat * 0.4})`, 3.5);
+      if (main && this.snap >= 0) ring(x, top, 3 + Math.min(1.2, this.snap) * 44, this.snap < SNAP ? '#2bff7a' : `rgba(${this.foe ? '255,106,58' : '60,240,255'},${Math.min(0.9, (1.2 - Math.min(1.2, this.snap)) * 2)})`, this.snap < SNAP ? 5 : 3.5);
+      if (main && charge > 0) bar(x, top - C - 13 * ui, charge, charge >= 0.8 && charge <= 1 ? '#2bd65b' : charge > 1 ? '#ff4a3a' : '#ffe14a');
+      if (this.teach === id && !on) for (let i = 0; i < 2; i++) ring(x, top, 3 + (1 - ((t * 1.1 + i * 0.5) % 1)) * 26, `rgba(255,225,74,${Math.min(1, ((t * 1.1 + i * 0.5) % 1) * 2.2)})`, 3);
+      word(s, x, y + C + 15 * ui, main ? 13 : 11.5);
+    }
+    g.globalAlpha = full;
+    if (gritLv >= 1 || gritOn) {
+      const x = at(3);
+      const rage = gritLv >= 2 || rageOn;
+      const top = cap(x, y, 'E', has('e', 'g', 'enter'), rage ? '#e0102f' : '#ff7a1a');
+      if (gritOn) bar(x, top - C - 13 * ui, gritLeft, rageOn ? '#ff2a45' : '#ff7a1a');
+      else {
+        ring(x, top, 4 + beat * 3, `rgba(255,225,74,${0.5 + beat * 0.4})`, 3.5);
+        // (the second bar on its way: hold on and it's a RAMPAGE)
+        if (gritLv > 1 && gritLv < 2) bar(x, top - C - 13 * ui, gritLv - 1, '#ff2a45');
+        if (this.teach === 'g') ring(x, top, 3 + (1 - ((t * 1.1) % 1)) * 26, '#ffe14a', 3);
+      }
+      word(gritOn ? `${Math.ceil(Math.max(0, gritSecs))}` : rage ? 'RAMPAGE' : 'GRIT', x, y + C + 15 * ui, 12);
+    }
+    if (this.teach === 'stick') {
+      for (const [dx, dy, ch, on] of [
+        [0, -1, 'W', has('w', 'arrowup')],
+        [-1, 0, 'A', has('a', 'arrowleft')],
+        [0, 0, 'S', has('s', 'arrowdown')],
+        [1, 0, 'D', has('d', 'arrowright')],
+      ] as const) {
+        const x = 78 * ui + dx * 37 * ui;
+        const top = cap(x, this.H - 48 * ui + dy * 38 * ui, ch, on, dark);
+        if (!on) ring(x, top, 3 + beat * 2, `rgba(255,225,74,${0.3 + beat * 0.5})`, 2.5);
+      }
+    } else if (this.teach || t < 24) {
+      g.globalAlpha = full * (this.teach ? 1 : Math.min(1, (24 - t) / 2));
+      g.textAlign = 'left';
+      word('W A S D  MOVE  ·  SHIFT  SPRINT  ·  ESC  PAUSE', 14 * ui, this.H - 14 * ui, 11);
+    }
+    g.restore();
+  }
+
   /** BARRAGE: the way out, and where the thumb is. */
   drawHand(g: CanvasRenderingContext2D) {
     this.pauseBtn(g);
@@ -537,14 +643,7 @@ export class Controls {
     const ui = this.ui;
     const full = g.globalAlpha;
     this.pauseBtn(g);
-    if (!this.touchUsed) {
-      g.font = `${Math.round(10 * ui)}px ${FONT}`;
-      g.textAlign = 'left';
-      g.textBaseline = 'bottom';
-      g.fillStyle = 'rgba(255,255,255,0.75)';
-      g.fillText(`WASD MOVE · SHIFT SPRINT · J ${lab.a} · K ${lab.b} · L ${lab.c} · E GRIT · ESC PAUSE`, 12 * ui, this.H - 8 * ui);
-      return;
-    }
+    if (!this.touchUsed) return this.drawKeys(g, lab, gritLv, gritOn, charge, t, color, gritLeft, rageOn, gritSecs);
     // (as solid as they've asked for; whatever's being taught is there to be seen)
     const base = this.teach ? full : full * this.pad.o;
     g.globalAlpha = base;

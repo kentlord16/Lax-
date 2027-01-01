@@ -7,7 +7,7 @@ import type { Match } from '../game/match';
 import { Rapid, noRapid } from '../rapid';
 import type { TeamDef } from '../sim/types';
 import { persist, save } from '../store';
-import { btn, h, modal, mount, root } from './dom';
+import { btn, h, modal, mount, root, touch } from './dom';
 import { rapidStage } from './game';
 
 export interface Waiting {
@@ -48,7 +48,7 @@ export function shootAround(o: Waiting) {
   const crew = o.crew ?? save.crew;
   const foes = TEAMS.filter((t) => t.id !== crew.id);
   const foe = foes[Math.floor(Math.random() * foes.length)];
-  const run = new Rapid(1 + Math.floor(Math.random() * 4294967290), [crew, foe], capOf(crew), matchMedia('(pointer: coarse)').matches, save.rapid?.known, true);
+  const run = new Rapid(1 + Math.floor(Math.random() * 4294967290), [crew, foe], capOf(crew), touch(), save.rapid?.known, true);
   const stop = () => {
     waitOver();
     o.stop();

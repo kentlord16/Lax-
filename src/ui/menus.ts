@@ -22,7 +22,7 @@ import type { Place } from '../links';
 import { DIVS, MATCHDAY, beltOf, dayKey, daysLeft, myPlayoff, titles } from '../league';
 import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, owedSix, sixIn, takeSixIn, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
-import { btn, cut, h, ico, mount, roll, root, scr, sting, toast } from './dom';
+import { btn, cut, h, ico, mount, roll, root, scr, sting, toast, touch, TAP } from './dom';
 import { beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
@@ -60,11 +60,12 @@ const cityIn = (ms: number) => Promise.race([getCity(), new Promise<null>((r) =>
 export function titleScreen() {
   const j0 = joinCode;
   const six0 = sixIn ? readMsg(sixIn) : null;
+  const tap = TAP();
   const el = scr(
     'title',
     h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}’S CHALLENGE` : six0 ? `${six0.n}’S GOT SIX SHOTS FOR YOU. TAP TO GET IN NET` : goTo && (save.seenIntro || ['barrage', 'six', 'rapid'].includes(goTo)) && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `${tap} TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `${tap} TO TAKE ${(challenge || rapidDare || barrageDare)!.n}’S CHALLENGE` : six0 ? `${six0.n}’S GOT SIX SHOTS FOR YOU. ${tap} TO GET IN NET` : goTo && (save.seenIntro || ['barrage', 'six', 'rapid'].includes(goTo)) && OPENS.some((o) => o.id === goTo) ? `${tap} FOR ${OPENS.find((o) => o.id === goTo)!.name}` : touch() ? 'TAP TO START' : 'PRESS ANY KEY'),
   );
   let city: City | null = null;
   let gone = false;
@@ -79,27 +80,29 @@ export function titleScreen() {
     } else startDemo();
     requestAnimationFrame(() => el.classList.add('up'));
   });
-  el.addEventListener(
-    'pointerdown',
-    () => {
-      gone = inside = true;
-      audio.unlock();
-      applySettings();
-      audio.music('menu');
-      audio.play('bighit', { vol: 0.6 });
-      // (not on a tablet: a browser lays a full screen out its own way, and it'd all come out small again)
-      if (window.matchMedia('(pointer: coarse)').matches && blown() === 1) goFull();
-      const j = takeJoinCode();
-      if (j) return joinFromLink(j);
-      if (!city) return mainMenu();
-      // down over the rooftops, onto the rink where it all starts
-      el.classList.add('go');
-      city.fly(city.dive(0), 1.15);
-      audio.play('whiff', { vol: 0.7, rate: 0.7 });
-      setTimeout(() => el.isConnected && cut(() => mainMenu(ARENAS[0])), 880);
-    },
-    { once: true },
-  );
+  const key = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !/^(Tab|Shift|Control|Alt|Meta|Escape|F\d+)$/.test(e.key) && start();
+  const start = () => {
+    el.removeEventListener('pointerdown', start);
+    window.removeEventListener('keydown', key);
+    if (gone) return;
+    gone = inside = true;
+    audio.unlock();
+    applySettings();
+    audio.music('menu');
+    audio.play('bighit', { vol: 0.6 });
+    // (not on a tablet: a browser lays a full screen out its own way, and it'd all come out small again)
+    if (touch() && blown() === 1) goFull();
+    const j = takeJoinCode();
+    if (j) return joinFromLink(j);
+    if (!city) return mainMenu();
+    // down over the rooftops, onto the rink where it all starts
+    el.classList.add('go');
+    city.fly(city.dive(0), 1.15);
+    audio.play('whiff', { vol: 0.7, rate: 0.7 });
+    setTimeout(() => el.isConnected && cut(() => mainMenu(ARENAS[0])), 880);
+  };
+  el.addEventListener('pointerdown', start);
+  window.addEventListener('keydown', key);
   // the logo's been up since the page opened (index.html). It's in the same place here, so it doesn't come in twice
   const boot = document.getElementById('boot');
   if (boot && !native()) el.classList.add('still');

@@ -12,7 +12,7 @@ import { canSend, send } from '../share';
 import { askNudge, canNudge, native } from '../shell';
 import { type Save, myMan, oldSave, persist, resetSave, save, swapSave } from '../store';
 import { num } from '../game/plates';
-import { type Kid, bar, brag, btn, h, ico, modal, mount, scr, seg, toast, topBar } from './dom';
+import { type Kid, bar, brag, btn, h, ico, modal, mount, scr, seg, toast, topBar, touch } from './dom';
 import { beginSchool, heroJolt, standOn } from './game';
 import { canInstall, install } from './install';
 import { mainMenu } from './menus';
@@ -117,7 +117,6 @@ const bit = (k: Bit, then?: (v: boolean) => void) =>
     then?.(v);
   });
 
-const coarse = () => matchMedia('(pointer: coarse)').matches;
 
 /** A little picture of your screen with the buttons on it, as they are now. */
 function padPic() {
@@ -159,7 +158,7 @@ const PAGES: Record<Tab, () => Kid[]> = {
   ],
   pad: () => {
     const st = save.settings;
-    if (!coarse())
+    if (!touch())
       return [
         h(
           'div',
@@ -172,7 +171,8 @@ const PAGES: Record<Tab, () => Kid[]> = {
               ['J', 'pass / switch'],
               ['L', 'dodge / hit'],
               ['E', 'grit'],
-              ['ESC', 'pause'],
+              ['ENTER', 'the yellow button'],
+              ['ESC', 'pause / back'],
             ] as const
           ).map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))),
         ),

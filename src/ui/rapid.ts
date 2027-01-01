@@ -9,7 +9,7 @@ import { DARE_PAY, EXTRA_NAME, type ExtraK, MEDALS, MORE, Rapid, type RapidDare,
 import { myMan, newChallengeId, rapidLink, rapidToday, save, settleRapid, today } from '../store';
 import { adOffer } from './adoffer';
 import { num } from '../game/plates';
-import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } from './dom';
+import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar, touch } from './dom';
 import { rapidStage, standOn } from './game';
 import { boardsBtn, postBoards } from './boards';
 import { rateMoment } from './nudges';
@@ -46,7 +46,6 @@ export function medal(i: number, on: boolean, cls = '', mark: '60' | 'bottle' = 
 }
 
 const seedOf = (kind: Kind, dare?: RapidDare) => (dare ? dare.s : kind === 'day' ? todaysSet(today()) : 1 + Math.floor(Math.random() * 4294967290));
-const touch = () => matchMedia('(pointer: coarse)').matches;
 
 /** The front page: the medals, and two ways in. */
 export function rapidScreen() {

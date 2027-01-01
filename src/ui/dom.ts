@@ -6,6 +6,11 @@ import { shareUrl } from '../store';
 
 export const root = document.getElementById('ui') as HTMLDivElement;
 
+/** Is it a thumb they're playing with, or a mouse and a keyboard? */
+export const touch = () => matchMedia('(pointer: coarse)').matches;
+/** And what a press is called, then. */
+export const TAP = () => (touch() ? 'TAP' : 'CLICK');
+
 export type Kid = Node | string | number | null | undefined | false | Kid[];
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, any> | null, ...kids: Kid[]): HTMLElementTagNameMap[K] {

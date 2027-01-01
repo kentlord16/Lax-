@@ -14,7 +14,7 @@ import { barrageLink, barrageToday, newChallengeId, persist, save, settleBarrage
 import { adOffer } from './adoffer';
 import { boardsBtn, postBoards } from './boards';
 import { num } from '../game/plates';
-import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar } from './dom';
+import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, topBar, touch } from './dom';
 import { barrageStage, standOn } from './game';
 import { gearPic } from './gearpic';
 import { levelScreen } from './levels';
@@ -46,7 +46,6 @@ export function barrageLine(): string {
 }
 
 const seedOf = (kind: Kind, dare?: BarrageDare) => (dare ? dare.s : kind === 'day' ? todaysBarrage(today()) : 1 + Math.floor(Math.random() * 4294967290));
-const touch = () => matchMedia('(pointer: coarse)').matches;
 
 /** The front page: the medals, how late you've ever lasted, and two ways in. */
 export function barrageScreen() {

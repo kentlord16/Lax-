@@ -1805,7 +1805,7 @@ export class Renderer {
       g.font = `${Math.round(11 * this.ui)}px ${FONT}`;
       g.textAlign = 'right';
       g.fillStyle = 'rgba(255,255,255,0.7)';
-      g.fillText('TAP TO SKIP', W - this.inn.r - 16 * this.ui, H - bar / 2);
+      g.fillText(this.touch ? 'TAP TO SKIP' : 'ANY KEY TO SKIP', W - this.inn.r - 16 * this.ui, H - bar / 2);
     }
   }
 
@@ -3032,6 +3032,7 @@ export class Renderer {
         g.lineWidth = 2.5 * ui;
         g.stroke();
       }
+      g.textBaseline = 'middle';
       g.textAlign = 'left';
       g.font = `${Math.round(12.5 * ui)}px ${FONT}`;
       g.fillStyle = good ? '#2bd65b' : late ? '#ff4a3a' : '#fff';
@@ -3059,10 +3060,13 @@ export class Renderer {
       g.rect(bx + (bw * c) / full - 2.5 * ui, by - 4 * ui, 5 * ui, bh + 8 * ui);
       g.fill();
       g.stroke();
-      g.fillStyle = '#0c0d10';
-      g.font = `${Math.round(7.5 * ui)}px ${FONT}`;
-      g.textAlign = 'center';
-      g.fillText('GREEN', gx0 + gw / 2, by + bh / 2 + 1, gw);
+      // (till the needle's on it: then the words above say it)
+      if (c < lo - 0.04) {
+        g.fillStyle = '#0c0d10';
+        g.font = `${Math.round(9 * ui)}px ${FONT}`;
+        g.textAlign = 'center';
+        g.fillText('GREEN', gx0 + gw / 2, by + bh / 2 + 1, gw);
+      }
     }
     // ---- the same meter standing beside the shooter, where the eye already is
     {
@@ -3772,7 +3776,7 @@ export class Renderer {
       g.font = `${Math.round(11 * u)}px ${FONT}`;
       g.textAlign = 'right';
       g.fillStyle = `rgba(255,255,255,${0.6 * Math.min(1, (life - 0.6) * 3)})`;
-      g.fillText('TAP TO SKIP', this.W - this.inn.r - 16 * u, this.H - this.inn.b - 12 * u);
+      g.fillText(this.touch ? 'TAP TO SKIP' : 'ANY KEY TO SKIP', this.W - this.inn.r - 16 * u, this.H - this.inn.b - 12 * u);
     }
   }
 

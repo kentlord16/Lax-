@@ -1,5 +1,5 @@
 // The phone's own BACK: the button or the swipe on an Android, the swipe in from the edge in a browser, Esc on a keyboard. It does
-// what the way out on the screen does, so nobody falls out of the game by it.
+// what the way out on the screen does, so nobody falls out of the game by it. (And Enter on a keyboard does what the main button does.)
 import { adComing } from '../ads';
 import { audio } from '../game/audio';
 import { leave, native, onBack } from '../shell';
@@ -42,13 +42,45 @@ export function goBack(): boolean {
   return true;
 }
 
+/** And one step on: the main button of whatever's up. False: it hasn't got one, or it's listening for Enter itself. */
+function goOn(): boolean {
+  const cards = root.querySelectorAll('.over');
+  const card = cards[cards.length - 1];
+  if (!card && root.querySelector('.scr.city, .s6deck')) return false;
+  const all = buttons(card || root).filter((b) => b.matches('.pri, .nextup-card'));
+  // (the bag, the crate, who you're up against: pages that are all one button)
+  const page = card || all.length ? null : root.querySelector<HTMLElement>('.bagscr, .versus, .later');
+  page?.dispatchEvent(new PointerEvent('pointerdown'));
+  const b = all[all.length - 1] || page;
+  b?.click();
+  return !!b;
+}
+/** In a game, with nothing up in front of it. (There's a game going behind some of the pages too.) */
+const playing = () => !root.querySelector('.over') && ![...root.querySelectorAll('.top .back, .pri')].some(seen) && pauseGame(true);
+
 export function trapBack() {
+  // a keyboard: Esc goes back, Enter's the yellow button
+  let played = -1e9;
+  let tabbed = false;
+  window.addEventListener('pointerdown', () => (tabbed = false), true);
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !e.isTrusted || e.repeat) return;
-    const t = document.activeElement as HTMLElement | null;
-    if (t && /^(INPUT|TEXTAREA)$/.test(t.tagName)) return t.blur();
+    if (!e.isTrusted || e.repeat) return;
+    if (e.key === 'Tab') tabbed = true;
+    // (where it was pressed: by now a box that was being typed in may have let go)
+    const t = e.target instanceof HTMLElement ? e.target : null;
+    const typing = !!t && /^(INPUT|TEXTAREA)$/.test(t.tagName);
+    const on = playing();
+    if (on) played = e.timeStamp;
+    if (e.key === 'Enter') {
+      // (GRIT's on Enter too: leaning on it at the horn isn't asking for another game)
+      if (typing || on || adComing() || (tabbed && t?.tagName === 'BUTTON') || e.timeStamp - played < 1500 || !goOn()) return;
+      e.preventDefault();
+      return e.stopImmediatePropagation();
+    }
+    if (e.key !== 'Escape') return;
+    if (typing) return t!.blur();
     // in a game with nothing over it, the game's listening already
-    if (root.querySelector('.over') || !pauseGame(true)) {
+    if (!on) {
       goBack();
       e.stopImmediatePropagation();
     }
