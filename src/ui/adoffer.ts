@@ -22,14 +22,14 @@ export function adOffer(name: string, label: string, sub: string, grant: () => v
             audio.unlock();
             audio.play('click');
             b.disabled = true;
-            play((ok) => {
+            play((ok, came) => {
               if (ok && !paid) {
                 paid = true;
                 grant();
                 audio.play('cash');
                 box.replaceChildren(h('div', { class: 'adok' }, '✔ ', doneText));
               } else if (!paid) {
-                toast('WATCH IT TO THE END FOR THE REWARD');
+                toast(came ? 'WATCH IT TO THE END FOR THE REWARD' : 'NO AD RIGHT NOW · TRY AGAIN IN A MINUTE');
                 box.replaceChildren();
                 ask();
               }

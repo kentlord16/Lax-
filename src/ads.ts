@@ -15,7 +15,8 @@ import { audio } from './game/audio';
 import { native, plug } from './shell';
 import { save } from './store';
 
-type Done = (ok: boolean) => void;
+/** `came`: false if there wasn't one after all. */
+type Done = (ok: boolean, came?: boolean) => void;
 type Info = { breakStatus?: string };
 type Placement = {
   type: 'reward' | 'next' | 'start' | 'pause' | 'browse' | 'preroll';
@@ -41,6 +42,7 @@ let loaded = false;
 let busy = false;
 let lastAd = 0;
 let gamesSince = 0;
+let ups = 0;
 
 const UNITS = { reward: env.VITE_ADMOB_REWARDED || '', between: env.VITE_ADMOB_BETWEEN || '' };
 /** The app's, if it was built with some. */
@@ -80,8 +82,33 @@ export function initAds() {
 
 const quiet = (on: boolean) => {
   busy = on;
+  if (on) ups++;
   audio.hush(on);
   if (!on) lastAd = performance.now();
+};
+
+/** Is one on its way, or up? The phone's own BACK has to wait too. */
+export const adComing = () => !!document.querySelector('.adhold');
+
+/** From the press to the end of the advert there's nothing else to press: a page that's been left can't be paid, and a second
+ *  tap would start the next game underneath it. `free`: what to do if none comes. */
+function hold(free: () => void = () => {}): () => void {
+  const el = document.createElement('div');
+  el.className = 'adhold';
+  el.textContent = 'ONE SECOND…';
+  document.body.appendChild(el);
+  const off = () => el.parentNode?.removeChild(el);
+  const t0 = performance.now();
+  const give = () => (off(), free());
+  // (a thumb that can reach this has no advert over it)
+  el.addEventListener('pointerdown', () => performance.now() - t0 > 4000 && give());
+  setTimeout(() => el.isConnected && !busy && give(), 9000);
+  return off;
+}
+const held = (play: (done: Done) => void) => (done: Done) => {
+  const off = hold();
+  const n = ups;
+  play((ok) => (off(), done(ok, ups > n)));
 };
 
 /**
@@ -90,8 +117,8 @@ const quiet = (on: boolean) => {
  */
 export function rewarded(name: string, onReady: (play: (done: Done) => void) => void) {
   if (busy) return;
-  if (app) return app.when('reward', () => onReady((done) => app.show('reward', done)));
-  if (MOCK) return onReady((done) => mockAd(name, true, done));
+  if (app) return app.when('reward', () => onReady(held((done) => app.show('reward', done))));
+  if (MOCK) return onReady(held((done) => mockAd(name, true, done)));
   if (!api) return;
   let cb: Done | null = null;
   const fin = (ok: boolean) => {
@@ -105,10 +132,12 @@ export function rewarded(name: string, onReady: (play: (done: Done) => void) => 
     beforeAd: () => quiet(true),
     afterAd: () => quiet(false),
     beforeReward: (show) =>
-      onReady((done) => {
-        cb = done;
-        show();
-      }),
+      onReady(
+        held((done) => {
+          cb = done;
+          show();
+        }),
+      ),
     adViewed: () => fin(true),
     adDismissed: () => fin(false),
     adBreakDone: () => fin(false),
@@ -126,15 +155,16 @@ export function between(name: string, then: () => void) {
   // an ad blocker leaves the script unloaded: then there is nothing to wait for
   if (busy || !due || (app ? !app.has('between') : !MOCK && !(api && loaded))) return then();
   gamesSince = 0;
-  if (app) return app.show('between', () => then());
-  if (MOCK) return mockAd(name, false, () => then());
   let went = false;
   const go = () => {
-    if (!went) {
-      went = true;
-      then();
-    }
+    if (went) return;
+    went = true;
+    off();
+    then();
   };
+  const off = hold(go);
+  if (app) return app.show('between', go);
+  if (MOCK) return mockAd(name, false, go);
   api!({ type: 'next', name, beforeAd: () => quiet(true), afterAd: () => quiet(false), adBreakDone: go });
   // adBreakDone always comes; this is only a guard against a network that never answers
   setTimeout(() => {

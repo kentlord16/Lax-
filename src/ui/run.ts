@@ -391,7 +391,7 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
                   head();
                   draw();
                 }, paid ? 1500 : 560);
-              else setTimeout(() => sting(nextUp, RAR_COL[p.rar]), paid ? 1500 : 560);
+              else setTimeout(() => box.isConnected && sting(nextUp, RAR_COL[p.rar]), paid ? 1500 : 560);
             },
           },
           perkArt(p, crewOf(won?.f.team ?? foeFor(run).team)),

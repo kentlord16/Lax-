@@ -228,7 +228,8 @@ async function rig(css) {
   await Promise.all(fonts.map((f) => document.fonts.load(f)));
 }
 
-/** A page with that scene set up and waiting. `o`: w, h, dpr, gfx ('0' | '1' | '2'), qs (what goes after the address: `?month=oct`). */
+/** A page with that scene set up and waiting. `o`: w, h, dpr, gfx ('0' | '1' | '2'), qs (what goes after the address: `?month=oct`.
+ *  Without it there are no month's decorations: what's in a shop is looked at all year round). */
 async function stage(b, name, o) {
   const S = SCENES[name];
   const ctx = await b.newContext({ viewport: { width: o.w, height: o.h }, hasTouch: !!S.touch, isMobile: !!S.touch, deviceScaleFactor: o.dpr });
@@ -248,7 +249,7 @@ async function stage(b, name, o) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log(name, 'ERR', e.message, (e.stack || '').split('\n')[1]));
   p.on('console', (m) => m.type() === 'error' && !/8787/.test(m.text()) && console.log(name, 'CON', m.text().slice(0, 200)));
-  await p.goto(URL0 + (o.qs || ''));
+  await p.goto(URL0 + (o.qs ?? '?month=0'));
   // (the page's own clock's stopped: the asking has to be done from out here)
   const until = async (f, arg, n = 300) => {
     for (let i = 0; i < n; i++) {

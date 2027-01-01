@@ -1,5 +1,6 @@
 // The phone's own BACK: the button or the swipe on an Android, the swipe in from the edge in a browser, Esc on a keyboard. It does
 // what the way out on the screen does, so nobody falls out of the game by it.
+import { adComing } from '../ads';
 import { audio } from '../game/audio';
 import { leave, native, onBack } from '../shell';
 import { root, toast } from './dom';
@@ -19,6 +20,7 @@ const buttons = (e: Element) => [...e.querySelectorAll('button')].filter(seen);
 
 /** One step back from wherever they are. False: there's nowhere further back than here. */
 export function goBack(): boolean {
+  if (adComing()) return true;
   const cards = root.querySelectorAll('.over');
   const card = cards[cards.length - 1];
   if (card) {

@@ -2172,6 +2172,23 @@ input.codein {
   letter-spacing: 2px;
   font-size: 13px;
 }
+.adhold {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  display: grid;
+  place-items: center;
+  background: rgba(9, 10, 13, 0.7);
+  font: 400 22px var(--head);
+  letter-spacing: 1px;
+  opacity: 0;
+  animation: adhold 0.3s 0.6s forwards;
+}
+@keyframes adhold {
+  to {
+    opacity: 1;
+  }
+}
 .adcard {
   position: fixed;
   inset: 0;
@@ -9869,7 +9886,7 @@ video.reel {
   text-align: center;
 }
 .scr.live.yohow {
-  background: linear-gradient(180deg, rgba(9, 10, 13, 0.86) 0%, rgba(9, 10, 13, 0.7) 40%, rgba(9, 10, 13, 0.82) 100%);
+  background: linear-gradient(180deg, rgba(9, 10, 13, 0.95) 0%, rgba(9, 10, 13, 0.88) 45%, rgba(9, 10, 13, 0.93) 100%);
 }
 .yostyles {
   position: absolute;
@@ -14764,6 +14781,8 @@ button.plate:active {
   .qmask { height: 0; align-items: center; }
   .qmask .mktag b { display: none; }
   .qmask .mktag em { white-space: normal; max-width: 62px; }
+  .qmask .mktag { gap: 5px; padding-right: 5px; }
+  .qmask .mktag .mkpic { width: 32px; height: 32px; }
 }
 @media (min-width: 1000px) and (min-height: 600px) {
   .rfmeds .bgwin .rfm { width: 84px; height: 84px; }
@@ -15371,3 +15390,4 @@ body:has(.slapped.side) .s6till { opacity: 0; }
   .modal:has(.help) > .foot { position: absolute; right: 20px; bottom: 12px; margin: 0; padding: 0; background: none; }
   .modal:has(.help) > .help { padding-bottom: 62px; }
 }
+@media (max-height: 460px) { .rgstars .rgst { width: clamp(38px, 11vh, 74px); height: clamp(38px, 11vh, 74px); } }

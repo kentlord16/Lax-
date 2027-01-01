@@ -141,6 +141,8 @@ export function bagScreen(back: () => void) {
       const more = bagsWaiting();
       const foot = h('div', { class: 'foot' });
       const next = () => {
+        // (gone in the moment between the advert and the bag: it's waiting for them on the home screen)
+        if (gone) return;
         const nb = openBag();
         if (!nb) return leave(back);
         m.mirror(false, true);
@@ -161,7 +163,7 @@ export function bagScreen(back: () => void) {
       } else if (it.k === 'xp' && save.crew.roster[it.slot].up) foot.append(on(false), btn('LEVEL UP ▲', () => leave(() => levelScreen(back)), 'pri'));
       else foot.append(on(true));
       const side = h('p', { class: 'bpocket' }, `+$${b.cash} in the side pocket`);
-      const extra = !more && bagAdReady() ? adOffer('bag', 'ONE MORE BAG', 'watch a short ad · once a day', () => (bagFromAd(), setTimeout(next, 900)), 'HERE IT COMES', 'mid') : null;
+      const extra = !more && bagAdReady() ? adOffer('bag', 'ONE MORE BAG', 'watch a short ad · once a day', () => (bagFromAd(), foot.replaceChildren(), setTimeout(next, 900)), 'HERE IT COMES', 'mid') : null;
       card.replaceChildren(...itemCard(b), side, foot, ...(extra ? [extra] : []));
       card.classList.add('in');
       audio.play(it.k === 'cash' ? 'cash' : 'confirm');
@@ -233,7 +235,7 @@ export function bagChip(after: () => void) {
         audio.unlock();
         audio.play(n ? 'confirm' : 'click');
         if (n) return bagScreen(after);
-        const extra = bagAdReady() ? adOffer('bag', 'ONE NOW', 'watch a short ad · once a day', () => (bagFromAd(), setTimeout(() => (shut(), bagScreen(after)), 700)), 'HERE IT COMES', 'mid') : null;
+        const extra: HTMLElement | null = bagAdReady() ? adOffer('bag', 'ONE NOW', 'watch a short ad · once a day', () => (bagFromAd(), setTimeout(() => extra?.isConnected && (shut(), bagScreen(after)), 700)), 'HERE IT COMES', 'mid') : null;
         const shut = modal('GEAR BAGS', [h('p', null, 'Your 1st, 4th and 8th win of the day each leave a bag. Any game counts.'), bagTrack(winsToday()), h('p', { class: 'dim' }, left ? `${left} more win${left > 1 ? 's' : ''} for the next one.` : 'That’s all three today. More tomorrow.'), extra], [['GOT IT', () => {}, 'pri']]);
       },
     },

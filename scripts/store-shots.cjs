@@ -77,8 +77,7 @@ async function write(b, png, w, h, out) {
     // (the banner is the end of the film: the cup, the crew and the name)
     const S = id === 'play' ? { of: 'end', at: 2.4 } : id === 'share' ? { ...SHOTS[1], say: '' } : SHOTS[id];
     const Z = SIZE[id === 'share' ? id : kind];
-    // (a link's looked at all year round: no month's decorations on that one)
-    const { p, ctx } = await stage(b, S.of, id === 'share' ? { ...Z, qs: '?month=0' } : Z);
+    const { p, ctx } = await stage(b, S.of, Z);
     await p.evaluate((own) => {
       if (own) return;
       window.__words = window.__say;
