@@ -151,7 +151,7 @@ export interface Wipe {
   mark: string;
 }
 
-const LOOK_WHY = { far: 'GET CLOSER', angle: 'NO ANGLE', man: 'MAN ON YOU', lane: 'BODIES IN THE WAY', goalie: "HE'S THERE", '': '' };
+const LOOK_WHY = { far: 'GET CLOSER', angle: 'NO ANGLE', man: 'MAN ON YOU', lane: 'BODIES IN THE WAY', goalie: "HE’S THERE", '': '' };
 
 function hexRgb(h: string): [number, number, number] {
   const n = parseInt(h.slice(1), 16);
@@ -2503,7 +2503,7 @@ export class Renderer {
     g.restore();
   }
 
-  ruleHead = "TONIGHT'S RULES";
+  ruleHead = "TONIGHT’S RULES";
   /** The opening card at a BLOCK PARTY: tonight's rules slam in one after the other. `left` is how long it's still up. */
   private ruleCard(v: RView, left: number) {
     const g = this.ctx;
@@ -3402,7 +3402,7 @@ export class Renderer {
     }
     // the way out: which side to slide it
     const y = this.H - 27 * ui - this.foot;
-    const txt = o > 0.42 ? 'LET IT GO!' : 'AIM WHERE HE ISN\'T';
+    const txt = o > 0.42 ? 'LET IT GO!' : 'AIM WHERE HE ISN’T';
     g.font = `${Math.round(17 * ui)}px ${FONT}`;
     const w = g.measureText(txt).width + 74 * ui;
     g.fillStyle = 'rgba(12,13,16,0.85)';
@@ -3504,7 +3504,7 @@ export class Renderer {
       }
     }
     const y = this.H * 0.17;
-    const txt = d.rd ? 'YOU\'RE COMMITTED!' : shown ? 'THERE! GO!' : d.y ? 'READ HIM' : 'GUESS A SIDE';
+    const txt = d.rd ? 'YOU’RE COMMITTED!' : shown ? 'THERE! GO!' : d.y ? 'READ HIM' : 'GUESS A SIDE';
     g.font = `italic ${Math.round(30 * ui)}px ${FONT}`;
     g.lineWidth = 7 * ui;
     g.strokeStyle = 'rgba(12,13,16,0.85)';

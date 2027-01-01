@@ -112,7 +112,7 @@ export function challengeModal(c: Challenge) {
   const floor = ARENAS.find((a) => a.id === c.a);
   const arena = floor && (c.w ? under(floor, c.w) : floor);
   if (!opp || !arena) {
-    toast("THAT CHALLENGE DIDN'T COME THROUGH");
+    toast("THAT CHALLENGE DIDN’T COME THROUGH");
     return;
   }
   const beaten = save.chBeat?.includes(c.id);
@@ -480,7 +480,7 @@ const TIPS = [
   'Beat a crew on their floor and you can poach their star, trait and all.',
   'Running away from the net? A quick flick of SHOOT goes behind the back. The goalie reads it late.',
   'Hack a man in alone from behind and he gets a penalty shot. Keep your stick to yourself.',
-  'In a shooter\'s lane while he winds up? HIT lays you out in front of it. Low shots hit you; he can still go high.',
+  'In a shooter’s lane while he winds up? HIT lays you out in front of it. Low shots hit you; he can still go high.',
 ];
 
 /** Each crew's signature players, for the VS card. */
@@ -802,7 +802,7 @@ function pauseMenu(m: Match, spec: Spec) {
   const resume = () => m.setPaused(false);
   modal(
     online ? 'MENU' : 'PAUSED',
-    [pauseCard(m, spec), online ? null : tactics(m), quickSettings(m, online), online ? h('p', null, "The clock doesn't stop for online games.") : null],
+    [pauseCard(m, spec), online ? null : tactics(m), quickSettings(m, online), online ? h('p', null, "The clock doesn’t stop for online games.") : null],
     [
       ['RESUME', resume, 'pri'],
       ...(online || spec.foe
@@ -1035,6 +1035,16 @@ function postGame(r: MatchResult, spec: Spec) {
         'div',
         { class: 'rr' },
           upFirst ? levelPanel(spec.diff + 1) : null,
+          // (what the whole game was about, when a friend sent it)
+          ch
+            ? h(
+                'div',
+                { class: 'panel chres' + (chWon ? ' ok' : '') },
+                h('h3', null, `${ch.n}’S CHALLENGE`),
+                h('div', { class: 'chbar' }, h('span', null, 'YOU'), h('b', null, fmtM(mine)), h('span', null, ch.n), h('b', null, fmtM(ch.m))),
+                h('p', null, chWon ? (chPay ? `BEATEN · +$${chPay}` : 'BEATEN AGAIN') : mine === ch.m ? 'LEVEL ON MARGIN · NEEDED ONE MORE GOAL' : 'NOT THIS TIME · RUN IT BACK'),
+              )
+            : null,
           maskPanel(r, pay.mask, b),
           spec.kind === 'online' || r.forfeit ? null : saysCard(b, partingFrom(b, mine), won ? '' : 'up'),
           soonPanel(),
@@ -1061,15 +1071,6 @@ function postGame(r: MatchResult, spec: Spec) {
           won ? coachPanel(note, () => (him(), mount(el))) : null,
           xpPanel(pay),
           passed(false),
-          ch
-            ? h(
-                'div',
-                { class: 'panel chres' + (chWon ? ' ok' : '') },
-                h('h3', null, `${ch.n}'S CHALLENGE`),
-                h('div', { class: 'chbar' }, h('span', null, 'YOU'), h('b', null, fmtM(mine)), h('span', null, ch.n), h('b', null, fmtM(ch.m))),
-                h('p', null, chWon ? (chPay ? `BEATEN · +$${chPay}` : 'BEATEN AGAIN') : mine === ch.m ? 'LEVEL ON MARGIN · NEEDED ONE MORE GOAL' : 'NOT THIS TIME · RUN IT BACK'),
-              )
-            : null,
           newStickers(pay.trophies),
           pay.rep ? repPanel(pay.rep) : null,
           spec.kind === 'league' && pay.league && !pay.league.po && pay.league.seed === undefined ? leagueNote() : null,
@@ -1144,7 +1145,7 @@ function bragLine(r: MatchResult, spec: Spec) {
   if (spec.po === 'final' && r.winner === 0 && save.league) return `${DIVS[save.league.div]} champions: beat ${opp} ${s0}–${s1}${sd} in the Concrete Lax final. The belt's here if you want to come and get it.`;
   const where = spec.kind === 'league' && save.league ? ` (${DIVS[save.league.div]} league)` : spec.kind === 'online' ? ' online' : '';
   const head = r.winner === 0 ? `Beat ${opp} ${s0}–${s1}${sd}${where} in Concrete Lax.` : `Dropped one to ${opp} ${s0}–${s1}${sd}${where} in Concrete Lax. Running it back.`;
-  return `${head} I'm ${rankOf(save.rep).label}. Think you can take me?`;
+  return `${head} I’m ${rankOf(save.rep).label}. Think you can take me?`;
 }
 
 const money = (v: number) => (v < 0 ? `−$${-v}` : `+$${v}`);

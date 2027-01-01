@@ -412,7 +412,7 @@ export function ringResult(r: MatchResult, spec: Spec) {
       'div',
       { class: 'foot' },
       btn('MAIN MENU', () => between('results', () => sting(mainMenu)), 'ghost'),
-      btn('SHARE', () => brag(`Got ${/^[AF8]/.test(LETTERS[g.at]) ? 'an' : 'a'} ${LETTERS[g.at]} standing in for ${the(crew)} in Concrete Lax. ${won ? `Beat ${the(foe)} ${r.score[0]}–${r.score[1]}` : `Lost ${r.score[1]}–${r.score[0]} to ${the(foe)}, not my fault`}. Who's ringing you?`), 'ghost'),
+      btn('SHARE', () => brag(`Got ${/^[AF8]/.test(LETTERS[g.at]) ? 'an' : 'a'} ${LETTERS[g.at]} standing in for ${the(crew)} in Concrete Lax. ${won ? `Beat ${the(foe)} ${r.score[0]}–${r.score[1]}` : `Lost ${r.score[1]}–${r.score[0]} to ${the(foe)}, not my fault`}. Who’s ringing you?`), 'ghost'),
       btn('NEXT CALL ▶', () => between('results', () => sting(ringerScreen, crew.c1, '#16181f')), 'pri', fresh ? `${fresh} more count${fresh === 1 ? 's' : ''} double` : ''),
     ),
   );

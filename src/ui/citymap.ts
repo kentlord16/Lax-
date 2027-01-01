@@ -384,11 +384,11 @@ function blockCard(i: number, on: () => void, defend: () => void, go: (i: number
   const star = t.roster.find((p) => p.trait);
   const w = (v: number) => `width:${Math.max(6, Math.min(100, (v - 50) * 2))}%`;
   const note = war
-    ? "They want it back, tonight only. Street rules, short quarters. Lose and it's still yours."
+    ? "They want it back, tonight only. Street rules, short quarters. Lose and it’s still yours."
     : st === 'yours'
       ? `Yours. Pays $${cutOf(i, count(m))} a day${count(m) < 3 ? `, $${cutOf(i, 3)} with every star` : ''}.`
       : st === 'locked'
-        ? `${TEAMS[n].hood} first. Then we'll see.`
+        ? `${TEAMS[n].hood} first. Then we’ll see.`
         : t.blurb;
   const diff = DIFFS[war ? raidDiff(i) : STAGE_DIFF[i]];
   return [

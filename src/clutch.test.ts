@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, MOMENTS, clutchPay, judge, momentById, starCount } from './clutch';
+import { CHAPTERS, MOMENTS, clutchPay, judge, starCount } from './clutch';
 import { TEAMS, starterCrew } from './data/teams';
 import { cfgForDifficulty, createState, stageMoment, step } from './sim/sim';
 import { BM, PH, PS, noInput } from './sim/types';
 
 function staged(id: string, seed = 5) {
-  const m = momentById(id)!;
+  const m = MOMENTS.find((x) => x.id === id)!;
   const cfg = cfgForDifficulty(m.diff, 120, !!m.street || !!m.three);
   if (m.three) cfg.three = true;
   const s = createState(cfg, [starterCrew(seed), TEAMS.find((t) => t.id === m.opp)!], seed);

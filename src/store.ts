@@ -27,7 +27,7 @@ import { MOVES } from './moves';
 import { DARE_PAY, Rapid, RapidDare, RapidSave, STEPS, bankRapid, noRapid } from './rapid';
 import { Barrage, BarrageDare, BarrageSave, DARE_PAY as KEPT_PAY, STEPS as KEPT, bankBarrage, noBarrage, practice } from './barrage';
 import { type Aim, SOLVE_PAY, type SixSave, type Tried, bankRow, bankSix, noSix, solved, spent } from './six';
-import { STAMP_PAY, STAMP_XP, type StampCard, type Three, stampIt, threeNow } from './three';
+import { STAMP_PAY, STAMP_XP, type StampCard, type Three, stampIt, threeNow, tidyCard } from './three';
 import { TROPHIES, Trophy, newTrophies, noFeats } from './trophies';
 import { MILES, Mile, Raid, Tally, TurfSave, allStars, count, dailyCut, heldBag, noTurf, raidFor, raidPay, starsOf, starsWon, takings } from './turf';
 import { BELT_PAY, CHAMP_BONUS, Kind, League, MATCHDAY, SeasonEnd, TIERS, Tier, dailyStep, dayKey, myGame, myPlayoff, poPay, rankOf, recordPlayoff, recordRound, repDelta, rollLeague, standings } from './league';
@@ -263,7 +263,7 @@ function dress(s: Save): Save {
   }
   // (bare heads came later: men from before that get a haircut to go with what they had)
   for (const p of [...(s.crew?.roster || []), ...(s.bench || [])]) p.look = fixLook(p.look, p.num);
-  return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals }, modes: s.modes };
+  return { ...f, ...s, settings: { ...f.settings, ...s.settings }, stats: { ...f.stats, ...s.stats }, last: { ...f.last, ...s.last }, daily: { ...f.daily, ...s.daily }, rivals: { ...s.rivals }, modes: s.modes, three: tidyCard(s.three) };
 }
 
 function load(): Save {

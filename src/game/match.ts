@@ -209,7 +209,7 @@ interface Replay {
 /** What makes a goal count for more than one, as the scoreboard puts it. */
 const WORTH: [string, string][] = [['deep', 'FROM DOWNTOWN'], ['gold', 'GOLD BALL'], ['blood', 'FIRST BLOOD'], ['dish', 'GIVE AND GO'], ['late', 'OVERTIME PAY'], ['b2b', 'BACK TO BACK']];
 /** What the whistle was for, in the first few games. */
-const WHY: Record<string, string> = { 'OVER AND BACK': "ONCE YOU'VE GOT IT OVER HALFWAY IT CAN'T GO BACK", '8 SECONDS': 'EIGHT SECONDS TO GET IT OVER HALFWAY', 'SHOT CLOCK': 'THIRTY SECONDS TO GET A SHOT AWAY' };
+const WHY: Record<string, string> = { 'OVER AND BACK': "ONCE YOU’VE GOT IT OVER HALFWAY IT CAN’T GO BACK", '8 SECONDS': 'EIGHT SECONDS TO GET IT OVER HALFWAY', 'SHOT CLOCK': 'THIRTY SECONDS TO GET A SHOT AWAY' };
 /** Which tips only mean something while your lot have it (1), or while the others do (2). */
 const TIP_ON: Record<string, number> = { shoot: 1, aim: 1, screen: 1, pass: 1, tap: 1, style: 1, qs: 1, snap: 1, dive: 1, fake: 1, dodge: 1, cut: 1, spot: 1, setone: 1, mine: 2, stay: 2, help: 2, block: 2, check: 2, switch: 2, lift: 2 };
 const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
@@ -1117,7 +1117,9 @@ export class Match {
     const a = sky ? Math.PI + 0.1 + Math.sin(this.t * 0.22) * 0.05 : 0.42 + Math.sin(this.t * 0.22) * 0.16;
     const back = this.o.hero!.far ?? 0;
     const big = (this.s.cfg.house?.head ?? 1) - 1;
-    const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5 + back + big * 2.6;
+    // (and far enough off to have the whole of a beach ball in, up there on his stick)
+    const high = Math.max(0, (this.s.cfg.house?.ball ?? 1) - 1.5);
+    const d = 19 + Math.sin(this.t * 0.17) * 0.8 + (2.3 - wide) * 5 + back + big * 2.6 + high * 1.7;
     const sx = Math.sin(a);
     const cx = Math.cos(a);
     const h = this.o.hero!;
@@ -1135,7 +1137,7 @@ export class Match {
     const lk = this.o.teams[0].roster[id]?.look;
     const up = Math.max(0, 1.2 * (lk?.build ?? 1) * (6.1 + big * 1.5 + (id === 5 ? 0 : TOPS[lk?.top ?? 0]?.high ?? 0) * (1 + big)) - 8.5) * 0.8;
     this.upK = this.upK < 0 ? up : this.upK + (up - this.upK) * Math.min(1, dt * 5);
-    c[1] += this.upK;
+    c[1] += this.upK + high * 0.75;
     if (gl.float) {
       gl.spin.turn([0.2, 0.96, 0.2], dt * 0.9);
       gl.float.z = 5.1 + Math.sin(this.t * 1.7) * 0.2;
@@ -1145,7 +1147,11 @@ export class Match {
       const s = Math.sin(0.42);
       const k = Math.cos(0.42);
       const [w, z] = h.beside ?? (h.solo ? [7.1, 6.5] : [5, 8]);
-      gl.monthly.home = q || this.bag || sky ? null : { x: p.x - s * w - k * z, y: p.y + k * w - s * z, f: 0.12, k: h.solo ? 0.62 : 0.7 };
+      const x = p.x - s * w - k * z;
+      const y = p.y + k * w - s * z;
+      // (not in the net, when he's a goalie stood in front of it)
+      const net = Math.abs(Math.abs(x) - GOAL_X) < 9 && Math.abs(y) < 7.5;
+      gl.monthly.home = q || this.bag || sky || net ? null : { x, y, f: 0.12, k: h.solo ? 0.62 : 0.7 };
     }
     const near = (this.nearK += (this.nearTo - this.nearK) * Math.min(1, dt * 5));
     if (near > 0.001) {
@@ -2399,7 +2405,7 @@ export class Match {
           if (mine && this.r.gl && dirOf(0) * b.x > 52) tryHint('dive', touch ? 'RUN AT THE NET AND HOLD SHOOT AT THE CREASE TO DIVE OVER IT' : 'RUN AT THE NET AND HOLD K AT THE CREASE TO DIVE OVER IT');
           if (mine && dirOf(0) * b.x > 55) tryHint('fake', 'TAP SHOOT TO PUMP FAKE — THEN GO THE OTHER WAY');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
-          if (def && s.P[s.ctrl[0]] && blockLane(s, s.P[s.ctrl[0]])) tryHint('block', "HE'S WINDING UP — HIT TO LAY OUT AND BLOCK IT");
+          if (def && s.P[s.ctrl[0]] && blockLane(s, s.P[s.ctrl[0]])) tryHint('block', "HE’S WINDING UP — HIT TO LAY OUT AND BLOCK IT");
           if (def) tryHint('check', 'CHECK POKES IT LOOSE · HIT FLATTENS THEM');
           if (def && !you) tryHint('switch', 'SWITCH JUMPS TO THE MAN NEAREST THE BALL');
           if (touch) tryHint('sprint', 'PUSH THE STICK TO THE EDGE TO SPRINT');
@@ -2868,8 +2874,8 @@ export class Match {
       if (!this.quiet && this.me >= 0) {
         this.r.foSay =
           t === 0
-            ? ['BACKS TO THE WALL', `${by} DOWN  ·  YOUR GRIT FILLS FASTER TILL YOU'RE BACK IN IT`, '#ff9a3a']
-            : [`${this.o.teams[1].name} DIG IN`.toUpperCase(), "THEY'VE HAD ENOUGH OF THIS. DON'T LET UP NOW", '#ff6a5a'];
+            ? ['BACKS TO THE WALL', `${by} DOWN  ·  YOUR GRIT FILLS FASTER TILL YOU’RE BACK IN IT`, '#ff9a3a']
+            : [`${this.o.teams[1].name} DIG IN`.toUpperCase(), "THEY’VE HAD ENOUGH OF THIS. DON’T LET UP NOW", '#ff6a5a'];
         this.o.audio.play('ooh', { vol: 0.7 });
         this.fx.roar(t, 0.6);
       }
@@ -3924,7 +3930,7 @@ export class Match {
             const hp = s.P[s.lastScorer >= 0 && s.lastScorer < 5 ? s.lastScorer : best];
             if (this.loot) this.grab(this.loot.sweep(s));
             if (hp) fx.confetti(hp.x, hp.y, ['#ffd23f', '#fff3b0', '#ffffff', kits[0].c1], 140);
-            fx.banner(this.o.trophy.belt ? "THAT'S THE BELT!" : "THAT'S THE CUP!", `${this.o.trophy.name}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
+            fx.banner(this.o.trophy.belt ? "THAT’S THE BELT!" : "THAT’S THE CUP!", `${this.o.trophy.name}  ·  ${this.o.teams[0].abbr} ${s.score[0]} – ${s.score[1]} ${this.o.teams[1].abbr}` + (so ? `  ·  SHOOTOUT ${so[0]}–${so[1]}` : ''), '#ffd23f', '#16171b', true, 5.5);
             fx.flash = 0.6;
             fx.flashColor = '#ffe38a';
             fx.hype = 1;
@@ -3984,7 +3990,7 @@ export class Match {
           // all of them, at once
           for (const p of s.P) if (p.team === t && !p.gk && p.st !== PS.BOX) fx.wave(p.x, p.y, rage ? 14 : 9, rage ? '#ff4a14' : '#ffa03c', rage ? 1 : 0.7, 0.45);
           if (rage) {
-            fx.banner('RAMPAGE!', `${this.o.teams[t].name.toUpperCase()} CAN'T BE STOPPED`, '#b3001e', '#ffe14a', true, 1.6);
+            fx.banner('RAMPAGE!', `${this.o.teams[t].name.toUpperCase()} CAN’T BE STOPPED`, '#b3001e', '#ffe14a', true, 1.6);
             fx.flash = 0.75;
             fx.flashColor = '#ff1e3c';
             fx.kick(1.3);

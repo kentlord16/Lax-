@@ -86,7 +86,6 @@ export function leagueScreen() {
   );
   let head: HTMLElement;
   let foot: HTMLElement;
-  let won = false;
   if (g) {
     const opp = leagueTeam(foe);
     const ar = venue(L, g);
@@ -128,7 +127,7 @@ export function leagueScreen() {
     const [w, l] = f.s![0] > f.s![1] ? f.s! : [f.s![1], f.s![0]];
     const beat = leagueTeam(L.ids[f.a === wonBy(f) ? f.b : f.a]);
     const ar = tonight(arenaById(save.last.arena));
-    won = id === 'mine';
+    const won = id === 'mine';
     const m = won ? cupStage('lift', { lvl: L.div, belt: true, holders: [], left: -0.2, up: true }) : (standOn(t, topMan(t), 'win', ar, -0.2), null);
     head = h(
       'div',
@@ -170,14 +169,14 @@ export function leagueScreen() {
   } else left.replaceChildren(table, legend, prizes, lastRound(L));
   mount(
     scr(
-      'live lgx' + (L.po ? ' pox' : '') + (won ? ' won' : ''),
+      'live lgx' + (L.po ? ' pox' : '') + (g ? '' : ' lgover'),
       topBar(['LEAGUE', h('small', null, `${DIVS[L.div]} · ${days === 1 ? 'last day' : `${days} days left`}`)], mainMenu, rankBadge(save.rep), h('div', { class: 'cash' }, `$${save.cash}`)),
       left,
       head,
       foot,
     ),
   );
-  if (won) audio.play('cheer', { vol: 0.6 });
+  if (!g && champOf(L) === 'mine') audio.play('cheer', { vol: 0.6 });
 }
 
 /** Around the league: the round just finished. */

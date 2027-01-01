@@ -78,7 +78,7 @@ export const TROPHIES: Trophy[] = [
   { id: 'rage', name: 'RAMPAGE', text: 'Score while your crew is on a RAMPAGE', cash: 120, test: (c) => (c.f.rgoal || 0) >= 1 },
   { id: 'nerves', name: 'NERVES OF STEEL', text: 'Win a level game in the shootout', cash: 100, test: (c) => c.won && !!c.soWin },
   { id: 'legend', name: 'GIANT KILLER', text: 'Beat a crew on LEGEND', cash: 200, test: (c) => c.won && c.diff >= 3 && !c.online },
-  { id: 'chal', name: 'ANSWERED', text: "Beat a friend's challenge", cash: 80, test: (c) => c.chWon },
+  { id: 'chal', name: 'ANSWERED', text: "Beat a friend’s challenge", cash: 80, test: (c) => c.chWon },
   { id: 'online', name: 'GLOBAL', text: 'Win a game online', cash: 100, test: (c) => c.won && c.online },
   { id: 'streak5', name: 'ON A HEATER', text: 'Win five in a row', cash: 150, test: (c) => c.career.best >= 5, prog: (k) => [Math.min(k.best, 5), 5] },
   { id: 'run5', name: 'KING SLAYER', text: 'Win five straight in WINNER STAYS and take the king down', cash: 100, test: () => false },

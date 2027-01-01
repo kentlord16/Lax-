@@ -358,7 +358,7 @@ export class P2P {
       this.onError('NO ROOM WITH THAT CODE');
       this.cancel();
     } else if (r === 'timeout') {
-      this.onError("COULDN'T CONNECT. TRY WI-FI, OR SWAP WHO HOSTS");
+      this.onError("COULDN’T CONNECT. TRY WI-FI, OR SWAP WHO HOSTS");
       this.cancel();
     }
   }
@@ -504,7 +504,7 @@ export class P2P {
 
   private fail(e: any) {
     const t = e?.type;
-    this.onError(t === 'browser-incompatible' ? "THIS BROWSER CAN'T PLAY ONLINE" : t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed' ? "CAN'T REACH THE MATCHMAKER. CHECK YOUR CONNECTION" : 'ONLINE HICCUP. TRY AGAIN');
+    this.onError(t === 'browser-incompatible' ? "THIS BROWSER CAN’T PLAY ONLINE" : t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed' ? "CAN’T REACH THE MATCHMAKER. CHECK YOUR CONNECTION" : 'ONLINE HICCUP. TRY AGAIN');
     this.cancel();
   }
 

@@ -263,7 +263,7 @@ function champions(c: Cup) {
       h(
         'div',
         { class: 'cuppan champs', style: `--glow:${CUP_LOOK[c.lvl].glow}` },
-        h('small', null, n > 1 ? `THAT'S ${n} OF THESE` : 'YOUR FIRST ONE'),
+        h('small', null, n > 1 ? `THAT’S ${n} OF THESE` : 'YOUR FIRST ONE'),
         h('h1', null, 'CHAMPIONS!'),
         h('div', { class: 'cwins' }, run.map((t, i) => h('div', { style: `--d:${0.25 + i * 0.16}s` }, h('small', null, ROUND_NAMES[i]), h('b', null, `${t.sa}–${t.sb}`, t.so ? h('em', null, ` (${t.so[0]}–${t.so[1]})`) : null), chip(t.b), h('span', null, `+$${L.prize[i]}`)))),
         h('p', null, 'Your colours are on it till somebody takes it off you.'),

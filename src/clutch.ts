@@ -64,7 +64,7 @@ export const CHAPTERS: Chapter[] = [
     moments: [
       { id: 'tie', name: 'TIE IT UP', brief: 'Down one, forty seconds left, your ball.', opp: 'rats', arena: 'lot', diff: 0, need: 'score', stage: { q: 4, clock: 40, score: [3, 4], ball: 0 }, stars: [fast(20), top] },
       { id: 'manup', name: 'MAN UP', brief: 'Tied, they have a man in the box. Make it count.', opp: 'dogs', arena: 'lot', diff: 0, need: 'score', stage: { q: 4, clock: 35, score: [5, 5], ball: 0, box: [0, 1], boxT: 40 }, stars: [assist, fast(15)] },
-      { id: 'kill', name: 'KILL IT OFF', brief: "Up one, a man short, and it's their ball.", opp: 'wreck', arena: 'docks', diff: 0, need: 'hold', stage: { q: 4, clock: 30, score: [6, 5], ball: 1, box: [1, 0], boxT: 40 }, stars: [hits(2), ta(1)] },
+      { id: 'kill', name: 'KILL IT OFF', brief: "Up one, a man short, and it’s their ball.", opp: 'wreck', arena: 'docks', diff: 0, need: 'hold', stage: { q: 4, clock: 30, score: [6, 5], ball: 1, box: [1, 0], boxT: 40 }, stars: [hits(2), ta(1)] },
       { id: 'draw', name: 'DRAW FOR IT', brief: 'All square, thirty seconds, one face-off.', opp: 'ghosts', arena: 'frost', diff: 0, need: 'score', stage: { q: 4, clock: 30, score: [7, 7], ball: -1 }, stars: [fo, fast(12)] },
       { id: 'ice', name: 'ICE IN THE VEINS', brief: 'Down one at the death. They hacked you: penalty shot.', opp: 'bulls', arena: 'subway', diff: 1, need: 'score', stage: { q: 4, clock: 2, score: [4, 5], ball: 2 }, stars: [top, fake] },
       { id: 'door', name: 'SHUT THE DOOR', brief: 'Up one with a minute to go. They want it back.', opp: 'vipers', arena: 'roof', diff: 1, need: 'win', stage: { q: 4, clock: 60, score: [4, 3], ball: 1 }, stars: [margin(2), hits(3)] },
@@ -97,7 +97,6 @@ export const CHAPTERS: Chapter[] = [
 ];
 
 export const MOMENTS: Moment[] = CHAPTERS.flatMap((c) => c.moments);
-export const momentById = (id: string) => MOMENTS.find((m) => m.id === id);
 
 /** What a finished moment reports. */
 export interface Verdict {

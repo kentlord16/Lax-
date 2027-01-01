@@ -309,7 +309,7 @@ export class Fight {
             this.ev.push({ k: 'slip', side: this.fside });
             o.sfx('whiff', 0.9);
             o.buzz(30);
-            this.pop('SLIPPED IT! HE\'S OPEN', 0, -0.34, '#2bd65b');
+            this.pop('SLIPPED IT! HE’S OPEN', 0, -0.34, '#2bd65b');
           } else if (this.block) {
             d *= 0.2;
             this.st = Math.max(0, this.st - (this.fheavy ? 18 : 10));

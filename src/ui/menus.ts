@@ -64,7 +64,7 @@ export function titleScreen() {
     'title',
     h('div', { class: 'tcover' }),
     h('div', { class: 'logo' }, h('div', { class: 'l1' }, 'CONCRETE'), h('div', { class: 'l2' }, 'LAX'), h('div', { class: 'tag' }, 'box lacrosse. no mercy.')),
-    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}'S CHALLENGE` : six0 ? `${six0.n}’S GOT SIX SHOTS FOR YOU. TAP TO GET IN NET` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
+    h('div', { class: 'tap' }, j0 ? `TAP TO JOIN ROOM ${j0}` : challenge || rapidDare || barrageDare ? `TAP TO TAKE ${(challenge || rapidDare || barrageDare)!.n}’S CHALLENGE` : six0 ? `${six0.n}’S GOT SIX SHOTS FOR YOU. TAP TO GET IN NET` : goTo && save.seenIntro && OPENS.some((o) => o.id === goTo) ? `TAP FOR ${OPENS.find((o) => o.id === goTo)!.name}` : 'TAP TO START'),
   );
   let city: City | null = null;
   let gone = false;

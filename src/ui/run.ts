@@ -278,7 +278,7 @@ export function nextUp() {
       'div',
       { class: 'ninfo' },
       ladder(run),
-      h('small', { class: 'ngame' }, clockAt(run, 'sm'), f.last ? '♛ THE LAST KING' : f.second ? '♛ THE KING’S BROTHER' : f.king ? (f.hour ? `♛ THE KING OF ${HOURS[f.hour].at}` : '♛ THE KING OF THE FLOOR') : `GAME ${f.game} · WHO'S GOT NEXT`),
+      h('small', { class: 'ngame' }, clockAt(run, 'sm'), f.last ? '♛ THE LAST KING' : f.second ? '♛ THE KING’S BROTHER' : f.king ? (f.hour ? `♛ THE KING OF ${HOURS[f.hour].at}` : '♛ THE KING OF THE FLOOR') : `GAME ${f.game} · WHO’S GOT NEXT`),
       h('h1', null, t.name.toUpperCase()),
       h('div', { class: 'nline' }, `${teamOverall(t)} OVR TO YOUR ${ours} · ${DIFFS[f.diff]} · ${a.name}`, skyBadge(a)),
       f.twist ? h('div', { class: 'ntwist' }, h('b', null, TWISTS[f.twist].name), TWISTS[f.twist].d) : null,

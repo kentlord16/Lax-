@@ -113,7 +113,7 @@ export function crewScreen() {
                 save.made = true;
                 audio.play('grit', { vol: 0.8 });
                 m.show();
-                toast(`${p.name.toUpperCase()} IS YOU NOW · HE'S GOT THE ARMBAND`);
+                toast(`${p.name.toUpperCase()} IS YOU NOW · HE’S GOT THE ARMBAND`);
                 saved();
                 drawMan();
               },

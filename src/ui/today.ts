@@ -94,7 +94,7 @@ function stamper() {
 }
 
 const word = (stamped: boolean) =>
-  h('div', { class: 't3h' }, h('b', null, stamped ? 'THAT’S TODAY’S' : 'ALL THREE, ONE STAMP'), h('small', null, stamped ? ['Three new ones in ', till().toLowerCase()] : `And $${STAMP_PAY}. Seven of them’s a legend bag.`));
+  h('div', { class: 't3h' }, h('b', null, stamped ? 'THAT’S TODAY’S' : 'ALL THREE, ONE STAMP'), h('small', null, stamped ? ['Three new ones in ', till().toLowerCase()] : `And $${STAMP_PAY}. Seven make a legend bag.`));
 /** `n` stamps on it. */
 function paper(n: number, stamped: boolean) {
   return h(
@@ -180,7 +180,7 @@ export function threeTile(): HTMLElement {
   el.append(
     h('span', { class: 't3i' }, THREE.map((id) => h('i', { class: t.done[id] ? 'on' : '' }, ico(id)))),
     h('b', null, 'TODAY’S THREE'),
-    h('small', null, due ? (bag ? 'that’s all seven' : 'that’s all three') : t.stamped ? `${t.card} of ${STAMPS} stamps · more tomorrow` : t.n ? `${t.left.map((id) => NAME[id].toLowerCase()).join(' and ')} to go` : 'new ones every day'),
+    h('small', null, due ? (bag ? 'that’s all seven' : 'that’s all three') : t.stamped ? `${t.card} of ${STAMPS} stamps · more tomorrow` : t.n ? `${t.left.map((id) => NAME[id].toLowerCase()).join(' and ')} to go` : 'new every day'),
   );
   if (pip) el.append(h('i', { class: 'pip' + (pip === 'NEW' ? ' new' : '') }, pip));
   return el;

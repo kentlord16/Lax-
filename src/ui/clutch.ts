@@ -35,8 +35,8 @@ const clockTxt = (c: number) => `${Math.floor(c / 60)}:${String(Math.ceil(c) % 6
 function tags(m: Moment) {
   const g = m.stage;
   const l = [g.ball === 0 ? 'YOUR BALL' : g.ball === 1 ? 'THEIR BALL' : g.ball === 2 ? 'PENALTY SHOT' : 'FACE-OFF'];
-  if (g.box?.[1]) l.push(`THEY'RE ${g.box[1] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
-  if (g.box?.[0]) l.push(`YOU'RE ${g.box[0] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
+  if (g.box?.[1]) l.push(`THEY’RE ${g.box[1] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
+  if (g.box?.[0]) l.push(`YOU’RE ${g.box[0] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
   if (g.sc) l.push(`${g.sc} ON THE SHOT CLOCK`);
   if (m.three) l.push('3 ON 3');
   l.push(DIFFS[m.diff]);

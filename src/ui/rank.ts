@@ -1,10 +1,9 @@
-// Small pieces for the ladder, bets and streaks: rank badges, the REP bar, the results REP panel,
-// the side-bet picker, the daily streak card and the end-of-season card.
+// Small pieces for the ladder: rank badges, the REP bar, the results REP panel and the end-of-season card.
 import { audio } from '../game/audio';
-import { BETS, DIVS, SeasonEnd, ordinal, rankOf, titles } from '../league';
+import { DIVS, SeasonEnd, ordinal, rankOf, titles } from '../league';
 import { RepChange, save } from '../store';
 import { beltPic } from './belt';
-import { brag, h, modal, seg } from './dom';
+import { brag, h, modal } from './dom';
 import { leagueTeam } from './league';
 
 /** Tier-coloured tag: ROOKIE III, CITY I, LEGEND. */
@@ -41,34 +40,6 @@ export function repPanel(rc: RepChange) {
     h('div', { class: 'rkrow' }, rankBadge(rc.to, 'big'), up ? h('em', null, rc.tierUp ? `NEW TIER: ${rc.tierUp.name}` : 'MOVED UP') : down ? h('em', { class: 'neg' }, 'DOWN A STEP') : d === 0 && rc.from > 0 ? h('em', { class: 'dim' }, 'TIER HELD') : null),
     h('div', { class: 'rkline' }, h('div', { class: 'rkbar' }, fill), h('small', null, `${rc.to - b.lo}/${b.hi - b.lo} to ${rankOf(b.hi).label}`)),
   );
-}
-
-/** NONE / $25 / $50 … with a line saying what it pays. Amounts you can't cover are left off. */
-export function betPicker(odds: () => number, cur: number, on: (v: number) => void) {
-  let v = cur <= save.cash ? cur : 0;
-  const note = h('div', { class: 'note bettxt' });
-  const refresh = () => {
-    const o = odds();
-    note.replaceChildren(v ? h('span', null, 'Win and it pays ', h('b', null, `+$${Math.round(v * o)}`), ` (×${o}). Lose and it's gone.`) : h('span', null, `Put cash on it. Tougher games pay more: right now ×${o}.`));
-  };
-  const opts = BETS.filter((b) => b <= save.cash).map((b) => [b ? `$${b}` : 'NONE', b] as [string, number]);
-  const el = h(
-    'div',
-    { class: 'bet' },
-    h('div', { class: 'lbl' }, 'SIDE BET'),
-    h(
-      'div',
-      { class: 'betrow' },
-      seg(opts, v, (x) => {
-        v = x;
-        on(x);
-        refresh();
-      }),
-      note,
-    ),
-  );
-  refresh();
-  return { el, refresh };
 }
 
 /** The week rolled over: where you finished and what it means. */

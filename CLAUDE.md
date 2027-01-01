@@ -24,6 +24,7 @@ breaking the feel.
 - The owner asked for: EA NHL/FIFA-style play adapted to box lacrosse, the gritty feel of the old
   street-sports games, mobile first, fun and moreish. Original names and art only: do not copy real
   leagues, teams, players, or another game's characters, branding, catchphrases or levels. Signs in the scenery are invented.
+- Anything people read has proper apostrophes and quotes in it (’ “ ”), and goalies, mates and rivals talk like the block does.
 - Saves are kept for ever. A new field needs a default for people who haven't got it (`dress()` in store.ts lays it
   over `fresh()`), and anything saved by number (looks, gear, stickers) only ever grows at the end.
 
@@ -363,6 +364,8 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - Sets (`setdress.ts`) go up once their pack arrives, over plain scenery the scene starts with. Corners behind the far net get
   the best of it: that's where the camera looks.
 - The held ball is oversized and unlit from the stands, real size and lit close up (`nearCam`).
+- Nothing big on the floor in one piece: a triangle that runs from in front of the lens to well behind it goes missing on some phones
+  (a black hole at your man's feet on Android's emulator). `build()` lays the floor in squares of four feet or less.
 - Judging a still: the follow camera is a spring. If you jump the sim ahead, let it settle before you decide it frames badly.
 
 ## The men

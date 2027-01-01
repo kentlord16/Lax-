@@ -804,13 +804,18 @@ export class Scene3 {
 
     // floor
     {
-      const g = new Geo(400, 1800);
+      const g = new Geo(1600, 9000);
       const white: RGBA = [1, 1, 1, 1];
       const uv = (p: [number, number]) => [(p[0] + HL) / (HL * 2), (p[1] + HW) / (HW * 2)];
-      // across in bands, wall to wall. (a fan from centre floor makes long slivers that reach behind the lens, and now
-      // and then a renderer drops one)
-      const ROWS = 6;
-      const cols = far.slice(1, -1);
+      // in squares of four feet or so, wall to wall. (now and then a renderer drops a piece that reaches behind the lens: with
+      // him up close on a pretend Android, ten-foot ones left a hole from the lens to his feet. This small, it's never in the picture)
+      const ROWS = 20;
+      const cols: [number, number][] = [];
+      for (const [i, p] of far.slice(1, -1).entries()) {
+        const o = far[i];
+        const n = i ? Math.ceil((p[0] - o[0]) / 4) : 1;
+        for (let k = 1; k <= n; k++) cols.push([o[0] + ((p[0] - o[0]) * k) / n, o[1] + ((p[1] - o[1]) * k) / n]);
+      }
       const first = g.nv;
       for (const [x, y] of cols)
         for (let k = 0; k <= ROWS; k++) {

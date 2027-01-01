@@ -97,7 +97,7 @@ export function bankBarrage(q: BarrageSave, r: { score: number; best: number; n:
     const from = q.dmed || 0;
     let pay = 0;
     for (let i = from; i < m; i++) pay += DAY_PAY[i];
-    if (pay) lines.push([`TODAY'S ${MEDALS[m - 1].name}`, pay]);
+    if (pay) lines.push([`TODAY’S ${MEDALS[m - 1].name}`, pay]);
     q.dmed = Math.max(from, m);
     q.dbest = Math.max(dwas, r.score);
   }

@@ -256,7 +256,7 @@ function handOver() {
     m.rest(id, 'home', LEFT);
   } else standOn(t, id, 'home', arena, LEFT);
   audio.play('whistle', { vol: 0.5 });
-  say(lead ? `${p.n}, you're up!` : `${p.n} goes first!`);
+  say(lead ? `${p.n}, you’re up!` : `${p.n} goes first!`);
   mount(
     scr(
       'live rfres ppv',

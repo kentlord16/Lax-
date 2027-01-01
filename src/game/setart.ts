@@ -685,52 +685,6 @@ export const banner = (year: string, a: string, b: string): Cell => ({
   },
 });
 
-/** Forty floors down: blocks, streets, everyone going somewhere. Tiles. */
-export function streets(R: Rnd, k = 1): HTMLCanvasElement {
-  const N = 512 * k;
-  const [c, g] = canvas(N, N);
-  g.scale(k, k);
-  g.fillStyle = '#05040a';
-  g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 4; i++)
-    for (let j = 0; j < 4; j++) {
-      const x = i * 128 + 12;
-      const y = j * 128 + 12;
-      g.fillStyle = '#0b0914';
-      g.fillRect(x, y, 104, 104);
-      for (let n = 0; n < 34; n++) {
-        g.fillStyle = ['#ffcf8a', '#ff5fb4', '#58e6ff', '#fff0d0'][Math.floor(R() * 4)];
-        g.globalAlpha = 0.15 + R() * 0.5;
-        g.fillRect(x + R() * 100, y + R() * 100, 1.5 + R() * 3, 1.5 + R() * 3);
-      }
-      g.globalAlpha = 1;
-    }
-  for (let i = 0; i < 4; i++) {
-    const m = i * 128;
-    for (let n = 0; n < 26; n++) {
-      const t = R() * 512;
-      // white coming, red going
-      g.globalAlpha = 0.5 + R() * 0.5;
-      g.fillStyle = '#fff2cc';
-      g.fillRect(m + 3, t, 2.4, 4);
-      g.fillRect(t, m + 3, 4, 2.4);
-      g.fillStyle = '#ff3a26';
-      g.fillRect(m + 7.5, R() * 512, 2.2, 4);
-      g.fillRect(R() * 512, m + 7.5, 4, 2.2);
-    }
-    g.globalAlpha = 0.8;
-    g.fillStyle = '#ffb45a';
-    for (let t = 6; t < 512; t += 22) {
-      g.fillRect(m + 0.4, t, 1.8, 1.8);
-      g.fillRect(t, m + 0.4, 1.8, 1.8);
-      g.fillRect(m + 11, t + 10, 1.8, 1.8);
-      g.fillRect(t + 10, m + 11, 1.8, 1.8);
-    }
-    g.globalAlpha = 1;
-  }
-  return c;
-}
-
 // ---------------------------------------------------------------- the ground
 
 /** Where something's stood: a box on the ground, how far it's turned, and how tall it is. */

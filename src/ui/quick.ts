@@ -141,7 +141,7 @@ export function playSetup(there?: Arena) {
     if (!mine.length) return say(`${SKIES[now].d} Changes in ${turnsIn().toLowerCase()}. Win in rough weather and you can call it up here.`);
     ask = all[(all.indexOf(ask) + 1) % all.length];
     lay();
-    say(ask ? `${SKIES[ask].d} Your call, so no extra pay.` : `Tonight's forecast. ${SKIES[now].d} Changes in ${turnsIn().toLowerCase()}.`);
+    say(ask ? `${SKIES[ask].d} Your call, so no extra pay.` : `Tonight’s forecast. ${SKIES[now].d} Changes in ${turnsIn().toLowerCase()}.`);
   }
   const wc = cycler('WHERE', open.map((x) => x.name), open.indexOf(floor), (i) => {
     floor = open[i];
@@ -181,7 +181,7 @@ export function playSetup(there?: Arena) {
   const stakes = BETS.filter((x) => x <= save.cash);
   const bc = cycler('BET', stakes.map((x) => (x ? `$${x}` : 'NONE')), 0, (i) => {
     bet = stakes[i];
-    say(bet ? `Win and it pays $${Math.round(bet * odds())} on top. Lose and it's gone.` : 'Playing for nothing but pride.');
+    say(bet ? `Win and it pays $${Math.round(bet * odds())} on top. Lose and it’s gone.` : 'Playing for nothing but pride.');
     pays();
   }, 'qbet');
 

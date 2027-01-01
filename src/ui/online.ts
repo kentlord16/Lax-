@@ -94,7 +94,7 @@ function wire() {
     const no = () => net.send({ t: 'answer', from: from.id, ok: false });
     audio.play('ready');
     if (stake > save.cash) {
-      modal('CHALLENGE!', [h('p', null, `${from.name}#${from.tag} wants to run it for $${stake} a side. You've only got $${save.cash}.`)], [['CAN\'T COVER IT', no, 'ghost']]);
+      modal('CHALLENGE!', [h('p', null, `${from.name}#${from.tag} wants to run it for $${stake} a side. You’ve only got $${save.cash}.`)], [['CAN’T COVER IT', no, 'ghost']]);
       return;
     }
     modal(from.id === lastOpp ? 'REMATCH?' : 'CHALLENGE!', [h('p', null, `${from.name}#${from.tag} `, from.rep !== undefined ? rankBadge(from.rep) : null, from.id === lastOpp ? ' wants to run it back.' : ' wants to run it.'), stake ? h('p', { class: 'ok' }, `$${stake} a side. Winner takes $${stake * 2}.`) : null, h2hLine(from)], [
@@ -167,7 +167,7 @@ function startOnlineMatch(info: MatchInfo, viaP2p = false) {
       // two "Concrete Crew"s would be unreadable on the scorebug
       if (theirs.abbr === mine.abbr) theirs.abbr = (info.opp.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3) || 'OPP').toUpperCase();
       if (theirs.abbr === mine.abbr) theirs.abbr = 'OPP';
-      if (theirs.name === mine.name) theirs.name = `${info.opp.name}'s Crew`.slice(0, 22);
+      if (theirs.name === mine.name) theirs.name = `${info.opp.name}’s Crew`.slice(0, 22);
       go();
     }
   };
@@ -565,7 +565,7 @@ function draw() {
       'div',
       { style: 'margin:auto;text-align:center' },
       net.state === 'connecting' ? h('div', { class: 'spinner' }) : null,
-      h('p', { class: net.state === 'connecting' ? 'note' : 'err' }, net.state === 'connecting' ? 'Connecting…' : 'NOBODY’S PICKING UP'),
+      net.state === 'connecting' ? h('p', { class: 'note' }, 'Connecting…') : h('h2', { class: 'nosig' }, 'NOBODY’S PICKING UP'),
       net.state === 'off' ? h('p', { class: 'note' }, 'The online floor takes half a minute to wake up when it’s been quiet. It keeps trying while you’re here.') : null,
       net.state === 'off' ? h('div', { class: 'row', style: 'gap:10px;justify-content:center;margin-top:6px' }, btn('TRY AGAIN', connect, 'pri'), btn('PLAY THE CIRCUIT', () => { inLobby = false; circuitScreen(); }, 'ghost')) : null,
     );
@@ -608,7 +608,7 @@ function draw() {
         btn('FIND A GAME ▶', queueUp, 'pri big', 'shoot around till somebody turns up'),
       );
     } else if (tab === 'friends') {
-      const invite = () => brag(`Run it with me in Concrete Lax: I'm ${net.me?.name}#${net.me?.tag}. Open this and we're friends.`);
+      const invite = () => brag(`Run it with me in Concrete Lax: I’m ${net.me?.name}#${net.me?.tag}. Open this and we’re friends.`);
       pane = h(
         'div',
         null,
@@ -622,7 +622,7 @@ function draw() {
         null,
         board
           ? board.list.length
-            ? [h('p', { class: 'note', style: 'margin:0 0 6px' }, board.rank ? `You're #${board.rank} of ${board.of} on the ladder.` : 'Win or lose one online game to get on the ladder.'), ...board.list.map((p, i) => peerRow(p, fids.has(p.id), i + 1))]
+            ? [h('p', { class: 'note', style: 'margin:0 0 6px' }, board.rank ? `You’re #${board.rank} of ${board.of} on the ladder.` : 'Win or lose one online game to get on the ladder.'), ...board.list.map((p, i) => peerRow(p, fids.has(p.id), i + 1))]
             : h('p', { class: 'note' }, 'Nobody on the ladder yet. Play an online game and you are on it.')
           : h('div', { class: 'spinner' }),
         btn('REFRESH', () => net.send({ t: 'top' }), 'sm ghost'),
