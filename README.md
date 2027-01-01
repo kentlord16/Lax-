@@ -131,7 +131,7 @@ served in the box with power plays (released on a goal), sudden-death overtime.
 
 ## Put it on the web (GitHub Pages)
 
-The workflow in `.github/workflows/deploy.yml` builds and publishes on every push.
+The workflow in `.github/workflows/deploy.yml` builds and publishes on every push to `main`.
 One-time: repo **Settings → Pages → Source: GitHub Actions**. The game then lives at
 `https://<user>.github.io/<repo>/`. On a phone, open it and "Add to Home Screen" for full screen.
 

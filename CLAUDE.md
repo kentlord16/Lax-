@@ -503,5 +503,4 @@ Lengths are in beats of the game's own music.
 - `Match.render` blends players and ball between the last two sim ticks (`prev`, `snap()`), so drawing runs
   up to one tick behind the sim; replays and the online guest skip this.
 - `cfg` holds functions in drills and Rapid Fire, so a state can't be `structuredClone`d whole: do everything but `cfg`.
-- GitHub Pages is published by `.github/workflows/deploy.yml` from `main`. The same workflow on another branch is refused by the
-  environment's rules; that failure means nothing.
+- GitHub Pages is published by `.github/workflows/deploy.yml`, from `main` and nowhere else (Pages turns any other branch down).
