@@ -24,13 +24,15 @@ const lifted = () => (save.cups || []).reduce((a, b) => a + b, 0);
 const shields = () => CUP_LEVELS.map((_, i) => crew(cupHolder(i)).c1);
 const chip = (id: string) => h('i', { class: 'cchip', style: `background:${crew(id).c1};color:${tc(crew(id).c1)}` }, nick(id));
 
-export function cupLine() {
+/** The home screen's tile: there's only room for who, and which round on its flag. */
+export function cupTile(): [string, string] {
   const c = save.cup;
   const t = c && myTie(c);
-  if (t) return `${ROUND_NAMES[c!.round].toLowerCase()} v ${crew(t.b).abbr}`;
   const won = lifted();
-  return won ? `${won} cup${won > 1 ? 's' : ''} lifted` : 'win 3';
+  return t ? [`v ${crew(t.b).abbr}`, ROUND_NAMES[c!.round].replace('-FINAL', '')] : [won ? `won ${won}` : 'win 3', ''];
 }
+/** The tie you've got coming, in full. */
+export const cupLine = (c: Cup) => `${ROUND_NAMES[c.round].toLowerCase()} v ${crew(myTie(c)!.b).abbr}`;
 
 /** For a device with no 3D: a cup, drawn. */
 function trophy(l: number) {

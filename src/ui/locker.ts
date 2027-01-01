@@ -212,6 +212,6 @@ export function lockerScreen(back: () => void, first?: Tab) {
 
 /** A way in, with a mark on it when something in there hasn't been looked at. */
 export function lockerBtn(back: () => void, cls = '') {
-  return h('button', { class: 'btn lkbtn ' + cls + (anyFresh() ? ' new' : ''), onclick: () => (audio.unlock(), audio.play('click'), lockerScreen(back)) }, h('span', null, 'THE LOCKER', h('small', null, `${gearCount().join(' of ')} collected`)));
+  return h('button', { class: 'btn lkbtn ' + cls + (anyFresh() ? ' new' : ''), onclick: () => (audio.unlock(), audio.play('click'), lockerScreen(back)) }, h('span', null, 'THE LOCKER', h('small', null, gearCount().join(' of '), h('i', null, ' collected'))));
 }
 export { seeGear };

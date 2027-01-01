@@ -39,7 +39,7 @@ export function circuitLine(): [string, string] {
   const c = cutWaiting().cash;
   const s = starTotal();
   const left = `${save.circuit}/${BLOCKS} · ★${s}`;
-  return [w ? TEAMS[w.i].hood.replace(/^The /, '') : save.circuit ? left : 'take it all', w ? 'TURF WAR' : c >= 10 ? `+$${c}` : ''];
+  return [w ? TEAMS[w.i].hood.replace(/^The /, '').replace('Street', 'St') : save.circuit ? left : 'take it all', w ? 'TURF WAR' : c >= 10 ? `+$${c}` : ''];
 }
 
 export interface MapGo {

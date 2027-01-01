@@ -1019,7 +1019,7 @@ function postGame(r: MatchResult, spec: Spec) {
         'div',
         { class: 'rl' },
         h('small', { class: 'rwhere' }, `${spec.arena.name}${skyLine(spec.arena) ? ` · ${skyName(spec.arena)}` : ''} · ${mode}`),
-        h('h1', { class: won ? 'ok' : '' }, head),
+        h('h1', { class: (won ? 'ok' : '') + (head.length > 12 ? ' long' : '') }, head),
         h(
           'div',
           { class: 'rscore' },

@@ -362,7 +362,7 @@ export function nightPanel(n: MyNight | undefined, open: () => void): HTMLElemen
       h('span', null, bits || 'QUIET NIGHT'),
       n.marks.length
         ? n.marks.map((m) => h('em', { class: 'yomark' }, m.g > 1 ? `${m.g} CAREER GOALS` : m.name, h('u', null, `+$${m.cash}${m.bag === undefined ? '' : ` + ${kindName(m.bag)}`}`)))
-        : [h('div', { class: 'bar' }, h('i', { style: `width:${((n.now - from) / (next.g - from)) * 100}%` })), h('small', null, `${n.now} CAREER GOAL${n.now === 1 ? '' : 'S'} · NEXT MARK ${next.g}`)],
+        : [h('div', { class: 'bar' }, h('i', { style: `width:${((n.now - from) / (next.g - from)) * 100}%` })), h('small', null, `${n.now} CAREER GOAL${n.now === 1 ? '' : 'S'}`, h('u', null, `$${next.cash} AT ${next.g}`))],
     ),
   );
 }

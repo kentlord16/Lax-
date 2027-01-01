@@ -3828,7 +3828,7 @@ input.codein {
   font-size: 13px;
   color: var(--dim);
 }
-.dn {
+.dnum {
   text-align: center;
   font-family: var(--head);
   background: var(--y);
@@ -3836,13 +3836,13 @@ input.codein {
   padding: 2px 12px 4px;
   transform: skewX(-8deg);
 }
-.dn b {
+.dnum b {
   display: block;
   font-weight: 400;
   font-size: clamp(24px, 9vh, 40px);
   line-height: 1;
 }
-.dn small {
+.dnum small {
   font-size: 9px;
   letter-spacing: 1px;
 }
@@ -4721,6 +4721,10 @@ input.codein {
 .result .rl h1.ok {
   color: var(--y);
 }
+.result .rl h1.long {
+  font-size: clamp(27px, 8.4vh, 56px);
+  white-space: nowrap;
+}
 @keyframes slam {
   from {
     opacity: 0;
@@ -4884,6 +4888,7 @@ input.codein {
   position: relative;
   display: block;
   width: 100%;
+  container-type: inline-size;
   padding: 6px 12px 8px;
   border: 0;
   text-align: left;
@@ -4924,8 +4929,10 @@ input.codein {
   margin-top: 3px;
   white-space: nowrap;
 }
+/* (two long names side by side get smaller rather than run out of the tile) */
 .prow > b {
   font: italic 400 clamp(13px, 4.4vh, 17px) / 1 var(--head);
+  font-size: min(clamp(13px, 4.4vh, 17px), calc((100cqw - 78px) / var(--n, 20) * 2.1));
   color: var(--a);
 }
 .prow > b.sm {
@@ -5761,7 +5768,11 @@ button.gchip:active {
   font: 400 clamp(22px, 8vh, 38px) / 1 var(--head);
 }
 .lvovr small {
-  color: #b9bdc7;
+  color: #dfe2e9;
+}
+.lvnum span,
+.lvovr small {
+  text-shadow: 1px 1px 0 #000, 0 0 5px rgba(0, 0, 0, 0.9);
 }
 .lvask {
   margin-left: 47%;
@@ -8776,7 +8787,7 @@ video.reel {
   left: calc(14px + var(--sal));
   top: calc(52px + var(--sat));
   bottom: calc(8px + var(--sab));
-  width: clamp(318px, 49vw, 640px);
+  width: clamp(318px, calc(49vw - var(--sal)), 640px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -10538,9 +10549,17 @@ video.reel {
   margin: 4px 0 3px;
 }
 .yonight small {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
   font: 400 10.5px var(--head);
   letter-spacing: 0.6px;
   color: #a1a6b1;
+}
+.yonight small u {
+  text-decoration: none;
+  color: var(--g);
 }
 .yomark {
   display: block;
@@ -11166,6 +11185,7 @@ button.plate:active {
 }
 .coachn small {
   display: block;
+  text-wrap: balance;
   font: 400 12px/1.2 var(--head);
   letter-spacing: 0.5px;
   color: var(--o);
@@ -11179,6 +11199,7 @@ button.plate:active {
 }
 .coachn b {
   font: 400 15px/1.1 var(--head);
+  white-space: nowrap;
   color: var(--y);
 }
 .rover .coachn {
@@ -11940,6 +11961,27 @@ button.plate:active {
 .lgleft.po .note {
   font-size: 12px;
 }
+/* (the crew's holding it up where the next lot's name goes: theirs goes over the buttons instead) */
+.lgx.won .lgnext {
+  top: auto;
+  bottom: calc(clamp(58px, 15vh, 92px) + var(--sab));
+  padding-top: 5px;
+}
+.lgfoot .lgon > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+.lgfoot .lgon small {
+  margin: 1px 0 0;
+  white-space: nowrap;
+}
+@media (max-width: 999px) {
+  .lgleft.po .note {
+    max-width: calc(44vw - var(--sal) - 26px);
+  }
+}
 .lgfoot .lgfor {
   position: absolute;
   right: 0;
@@ -12162,6 +12204,20 @@ button.plate:active {
     opacity: 1;
     transform: rotate(-9deg) scale(0.92);
   }
+}
+.grpan h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  white-space: nowrap;
+}
+.grpan h3 em {
+  font-style: normal;
+  color: var(--g);
+}
+.grpan h3 em.dn {
+  color: var(--dim);
 }
 .grpan h3 em .grl {
   font-size: 15px;
@@ -15594,3 +15650,10 @@ body:has(.slapped.side) .s6till { opacity: 0; }
 }
 /* (and a word at the top of the map goes under the title, not over it) */
 .city ~ .toast { --y0: calc(56px + var(--sat)); }
+/* (the round just gone: four scores in a row, however narrow it is. The two names sit up against the score, and give way last) */
+.lgleft .around .res { min-width: 0; gap: 4px; padding: 2px 4px; overflow: hidden; }
+.lgleft .around .res span, .lgleft .around .res span:last-child { flex: 0 1 auto; min-width: 0; }
+.lgleft .around .res b { flex: none; }
+@media (max-width: 960px) and (max-height: 460px) { .lgleft .around { gap: 4px; } .lgleft .around .lbl { font-size: 10px; letter-spacing: 0; } .lgleft .around .res { gap: 3px; padding: 2px 2px; font-size: 10.5px; } }
+.lkbtn small i { font-style: normal; }
+@media (max-width: 760px) { .lkbtn small i { display: none; } }

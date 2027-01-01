@@ -55,3 +55,60 @@ describe('a ball nobody has', () => {
     expect(s.ctrl[0]).toBe(0);
   });
 });
+
+describe('who you are when they have it', () => {
+  /** Their man away down the floor with it, your man 0 left behind up the floor and your man 3 between him and the net. */
+  const past = (auto = true): S => {
+    const cfg = cfgForDifficulty(1, 60, false);
+    cfg.human = [true, false];
+    cfg.autoSwitch = auto;
+    const s = createState(cfg, [TEAMS[4], TEAMS[5]], 91);
+    while (s.phase !== PH.PLAY) step(s, [noInput(), noInput()]);
+    for (const p of s.P) if (!p.gk) (p.x = 34 + (p.id % 6) * 4), (p.y = p.team ? 14 : -14);
+    Object.assign(s.P[0], { x: 24, y: 0, vx: 0, vy: 0, st: PS.FREE });
+    Object.assign(s.P[3], { x: -22, y: 3, vx: 0, vy: 0, st: PS.FREE });
+    Object.assign(s.P[7], { x: -6, y: 0, vx: 0, vy: 0, st: PS.FREE });
+    Object.assign(s.ball, { mode: BM.HELD, owner: 7, fromTeam: 1 });
+    s.poss = 1;
+    s.ctrl[0] = 0;
+    return s;
+  };
+  const push = (mx: number, my = 0) => [{ ...noInput(), mx, my }, noInput()] as [ReturnType<typeof noInput>, ReturnType<typeof noInput>];
+
+  it('moves you on once he is past the man you had', () => {
+    const s = past();
+    for (let n = 0; n < 14; n++) step(s, push(-1));
+    expect(s.ctrl[0]).toBe(3);
+    const t = past(false);
+    for (let n = 0; n < 14; n++) step(t, push(-1));
+    expect(t.ctrl[0]).toBe(0);
+  });
+
+  it('leaves you with a man you have just picked yourself', () => {
+    const s = past();
+    s.kept[0] = 1.5;
+    for (let n = 0; n < 60; n++) step(s, push(-1));
+    expect(s.ctrl[0]).toBe(0);
+  });
+
+  it('gives the thumb a moment to notice, and listens as soon as it says something new', () => {
+    // still pushing back towards our own net, which is where the last man had to go: the new one stands his ground instead
+    const a = past();
+    let n = 0;
+    while (a.ctrl[0] !== 3 && n++ < 30) step(a, push(-1));
+    const x = a.P[3].x;
+    for (let i = 0; i < 18; i++) step(a, push(-1));
+    expect(a.P[3].x).toBeGreaterThan(x - 1.5);
+    // a push the other way goes through at once
+    const b = past();
+    n = 0;
+    while (b.ctrl[0] !== 3 && n++ < 30) step(b, push(-1));
+    const y = b.P[3].y;
+    for (let i = 0; i < 18; i++) step(b, push(0, 1));
+    expect(b.lag[0]).toBeLessThanOrEqual(0);
+    expect(b.P[3].y - y).toBeGreaterThan(1.5);
+    // and one that means it is listened to in the end
+    for (let i = 0; i < 40; i++) step(a, push(-1));
+    expect(a.lag[0]).toBeLessThanOrEqual(0);
+  });
+});

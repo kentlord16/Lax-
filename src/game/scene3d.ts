@@ -4934,7 +4934,9 @@ export class Scene3 {
         const hot = Math.max(0, (a - 0.8) / 0.2) * 6;
         M.streak(G(p.x - p.vx * s, p.y - p.vy * s, p.z - p.vz * s), G(p.x, p.y, p.z), p.size * 0.75, [c[0] + hot, c[1] + hot, c[2] + hot], Math.min(1, a * 2));
       } else if (k === 3) {
-        // paper: tumbles, and catches the light as it turns
+        // paper: tumbles, and catches the light as it turns (a bit of it right under the lens would be a great white sheet)
+        const clear = Math.min(1, (Math.hypot(p.x - this.eye[0], p.y - this.eye[2], p.z - this.eye[1]) - 8) / 6);
+        if (clear <= 0) continue;
         const s = p.life * 7 + p.y;
         const b = p.life * 11 + p.x * 3;
         const ca = Math.cos(s);
@@ -4944,17 +4946,18 @@ export class Scene3 {
         const c = glow(p.color);
         if (p.sh) {
           const lit: V3 = [0.42 + amb[0] * 0.6, 0.42 + amb[1] * 0.6, 0.42 + amb[2] * 0.6];
-          if (p.sh === SHAPE.bubble) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(lit, 1.5), Math.min(1, a * 4));
-          else if (p.sh === SHAPE.bat) M.cut(G(p.x, p.y, p.z), p.size * 0.55, p.sh, [c[0] * lit[0], c[1] * lit[1], c[2] * lit[2]], Math.min(1, a * 3), s * 0.1, 0.68 + 0.36 * Math.sin(p.life * 34 + p.x));
-          else if (p.sh === SHAPE.flake) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(c, 1.1), Math.min(1, a * 3), s * 0.5);
-          else tumble(M, G(p.x, p.y, p.z), p.size * 0.5, p.sh, c, lit, Math.min(1, a * 3), s, b);
+          const o = Math.min(clear, a * 3);
+          if (p.sh === SHAPE.bubble) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(lit, 1.5), o);
+          else if (p.sh === SHAPE.bat) M.cut(G(p.x, p.y, p.z), p.size * 0.55, p.sh, [c[0] * lit[0], c[1] * lit[1], c[2] * lit[2]], o, s * 0.1, 0.68 + 0.36 * Math.sin(p.life * 34 + p.x));
+          else if (p.sh === SHAPE.flake) M.cut(G(p.x, p.y, p.z), p.size * 0.5, p.sh, sc(c, 1.1), o, s * 0.5);
+          else tumble(M, G(p.x, p.y, p.z), p.size * 0.5, p.sh, c, lit, o, s, b);
           continue;
         }
         const W = p.size * 0.52;
         const H = p.size * 0.3;
         const up = Math.abs(cb);
         const lit = 0.55 + up * 0.75 + Math.pow(up, 14) * 1.6;
-        M.paper(G(p.x, p.y, p.z), [ca * W, 0, sa * W], [-sa * cb * H, sb * H, ca * cb * H], [c[0] * lit * (0.4 + amb[0] * 0.6), c[1] * lit * (0.4 + amb[1] * 0.6), c[2] * lit * (0.4 + amb[2] * 0.6)], Math.min(1, a * 3));
+        M.paper(G(p.x, p.y, p.z), [ca * W, 0, sa * W], [-sa * cb * H, sb * H, ca * cb * H], [c[0] * lit * (0.4 + amb[0] * 0.6), c[1] * lit * (0.4 + amb[1] * 0.6), c[2] * lit * (0.4 + amb[2] * 0.6)], Math.min(clear, a * 3));
       } else if (k === 4) M.glow(G(p.x, p.y, p.z), p.size * (0.3 + a * 0.5), glow(p.color, 4.5), Math.min(1, a * 1.5));
       else if (k === 0) M.glow(G(p.x, p.y, p.z), 0.35, glow(p.color, 3), a);
       else if (k === 7) {

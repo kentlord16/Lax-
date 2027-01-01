@@ -438,6 +438,12 @@ export interface S {
   ptg: [number, number];
   /** Seconds each human's stick has been idle on defence (drives the drift-to-your-man assist). */
   idle: [number, number];
+  /** You've just become somebody else and your thumb hasn't caught up yet: how much longer he carries on by himself, and which
+   *  way it was pushing. */
+  lag: [number, number];
+  lagA: [number, number];
+  /** Seconds left in which whoever you picked with SWITCH is who you stay. */
+  kept: [number, number];
   stats: PStat[];
   ts: [TStat, TStat];
   /** Between quarters: the man everybody's looking at (-1 nobody). And everybody's numbers as they were at the last horn. */

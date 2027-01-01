@@ -61,7 +61,7 @@ export function runLine() {
   if (R?.cur && !R.cur.down) return `game ${R.cur.n + 1} next`;
   if (!R?.best) return 'win, draft, repeat';
   const l = reached(R);
-  return R.nights ? `best ${R.best} · seen the sun up` : l ? `best ${R.best} · as late as ${HOURS[l].at}` : `best run: ${R.best} straight`;
+  return R.nights ? `best ${R.best} · SUNRISE` : l ? `best ${R.best} · ${HOURS[l].at}` : `best run: ${R.best} straight`;
 }
 
 /** What the clock says as the next game of a run starts. */
@@ -428,7 +428,7 @@ function draftScreen(won: { r: MatchResult; f: Foe; got: number; win: number; ba
     h(
       'div',
       { class: 'dhead' },
-      early ? clockAt(run, 'dr') : h('div', { class: 'dn' }, h('b', null, String(n)), h('small', null, 'STRAIGHT')),
+      early ? clockAt(run, 'dr') : h('div', { class: 'dnum' }, h('b', null, String(n)), h('small', null, 'STRAIGHT')),
       early ? h('div', { class: 'grow' }, nth, h('p', null, 'Nobody walks on this late with nothing.')) :
       h('div', { class: 'grow' }, h('h1', null, won?.f.second ? 'ONE BROTHER DOWN' : won?.f.king ? `IT’S ${HOURS[hourOf(run)].at}` : n === 1 ? 'YOU KEEP THE FLOOR' : n % 5 === 4 ? 'THE KING IS NEXT' : pickWord(n)), h('p', null, won ? `Beat ${crewOf(won.f.team).name} ${won.r.score[0]}–${won.r.score[1]}${won.r.ot ? ' on the next goal' : ''}. ` : '', 'Take one.')),
       gains(() => draftScreen(won), won?.bag, true),

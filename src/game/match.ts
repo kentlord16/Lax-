@@ -862,11 +862,14 @@ export class Match {
     const d = (13.7 - Math.min(1.5, t) * 1.1 + k * 11.9) * room;
     const a = 0.17 - Math.min(1.5, t) * 0.1 - k * 0.05 + Math.sin(Math.max(0, t - 1.5) * 0.24) * 0.3 * k;
     const left = this.o.hero?.left ?? 0;
+    // (up this close it's their faces you're looking at, and the lamps are all over their heads)
+    gl.lamp = 0.8;
     if (this.film) {
-      // hold still
-      const q = 24.5 * Math.max(1, (this.film.w / this.film.h) / Math.max(0.6, wide));
-      gl.camOverride = { e: [-q, 4.6, 1.1], c: [0, 5.35, 0.35] };
+      // hold still: everybody in, elbows and all, and the flash goes off
+      const q = 25.2 * Math.max(1, (this.film.w / this.film.h) / Math.max(0.6, wide));
+      gl.camOverride = { e: [-q, 4.6, 1.5], c: [0, 5.3, 0.85] };
       gl.focus = [0, 5, 0];
+      gl.lamp = 1.7;
       return;
     }
     const off = -left * wide * 0.65 * d;
@@ -2702,7 +2705,7 @@ export class Match {
         this.fx.flare(pts, fp.cols);
       } else this.fx.flare([{ x: fp.end * (HL - 1), y: -17 }, { x: fp.end * (HL - 1), y: 17 }], fp.cols);
     }
-    const v: RView = { s, P, ball, me: this.front ? -1 : this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, on: off || (this.replay && P[11]?.mk !== undefined && P[11].mk! < PARKED) ? 11 : his ? his.p : undefined, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ctl: inNet ? 5 : undefined, man: this.his && s.phase === PH.QEND ? { ...this.his, on: !!his, at: BREAK_X, skip: this.canSkip() } : undefined, ...this.wanted(dt) };
+    const v: RView = { s, P, ball, me: this.front ? -1 : this.me, t: this.t, replay: !!this.replay, demo: this.o.mode === 'demo' || this.resting, hint: this.replay || this.ask || s.ps ? '' : this.hint, potg: this.potgOn && this.potg ? this.potg.line : undefined, dt, passTo, mode: this.o.hero && !this.o.hero.still ? 3 : mode, on: off || (this.replay && P[11]?.mk !== undefined && P[11].mk! < PARKED) ? 11 : his ? his.p : undefined, brk: this.brk >= 0, k: this.freeze > 0 ? 0 : this.rate, goal: this.verdict ? undefined : this.o.goal, called: !!this.verdict, tail: this.replay ? tailOf(this.replay.f, this.replay.pos) : undefined, calm: this.replay || this.lift ? 1 : this.me >= 0 ? 1 - Math.max(0, Math.min(1, this.ctlA)) : 0, show: liftCam, ctl: inNet ? 5 : undefined, man: this.his && s.phase === PH.QEND ? { ...this.his, on: !!his, at: BREAK_X, skip: this.canSkip() } : undefined, ...this.wanted(dt) };
     if (this.orbit) this.flyRound(v, dt);
     {
       // the moment to hit it: a pass landing on your man, or one of theirs about to let go within reach of him

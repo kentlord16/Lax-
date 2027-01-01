@@ -233,6 +233,9 @@ export function createState(cfg: Cfg, teams: [TeamDef, TeamDef], seed: number): 
     bufC: [0, 0],
     ptg: [-1, -1],
     idle: [0, 0],
+    lag: [0, 0],
+    lagA: [0, 0],
+    kept: [0, 0],
     stats: P.map(() => ({ g: 0, a: 0, sh: 0, sv: 0, hit: 0, lb: 0, ta: 0 })),
     ts: [tstat(), tstat()],
     man: -1,
@@ -407,11 +410,26 @@ function firstRunner(s: S, t: number): P | null {
 
 // ---------------------------------------------------------------- possession
 
+/** How long a new man carries on by himself, unless the thumb says something new first. */
+const LAG = 0.45;
+
+/** You're somebody else now. The thumb's still pushing where the last one was going, and it takes a moment to notice: till it
+ *  does this one keeps on with what he was at, or he'd set off the wrong way every time. */
+function become(s: S, t: number, pid: number) {
+  if (s.ctrl[t] === pid) return;
+  s.ctrl[t] = pid;
+  const q = s.prev[t];
+  const on = Math.hypot(q.mx, q.my) > 0.25;
+  s.lag[t] = on ? LAG : 0;
+  s.lagA[t] = Math.atan2(q.my, q.mx);
+  if (!on) s.idle[t] = 0.71;
+}
+
 /** Somebody else for the person on this side to run (unless it's JUST YOU, when it's only ever him). */
 function take(s: S, t: number, pid: number) {
   if (!s.cfg.human[t]) return;
   const you = lone(s, t);
-  s.ctrl[t] = you >= 0 ? you : pid;
+  become(s, t, you >= 0 ? you : pid);
 }
 
 export function setOwner(s: S, pid: number) {
@@ -453,9 +471,19 @@ function hop(s: S, t: number, at: { x: number; y: number }): boolean | void {
   const cur = s.P[s.ctrl[t]];
   const near = nearestMate(s, t, at.x, at.y);
   if (near && near !== cur && (!able(cur) || dist(cur, at) > dist(near, at) + 14)) {
-    s.ctrl[t] = near.id;
+    become(s, t, near.id);
     return true;
   }
+}
+
+/** They've got it, and they're away past the man you're running: you're whoever's still in front of them. (Not if you've only
+ *  just picked him yourself.) */
+function beaten(s: S) {
+  const o = s.P[s.ball.owner];
+  const t = 1 - o.team;
+  if (s.tick % 12 || o.gk || s.du || s.kept[t] > 0) return;
+  const c = s.P[s.ctrl[t]];
+  if (c.st === PS.FREE && dirOf(t) * (c.x - o.x) > 8) hop(s, t, o);
 }
 
 /** It's lying about, or rolling: whoever of yours has much the best of it is the one you're running, and a thumb that isn't
@@ -511,7 +539,7 @@ function makeLoose(s: S, vx: number, vy: number, vz: number) {
   for (let t = 0; t < 2; t++) {
     if (!s.cfg.human[t] || !s.cfg.autoSwitch || lone(s, t) >= 0) continue;
     const n = nearestMate(s, t, b.x + vx * 0.3, b.y + vy * 0.3);
-    if (n) s.ctrl[t] = n.id;
+    if (n) become(s, t, n.id);
   }
 }
 
@@ -552,6 +580,7 @@ function switchCtrl(s: S, t: number, mx = 0, my = 0) {
     shout(s, t, s.P[you]);
     return;
   }
+  s.kept[t] = 1.5;
   const b = s.ball;
   const cur = s.P[s.ctrl[t]];
   // stick held: hop to the man that way (from the current one), like a right-stick switch
@@ -570,12 +599,12 @@ function switchCtrl(s: S, t: number, mx = 0, my = 0) {
       }
     }
     if (best) {
-      s.ctrl[t] = best.id;
+      become(s, t, best.id);
       return;
     }
   }
   const n = nearestMate(s, t, b.x, b.y, s.ctrl[t]);
-  if (n) s.ctrl[t] = n.id;
+  if (n) become(s, t, n.id);
 }
 
 // ---------------------------------------------------------------- actions
@@ -1810,6 +1839,7 @@ function ballTick(s: S) {
   b.life += DT;
   if (b.noPickT > 0) b.noPickT -= DT;
   if (b.mode === BM.HELD) {
+    beaten(s);
     const o = s.P[b.owner];
     b.x = o.x + Math.cos(o.face) * 1.1;
     b.y = o.y + Math.sin(o.face) * 1.1;
@@ -2188,6 +2218,45 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
   }
 }
 
+/** The moment after a change of man (`become`): on the ball he keeps running, waiting for it he goes and gets it, and against it
+ *  he gets in between whoever's got it and the net. The first new thing the thumb says, he's yours. */
+function carryOn(s: S, p: P) {
+  const t = p.team;
+  const b = s.ball;
+  s.lag[t] -= DT;
+  if (Math.hypot(it.mx, it.my) < 0.2) {
+    s.lag[t] = 0;
+    s.idle[t] = 0.71;
+    return;
+  }
+  if (Math.abs(angDiff(Math.atan2(it.my, it.mx), s.lagA[t])) > 0.5) {
+    s.lag[t] = 0;
+    return;
+  }
+  const o = ballTeam(s) === 1 - t ? s.P[b.owner >= 0 ? b.owner : b.tgt] : null;
+  if (b.owner === p.id) {
+    const v = Math.hypot(p.vx, p.vy) || 1;
+    it.mx = p.vx / v;
+    it.my = p.vy / v;
+  } else if (o && !o.gk && b.mode !== BM.SHOT) {
+    const gx = -dirOf(t) * GOAL_X - o.x;
+    const gl = Math.hypot(gx, o.y) || 1;
+    const dx = o.x + o.vx * 0.2 + (gx / gl) * 3 - p.x;
+    const dy = o.y + o.vy * 0.2 - (o.y / gl) * 3 - p.y;
+    const d = Math.hypot(dx, dy);
+    const k = Math.min(1, d / 3) / (d || 1);
+    it.mx = dx * k;
+    it.my = dy * k;
+    it.spr = d > 9;
+  } else {
+    resetIntent2();
+    aiIntent(s, p, it2);
+    it.mx = it2.mx;
+    it.my = it2.my;
+    it.spr = it2.spr;
+  }
+}
+
 function movePlayer(s: S, p: P, live: boolean) {
   const b = s.ball;
   const has = b.owner === p.id;
@@ -2321,6 +2390,8 @@ function playerTick(s: S, p: P, inp: [Input, Input], live: boolean) {
   resetIntent();
   if (human) {
     humanIntent(s, p, inp[p.team], s.prev[p.team]);
+    if (s.kept[p.team] > 0) s.kept[p.team] -= DT;
+    if (s.lag[p.team] > 0) carryOn(s, p);
     // defensive assist: a thumb off the stick for a beat drifts your man back to his mark
     // at a jog, so a moment's thought doesn't leave a pylon in the lane (and after a ball that's nobody's)
     const t = p.team;

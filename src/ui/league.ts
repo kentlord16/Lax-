@@ -29,7 +29,7 @@ export function leagueLine(): string {
   const L = currentLeague();
   const p = myPlayoff(L);
   if (p) return `${p.final ? 'final' : 'semi'} v ${leagueTeam(L.ids[p.g.a || p.g.b]).abbr}`;
-  if (poRun(L) === 3) return 'you have the belt';
+  if (poRun(L) === 3) return 'champions';
   const rows = standings(L);
   const pos = rows.findIndex((r) => r.i === 0);
   const left = L.rounds.length - L.played;
@@ -144,7 +144,7 @@ export function leagueScreen() {
       'div',
       { class: 'lgfoot' },
       m ? btn('TEAM PHOTO', () => void takePhoto(m, save.crew, L.div, n > 1 ? `${n} TIMES AND COUNTING` : 'THE FIRST OF MANY', true), '') : null,
-      btn(`${next.title} ▶`, next.go, 'pri', next.tag.toLowerCase()),
+      btn(`${next.title} ▶`, next.go, 'pri lgon', next.tag.toLowerCase()),
     );
   }
   const left = h('div', { class: 'lgleft' });

@@ -83,6 +83,7 @@ menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: l
 | Pass target / switching | `s.ptg` sticky target (+0.45/0.6 hysteresis in `passTarget`); `switchCtrl` picks by stick direction when held past 0.55 |
 | Defensive assist | `s.idle`: human defender's stick idle 0.7 s → AI mark movement at 60% (a loose ball: he goes for it) |
 | A ball nobody's got | `chase` in `sim.ts`: every fifth of a second you're handed over to whoever's best placed for it, if that's by 14 ft or more (`hop`). Never with `cfg.autoSwitch` off or in JUST YOU. The camera hangs back for whoever's running it down (`Match.lag`) |
+| Turning into somebody else | `become` in `sim.ts`, however it comes about: your thumb's still sending the last man somewhere, so for 0.45 s (`LAG`, `s.lag`) the new one carries on by himself (`carryOn`: keeps going with the ball, gets goal side of it without), and he's yours the moment the stick's let go or turned. `beaten`: whoever you're on is 8 ft behind a man who's gone past him → `hop` to the best placed. Whoever you picked with SWITCH you stay for 1.5 s (`s.kept`) |
 | Over and back | `OVER` in `types.ts`: how far past halfway it has to have been before it can't go back (12 ft, so a draw can be won and passed back). `tooFarBack` is a pass the whistle would go for: the aim keeps off it, and its line, ring and tag are red |
 | Lane swing | pick-offs in `ballTick`: a defender mid-CHECK reaches 3.7 ft (vs 2.9) and gets +0.18 |
 | Shielding | `resolveCheck`: checker in front of carrier +0.05, behind −0.08 (not while winding up) |

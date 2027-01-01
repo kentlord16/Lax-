@@ -71,6 +71,15 @@
     }
     say('home again:', where());
   };
+  // (what a new day's got for you comes up before the front page does)
+  const collect = async (look) => {
+    if (!$('.dayx')) return;
+    await sleep(2500);
+    await look('welcome');
+    press('COLLECT');
+    await until(() => $('.tiles') || $('.over'));
+    await sleep(2500);
+  };
   const point = (type, id, x, y) => $('#game').dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 }));
   // (a pretend phone draws everything the hard way: left to itself the game keeps it so busy that nothing else gets a turn, the
   // picture taking least of all. So it's a few frames a second, but for when they're being counted)
@@ -427,8 +436,9 @@
     say('going in');
     $('.scr.title').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     say('touched it');
-    await until(() => $('.tiles') || $('.over'), 90000);
+    await until(() => $('.tiles') || $('.over') || $('.dayx'), 90000);
     say('in');
+    await collect(pic);
     await sleep(4000);
     for (let i = 0; i < 4 && $('.over'); i++) {
       shown().filter((b) => b.closest('.over')).pop()?.click();
@@ -489,17 +499,18 @@
     await until(() => $('.scr.title .tap'));
     await sleep(1500);
     $('.scr.title').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    await until(() => $('.tiles') || $('.over') || $('.monthx'));
+    await until(() => $('.tiles') || $('.over') || $('.monthx') || $('.dayx'));
     await sleep(2500);
     if ($('.monthx')) {
       await shot('month');
       press('LET’S GO');
-      await until(() => $('.tiles') || $('.over'));
+      await until(() => $('.tiles') || $('.over') || $('.dayx'));
       await sleep(2500);
     }
-    // (the daily card, and whatever else has landed)
+    await collect(shot);
+    // (and whatever else has landed)
     for (let i = 0; i < 4 && $('.over'); i++) {
-      if (!i) await shot('daily');
+      if (!i) await shot('card');
       shown().filter((b) => b.closest('.over')).pop()?.click();
       await sleep(1500);
     }
