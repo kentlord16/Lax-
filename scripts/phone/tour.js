@@ -71,9 +71,15 @@
   };
   // (an Android's other BACK, a swipe in from the edge: in a game it's only a man running, and it has to be BACK on the pause card)
   const edge = async (from, ms = 2500) => {
+    // (all of what came of it, one after the other: it's done twice, and two BACKs put you right where you were)
+    const way = [where()];
+    let n = 0;
+    const one = () => n++;
+    document.addEventListener('backbutton', one);
     say('edge', screen.width, screen.height, devicePixelRatio);
-    await sleep(ms);
-    say('SWIPE from', from, '->', where());
+    for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (where() !== way[way.length - 1]) way.push(where());
+    document.removeEventListener('backbutton', one);
+    say('SWIPE from', from, '->', way.slice(1).join(', then ') || way[0], `(${n} x BACK)`);
   };
   // (all the way back to the front page, however far in it is: an iPhone's got no BACK of its own to press)
   const home = async () => {
