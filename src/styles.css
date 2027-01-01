@@ -10769,6 +10769,7 @@ button.plate:active {
   margin-left: auto;
   font: normal 400 12px var(--head);
   letter-spacing: 0.8px;
+  white-space: nowrap;
   color: #969ba8;
 }
 .sxfold {
@@ -15191,6 +15192,8 @@ button.plate:active {
 .fdhow .done { color: #8d929e; }
 .fdhow .done b { background: #2bd65b; }
 .fdx .rfl p.note { font-size: clamp(11.5px, 3.3vh, 16px); color: #9a9ea8; }
+/* (the words stop where the net starts) */
+.fdhow, .fdx .rfl p.note { max-width: 53vw; }
 /* who it is, and what they've got to say for themselves */
 .fdm .rfl { border-left: 0; }
 .fdm .rfl h1 { font-size: clamp(38px, 16vh, 112px); color: var(--k); }
@@ -15488,6 +15491,9 @@ body:has(.slapped.side) .s6till { opacity: 0; }
   .s6f .rfl h1 { font-size: min(92px, 7.9vw); }
   .s6f .rfl h1.long { font-size: min(72px, 6.2vw); }
 }
+
+/* a headline's several times its size while it slams in, and a quick thumb wants what's under it */
+#ui h1, #ui h2 { pointer-events: none; }
 
 /* where there's a keyboard: which key takes which card (ui/back.ts) */
 @media not all and (pointer: coarse) {

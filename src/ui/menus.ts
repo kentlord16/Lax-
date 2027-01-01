@@ -20,9 +20,9 @@ import type { RapidDare } from '../rapid';
 import type { BarrageDare } from '../barrage';
 import type { Place } from '../links';
 import { DIVS, MATCHDAY, beltOf, dayKey, daysLeft, myPlayoff, titles } from '../league';
-import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, owedSix, sixIn, takeSixIn, trophyCount, joinCode, takeChallenge, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, runStart, save, takeSeasonEnd } from '../store';
+import { Challenge, TRAIT_MAX, openNow, challenge, rapidDare, rapidToday, sixToday, takeRapidDare, barrageDare, barrageToday, takeBarrageDare, claimDaily, dailyOpen, goTo, owedSix, sixIn, takeSixIn, trophyCount, joinCode, takeChallenge, takeCutShort, takeGo, takeJoinCode, currentLeague, dropEscrow, levelUps, movesDone, nemesis, paybackFor, persist, raidOn, refreshBounties, runStart, save, takeSeasonEnd } from '../store';
 import { crewScreen } from './crew';
-import { btn, cut, h, ico, mount, roll, root, scr, sting, toast, touch, TAP } from './dom';
+import { btn, cut, h, ico, modal, mount, roll, root, scr, sting, toast, touch, TAP } from './dom';
 import { beginSchool, challengeModal, cityStage, heroJolt, heroShow, heroStage, inGame, pauseGame, startDemo } from './game';
 import { type City, getCity } from '../game/city3';
 import { circuitLine, circuitScreen, looks } from './citymap';
@@ -39,7 +39,7 @@ import { repBar, seasonCard } from './rank';
 import { dayCard } from './day';
 import { applySettings, goFull, settingsScreen } from './settings';
 import { sixLine } from './six';
-import { duelIn, duelScreen } from './duel';
+import { FELL_OFF, duelIn, duelScreen } from './duel';
 import { readMsg } from '../duel';
 import { halfDone, threeTile, todayScreen, trio } from './today';
 import { THREE, type ThreeId } from '../three';
@@ -144,6 +144,9 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && save.daily.day !== dayKey() && root.querySelector('.scr.home') && !root.querySelector('.over')) mainMenu();
 });
 
+/** A friend's link with a piece missing. */
+const fellOff = (then = () => {}) => void modal(FELL_OFF[0], [h('p', null, FELL_OFF[1])], [['OK', then, 'pri']]);
+
 /** The first time on this phone. What they came for goes first, with as much of the lesson in front of it as it wants: none of it, if
  *  it's all in one thumb; how to shoot and pass, for sixty seconds of that; all of it for a game. The rest comes after, and so does who
  *  they are. */
@@ -156,6 +159,7 @@ function newHere(floor?: Arena) {
     mount(scr('live'));
     show(mainMenu);
   };
+  if (takeCutShort()) return sent(fellOff);
   const shoot = ['SHOOT', 'PASS'];
   const net = takeBarrageDare();
   if (net) return sent((no) => barrageDareModal(net, no));
@@ -352,6 +356,7 @@ export function mainMenu(floor?: Arena) {
     if (lost) toast(`$${lost} BET LOST: THAT GAME NEVER FINISHED`);
     return showChallenge();
   }
+  if (takeCutShort()) return fellOff();
   // last season's result if the week has turned
   const e = save.league?.done ? takeSeasonEnd() : null;
   if (e) seasonCard(e, mainMenu);

@@ -24,6 +24,8 @@ import { roundScreen } from './round';
 import { Floor, Loader, NOBODY, ready, strip, wide } from './sixload';
 
 const COL = '#35e0ff';
+/** What's said about any link of a friend's that's been cut short on the way. */
+export const FELL_OFF = ['SOMETHING FELL OFF THAT ONE', 'The link’s lost a piece on the way here. Ask them to send it again.'] as const;
 const LEFT = -0.2;
 const COUNT = ['NONE', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'ALL SIX'];
 const newSeed = () => 1 + Math.floor(Math.random() * 4294967290);
@@ -205,7 +207,7 @@ export function duelIn(raw: string, back: () => void = mainMenu) {
   const M = readMsg(raw);
   const list = (save.duels ||= []);
   const under = (title: string, text: string, acts: [string, () => void, string?][] = [['OK', () => {}, 'pri']]) => (duelScreen(back), modal(title, [h('p', null, text)], acts));
-  if (!M) return under('SOMETHING FELL OFF THAT ONE', 'The link’s lost a piece on the way here. Ask them to send it again.');
+  if (!M) return under(...FELL_OFF);
   if (M.o === myTag()) return under('THAT ONE’S FROM YOU', 'It wants somebody else’s phone. Send it to them, and see what they stop.');
   const take = () => {
     const { d, had } = receive(list, raw, M, newChallengeId().slice(0, 6), Date.now());

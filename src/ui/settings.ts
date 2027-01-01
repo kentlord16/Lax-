@@ -301,7 +301,7 @@ const PAGES: Record<Tab, () => Kid[]> = {
       },
     });
     return [
-      h('div', { class: 'sxlogo' }, h('span', null, 'CONCRETE'), h('b', null, 'LAX'), h('small', null, `VERSION ${__VER__} · ${__STAMP__}`)),
+      h('div', { class: 'sxlogo' }, h('span', null, 'CONCRETE'), h('b', null, 'LAX'), h('small', null, `V${__VER__} · ${__STAMP__}`)),
       h(
         'div',
         { class: 'sxbtns' },

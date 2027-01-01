@@ -55,7 +55,11 @@ const phone = {
     },
     shot: (f) => writeFileSync(f, quiet('adb', 'exec-out', 'screencap', '-p')),
     back: () => quiet('adb', 'shell', 'input', 'keyevent', '4'),
-    edge: (w, h, k) => quiet('adb', 'shell', 'input', 'swipe', ...[2, h * 0.6, w * 0.45, h * 0.6].map((q) => String(Math.round(q * k))), '220'),
+    // (twice: with the phone's own bars away, the first one in from the edge only fetches them, and it's the next that's BACK)
+    edge(w, h, k) {
+      const one = 'input swipe ' + [2, h * 0.6, w * 0.45, h * 0.6].map((q) => Math.round(q * k)).join(' ') + ' 150';
+      quiet('adb', 'shell', `${one}; ${one}`);
+    },
     link: (url) => quiet('adb', 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', APP),
     tap: (x, y, k) => quiet('adb', 'shell', 'input', 'tap', String(Math.round(x * k)), String(Math.round(y * k))),
     stop: () => quiet('adb', 'shell', 'am', 'force-stop', APP),

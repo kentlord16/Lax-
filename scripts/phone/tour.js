@@ -69,7 +69,7 @@
     await sleep(ms);
     say('BACK from', from, '->', where());
   };
-  // (an Android's other BACK, a swipe in from the edge: in a game it's only a man running)
+  // (an Android's other BACK, a swipe in from the edge: in a game it's only a man running, and it has to be BACK on the pause card)
   const edge = async (from, ms = 2500) => {
     say('edge', screen.width, screen.height, devicePixelRatio);
     await sleep(ms);

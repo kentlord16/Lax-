@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { linkParts, placeOf } from './links';
 import { planNudges } from './nudge';
 
@@ -18,6 +18,23 @@ describe('links that open the game on something', () => {
     expect(placeOf('today')).toBe('today');
     expect(placeOf('DUEL')).toBe('duel');
     expect(placeOf(null)).toBe('');
+  });
+  it('one of a friend’s that’s been cut short is owned up to', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
+    vi.stubGlobal('location', { origin: 'https://somewhere.example', pathname: '/Lax-/' });
+    const st = await import('./store');
+    const whole = st.barrageLink({ id: 'abcd1234', n: 'SAM', s: 77, p: 4200 });
+    expect(st.takeLink(linkParts(whole))).toBe(true);
+    expect([st.takeCutShort(), st.takeBarrageDare()?.p]).toEqual([false, 4200]);
+    // (the end of it's gone, and so is who sent it)
+    expect(st.takeLink(linkParts(whole.slice(0, -40)))).toBe(true);
+    expect([st.takeCutShort(), st.takeBarrageDare()]).toEqual([true, null]);
+    expect(st.takeCutShort()).toBe(false);
+    // and there's nothing wrong with one that's only somewhere to go
+    expect(st.takeLink(linkParts('concretelax://party'))).toBe(true);
+    expect([st.takeCutShort(), st.takeGo()]).toEqual([false, 'party']);
+    expect(st.takeLink(linkParts('https://somewhere.example/Lax-/?utm=abc'))).toBe(false);
+    vi.unstubAllGlobals();
   });
   it('a reminder on the phone opens what it was about', () => {
     const now = new Date(2026, 5, 10, 12).getTime();

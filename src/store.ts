@@ -764,6 +764,14 @@ export function takeSixIn() {
   return c;
 }
 
+/** One that came with a piece missing: a messenger's cut it short, and somebody's waiting on the other end of it. */
+let cutShort = false;
+export function takeCutShort() {
+  const c = cutShort;
+  cutShort = false;
+  return c;
+}
+
 /** What beating a friend's challenge pays, the first time. */
 export const chPrize = (c: Challenge) => 50 + 25 * c.d;
 
@@ -859,7 +867,9 @@ export function takeLink(q: URLSearchParams): boolean {
   const c = ch ? parseChallenge(ch) : null;
   const r = rf ? parseRapid(rf) : null;
   const k = bg ? parseRapid(bg) : null;
-  if (/^[A-Za-z0-9]{4}$/.test(j)) joinCode = j.toUpperCase();
+  const room = /^[A-Za-z0-9]{4}$/.test(j);
+  if (room) joinCode = j.toUpperCase();
+  cutShort = (!!ch && !c) || (!!rf && !r) || (!!bg && !k) || (!!j && !room);
   if (c) challenge = c;
   if (r) rapidDare = r;
   if (k) barrageDare = k;
@@ -869,7 +879,7 @@ export function takeLink(q: URLSearchParams): boolean {
     save.invitedBy = f;
     persist();
   }
-  return !!(joinCode || c || r || k || six || go);
+  return !!(joinCode || c || r || k || six || go || cutShort);
 }
 
 /** The address the page was opened with, and then it's a plain one again: loading it twice shouldn't do it twice. */
