@@ -2281,6 +2281,9 @@ export class Scene3 {
   /** A portrait's face, instead of whatever the game would have him doing. */
   private sat: Mug | null = null;
 
+  /** Somebody's taking a picture: nobody blinks. */
+  cheese = false;
+
   /** Shouting, gritting his teeth, watching the ball, blinking now and then. */
   private mug(p: RP, v: RView, dt: number, hy: number, celeb: boolean, has: boolean): Mug {
     if (this.sat) return this.sat;
@@ -2305,7 +2308,7 @@ export class Scene3 {
       : 0.04;
     m.open += (loud - m.open) * Math.min(1, dt * 14);
     const b = (v.t * 0.3 + p.id * 0.377) % 1;
-    m.blink = p.st === PS.DOWN && !glad && !(this.pose[p.id].chin > 0.2) ? 0.8 : b < 0.036 ? Math.sin((b / 0.036) * Math.PI) : lost ? 0.25 : 0;
+    m.blink = p.st === PS.DOWN && !glad && !(this.pose[p.id].chin > 0.2) ? 0.8 : b < 0.036 && !this.cheese ? Math.sin((b / 0.036) * Math.PI) : lost ? 0.25 : 0;
     const bx = v.ball.x - p.x;
     const by = v.ball.y - p.y;
     if ((has && this.mirror) || (s.phase === PH.QEND && v.mode === 3 && v.on === p.id)) {

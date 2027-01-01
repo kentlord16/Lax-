@@ -598,9 +598,10 @@ vec3 disco(vec3 w, vec3 n){
 //CREW
 void main(){
   if (uShF > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, uShA); return; }
-  vec4 c = vC;
+  // (along the edge of something thin and right up against the lens these can come out at a million)
+  vec4 c = clamp(vC, 0.0, 30.0);
   float fl = vF;
-  float oc = vO;
+  float oc = clamp(vO, 0.0, 1.0);
   vec3 nn = normalize(vN);
 #ifdef CREW
   vec4 heat = vec4(0.0);
@@ -747,7 +748,8 @@ void main(){
     vec3 hemi = mix(uGnd, uSky, n.y * 0.5 + 0.5) * (0.35 + 0.65 * dot(lm, vec3(0.333)));
     vec3 lit = hemi * ao + key * d * sh * (0.6 + 0.4 * ao);
     if (fl > 4.5 && fl < 5.5) lit += key * vec3(0.07, 0.022, 0.012) * max(0.0, 1.0 - abs(nl) * 2.0) * sh;
-    float nv = max(dot(n, v), 0.0);
+    // (never a hair over 1: a power of less than nothing is a broken dot, and some phones draw those white hot)
+    float nv = clamp(dot(n, v), 0.0, 1.0);
     float f5 = pow(1.0 - nv, 5.0);
     // a soft fill from the camera side when he's close, so faces read behind the cage
     lit += uRim * (uSky * 0.7 + key * 0.16) * nv * smoothstep(30.0, 9.0, vD) * (0.35 + 0.65 * ao) * (1.0 - 0.85 * sh * max(nl, 0.0));
@@ -863,18 +865,21 @@ const SVS = `attribute vec3 aP; uniform mat4 uVP; void main(){ gl_Position = uVP
 const SFS = `void main(){ gl_FragColor = vec4(1.0); }`;
 
 const PVS = `attribute vec2 aP; varying vec2 vU; void main(){ vU = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); }`;
+/** A dot that isn't a number, or is past all reason, is left out of anything that gets spread about: one of those in here and it'd
+ *  take the whole picture with it. */
+const WHOLE = `vec3 whole(vec3 c){ return c.r + c.g + c.b < 900.0 ? c : vec3(0.0); }`;
 /** Halve the image with a soft tent; the first step also keeps only what's brighter than the knee. */
 const DOWN = `
 uniform sampler2D uA; uniform vec2 uPx; uniform vec2 uKn; varying vec2 vU;
+${WHOLE}
+// (weighed by brightness first so one hot pixel doesn't flicker as it crosses the grid)
+vec3 hot(vec3 c){ c = whole(c); return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); }
 void main(){
   vec3 a = texture2D(uA, vU + uPx * vec2(-1.0, -1.0)).rgb; vec3 b = texture2D(uA, vU + uPx * vec2(1.0, -1.0)).rgb;
   vec3 c = texture2D(uA, vU + uPx * vec2(-1.0, 1.0)).rgb; vec3 d = texture2D(uA, vU + uPx * vec2(1.0, 1.0)).rgb;
   vec3 o;
   if (uKn.x > 0.0) {
-    // weigh by brightness first so one hot pixel doesn't flicker as it crosses the grid
-    a *= 1.0 / (1.0 + max(a.r, max(a.g, a.b)) * 0.25); b *= 1.0 / (1.0 + max(b.r, max(b.g, b.b)) * 0.25);
-    c *= 1.0 / (1.0 + max(c.r, max(c.g, c.b)) * 0.25); d *= 1.0 / (1.0 + max(d.r, max(d.g, d.b)) * 0.25);
-    o = (a + b + c + d) * 0.25;
+    o = (hot(a) + hot(b) + hot(c) + hot(d)) * 0.25;
     float m = max(o.r, max(o.g, o.b));
     float k = clamp(m - uKn.x + uKn.y, 0.0, 2.0 * uKn.y);
     k = max(k * k / (4.0 * uKn.y), m - uKn.x) / max(m, 0.0001);
@@ -894,11 +899,12 @@ void main(){
  *  so a sharp man in front doesn't smear a halo of his own colour over the blur behind him. */
 const OUTF = `
 uniform sampler2D uA; uniform sampler2D uDp; uniform vec2 uPx; uniform vec3 uDof; uniform vec2 uNF; varying vec2 vU;
+${WHOLE}
 vec4 s(vec2 p){
   float z = texture2D(uDp, p).r * 2.0 - 1.0;
   float w = 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x));
   float k = clamp(abs(1.0 / uDof.x - 1.0 / w) * uDof.y - uDof.z, 0.0, 1.0);
-  return vec4(min(texture2D(uA, p).rgb, vec3(12.0)), 1.0) * k;
+  return vec4(min(whole(texture2D(uA, p).rgb), vec3(12.0)), 1.0) * k;
 }
 void main(){ gl_FragColor = (s(vU + uPx * vec2(-1.0, -1.0)) + s(vU + uPx * vec2(1.0, -1.0)) + s(vU + uPx * vec2(-1.0, 1.0)) + s(vU + uPx * vec2(1.0, 1.0))) * 0.25; }`;
 /** ...and the soft tent that spreads it, alpha and all. */

@@ -34,6 +34,11 @@ const SIZE = { share: { w: 800, h: 420, dpr: 1.5 }, phone: { w: 932, h: 430, dpr
 /** The three a month's event wants, and how far into the scene they're taken. */
 const EVENT = { card: { w: 960, h: 540 }, page: { w: 540, h: 960 }, square: { w: 540, h: 540 } };
 const EVENT_AT = 1.12;
+/** Nobody's caught with his eyes shut. */
+const cheese = (p) => p.evaluate(() => {
+  const g = window.__m?.r.gl;
+  if (g) Object.defineProperty(g, 'cheese', { get: () => true, set() {} });
+});
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const FPS = 30;
 
@@ -59,14 +64,20 @@ async function write(b, png, w, h, out) {
     for (const mon of !process.argv[4] || process.argv[4] === 'all' ? MONTHS : process.argv[4].split(',')) {
       // (set up on a page the size of a stamp, which is quick, and grown for each of the three)
       const { p, ctx } = await stage(b, 'event', { w: 320, h: 180, dpr: 2, qs: `?month=${mon}` });
+      await cheese(p);
       let i = 0;
       for (const n = Math.round(EVENT_AT * FPS) - 3; i < n; i++) await tick(p, i, 1000 / FPS, true);
       for (const [k, Z] of Object.entries(EVENT)) {
         await p.setViewportSize({ width: Z.w, height: Z.h });
         await p.evaluate(() => window.__frame());
-        for (const n = i + 2; i < n; i++) await tick(p, i, 1000 / FPS);
+        // (word of the new size can come late, and it empties the glass till the next tick: an empty one's a tenth the size)
+        let png = Buffer.alloc(0);
+        for (let go = 0; go < 4 && png.length < 2e5; go++) {
+          for (const n = i + 2; i < n; i++) await tick(p, i, 1000 / FPS);
+          png = await p.screenshot({ timeout: 90000 });
+        }
         const out = path.join(dir, `${mon}-${k}.jpg`);
-        await write(b, await p.screenshot({ timeout: 90000 }), Z.w * 2, Z.h * 2, out);
+        await write(b, png, Z.w * 2, Z.h * 2, out);
         console.log(out, fs.statSync(out).size);
       }
       await ctx.close();
@@ -79,6 +90,7 @@ async function write(b, png, w, h, out) {
     const S = id === 'play' ? { of: 'end', at: 2.4 } : id === 'share' ? { ...SHOTS[1], say: '' } : SHOTS[id];
     const Z = SIZE[id === 'share' ? id : kind];
     const { p, ctx } = await stage(b, S.of, Z);
+    await cheese(p);
     await p.evaluate((own) => {
       if (own) return;
       window.__words = window.__say;

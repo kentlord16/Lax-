@@ -399,7 +399,8 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
     if (d == 10) {
       int i = int(q.x * 2.0 + 0.5);
       c = i == 0 ? vec3(1.0, 0.09, 0.07) : i == 1 ? vec3(0.13, 1.0, 0.22) : i == 2 ? vec3(1.0, 0.66, 0.10) : i == 3 ? vec3(0.16, 0.40, 1.0) : vec3(1.0, 0.22, 0.80);
-      w = 0.7 + 2.0 * pow(0.5 + 0.5 * sin(uT * 2.6 + q.x * 4.2), 2.0);
+      w = 0.5 + 0.5 * sin(uT * 2.6 + q.x * 4.2);
+      w = 0.7 + 2.0 * w * w;
     } else if (d == 11) {
       c = mix(vec3(1.0, 0.24, 0.02), vec3(1.0, 0.70, 0.16), smoothstep(0.34, -0.30, p.y + 0.4 * abs(p.z)));
       w = 2.0 + 0.36 * sin(uT * 9.7) + 0.26 * sin(uT * 17.3 + 1.0);
@@ -423,7 +424,7 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
   if (D.z > 7.5 && D.z < 9.5) {
     // what's stuck to a goalie's mask: a bulb, or one that turns
     if (z == ${C.HELM} && int(kit(3).z + 0.5) / 2 % 3 == 1) fl = 0.0;
-    if (z == ${C.LENS}) { float w = D.z > 8.5 ? pow(0.5 + 0.5 * sin(uT * 7.0 + atan(p.z, p.x + 0.05)), 3.0) : 0.8 + 0.2 * sin(uT * 5.0); c *= (0.5 + 2.6 * w) / uGlow; fl = 8.0; }
+    if (z == ${C.LENS}) { float w = 0.5 + 0.5 * sin(uT * 7.0 + atan(p.z, p.x + 0.05)); w = D.z > 8.5 ? w * w * w : 0.8 + 0.2 * sin(uT * 5.0); c *= (0.5 + 2.6 * w) / uGlow; fl = 8.0; }
     return;
   }
   // a lamp that's on (whatever's over his eyes is glass as well, but lower down)

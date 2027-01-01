@@ -98,7 +98,8 @@ npm run build      # production build in dist/
 ```
 
 Play in a landscape window. On a computer: `WASD` move, `Shift` sprint, `J` pass / switch,
-`K` shoot / check, `L` dodge / hit, `E` grit, `Esc` pause. A gamepad works too.
+`K` shoot / check, `L` dodge / hit, `E` grit, `Esc` pause. The keys are drawn on the floor with what they do right then. In the
+menus `Enter` presses the yellow button and `Esc` goes back. A gamepad works too.
 
 ## Controls on a phone
 

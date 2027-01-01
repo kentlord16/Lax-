@@ -368,6 +368,10 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - Some get the shadow map's own comparing wrong (every pretend iPhone: all of the floor comes out in shadow). `tryShadows` tries it on a
   tiny one before the shaders are made: `shWay` 0 the chip compares, 1 we read the depths and do it (`SMREAD`), -1 no map at all, and
   `Scene3.smear` paints the men a soft one each. `#game3d`'s `data-how` and `data-sh` say what a phone ended up with.
+- **One broken dot blacks out the picture** (or leaves a white spark): the glow and the blur spread it everywhere. They come from `pow()` of a
+  hair less than nothing (`dot(n, v)` can be 1.0000001: clamp it) and from in-between values along the edge of something thin right up against
+  the lens, which can come out at a million (`vO` and `vC` are clamped for it). `whole()` in gl3.ts keeps them out of the glow and the blur.
+  The software renderer here forgives a `pow()` like that; a phone doesn't.
 - Texture units: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow, 8 the goalies' masks. A
   phone has to have sixteen, and WebGL1 ones only eight.
 - Glossy floors: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k); strength per surface in `GLOSS`.

@@ -864,6 +864,7 @@ export class Match {
     const left = this.o.hero?.left ?? 0;
     // (up this close it's their faces you're looking at, and the lamps are all over their heads)
     gl.lamp = 0.8;
+    gl.cheese = !!this.film;
     if (this.film) {
       // hold still: everybody in, elbows and all, and the flash goes off
       const q = 25.2 * Math.max(1, (this.film.w / this.film.h) / Math.max(0.6, wide));

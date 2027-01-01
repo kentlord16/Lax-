@@ -147,7 +147,7 @@ void main(){
     float n = texture2D(uNz, vec2(q.y * 0.09 + sd, u * 0.2 - tm * 0.62 + sd * 3.1)).r * 0.62 + texture2D(uNz, vec2(q.y * 0.2 - sd * 1.7, u * 0.42 - tm * 1.1)).g * 0.38;
     float lick = (texture2D(uNz, vec2(sd * 2.3, u * 0.12 - tm * 0.4)).g - 0.5) * 1.5 * u;
     float w = abs(q.y + lick);
-    float f = (1.0 - pow(u, 1.6)) * 1.15 - w * (0.95 + u * 1.5) + (n - 0.5) * (0.7 + 2.0 * u);
+    float f = (1.0 - pow(max(u, 0.0), 1.6)) * 1.15 - w * (0.95 + u * 1.5) + (n - 0.5) * (0.7 + 2.0 * u);
     float h = clamp(f * 1.15, 0.0, 1.0);
     a *= smoothstep(0.02, 0.3, f) * (1.0 - smoothstep(0.86, 1.0, w)) * (1.0 - smoothstep(0.6, 0.98, abs(q.y))) * smoothstep(0.0, 0.13, u - q.y * q.y * 0.17);
     vec3 o = mix(vec3(0.3, 0.02, 0.0), vec3(1.7, 0.34, 0.015), smoothstep(0.0, 0.42, h));
