@@ -5,6 +5,7 @@ import { audio } from '../game/audio';
 import { leave, native, onBack } from '../shell';
 import { midWipe, root, toast } from './dom';
 import { pauseGame } from './game';
+import { mainMenu } from './menus';
 
 /** The ways out of a card or a screen with no BACK on it, best first. */
 const OUT = ['RESUME', 'CARRY ON', 'KEEP PLAYING', 'NOT NOW', 'NO THANKS', 'NEVER MIND', 'LATER', 'CANCEL', 'CLOSE', 'LEAVE IT', 'HANG UP', 'DONE', 'CALL IT A NIGHT', 'GOT IT', 'SKIP', 'MAIN MENU', 'HOME', 'ALL MOMENTS', 'BACK', '◀', 'LET’S GO', 'PLAY ▶'];
@@ -41,7 +42,10 @@ export function goBack(): boolean {
   if (back) return back.click(), true;
   if (pauseGame()) return true;
   if (root.querySelector('.scr.title, .scr.home')) return false;
-  wayOut(buttons(root))?.click();
+  const out = wayOut(buttons(root));
+  // (a perk to pick, or a run to buy back into: it'll wait, and home's big button is the way back to it)
+  if (!out && root.querySelector('.draft, .rover')) mainMenu();
+  out?.click();
   return true;
 }
 
