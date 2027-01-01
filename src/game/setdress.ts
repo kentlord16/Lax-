@@ -2,7 +2,7 @@
 // public/models/set.bin); where they go, what colour they are and what moves is all here, and the paint is in setart.ts.
 // A set goes up when its pack has arrived, over the plain scenery the scene starts with. Sim coordinates throughout:
 // x along the floor, y across it, z up. The game camera looks up +x, so the corners behind that net get the best of it.
-import { HL, HW } from '../sim/types';
+import { CORNER, HL, HW } from '../sim/types';
 import type { Arena } from './arenas';
 import { BACK, Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, M4, METAL, RGBA, UNLIT, V3, cross, mul, norm, rgba, sub } from './gl3';
 import { SkinMesh, loadModels } from './models';
@@ -19,6 +19,39 @@ export const peekSet = () => have;
 const PI = Math.PI;
 const G = (x: number, y: number, z = 0): V3 => [x, z, y];
 const deg = (d: number) => (d * PI) / 180;
+
+/** Flat ground with a hole in it: as it comes, the floor's own shape and a foot less all round (half as long, half as wide, how round).
+ *  There's never ground under the floor. It'd be painting the same dots twice on every phone, and with the two a hair apart
+ *  one of them (Android's emulator) has shown the one underneath, in patches. */
+export function skirt(g: Geo, [x0, y0, x1, y1]: number[], z: number, c: RGBA, uv?: (x: number, y: number) => number[], [a, b, r] = [HL - 1, HW - 1, CORNER - 1]) {
+  const X = [x0, -a, r - a, a - r, a, x1];
+  const Y = [y0, -b, r - b, b - r, b, y1];
+  const v = (x: number, y: number) => {
+    const [s, t] = uv ? uv(x, y) : [-1, -1];
+    return g.vert(G(x, y, z), [0, 1, 0], s, t, c, LIT);
+  };
+  for (let i = 0; i < 5; i++)
+    for (let j = 0; j < 5; j++) {
+      const [sx, sy] = [i - 2, j - 2];
+      if (i % 4 && j % 4) {
+        // (all there is in here is what's behind the boards where they go round the corners)
+        if (!sx || !sy || !r) continue;
+        const k = v(sx * a, sy * b);
+        for (let n = 0, was = k; n <= 8; n++) {
+          const p = v(sx * (a - r + r * Math.cos((n * PI) / 16)), sy * (b - r + r * Math.sin((n * PI) / 16)));
+          if (n) g.tri(k, was, p);
+          was = p;
+        }
+      } else if (X[i] < X[i + 1] && Y[j] < Y[j + 1]) {
+        const o = v(X[i], Y[j]);
+        v(X[i + 1], Y[j]);
+        v(X[i + 1], Y[j + 1]);
+        v(X[i], Y[j + 1]);
+        g.tri(o, o + 1, o + 2);
+        g.tri(o, o + 2, o + 3);
+      }
+    }
+}
 
 /** What each zone of a piece is made of. In this order in the pack. */
 export const ZONES = ['a', 'b', 'c', 'metal', 'dark', 'glass', 'warm', 'cool', 'red', 'wood', 'stone', 'white', 'leaf', 'snow', 'rub', 'd'] as const;
@@ -207,6 +240,7 @@ class Dresser {
   tar = '#2b2522';
   cells: Record<string, Cell> = {};
   uv: Record<string, UV> = {};
+  /** The painted bit: from, to, how high. The first's the one the floor's in the middle of. */
   ground: [number, number, number, number, number][] = [[-GX, -GY, GX, GY, -0.05]];
   water: [number, number, number, number, number] | null = null;
   wet: Stage['wet'] = [0.25, 16, 0.04, 0.5];
@@ -373,7 +407,8 @@ class Dresser {
   }
 
   finish(gl: GL3): Omit<Stage, 'key' | 'gen'> {
-    if (this.base) this.g.quad([-900, -0.08, -900], [900, -0.08, -900], [900, -0.08, 900], [-900, -0.08, 900], rgba(this.a.ground), LIT, undefined, [0, 1, 0]);
+    // (the plain sort starts just before the painted sort fades out)
+    if (this.base) skirt(this.g, [-900, -900, 900, 900], -0.08, rgba(this.a.ground), undefined, [Math.min(GX * 0.8, this.ground[0][2] - 4), Math.min(GY * 0.8, this.ground[0][3] - 4), 0]);
     const tex: WebGLTexture[] = [];
     const batches: Batch[] = [];
     const keep = (b: Batch) => (batches.push(b), b);
@@ -415,11 +450,12 @@ class Dresser {
     const L = this.a.id === 'lot' ? [0.27, 1.12] : this.a.id === 'frost' ? [0.4, -1.19] : [0, 0];
     const gt = gl.texture(Art.groundArt(this.a, this.R, this.feet, L as [number, number], this.q));
     tex.push(st, gt);
-    const gg = new Geo(64, 200);
-    for (const [x0, y0, x1, y1, z] of this.ground) {
+    const gg = new Geo(128, 240);
+    for (const [i, [x0, y0, x1, y1, z]] of this.ground.entries()) {
       const u = (x: number) => (x + GX) / (GX * 2);
       const v = (y: number) => (y + GY) / (GY * 2);
-      gg.quad(G(x0, y0, z), G(x1, y0, z), G(x1, y1, z), G(x0, y1, z), [1, 1, 1, 1], LIT, [u(x0), v(y0), u(x1), v(y1)], [0, 1, 0]);
+      if (i) gg.quad(G(x0, y0, z), G(x1, y0, z), G(x1, y1, z), G(x0, y1, z), [1, 1, 1, 1], LIT, [u(x0), v(y0), u(x1), v(y1)], [0, 1, 0]);
+      else skirt(gg, [x0, y0, x1, y1], z, [1, 1, 1, 1], (x, y) => [u(x), v(y)]);
     }
     let water: Batch | null = null;
     if (this.water) {

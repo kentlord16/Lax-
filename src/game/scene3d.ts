@@ -33,7 +33,7 @@ import { maskArt, wreck } from './maskart';
 import { looseAt, PARKED, type Flight } from './maskoff';
 import { getModels, peekModels, PlayerModels, SkinMesh } from './models';
 import { Crowd, Fan, getCrowd, Mood, peekCrowd, seen, signFor, signSheet } from './crowd3';
-import { dress, getSet, peekSet, PERCHES, Stage, strike } from './setdress';
+import { dress, getSet, peekSet, PERCHES, skirt, Stage, strike } from './setdress';
 import { capOf, shortName, TEAMS } from '../data/teams';
 import { STAGE_ARENA } from '../turf';
 
@@ -797,8 +797,10 @@ export class Scene3 {
       const ap = mul(rgba(a.ground), 1.3);
       const ax = HL + 5;
       const ay = HW + 4.4;
-      for (const q of rough) q.quad([-900, -0.08, -900], [900, -0.08, -900], [900, -0.08, 900], [-900, -0.08, 900], rgba(a.ground), LIT, undefined, [0, 1, 0]);
-      for (const q of rough) q.quad([-ax, -0.05, -ay], [ax, -0.05, -ay], [ax, -0.05, ay], [-ax, -0.05, ay], [ap[0] + 0.03, ap[1] + 0.03, ap[2] + 0.03, 1], LIT, undefined, [0, 1, 0]);
+      for (const q of rough) {
+        skirt(q, [-900, -900, 900, 900], -0.08, rgba(a.ground));
+        skirt(q, [-ax, -ay, ax, ay], -0.05, [ap[0] + 0.03, ap[1] + 0.03, ap[2] + 0.03, 1]);
+      }
     }
 
     // floor

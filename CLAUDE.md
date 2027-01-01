@@ -378,6 +378,9 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - Texture units: 0 the mesh's own, 1 noise, 2 light map, 3 shadow map, 4-6 the players, 7 tracks in the snow, 8 the goalies' masks. A
   phone has to have sixteen, and WebGL1 ones only eight.
 - Glossy floors: `GL3.glossFloor` (floor, mirrored players under it, floor again at 1 - k); strength per surface in `GLOSS`.
+- There's never ground under the floor, nor plain ground under the painted sort: `skirt()` (`setdress.ts`) lays it with a hole in it.
+  Two big flat things a hair apart, and a software renderer (this one, Android's emulator) shows the wrong one in patches or hides
+  the street for good; and a phone would paint half the picture twice (a sixth of the work at the plainest setting).
 - Sets (`setdress.ts`) go up once their pack arrives, over plain scenery the scene starts with. Corners behind the far net get
   the best of it: that's where the camera looks.
 - The held ball is oversized and unlit from the stands, real size and lit close up (`nearCam`).
