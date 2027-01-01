@@ -7,17 +7,18 @@ Everything a listing needs that can be made from this repo, and what still needs
 | File | What |
 |---|---|
 | `store/appstore-1024.png` | The icon, 1024 x 1024, no transparency (Apple rounds the corners). Made by `tools/blender/icon.py` + `icon_pack.py`, which also write the web icons in `public/` |
-| `store/shot-1.jpg` ... `shot-8.jpg` | Screenshots, 2796 x 1290 (6.7 and 6.9 inch iPhones, landscape), in the order they go up. Made by `scripts/store-shots.cjs` |
-| `store/pad-1.jpg` ... `pad-8.jpg` | The same eight at 2752 x 2064 for a 13 inch iPad (Apple wants these if the app runs on iPads) |
+| `store/shot-1.jpg` ... `shot-10.jpg` | Screenshots, 2796 x 1290 (6.7 and 6.9 inch iPhones, landscape), in the order they go up: ten is the most Apple takes. Google Play takes eight, so leave out 4 and 8 there. Made by `scripts/store-shots.cjs` |
+| `store/pad-1.jpg` ... `pad-10.jpg` | The same ten at 2752 x 2064 for a 13 inch iPad (Apple wants these if the app runs on iPads) |
 | `store/play-1024x500.jpg` | Google Play's banner (their "feature graphic") |
 | `store/splash-2732.png` | What an iPhone shows while the game's getting up. Made by `scripts/store-splash.cjs` |
 | the film | The app preview: 28.75 seconds, 1920 x 886, 30 frames a second, with sound. It isn't kept here (about 35 MB): `scripts/trailer.cjs` makes it from the running game |
 
-Re-make the pictures and the film whenever the look changes: old screenshots are a common reason for rejection.
+Re-make the pictures and the film whenever the look changes: old screenshots are a common reason for rejection. They're taken with
+no month's decorations up, so they're right in any of them.
 
 ```bash
 npx vite --port 5173                                # leave this running
-node scripts/store-shots.cjs all store              # the eight pictures, about a minute each
+node scripts/store-shots.cjs all store              # the ten pictures, about a minute each
 node scripts/store-shots.cjs all store pad          # and for the iPad
 node scripts/store-shots.cjs play store play        # and the banner
 node scripts/trailer.cjs shoot all film             # the film, a frame at a time: half an hour or so

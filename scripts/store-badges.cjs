@@ -1,7 +1,7 @@
 // The stickers as Game Center and Play Games want them: a picture each, 1024 x 1024, and a list of what to call them (id, name,
 // what to do, what you did, points). Start the dev server (npx vite --port 5173), then:
 //   node scripts/store-badges.cjs <dir>
-// They get cut to a circle over there, so there's a bit of floor all round. Not kept in the repo: 40 pictures nobody'd read.
+// They get cut to a circle over there, so there's a bit of floor all round. Not kept in the repo: nearly sixty pictures nobody'd read.
 const fs = require('fs');
 const path = require('path');
 const { URL0, launch } = require('./rig.cjs');

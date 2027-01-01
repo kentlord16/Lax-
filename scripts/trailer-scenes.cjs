@@ -21,6 +21,7 @@ const CSS = `
 .tsay.still span { -webkit-text-stroke-width: 1.6vw; }
 .tsay.slim div { font-size: 7.1vw; }
 .tsay.slim span { -webkit-text-stroke-width: 1.3vw; }
+.tsay.low { bottom: 15px; }
 .tsay.pair div { font-size: 7.94vw; }
 .tsay.pair span { -webkit-text-stroke-width: 1.4vw; }
 .tend { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 9%; text-align: center; background: linear-gradient(90deg, rgba(8, 6, 18, 0) 26%, rgba(8, 6, 18, 0.74) 64%); }
