@@ -1,5 +1,6 @@
 // The phone's own BACK: the button or the swipe on an Android, the swipe in from the edge in a browser, Esc on a keyboard. It does
-// what the way out on the screen does, so nobody falls out of the game by it. (And Enter on a keyboard does what the main button does.)
+// what the way out on the screen does, so nobody falls out of the game by it. (And Enter on a keyboard does what the main button does,
+// and where there's a card to pick instead, 1, 2 and 3 pick it.)
 import { adComing } from '../ads';
 import { audio } from '../game/audio';
 import { leave, native, onBack } from '../shell';
@@ -62,6 +63,10 @@ function goOn(): boolean {
   b?.click();
   return !!b;
 }
+/** One of the cards on a page that's all cards: a perk, a recruit, what he's been working on. (styles.css puts the number on them.) */
+function pick(n: number) {
+  if (!root.querySelector('.over')) [...root.querySelectorAll<HTMLElement>('.cards > button, .lvcards > button, .yostyles > button')].filter(seen)[n - 1]?.click();
+}
 /** In a game, with nothing up in front of it. (There's a game going behind some of the pages too.) */
 const playing = () => !root.querySelector('.over') && ![...root.querySelectorAll('.top .back, .pri')].some(seen) && pauseGame(true);
 
@@ -84,6 +89,7 @@ export function trapBack() {
       e.preventDefault();
       return e.stopImmediatePropagation();
     }
+    if (/^[1-9]$/.test(e.key) && !typing && !on && !held()) return pick(+e.key);
     if (e.key !== 'Escape') return;
     if (typing) return t!.blur();
     // in a game with nothing over it, the game's listening already

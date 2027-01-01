@@ -330,7 +330,8 @@ asks for the fonts early. The words and picture a shared link turns into are the
 - An Android's keyboard comes up over the game: `ui/typing.ts` lifts the field clear.
 - On a computer (`touch()` in `ui/dom.ts` says which it is) there are no thumb buttons: `Controls.drawKeys` draws the keys with the same
   words, rings and charge. Enter presses the page's `.pri` button (`goOn` in `ui/back.ts`; a page that's all one button gets a tap), Esc goes
-  back, any key starts the title. So a new page needs one `.pri`, and it has to be the one that goes on.
+  back, any key starts the title. So a new page needs one `.pri`, and it has to be the one that goes on. A page that's all cards to pick from
+  has none: 1, 2 and 3 take one (`pick` in `ui/back.ts`, and the last rule in styles.css puts the number on the cards).
 - `share.ts` sends things, `admob.ts` has the app's ads (behind the same functions in `ads.ts`).
 
 ## Tablets

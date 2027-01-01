@@ -172,6 +172,7 @@ const PAGES: Record<Tab, () => Kid[]> = {
               ['L', 'dodge / hit'],
               ['E', 'grit'],
               ['ENTER', 'the yellow button'],
+              ['1 2 3', 'pick a card'],
               ['ESC', 'pause / back'],
             ] as const
           ).map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))),
