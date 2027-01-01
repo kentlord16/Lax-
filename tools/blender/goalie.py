@@ -61,7 +61,7 @@ def jersey(J, body, vol, hem=3.12):
     return o
 
 
-def board(h=.022):
+def board(h=.022, breaks=True, straps=True):
     """A leg guard: a flat padded face with a break at the knee, an outer roll, straps round the back. Right leg."""
     g = Grid((-.55, -.60, -.70), (.75, 2.95, .70), h)
     x, y, z = g.x, g.y, g.z
@@ -77,7 +77,7 @@ def board(h=.022):
     d = su(d, roll, .05)
     # stitched breaks: above and below the knee and across the shin
     # (the one over the knee is where it hinges, so it's wider: it opens when he crouches, and he's always crouching)
-    for yy, w in ((1.36, .05), (1.94, .13), (.62, .032), (2.42, .032), (.02, .032)):
+    for yy, w in ((1.36, .05), (1.94, .13), (.62, .032), (2.42, .032), (.02, .032)) if breaks else ():
         d = ss(d, np.maximum(np.abs(y - yy) - w * .5, .30 - (x - cx)), .05)
     # room for the shoe (his leg just sits in the back of it: hollowed out for that, the breaks were thin enough for the
     # inside to come through when he bends his knees)
@@ -87,9 +87,39 @@ def board(h=.022):
     o = g.mesh('board', d)
     set_verts(o, verts(o) + np.array([0, 0, .38]))
     parts = [o]
-    for yy in (.25, .95, 1.65, 2.3):      # straps
+    for yy in (.25, .95, 1.65, 2.3) if straps else ():
         parts.append(skater.ring_tube('strap', [(-.02 + math.cos(a) * .30, yy, .38 + math.sin(a) * .34) for a in [2 * math.pi * k / 24 for k in range(24)]], .036, 8))
     return join(parts, 'board')
+
+
+def far_board():
+    """
+    The guard for further away, with a spot of its own on the map. Thinned out from the near one it fell apart: that one's map is in so
+    many pieces that hardly an edge can go, so the flat of it went instead, and from across the floor he'd none on at all.
+    The breaks in it are only shade. It bends where the near one does.
+    """
+    o = board(.04, False, False); decimate(o, 110)
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for y in (1.87, 2.01): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, y), plane_no=(0, 0, 1))
+    bm.to_mesh(o.data); bm.free()
+    return o
+
+
+def belts(ob):
+    """Only the straps of a guard: everything that isn't its biggest piece."""
+    o = copy(ob, 'belts'); bm = bmesh.new(); bm.from_mesh(o.data)
+    parts, seen = [], set()
+    for v in bm.verts:
+        if v in seen: continue
+        seen.add(v); part = [v]
+        for q in part:
+            for e in q.link_edges:
+                w = e.other_vert(q)
+                if w not in seen: seen.add(w); part.append(w)
+        parts.append(part)
+    bmesh.ops.delete(bm, geom=max(parts, key=len), context='VERTS')
+    bm.to_mesh(o.data); bm.free()
+    return o
 
 
 def build():
@@ -129,6 +159,7 @@ def low(hi):
     R = [(x, y, z, f * (1 - .5 * float(smooth01(np.array(y), 2.9, 2.5))), *r) for x, y, z, f, *r in R]
     o, m = crew.rows_loft(crew.tuck(R), 10); crew.paint(o, crew.code(crew.SOCK)); low['leg'] = o
     o = copy(hi['board'], 'board'); decimate(o, 900); crew.unwrap_smart(o, 60); crew.paint(o, crew.code(crew.PAD, crew.LID)); low['board'] = o; pairs['board'] = ['board']
+    o = far_board(); crew.unwrap_smart(o, 60); crew.paint(o, crew.code(crew.PAD, crew.LID)); low['far'] = o; pairs['far'] = ['board']
     low['glove'], pairs['glove'] = crew.low_glove(hi['glove'], 1500), ['glove']
     crew.low_shoe(low, pairs, hi)
     crew.low_lid(low, pairs, hi, lids.mask, 1150)

@@ -251,23 +251,27 @@ def h_top(g, skin):
     return np.maximum(d, .215 + .10 * step(x, .1, .3) - y)
 
 
-def h_fro(g, skin):
-    """Round, and a lot of it."""
+def h_fro(g, skin, far=False):
+    """
+    Round, and a lot of it. (From further away it's smooth, and so's the corner at his temple: the splinters there can't be thinned
+    any further, so the whole of the rest went instead.)
+    """
     x, y, z = g.x, g.y, g.z
-    P = dome_pts(210, 3) * np.array([.475, .425, .465]) + np.array([-.085, .195, 0])
-    d = su(ell(x, y, z, (-.085, .195, 0), (.475, .425, .465)), balls(g, P, .050 + .022 * rnd(210, 4)), .02)
-    line = np.maximum(scalp(x, y, -.015), -.02 - y + .5 * np.maximum(0, .05 - x) * 0)
-    lo = np.where(x > .12, scalp(x, y, -.01), (-.12 - y) * .9)
-    return si(d, lo, .05)
+    if far: d = ell(x, y, z, (-.085, .195, 0), (.520, .470, .510))
+    else:
+        P = dome_pts(210, 3) * np.array([.475, .425, .465]) + np.array([-.085, .195, 0])
+        d = su(ell(x, y, z, (-.085, .195, 0), (.475, .425, .465)), balls(g, P, .050 + .022 * rnd(210, 4)), .02)
+    w = step1(x, .02, .24) if far else x > .12
+    return si(d, scalp(x, y, -.01) * w + (-.12 - y) * .9 * (1 - w), .05)
 
 
-def h_locks(g, skin):
-    """Dreadlocks to the shoulder."""
+def h_locks(g, skin, far=False):
+    """Dreadlocks to the shoulder. (Fewer and thicker from further away.)"""
     x, y, z = g.x, g.y, g.z
     d = si(skin - .030 - .012 * np.abs(np.sin(np.arctan2(z, x + .05) * 9)), scalp(x, y, .0), .03)
     L = []
     r = np.random.default_rng(11)
-    for ring, (n, y0, r0, ln) in enumerate([(17, .02, .36, .50), (15, .16, .37, .56), (11, .32, .28, .60)]):
+    for ring, (n, y0, r0, ln) in enumerate([(10, .10, .36, .56)] if far else [(17, .02, .36, .50), (15, .16, .37, .56), (11, .32, .28, .60)]):
         for i in range(n):
             th = math.pi * (.40 + 1.20 * (i + .5 * (ring % 2)) / (n - 1)) if ring < 2 else math.pi * (.22 + 1.56 * i / (n - 1))
             c, s_ = math.cos(th), math.sin(th)
@@ -276,7 +280,7 @@ def h_locks(g, skin):
             pts = [A]
             for k in (.22, .5, .8, 1.0):
                 pts.append(np.array([-.05 + c * (r0 + out * math.sin(min(1, k * 1.6) * 1.57) - .05 * max(0, k - .5)), y0 - L_ * k ** 1.15 + .02, s_ * (r0 * .92 + out * math.sin(min(1, k * 1.6) * 1.57))]) + (r.random(3) - .5) * .030)
-            L.append((pts, [.034, .036, .035, .031, .020]))
+            L.append((pts, [.06, .066, .064, .056, .036] if far else [.034, .036, .035, .031, .020]))
     return su(d, tubes(g, L), .02)
 
 
@@ -789,6 +793,8 @@ def piece(name, ds, g, skin, sat, tr):
             thin(o, max(16, int(tr[1 - lv] * share / allsh)))
             P, f = verts(o), tris_of(o)
             N = grad(at, P, .007)
+            # (so few flat bits cut the corners of a skull, and his own comes through: a little further out with them)
+            if lv == 0 and kind in HAIR: P = P + N * .016
             fn = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); fn /= np.maximum(1e-9, np.linalg.norm(fn, axis=1, keepdims=True))
             if (fn * N[f].mean(1)).sum(1).mean() < 0: f = f[:, ::-1]
             ao = .25 + .75 * shade(uat, P, N, .16)
@@ -955,6 +961,7 @@ def build(what, out):
                 q = WEAR[base](g, skin)
                 ds = list(zip(q, {'crown': (CAGE, LENS), 'shades': (LENS, WEAR2)}.get(base, (WEAR1, WEAR2))))
             r = piece(nm, ds, g, on, at, TRIS.get(nm) or TRIS[base])
+            if nm in ('fro', 'locks'): r['0'] = piece(nm, [(HAIR[nm](g, skin, True), HAIRC)], g, on, at, TRIS[nm])['0']
         for lv, (V, F) in r.items():
             save[f'{nm}{lv}_v'], save[f'{nm}{lv}_f'] = V, F
         print(nm, {k: (len(v[0]), len(v[1])) for k, v in r.items()}, flush=True)

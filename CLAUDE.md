@@ -395,6 +395,8 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - Drawn on the GPU (`src/game/crew3.ts`, WebGL2): `figure()` works out joints, `bones()` turns them into a row
   of a float texture, `dress()` fills in colours and kit, `wear()` lists his meshes at the right detail level. Without the
   pack or WebGL2 the same joints go to `tubeMan()`. Everything else (props, cup, ball, rings) goes through `Geo`.
+- `BONES` is one list kept in two places, crew3.ts and `tools/blender/crew.py`, in the same order (a test compares the pack with it).
+  A new bone means every mesh in the pack again: `tools/blender/README.md`, which also says what the bake needs watching for.
 - Jersey and helmet designs are painted by the shader (`CUTS` and `jersey()` in crew3.ts; `cut` / `lid` in `TeamDef`), and so
   are gloves and arm pads (`glove()`, `guard()`; the blocks on them are `C.PLATE`, picked in `dress()` to stand out from the glove).
   White kit is held back a little (`kept()`): at full white the folds burn away under the lights.

@@ -69,6 +69,10 @@ Things that went wrong once, so they don't again:
   finds those, and they take after what's round them.
 - The pose he's modelled in isn't one he plays in: a goalie's boards stand in each other there. They only shade themselves.
 - A board is stiff between its breaks and bends at the one over the knee, so the weights (`weights()`) and that break (`board()`) go together.
+- Thinning for the meshes further away works to a number of triangles. If there are bits in a part that can't be thinned any more (straps, a
+  jagged edge, a map cut into confetti), the big smooth piece pays for them: on slower phones a goalie had no guards on from across the
+  floor, and an afro was a few splinters. Boards have a mesh of their own for that (`far_board()`), the afro and the locks a simpler shape.
+  `pack` looks for it (`lost()`) and writes nothing if somebody's lost a good part of himself.
 
 Two things that spoil a bake: cloth caught between two surfaces that nearly touch (that's why the shorts hang on `legroom()` and
 not on his real thighs), and parts too close together on the map (a card's own smaller copies of it run one into the next, and

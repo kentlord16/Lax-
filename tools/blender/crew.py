@@ -196,7 +196,7 @@ def game(work, kind):
         low, pairs = low_skater(hi, J)
     print('low', {k: sum(len(p.vertices) - 2 for p in o.data.polygons) for k, o in low.items()}, round(time.time() - t0, 1))
     # one map for all of it
-    boost = {'shell': 1.15, 'glove': 1.1, 'leg': .8, 'arm': .7, 'neck': .6}
+    boost = {'shell': 1.15, 'glove': 1.1, 'leg': .8, 'arm': .7, 'neck': .6, 'far': .5}
     parts = [k for k in low if low[k].data.uv_layers]
     for k in parts: true_scale(low[k], boost.get(k, 1.0))
     for q in list(bpy.context.selected_objects): q.select_set(False)
@@ -403,14 +403,14 @@ def bake(work, kind, low, hi, pairs):
         # (and the way he's modelled, never the way he plays, a goalie's leg guards stand in each other, in his legs and up his shorts)
         for h in bpy.data.objects:
             if h.name in ('hi_guard', 'mx_guard'): h.hide_render = k != 'guard'
-            elif h.name[:3] in ('hi_', 'mx_'): h.hide_render = k == 'board' and h.name != 'hi_board'
+            elif h.name[:3] in ('hi_', 'mx_'): h.hide_render = k in ('board', 'far') and h.name != 'hi_board'
         for typ, img, smp in (('NORMAL', nm, 1), ('AO', ao, 128)):
             tx.image = img
             for q in list(bpy.context.selected_objects): q.select_set(False)
             for h in src: hi[h].select_set(True)
             o.select_set(True); bpy.context.view_layer.objects.active = o
             sc.cycles.samples = smp
-            ext = {'jersey': .055, 'shorts': .035, 'board': .07}.get(k, .05)
+            ext = {'jersey': .055, 'shorts': .035, 'board': .07, 'far': .09}.get(k, .05)
             bpy.ops.object.bake(type=typ, use_selected_to_active=True, cage_extrusion=ext, max_ray_distance=ext * 2.4, margin=0, use_clear=False, normal_space='TANGENT')
         o.hide_render = True
     for q in extra: bpy.data.objects.remove(q)
@@ -714,7 +714,7 @@ def export(work, kind, low, hi, J):
         if k in hi: pre[k] = sample(hi[k], ('px', 'py', 'pz'))
     groups = {'body': [k for k in low if k not in ('shell', 'liner', 'cage', 'dang')], 'lid': [k for k in low if k in ('shell', 'liner', 'dang')]}
     rate = {'body': (1.0, .36, .15), 'lid': (1.0, .42, .16)}
-    drop = {1: ('shoe_lace', 'shoe_tongue'), 2: ('shoe_lace', 'shoe_tongue', 'shoe_collar', 'neck', 'liner', 'shoe_out')}
+    drop = {0: ('far',), 1: ('shoe_lace', 'shoe_tongue'), 2: ('shoe_lace', 'shoe_tongue', 'shoe_collar', 'neck', 'liner', 'shoe_out', 'board')}
     out = {}
     for g, keys in groups.items():
         for lv in range(3):
@@ -724,11 +724,13 @@ def export(work, kind, low, hi, J):
                 r = rate[g][lv]
                 if k in ('leg', 'arm') and lv: r = (.5, .26)[lv - 1]
                 if k == 'glove' and lv: r = (.22, .09)[lv - 1]
-                if k == 'neck': r = 1
-                o = low[k] if r == 1 else lod(low[k], r, k)
-                if lv == 0 and k in ('jersey', 'shorts'): hem(o); tri_normals(o)
-                for s in ((1, -1) if k in MIR or k.startswith('shoe') else (1,)):
-                    V, F = gather(o, k, J, pre.get(k), s)
+                if k in ('neck', 'far'): r = 1
+                if k == 'board' and lv: import goalie; o = goalie.belts(low[k])
+                else: o = low[k] if r == 1 else lod(low[k], r, k)
+                if lv == 0 and k in ('jersey', 'shorts'): o = copy(o, 'hem'); hem(o); tri_normals(o)
+                q = 'board' if k == 'far' else k
+                for s in ((1, -1) if q in MIR or k.startswith('shoe') else (1,)):
+                    V, F = gather(o, q, J, pre.get(k), s)
                     Vs.append(V); Fs.append(F + base); base += len(V)
                 if o is not low[k]: bpy.data.objects.remove(o)
             if g == 'lid':
@@ -814,6 +816,23 @@ def planes(b, st):
     return np.frombuffer(b, 'u1').reshape(-1, st).T.tobytes()
 
 
+def lost(M):
+    """
+    What's gone missing from the meshes for further away: any paint zone that's a good part of somebody up close and hardly there from
+    across the floor. (Thinning that can't get rid of the small bits takes the big ones: a goalie's guards went like that, and an afro.)
+    """
+    bad = []
+    for k, (V, F) in M.items():
+        near = next((M[k[:-1] + n] for n in '21' if k[:-1] + n in M and n > k[-1]), None) if k[-1] in '01' else None
+        if near is None: continue
+        def zones(V, F):
+            P = V[:, :3][F]; a = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+            return np.bincount(V[F[:, 0], 12].astype(int), a, 256)
+        a, b = zones(*near), zones(V, F)
+        bad += [f'{k} zone {c}: {b[c] / a[c]:.0%} left' for c in np.nonzero(a > .2 * a.sum())[0] if b[c] < .6 * a[c] and c != code(DARK)]
+    return bad
+
+
 def pack(work, out):
     """'CREW', length of the JSON, JSON, length of the squeezed meshes, the meshes (gzip), then the map pictures.
     Each mesh is its vertices in byte planes, then its indices as steps from the one before, in two byte planes."""
@@ -824,8 +843,11 @@ def pack(work, out):
     for kind in ('sk', 'gk', 'x', 'h0', 'h1', 'h2', 'h3', 'h4', 'h5'):
         if not os.path.exists(f'{work}/mesh_{kind}.npz'): sys.exit(f'no mesh_{kind}.npz in {work} yet: nothing written')
         d = np.load(f'{work}/mesh_{kind}.npz')
-        for k in [q[:-2] for q in d.files if q.endswith('_v')]:
-            V, F = d[k + '_v'], d[k + '_f']
+        M = {q[:-2]: (d[q], d[q[:-2] + '_f']) for q in d.files if q.endswith('_v')}
+        # (sticks, hats and what's on a mask are built for every distance by hand, not thinned)
+        gone = lost(M) if kind not in ('x', 'h4', 'h5') else []
+        if gone: sys.exit('\n'.join(gone + ['nothing written']))
+        for k, (V, F) in M.items():
             meta['meshes'].append({'name': k, 'nv': len(V), 'ni': F.size, 'o': len(blob)})
             blob += planes(rec(V), 32)
             i = F.reshape(-1).astype('i4')
