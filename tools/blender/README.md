@@ -68,7 +68,9 @@ shoulder, turns half as far as the arm, and `slv*`, the sleeve, turns with the a
 A head is a handful of sculpted faces (`FACES`), and a haircut, a beard or something to wear is one more mesh over the top of
 it (`HAIR`, `BEARD`, `WEAR`); which goes with which is `src/data/looks.ts`. There are no bones in a face: every point carries how
 far it travels between a shut mouth and a wide open one, and the eyes are painted on by the shader, so he can shout, blink and
-look about. Stubble, fades, brows, face paint and tattoos are paint as well. To look at one while you're working on it:
+look about. Stubble, fades, brows, face paint and tattoos are paint as well. A full beard and a goatee come in one cut for each face
+(`full_a`, `goat_c`): thin at the edges, and open all the way in behind his lips (`gap`), or there's hair in his mouth when he shouts.
+His neck belongs to the body (`NECKROWS` in `skater.py`) and has to stay clear of the back of his mouth and of his cheeks up in there. To look at one while you're working on it:
 `heads.py -- <seconds> <face>+<hair>+<beard>+<wear>` leaves it in the scene.
 
 The crews' hats (`hats.py`) are lofts, lathes and tubes round the same skull. A row in `TOPS` (`src/data/looks.ts`) says which parts of

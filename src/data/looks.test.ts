@@ -43,14 +43,31 @@ describe('looks', () => {
 
   it('puts the right things on his head', () => {
     const l = fixLook({ skin: 0, build: 1, helmet: 0, gloves: 0, hair: HAIR.LOCKS, top: TOP.CAP, beard: 3, face: 1, eyes: 0, paint: 0, dye: 0 }, 0);
-    expect(headgear(l, false)).toEqual({ lid: false, face: 'face_b', on: ['locks_u', 'full', 'cap'] });
-    expect(headgear({ ...l, top: TOP.BAND }, false).on).toEqual(['locks', 'full', 'band']);
+    expect(headgear(l, false)).toEqual({ lid: false, face: 'face_b', on: ['locks_u', 'full_b', 'cap'] });
+    expect(headgear({ ...l, top: TOP.BAND }, false).on).toEqual(['locks', 'full_b', 'band']);
     // a bandana over the mouth goes over the beard; a helmet has its own way of doing eyes
     expect(headgear({ ...l, eyes: 2 }, false).on).toEqual(['locks_u', 'cap', 'mask']);
-    expect(headgear({ ...l, eyes: 1, top: TOP.LID }, false)).toEqual({ lid: true, face: 'face_b', on: ['locks_u', 'full'] });
+    expect(headgear({ ...l, eyes: 1, top: TOP.LID }, false)).toEqual({ lid: true, face: 'face_b', on: ['locks_u', 'full_b'] });
+    // (a beard's cut to fit his face, a moustache fits anybody)
+    expect(headgear({ ...l, face: 2, beard: 2 }, false).on).toContain('goat_c');
+    expect(headgear({ ...l, face: 2, beard: 4 }, false).on).toContain('tache');
     // and nobody goes in goal without one
     expect(headgear(l, true).lid).toBe(true);
     expect(crownOf({ ...l, top: TOP.CROWN }, false, { c1: '#111111', c2: '#222222' }, '#333333', '#444444')).toBe('#f4bd32');
+  });
+
+  it('has a mesh for everything he can have on, near and far', async () => {
+    const fs = await import(/* @vite-ignore */ 'node:fs' as string);
+    const b: Uint8Array = fs.readFileSync('public/models/crew.bin');
+    const head = new TextDecoder().decode(b.subarray(8, 8 + new DataView(b.buffer, b.byteOffset).getUint32(4, true)));
+    const have = new Set((JSON.parse(head) as { meshes: { name: string }[] }).meshes.map((m) => m.name));
+    const want = new Set<string>();
+    for (const gk of [false, true]) for (let hair = 0; hair < HAIRS.length; hair++) for (let top = 0; top < TOPS.length; top++) for (let beard = 0; beard < BEARDS.length; beard++) for (let eyes = 0; eyes < EYEWEAR.length; eyes++) for (let face = 0; face < N_FACE; face++) {
+      const h = headgear({ ...fixLook({}, 1), hair, top, beard, eyes, face }, gk);
+      for (const lv of [0, 1, 2]) want.add(h.face + lv);
+      for (const n of h.on) for (const lv of [0, 1]) want.add(n + lv);
+    }
+    expect([...want].filter((n) => !have.has(n))).toEqual([]);
   });
 
   it('dresses him off the shelf', () => {

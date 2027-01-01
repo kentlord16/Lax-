@@ -42,6 +42,10 @@ FACES = {
 }
 
 
+# how full his lips are, middle to corner
+LIPR = [1, 1.06, 1.06, 1, .92, .78, .60, .42]
+
+
 def mouth(s, F):
     """Upper and lower lip lines, middle to corner, and the line between them."""
     drop = .085 * s
@@ -112,7 +116,7 @@ def sculpt(x, y, z, shout=0.0, F=FACES['a']):
     d = su(d, ell(x, y, az, (.232, -.248 - drop * .45, 0), (.135, .105 + drop * .5, .160)), .06)
     mw, T, ul, ll = mouth(s, F)
     lp = F['lip']
-    R = np.array([1, 1.06, 1.06, 1, .92, .78, .60, .42])
+    R = np.array(LIPR)
     d = su(d, arc(x, y, az, ul, list(.0175 * lp * R), .006), .012)
     d = su(d, arc(x, y, az, ll, list(.0215 * lp * R), .006), .012)
     ta = np.clip(az / mw, 0, 1)
@@ -343,29 +347,43 @@ def h_rows(g, skin):
     return su(d, tubes(g, L), .02)
 
 
-def b_full(g, skin):
-    """A proper beard."""
+def gap(g, F, top=.35, low=1.1, wide=1.08):
+    """Where no hair goes: his lips, and everything behind them, or there's hair in his mouth when he shouts. Under zero inside."""
+    x, y, az = g.x, np.where(g.y < 0, g.y / F['long'], g.y), np.abs(g.z)
+    mw, T, ul, ll = mouth(S0, F)
+    t = np.clip(az / mw, 0, 1)
+    R = np.interp(t, T, LIPR) * F['lip']
+    hi = np.interp(t, T, [q[1] for q in ul]) + .0175 * R * top
+    lo = np.interp(t, T, [q[1] for q in ll]) - .0215 * R * low
+    return np.maximum(np.maximum(y - hi, lo - y), np.maximum(az - mw * wide, .10 - x))
+
+
+def b_full(g, skin, F):
+    """A proper beard: next to nothing where it starts on his cheeks and round his lips, most of it off the chin."""
     x, y, z = g.x, g.y, g.z
-    az = np.abs(z)
-    lineup = np.interp(x, [-.10, .02, .16, .26, .40], [.02, -.02, -.165, -.180, -.170])
-    t = .020 + .045 * step(-y, .24, .46) + .006 * np.sin(z * 60 + np.sin(y * 40)) 
-    d = si(skin - t, (y - lineup) * .8, .03)
-    d = np.maximum(d, -.035 - x + .20 * step(-y, .3, .5) * 0)
-    lip = ell(x, y, z, (.34, -.250, 0), (.16, .034, .108))
+    m = gap(g, F)
+    lineup = np.interp(x, [-.10, .02, .10, .18, .27, .34, .42], [.02, -.02, -.100, -.148, -.158, -.154, -.148]) * F['long']
+    k = step(np.minimum(np.minimum(lineup - y, m), x + .035), -.005, .055)          # how far in from its edge
+    t = (.022 + .045 * step(-y, .26, .47) + .006 * np.sin(z * 60 + np.sin(y * 40))) * (.25 + .75 * k)
+    # the moustache has more to it than that
+    t = t + .016 * np.exp(-((y / F['long'] + .182) / .032) ** 2) * step(-np.abs(z), -.175, -.120) * step(x, .24, .30)
+    d = si(skin - t, (y - lineup) * .8, .010)
+    d = np.maximum(d, -.035 - x)
     d = si(d, ell(x, y, z, (.12, -.22, 0), (.42, .43, .36)), .04)
-    return ss(d, lip, .012)
+    return ss(d, m, .008)
 
 
-def b_goat(g, skin):
+def b_goat(g, skin, F):
     """Round the mouth and off the chin."""
     x, y, z = g.x, g.y, g.z
-    az = np.abs(z)
-    ring = np.maximum(ell(x, y, z, (.32, -.305, 0), (.26, .165, .165)), -ell(x, y, z, (.34, -.247, 0), (.2, .040, .112)))
-    d = si(skin - .020 - .030 * step(-y, .33, .47), ring, .02)
-    return np.maximum(d, .10 - x)
+    m = gap(g, F)
+    ring = ell(x, y, z, (.32, -.305, 0), (.26, .165, .182))
+    k = step(np.minimum(-ring, m), -.005, .045)
+    d = si(skin - (.022 + .032 * step(-y, .34, .48)) * (.25 + .75 * k), ring, .010)
+    return ss(np.maximum(d, .10 - x), m, .008)
 
 
-def b_tache(g, skin):
+def b_tache(g, skin, F):
     """The old man's: down past the corners of his mouth."""
     x, y, z = g.x, g.y, g.z
     az = np.abs(z)
@@ -662,6 +680,28 @@ def teeth():
     return out
 
 
+def tongue():
+    """Lies behind the bottom teeth and goes with the jaw. (A 1 in its paint slot is what tells it from the dark round it.)"""
+    n, m = 7, 4
+    P, F = [], []
+    for j in range(m):
+        u = j / (m - 1)                                  # back to front
+        for i in range(n):
+            v = 2 * i / (n - 1) - 1
+            w = .078 * (1 - .45 * u ** 2.5)
+            P.append((.175 + .132 * u - .018 * v * v * u, -.262 - 1.3 * .085 * S0 + .034 - .020 * u ** 2 - .030 * v * v + .007 * (abs(v) < .1) * -1, w * v))
+    for j in range(m - 1):
+        for i in range(n - 1): a = j * n + i; F += [(a, a + 1, a + n + 1), (a, a + n + 1, a + n)]
+    P = np.array(P); F = np.array(F)
+    N = np.zeros_like(P)
+    fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    if fn[:, 1].mean() < 0: F = F[:, ::-1]; fn = -fn
+    for i in range(3): np.add.at(N, F[:, i], fn)
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    T = np.zeros_like(P); T[:, 1] = -.1105; T[:, 0] = -.02
+    return row(P, N, T, np.tile([1., 0.], (len(P), 1)), MOUTH, 0, np.repeat([.35, .6, .85, .9], n), F)
+
+
 def face_rows(F, g=None):
     """One kind of head at three levels of detail."""
     g = g or grid()
@@ -673,7 +713,7 @@ def face_rows(F, g=None):
     for lv, n in ((2, 3600), (1, 1000), (0, 230)):
         o = copy(hi, 'h%d' % lv)
         thin(o, n)
-        P, f = drop(verts(o), tris_of(o), lambda c: c[:, 1] < -.545)
+        P, f = drop(verts(o), tris_of(o), lambda c: c[:, 1] < -.585)
         N = grad(at, P, .006 if lv == 2 else .014)
         ao = shade(at, P, N)
         AB = np.stack([lips(P, F), -scalp(P[:, 0], P[:, 1])], 1)
@@ -687,7 +727,7 @@ def face_rows(F, g=None):
             u = np.unique(f[sel]); m = np.full(len(P), -1); m[u] = np.arange(len(u))
             parts.append(row(P[u], N[u], travel(P[u]), AB[u], cd, 0, ao[u] * (.35 if cd == MOUTH else 1), m[f[sel]]))
         parts += eyes(lv)
-        if lv == 2: parts += teeth()
+        if lv == 2: parts += teeth() + [tongue()]
         out['%d' % lv] = join_rows(parts)
         bpy.data.objects.remove(o)
     bpy.data.objects.remove(hi)
@@ -706,7 +746,7 @@ def swing_of(kind, P):
 
 #            near, far
 TRIS = {'crop': (760, 130), 'top': (260, 60), 'fro': (980, 170), 'locks': (1250, 260), 'hawk': (300, 70), 'flow': (760, 170), 'curls': (1000, 170), 'bun': (520, 120), 'rows': (900, 190),
-        'full': (380, 90), 'goat': (260, 60), 'tache': (170, 40),
+        'full': (460, 100), 'goat': (320, 70), 'tache': (170, 40),
         'cap': (640, 170), 'beanie': (760, 170), 'rag': (620, 160), 'band': (220, 70), 'bucket': (520, 160), 'shades': (330, 70), 'mask': (420, 110), 'crown': (760, 180),
         'locks_u': (820, 170), 'flow_u': (460, 100), 'rows_u': (420, 100)}
 
@@ -889,36 +929,39 @@ def under(d, g):
 
 
 def build(what, out):
-    """Make the named pieces ('face_a', 'crop', 'cap'...) and save their rows."""
+    """Make the named pieces ('face_a', 'crop', 'full_b', 'cap'...) and save their rows. (A beard's cut to fit the one face.)"""
     save = {}
     g = wide_grid()
-    skin = None
+    skin, sat = None, None
     for nm in what:
         fresh()
         if nm.startswith('face_'):
             r = face_rows(FACES[nm[5:]])
         else:
+            base, _, of = nm.partition('_')
             if skin is None:
                 skin = np.minimum(np.minimum(sculpt(g.x, g.y, g.z, S0, FACES['a']), sculpt(g.x, g.y, g.z, S0, FACES['b'])), sculpt(g.x, g.y, g.z, S0, FACES['c']))
                 sat = field(g, skin)
-            base = nm.split('_')[0]
             if nm in MADE:
                 for lv, (V, F) in made(nm, g, skin, sat).items(): save[f'{nm}{lv}_v'], save[f'{nm}{lv}_f'] = V, F; print(nm, lv, len(V), len(F), flush=True)
                 continue
+            on, at = skin, sat
             if base in HAIR:
-                d = HAIR[base](g, skin); ds = [(under(d, g) if nm.endswith('_u') else d, HAIRC)]
-            elif base in BEARD: ds = [(BEARD[base](g, skin), HAIRC)]
+                d = HAIR[base](g, skin); ds = [(under(d, g) if of == 'u' else d, HAIRC)]
+            elif base in BEARD:
+                if of: on = sculpt(g.x, g.y, g.z, S0, FACES[of]); at = field(g, on)
+                ds = [(BEARD[base](g, on, FACES[of or 'a']), HAIRC)]
             else:
                 q = WEAR[base](g, skin)
                 ds = list(zip(q, {'crown': (CAGE, LENS), 'shades': (LENS, WEAR2)}.get(base, (WEAR1, WEAR2))))
-            r = piece(nm, ds, g, skin, sat, TRIS[nm])
+            r = piece(nm, ds, g, on, at, TRIS.get(nm) or TRIS[base])
         for lv, (V, F) in r.items():
             save[f'{nm}{lv}_v'], save[f'{nm}{lv}_f'] = V, F
         print(nm, {k: (len(v[0]), len(v[1])) for k, v in r.items()}, flush=True)
     np.savez_compressed(out, **save)
 
 
-ALL = ['face_a', 'face_b', 'face_c'] + list(HAIR) + ['locks_u', 'flow_u', 'rows_u'] + list(BEARD) + list(WEAR)
+ALL = ['face_a', 'face_b', 'face_c'] + list(HAIR) + ['locks_u', 'flow_u', 'rows_u'] + [f'{b}_{f}' for b in ('full', 'goat') for f in FACES] + ['tache'] + list(WEAR)
 
 
 def wide_grid(h=.0095):
@@ -944,7 +987,7 @@ if __name__ == '__main__':
         sk = sculpt(w.x, w.y, w.z, 0, F)
         for k in on:
             if k in HAIR: w.mesh('hair_' + k, HAIR[k](w, sk))
-            elif k in BEARD: w.mesh('hair_' + k, BEARD[k](w, sk))
+            elif k in BEARD: w.mesh('hair_' + k, BEARD[k](w, sk, F))
             else:
                 for i, d in enumerate(WEAR[k](w, sk)):
                     w.mesh(('gold' if k == 'crown' and not i else 'dark' if k == 'shades' else 'cloth' if not i else 'trim') + '_' + k, d)

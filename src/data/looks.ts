@@ -30,14 +30,16 @@ export const HAIRS: Hair[] = [
 export interface Beard {
   name: string;
   mesh?: string;
+  /** There's one cut for each of the three faces. */
+  fit?: boolean;
   /** How much shows on the skin. */
   dark: number;
 }
 export const BEARDS: Beard[] = [
   { name: 'CLEAN', dark: 0 },
   { name: 'STUBBLE', dark: 0.4 },
-  { name: 'GOATEE', mesh: 'goat', dark: 0.16 },
-  { name: 'FULL BEARD', mesh: 'full', dark: 0.95 },
+  { name: 'GOATEE', mesh: 'goat', fit: true, dark: 0.16 },
+  { name: 'FULL BEARD', mesh: 'full', fit: true, dark: 0.95 },
   { name: 'MOUSTACHE', mesh: 'tache', dark: 0.12 },
 ];
 
@@ -134,9 +136,12 @@ export function headgear(L: Look, gk: boolean): { lid: boolean; face: string; on
   const lid = top === TOPS[0];
   const hair = HAIRS[L.hair] || HAIRS[0];
   const eye = lid || top.full ? undefined : EYEWEAR[L.eyes]?.mesh;
-  const beard = eye === 'mask' || top.full ? undefined : BEARDS[L.beard]?.mesh;
+  const at = 'abc'[L.face % N_FACE];
+  const b = eye === 'mask' || top.full ? undefined : BEARDS[L.beard];
+  // (cut to fit his own face, unless it's only a moustache)
+  const beard = b?.mesh && (b.fit ? `${b.mesh}_${at}` : b.mesh);
   const on = [top.shut ? '' : top.over ? hair.under : hair.mesh, beard, top.mesh, eye].filter(Boolean) as string[];
-  return { lid, face: 'face_' + 'abc'[L.face % N_FACE], on };
+  return { lid, face: 'face_' + at, on };
 }
 
 /** For the simple figures: the colour on top of his head, `hair` being his own. */

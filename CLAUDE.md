@@ -404,7 +404,8 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - A goal: his mates run to spots round him (`mobSpot`), the other lot walk off with their heads down (`trudge` in sim.ts). A goalie who's
   lost his mask is `kit(3).z` = 19 in his row; 20 and up is which of the two painted ones he's got on.
 - Bare heads (`tools/blender/heads.py`, `data/looks.ts`): haircuts, beards, caps and shades are meshes; stubble, fades, brows, face paint
-  and tattoos are the shader's. The mouth opens and the eyes look about and blink without any bones.
+  and tattoos are the shader's. The mouth opens and the eyes look about and blink without any bones. Beards come in one cut per face
+  (`fit` in `BEARDS`).
 - `src/game/stance.ts` is how a right-hander holds himself, as keyframes in seconds; `handed()` turns it over for a lefty. `figure()`
   blends into them through `this.pose[id]`.
 - The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into

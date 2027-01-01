@@ -356,7 +356,8 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
     else { c = vec3(0.80, 0.78, 0.70) * (1.0 - 0.55 * aa(0.44 - abs(fract(q.x) - 0.5))); if (D.y < -0.5 && floor(q.x) == 1.0) c = vec3(0.02, 0.008, 0.008); }
     return;
   }
-  if (z == ${C.MOUTH}) { c = vec3(0.075, 0.014, 0.014); return; }
+  // (a 1 on the map of his mouth is his tongue, the rest is the dark round it)
+  if (z == ${C.MOUTH}) { c = q.x > 0.5 ? vec3(0.44, 0.10, 0.09) : vec3(0.075, 0.014, 0.014); return; }
   if (z == ${C.HAIR}) { c *= 0.55 + 0.85 * texture(uNz, vec2(q.x * 7.0, q.y * 0.9)).b; return; }
   if (z == ${C.WEAR1}) {
     int d = int(D.z + 0.5);
