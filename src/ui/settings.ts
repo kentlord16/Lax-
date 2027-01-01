@@ -176,7 +176,7 @@ const PAGES: Record<Tab, () => Kid[]> = {
             ] as const
           ).map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))),
         ),
-        row('SPRINT WITHOUT SHIFT', 'On a pad: push the stick all the way', bit('autoSprint')),
+        row('SPRINT AT THE RIM', 'On a controller: push the stick all the way out', bit('autoSprint')),
       ];
     const pic = padPic();
     const pad = (q: Partial<{ k: number; o: number }>) => {
