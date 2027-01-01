@@ -318,7 +318,9 @@ asks for the fonts early. The words and picture a shared link turns into are the
 
 - `npm run android` / `npm run ios`: `scripts/phone.mjs` makes the project (Capacitor 8) and dresses it with what's in `scripts/phone/`.
   `android/` and `ios/` are never committed: change the script. `.github/workflows/phone.yml` builds both on GitHub, sends `tour.js` round
-  the game on an emulator and two simulators and keeps the pictures (`gh api repos/<repo>/actions/artifacts/<id>/zip`).
+  the game on an emulator and two simulators and keeps the pictures (`gh api repos/<repo>/actions/artifacts/<id>/zip`). Last of all it
+  takes the page's process away, as a phone short of memory does: the app has to start the page again (`MainActivity.java`), in the dark
+  (`MainViewController.swift`).
 - `src/shell.ts` is the only thing that talks to plugins, and it does it through the global `Capacitor.Plugins`: nothing from Capacitor is
   bundled with the web game. `native()` and `platform()` say where we are.
 - Links sent from inside an app have to point at the web (`site()`), never at `location`. No service worker there, and no "install me".

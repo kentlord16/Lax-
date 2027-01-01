@@ -3,6 +3,7 @@
 //   [tour] shot NAME      take a picture        [tour] back      press the phone's BACK
 //   [tour] tap X Y NAME   touch the glass there [tour] done      that's the lot
 //   [tour] pic NAME ...   a picture of the page's own, a piece at a time
+//   [tour] kill      take the page's process away: does the app get up again?
 (() => {
   const say = (...a) => console.log('[tour] ' + a.join(' '));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -455,6 +456,20 @@
     await sleep(20000);
     await pic('game');
     say('game', await frames(8000));
+    fall();
+  }
+
+  /** The last thing: the page's process is taken from under the app, as a phone short of memory would. This page is gone then; the
+   *  next one to start up finds the note and says so. */
+  function fall() {
+    localStorage.setItem('tour-fell', '1');
+    setTimeout(() => say('NEVER FELL') || say('done'), 60000);
+    say('kill');
+  }
+  async function up() {
+    localStorage.removeItem('tour-fell');
+    await until(() => $('.scr.title.up .tap'), 90000);
+    say('got up again after', Math.round(performance.now()), 'ms');
     say('done');
   }
 
@@ -559,9 +574,8 @@
     say('after the link:', where(), '|', $('.toast')?.textContent || 'nothing said');
     await shot('link');
     say('sound', window.AudioContext ? new AudioContext().state : 'none');
-    sessionStorage.setItem('tour', '2');
-    say('done');
+    fall();
   }
 
-  window.addEventListener('load', () => void (at === 0 ? fresh() : around()).catch((e) => say('TOUR FELL OVER', e.stack || e)));
+  window.addEventListener('load', () => void (localStorage.getItem('tour-fell') ? up() : at === 0 ? fresh() : around()).catch((e) => say('TOUR FELL OVER', e.stack || e)));
 })();

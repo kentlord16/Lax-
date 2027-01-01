@@ -1,17 +1,22 @@
 package app.concretelax;
 
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 /** The game's window on an Android (written by scripts/phone.mjs: change it in scripts/phone, not here). */
 public class MainActivity extends BridgeActivity {
+
+    private static long fell = -60000;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -27,6 +32,20 @@ public class MainActivity extends BridgeActivity {
         // a tablet goes by the width the page asks for (src/fit.ts)
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
+        // The page's own process can go by itself: a phone short of memory takes it, or its graphics fall over. Left at that the whole
+        // app's shut as a crash. So the page starts again (what's saved is saved), unless it only just has.
+        getBridge().addWebViewListener(
+            new WebViewListener() {
+                @Override
+                public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - fell < 30000) return false;
+                    fell = now;
+                    recreate();
+                    return true;
+                }
+            }
+        );
     }
 
     /** The whole screen's ours. A swipe in from the edge shows the phone's own bars for a moment, and off they go again. */

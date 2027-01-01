@@ -40,6 +40,9 @@ const note = (s) => {
 const phone = {
   android: {
     start() {
+      // (kill() needs it, and asking for it later cuts the line)
+      quiet('adb', 'root');
+      quiet('adb', 'wait-for-device');
       if (!again) quiet('adb', 'shell', 'pm', 'clear', APP);
       quiet('adb', 'logcat', '-c');
       setTimeout(() => note(String(quiet('adb', 'shell', 'am', 'start', '-W', '-n', `${APP}/app.concretelax.MainActivity`)).trim()), 1000);
@@ -55,6 +58,13 @@ const phone = {
     link: (url) => quiet('adb', 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', APP),
     tap: (x, y, k) => quiet('adb', 'shell', 'input', 'tap', String(Math.round(x * k)), String(Math.round(y * k))),
     stop: () => quiet('adb', 'shell', 'am', 'force-stop', APP),
+    // (the page's process gone from under the app, the way a phone short of memory does it)
+    kill() {
+      for (const l of String(quiet('adb', 'shell', 'ps', '-A', '-o', 'PID,NAME')).split('\n')) {
+        const m = /^\s*(\d+)\s+\S*sandboxed_process/.exec(l);
+        if (m) quiet('adb', 'shell', 'kill', '-9', m[1]);
+      }
+    },
     // (it's gone quiet: what each part of it's in the middle of, which only the phone's owner gets to ask)
     stuck() {
       quiet('adb', 'root');
@@ -84,6 +94,7 @@ const phone = {
     back() {},
     tap() {},
     stop: () => quiet('xcrun', 'simctl', 'terminate', 'booted', APP),
+    kill: () => quiet('pkill', '-9', '-f', 'CoreSimulator.*com.apple.WebKit.WebContent'),
   },
 }[what];
 
@@ -135,7 +146,10 @@ const hear = (b) => {
     else if (k === 'back') phone.back();
     else if (k === 'link') phone.link(a[0]);
     else if (k === 'tap') phone.tap(+a[0], +a[1], +a[2]);
-    else if (k === 'done') end('done');
+    else if (k === 'kill') {
+      phone.kill();
+      phone.shot(join(out, `${String(++n).padStart(2, '0')}-fell.png`));
+    } else if (k === 'done') end('done');
   }
 };
 const listen = () => {
