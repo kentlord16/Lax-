@@ -5,6 +5,7 @@
 //   node scripts/fits.cjs 800x360                     every page, and what's wrong with it
 //   node scripts/fits.cjs 800x360 pics home,crew      just those two, with a picture of each step left in pics/
 //   NOTCH=50,50,22 node scripts/fits.cjs 900x363      with an iPhone's margins: left, right, bottom
+//   FLOOR=2 node scripts/fits.cjs 932x430 pics        every page on one floor: 2 is the snow, where white words have it hardest
 //
 // The sizes that have caught something: 667x375 (the smallest iPhone), 800x360 (a small Android), 932x430 with NOTCH=62,62,20 (an
 // iPhone with a camera in its glass, the way fit.ts lays it out), 900x363 with NOTCH=50,50,22 (an iPhone in Safari, where the
@@ -259,6 +260,7 @@ function look() {
   p.on('pageerror', (e) => console.log('ERROR', e.message));
   await p.goto(URL0);
   await p.waitForFunction(() => window.__dev && document.querySelector('#ui > *'), null, { timeout: 30000 });
+  if (process.env.FLOOR) await p.evaluate((k) => __dev.ARENAS.fill(__dev.ARENAS[k]), +process.env.FLOOR);
   await sleep(1000);
 
   const run = (code) =>

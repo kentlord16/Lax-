@@ -142,7 +142,7 @@ export function duelScreen(back: () => void = out) {
             h('h1', null, sent ? 'THEY’RE ON THEIR WAY' : 'STOP THIS!'),
             h('ol', { class: 'fdhow' }, [
               [sent ? '✔' : '1', 'You lay six shots out, and send them the link.'],
-              ['2', 'They get in net, stop what they can, and lay six out for you.'],
+              ['2', 'They get in net, stop what they can, and send six back.'],
               ['3', 'Most goals takes the round. First to three. Loser owes.'],
             ].map(([n, t]) => h('li', { class: n === '✔' ? 'done' : '' }, h('b', null, n), t))),
             h('p', { class: 'note' }, 'It opens in their browser. Nothing to install, and they don’t have to be there when you are.'),

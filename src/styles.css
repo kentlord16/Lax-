@@ -5455,7 +5455,8 @@ button.gchip:active {
 /* ------------------------------------------------------------ a level up */
 .scr.lvscr {
   padding: calc(12px + var(--sat)) calc(16px + var(--sar)) calc(10px + var(--sab)) calc(20px + var(--sal));
-  background: linear-gradient(90deg, transparent 30%, rgba(8, 9, 12, 0.72) 46%, rgba(8, 9, 12, 0.88));
+  background: linear-gradient(90deg, transparent 30%, rgba(8, 9, 12, 0.72) 46%, rgba(8, 9, 12, 0.88)),
+    radial-gradient(66% 78% at 8% 106%, rgba(8, 9, 12, 0.86) 0%, rgba(8, 9, 12, 0.66) 40%, rgba(8, 9, 12, 0.2) 78%, rgba(8, 9, 12, 0) 100%);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -7569,7 +7570,8 @@ video.reel {
 
 /* ---------------------------------------------------------------- my crew: six down the left, him in the middle, his card on the right */
 .scr.live.crewx {
-  background: linear-gradient(90deg, rgba(9, 10, 13, 0.93) 0%, rgba(9, 10, 13, 0.8) 25%, rgba(9, 10, 13, 0) 38%, rgba(9, 10, 13, 0) 46%, rgba(9, 10, 13, 0.8) 54%, rgba(9, 10, 13, 0.94) 100%),
+  /* (in and out of the dark by a curve, not a straight line: on the snow floor the gap he's in was a pillar with two edges) */
+  background: linear-gradient(90deg, rgba(9, 10, 13, 0.93) 0%, rgba(9, 10, 13, 0.8) 23%, rgba(9, 10, 13, 0.68) 27.5%, rgba(9, 10, 13, 0.4) 32%, rgba(9, 10, 13, 0.12) 36.5%, rgba(9, 10, 13, 0) 41%, rgba(9, 10, 13, 0) 42.5%, rgba(9, 10, 13, 0.12) 45%, rgba(9, 10, 13, 0.4) 47.5%, rgba(9, 10, 13, 0.68) 50%, rgba(9, 10, 13, 0.8) 52.5%, rgba(9, 10, 13, 0.94) 100%),
     linear-gradient(180deg, rgba(9, 10, 13, 0.6) 0%, rgba(9, 10, 13, 0) 20%);
 }
 .crewx .top,
@@ -8135,6 +8137,7 @@ video.reel {
 .cltags .a {
   background: var(--o);
   color: #131417;
+  text-shadow: none;
 }
 .clinfo p {
   margin: 0;
@@ -14765,11 +14768,13 @@ button.plate:active {
 .mktag.has em { color: var(--g); }
 .qmask { flex: 1; display: flex; justify-content: flex-start; align-self: center; padding-left: 4px; }
 .qmask .mktag { padding: 2px 10px 2px 3px; background: rgba(10, 11, 14, .62); animation: goesin .3s both; }
+/* (what's on his head is the picture: under it he fades, he isn't cut off) */
+.gkit.top, .gkit.face, .gkit.lid, .gkit.mask { -webkit-mask-image: linear-gradient(180deg, #000 76%, transparent 97%); mask-image: linear-gradient(180deg, #000 76%, transparent 97%); }
 /* (the masks that go with BARRAGE's medals) */
 .bgwin { display: flex; align-items: center; justify-content: center; }
 .rfmeds .bgwin .rfm { margin: 0; flex: none; }
-.rfmeds .bgwin .bgmk { flex: none; margin-left: -14px; }
-.bgmk { position: relative; display: block; width: clamp(44px, 14vh, 92px); aspect-ratio: 1; }
+.rfmeds .bgwin .bgmk { flex: none; margin: 0 -10px 0 -26px; }
+.bgmk { position: relative; display: block; width: clamp(52px, 17vh, 112px); aspect-ratio: 1; }
 .bgmk canvas { display: block; width: 100%; height: 100%; }
 .rfmeds > div:not(.on) .bgmk { filter: grayscale(.8) brightness(.62); }
 .bgnew { position: absolute; z-index: 3; right: calc(14px + var(--sar)); top: clamp(14px, 9vh, 90px); width: clamp(142px, 20vw, 220px); padding: 8px 12px 11px; text-align: center; background: linear-gradient(180deg, rgba(155, 232, 43, .34), rgba(12, 13, 16, .88) 56%); border-top: 4px solid #9be82b; animation: goesin .45s both; }
@@ -14793,7 +14798,7 @@ button.plate:active {
 }
 @media (min-width: 1000px) and (min-height: 600px) {
   .rfmeds .bgwin .rfm { width: 84px; height: 84px; }
-  .rfmeds .bgwin .bgmk { width: 84px; margin-left: -20px; }
+  .rfmeds .bgwin .bgmk { width: 92px; margin: 0 -14px 0 -32px; }
 }
 @media (max-height: 460px) {
   .versus .stakes .mktag { gap: 6px; padding-top: 1px; padding-bottom: 1px; }
@@ -15191,7 +15196,7 @@ button.plate:active {
 .fdhow b { flex: none; width: clamp(24px, 7.4vh, 40px); height: clamp(24px, 7.4vh, 40px); display: grid; place-items: center; font: italic 400 clamp(15px, 4.8vh, 26px)/1 var(--head); color: #141518; background: #ff9ad2; transform: skewX(-8deg); }
 .fdhow .done { color: #8d929e; }
 .fdhow .done b { background: #2bd65b; }
-.fdx .rfl p.note { font-size: clamp(11.5px, 3.3vh, 16px); color: #9a9ea8; }
+.fdx .rfl p.note { font-size: clamp(11.5px, 3.3vh, 16px); color: #b9bdc7; }
 /* (the words stop where the net starts) */
 .fdhow, .fdx .rfl p.note { max-width: 53vw; }
 /* who it is, and what they've got to say for themselves */
@@ -15491,6 +15496,9 @@ body:has(.slapped.side) .s6till { opacity: 0; }
   .s6f .rfl h1 { font-size: min(92px, 7.9vw); }
   .s6f .rfl h1.long { font-size: min(72px, 6.2vw); }
 }
+
+/* a few words over the picture, of a length: the first line doesn't run out over him, and no line's one word */
+.rfl p, .fdhow li, .passx p, .clinfo p, .runs p.note { text-wrap: balance; }
 
 /* a headline's several times its size while it slams in, and a quick thumb wants what's under it */
 #ui h1, #ui h2 { pointer-events: none; }

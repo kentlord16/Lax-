@@ -56,7 +56,8 @@ Handy for forcing states from the console or Playwright (e.g. `__m.s.grit[0] = 1
 quality still), `__gl1` (pretend there's no WebGL2), `__sh` (which way shadows are done: 0, 1 or -1), localStorage `concrete-lax-gfx` = `2` / `1` / `0`, and `?adtest`.
 A save made by a script should carry `news: 99` (or the what's-new card gets in the way) and leave `modes` out (or half the
 menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: look at 844 x 390 (a phone in landscape),
-667 x 375 (a small one) and 1376 x 1032 (a tablet). Run `scripts/fits.cjs` after touching a page's layout; the sizes worth trying are at
+667 x 375 (a small one) and 1376 x 1032 (a tablet). Run `scripts/fits.cjs` after touching a page's layout (`FLOOR=2` stands
+every page on the snow, where white words have it hardest); the sizes worth trying are at
 the top of it. The one that's easy to forget is an iPhone in Safari: the browser's own bar leaves it 900 x 363, less the notch.
 
 ## Where things are

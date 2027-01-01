@@ -4097,7 +4097,7 @@ export class Scene3 {
     const def = this.teams[p.team].roster[p.id % 6];
     const S = 1.2 * def.look.build * (p.gk ? 1.08 : 1);
     // how high up him it looks, how far back it stands, how far above that the camera is
-    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mask: [6.56, 5.7, 0.55], mug: [6.36, 5.3, 0.3], glare: [6.12, 5.0, -0.7] }[shot];
+    const [at, far, up] = { body: [3.86, 20, 1.6], bust: [5.0, 13.3, 0.6], fight: [5.15, 13.6, -2.2], shirt: [4.12, 8.7, 0.5], lid: [6.02, 5.3, 0.9], mask: [6.51, 4.56, 0.44], mug: [6.36, 5.3, 0.3], glare: [6.12, 5.0, -0.7] }[shot];
     if (act) return this.action(g, p, v, w, h, S, act);
     const hi = shot === 'mug' && !p.gk ? TOPS[def.look.top]?.high ?? 0 : 0;
     const ty = (at + hi * 0.42) * S;
