@@ -267,8 +267,17 @@ export class SixHud extends BarrageHud {
       g.stroke();
       g.setLineDash([]);
       g.textAlign = 'center';
+      // (over it or under it: whichever hasn't one of the six lying there)
+      const tx = Math.max(60 * ui, Math.min(V.W - 60 * ui, x));
+      const ty = (low: boolean) => (low ? y + k * 1.5 + 9 * ui : y - k * 1.5 - 9 * ui);
+      const taken = (low: boolean) =>
+        P.l.some((q) => {
+          if (!q) return false;
+          const [a, b] = V.toGlass(q.y, q.z);
+          return Math.abs(a - tx) < 62 * ui && Math.abs(b - ty(low)) < 22 * ui;
+        });
       const low = P.his.z < 2.6;
-      word(g, 'HE GOT TO HERE', Math.max(60 * ui, Math.min(V.W - 60 * ui, x)), low ? y + k * 1.5 + 9 * ui : y - k * 1.5 - 9 * ui, 12.5 * ui, '#ff9a8c', 0.24);
+      word(g, 'HE GOT TO HERE', tx, ty(taken(low) && !taken(!low) ? !low : low), 12.5 * ui, '#ff9a8c', 0.24);
       g.restore();
     }
     if (c) this.path(g, c, ui, t, cardOf(c.k).c);

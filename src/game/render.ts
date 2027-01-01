@@ -2042,15 +2042,17 @@ export class Renderer {
     g.font = `${Math.round(17 * ui)}px ${FONT}`;
     g.fillStyle = s.clock < 10 && s.phase === PH.PLAY ? '#ff4a3a' : '#fff';
     g.fillText(`${Math.floor(cl / 60)}:${String(cl % 60).padStart(2, '0')}`, W / 2, y0 + 21 * ui);
-    // shot clock
+    // shot clock (it's nobody's ball once the horn's gone)
     const scW = 34 * ui;
-    const scv = Math.max(0, Math.ceil(s.sc - 0.001));
-    const low = scv <= 8 && s.phase === PH.PLAY && s.poss >= 0;
-    g.fillStyle = low && Math.sin(v.t * 12) > 0 ? '#ff3b30' : '#0c0d10';
-    g.fillRect(W / 2 - scW / 2, y0 + h + 3 * ui, scW, 17 * ui);
-    g.fillStyle = low ? '#fff' : '#ffb020';
-    g.font = `${Math.round(13 * ui)}px ${FONT}`;
-    g.fillText(String(scv), W / 2, y0 + h + 12 * ui);
+    if (s.phase !== PH.QEND && s.phase !== PH.FINAL) {
+      const scv = Math.max(0, Math.ceil(s.sc - 0.001));
+      const low = scv <= 8 && s.phase === PH.PLAY && s.poss >= 0;
+      g.fillStyle = low && Math.sin(v.t * 12) > 0 ? '#ff3b30' : '#0c0d10';
+      g.fillRect(W / 2 - scW / 2, y0 + h + 3 * ui, scW, 17 * ui);
+      g.fillStyle = low ? '#fff' : '#ffb020';
+      g.font = `${Math.round(13 * ui)}px ${FONT}`;
+      g.fillText(String(scv), W / 2, y0 + h + 12 * ui);
+    }
     if (s.poss >= 0 && s.phase === PH.PLAY) {
       g.fillStyle = this.kits[s.poss].c1;
       const px = s.poss === 0 ? W / 2 - scW / 2 - 7 * ui : W / 2 + scW / 2 + 3 * ui;

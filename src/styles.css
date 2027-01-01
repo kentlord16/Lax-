@@ -15041,6 +15041,11 @@ button.plate:active {
 .s6till small { display: block; font: 400 clamp(9.5px, 2.7vh, 13px)/1.2 var(--head); letter-spacing: .8px; color: #969ba7; }
 .s6till b { font: 400 clamp(16px, 5.2vh, 28px)/1.1 var(--head); }
 @media (max-width: 740px) {
+  .s6goes { gap: 1px 7px; }
+  .s6goes button { gap: 2px; padding-right: 0; }
+  .s6goes button b { width: 8px; }
+  .s6goes button em { margin-left: 2px; }
+  .s6goes u { width: 9px; }
   .s6l .btn.s6go { min-width: 136px; padding-left: 12px; padding-right: 12px; }
   .s6slot { gap: 1px; }
 }
