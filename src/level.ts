@@ -64,7 +64,7 @@ const BIG_SKATER: Pick[] = [
   { name: 'THE FULL SUMMER', d: 'Came back better at everything.', add: { spd: 1, sht: 1, pow: 1, stk: 1, def: 1, tgh: 1 }, big: true },
   { name: 'ANOTHER GEAR', d: 'Nobody’s catching him now.', add: { spd: 4 }, big: true },
   { name: 'PURE SCORER', d: 'Give him the ball.', add: { sht: 3, pow: 2 }, big: true },
-  { name: 'BRICK WALL', d: 'Go round him. If you can.', add: { tgh: 3, def: 2 }, big: true },
+  { name: 'BRICK WALL', d: 'Go around him. If you can.', add: { tgh: 3, def: 2 }, big: true },
   { name: 'BALL ON A STRING', d: 'Good luck getting it off him.', add: { stk: 4, spd: 1 }, big: true },
 ];
 const GOALIE: Pick[] = [

@@ -40,10 +40,10 @@ export const ASKS: Record<AskId, Ask> = {
   dish: { text: (n) => (n > 1 ? `SET UP ${['', '', 'TWO', 'THREE'][n]}` : 'SET ONE UP'), tag: 'ASSISTS', n: (v) => v.stats[v.me].a, need: [2, 1, 1, 1] },
   pts: { text: (n) => `${n} POINTS, GOALS OR ASSISTS`, tag: 'POINTS', n: (v) => v.stats[v.me].g + v.stats[v.me].a, need: [3, 2, 2, 2] },
   hit: { text: (n) => `LAND ${n} HITS`, tag: 'HITS', n: (v) => v.stats[v.me].hit, need: [3, 3, 3, 3] },
-  rob: { text: (n) => `TAKE IT OFF THEM ${n} TIMES`, tag: 'TAKEAWAYS', n: (v) => v.stats[v.me].ta, need: [4, 3, 2, 2] },
+  rob: { text: (n) => `TAKE IT AWAY ${n} TIMES`, tag: 'TAKEAWAYS', n: (v) => v.stats[v.me].ta, need: [4, 3, 2, 2] },
   lb: { text: (n) => `${n} LOOSE BALLS`, tag: 'LOOSE BALLS', n: (v) => v.stats[v.me].lb, need: [4, 3, 3, 3] },
   draw: { text: () => 'WIN MOST OF THE DRAWS', tag: 'DRAWS UP', n: (v) => v.fo[0] - v.fo[1], need: [1, 1, 1, 1], hold: true },
-  shut: { text: (_, who) => `KEEP ${who} OFF THE SHEET`, tag: 'HIS GOALS', n: (v) => v.stats[v.foe].g, need: [0, 0, 0, 0], hold: true },
+  shut: { text: (_, who) => `KEEP ${who} OFF THE BOARD`, tag: 'HIS GOALS', n: (v) => v.stats[v.foe].g, need: [0, 0, 0, 0], hold: true },
   star: { text: (n, who) => `GET ${who} ${n > 1 ? 'TWO' : 'A GOAL'}`, tag: 'HIS GOALS', n: (v) => v.stats[v.cap].g, need: [2, 1, 1, 1] },
 };
 

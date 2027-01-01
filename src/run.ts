@@ -79,7 +79,7 @@ export const MIXES: Perk[] = [
   mx('pickpocket', 'PICKPOCKET', 'fingers', 'scrappy', 'Strip a man, keep the ball, and you’re gone.', { pocket: 2.5, strip: 0.06 }, true),
   mx('novacancy', 'NO VACANCY', 'bricked', 'pads', 'Every goal he steals half fills your GRIT.', { vac: 0.5 }),
   // ---- side B: for longer runs
-  mx('secondwind', 'SECOND WIND', 'lungs', 'legs', 'Sprint for ever, and run faster with the ball than without it.', { lungs: 0, carry: 1 }),
+  mx('secondwind', 'SECOND WIND', 'lungs', 'legs', 'Sprint forever, and run faster with the ball than without it.', { lungs: 0, carry: 1 }),
   mx('redmist', 'RED MIST', 'badblood', 'hotstart', 'Your GRIT burns until somebody scores.', { mist: 1 }, true),
   mx('smoked', 'SMOKED', 'shifty', 'ankletax', 'Dodge past a man and he sits down.', { smoke: 1 }),
   mx('lucky', 'LUCKY BOUNCE', 'wallrat', 'magnet', 'Anything off the boards comes straight to you.', { carom: 1 }),
@@ -144,12 +144,12 @@ export interface Hour {
 export const HOURS: Hour[] = [
   { at: 'SUNDOWN', name: 'PICK-UP RULES', d: 'First to five. Win and stay on.', say: '', c: '#ff9a3c', cash: 0 },
   { at: '10 PM', name: 'THE SERIOUS ONES', d: 'The kids have gone home. Every crew’s better from here on.', say: 'Ten o’clock! The kids have gone home!', c: '#ff4f86', gear: 'head:glow', cash: 50 },
-  { at: 'MIDNIGHT', name: 'EVERYBODY CARRIES', d: 'Every crew turns up with one more perk.', say: 'Midnight! Everybody’s carrying something!', c: '#a873ff', gear: 'ball:moon', cash: 75 },
+  { at: 'MIDNIGHT', name: 'EVERYBODY CARRIES', d: 'Every crew shows up with one more perk.', say: 'Midnight! Everybody’s carrying something!', c: '#a873ff', gear: 'ball:moon', cash: 75 },
   { at: '1 AM', name: 'THEIR RULES', d: 'Every crew but the king brings a house rule.', say: 'One in the morning! Their floor, their rules!', c: '#5f8cff', gear: 'trail:neon', cash: 100 },
   { at: '2 AM', name: 'HEAVY CROWNS', d: 'Every king’s got a mix of his own.', say: 'Two in the morning! The crowns get heavy!', c: '#2fc4ff', gear: 'top:18', cash: 125 },
   { at: '3 AM', name: 'FOUL WEATHER', d: 'Everybody’s outside, and it never lets up.', say: 'Three in the morning, and look at the weather!', c: '#46dcc8', gear: 'top:19', cash: 150 },
   { at: '4 AM', name: 'NOBODY LIES DOWN', d: 'Go two up and the other crew’s GRIT is full. Both ways.', say: 'Four in the morning! Nobody lies down!', c: '#9be15d', gear: 'top:20', cash: 200 },
-  { at: '5 AM', name: 'TWO KINGS', d: 'The king’s brother is on the door. Beat him first.', say: 'Five in the morning! And there’s two of them!', c: '#ff8fc8', gear: 'blast:stars', cash: 250 },
+  { at: '5 AM', name: 'TWO KINGS', d: 'The king’s brother is at the door. Beat him first.', say: 'Five in the morning! And there’s two of them!', c: '#ff8fc8', gear: 'blast:stars', cash: 250 },
   { at: 'SUNRISE', name: 'LAST ONES STANDING', d: 'No pennies, no way back. Beat this king and you held it all night.', say: 'The sun’s coming up! Last ones standing!', c: '#ffd23a', gear: 'trail:dawn', cash: 300 },
 ];
 /** The last of them. */

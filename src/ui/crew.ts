@@ -113,7 +113,7 @@ export function crewScreen() {
                 save.made = true;
                 audio.play('grit', { vol: 0.8 });
                 m.show();
-                toast(`${p.name.toUpperCase()} IS YOU NOW · HE’S GOT THE ARMBAND`);
+                toast(`${p.name.toUpperCase()} IS YOU NOW · HE’S WEARING THE C`);
                 saved();
                 drawMan();
               },
@@ -261,7 +261,7 @@ export function crewScreen() {
   const look = (): Kid[] => [mirror({ crew, slot: sel, stage: m, saved, body: build })];
   const build = (p: PlayerDef): Kid[] => [
     sel < 5
-      ? row('PLAYS', seg([['FORWARD', 'F'], ['TRANSITION', 'T'], ['DEFENCE', 'D']] as [string, string][], p.pos, (v) => {
+      ? row('PLAYS', seg([['FORWARD', 'F'], ['TRANSITION', 'T'], ['DEFENSE', 'D']] as [string, string][], p.pos, (v) => {
           p.pos = v as PlayerDef['pos'];
           saved();
         }))
@@ -314,8 +314,8 @@ export function crewScreen() {
     modal(
       'CREATE A PLAYER',
       [
-        h('p', null, 'A raw 63-overall kid from the neighbourhood. He goes straight into the selected lineup spot; whoever was there moves to the bench. Name him, dress him, build him up.'),
-        sel < 5 ? seg([['FORWARD', 'F'], ['TRANSITION', 'T'], ['DEFENCE', 'D']] as [string, string][], pos, (v) => (pos = v as PlayerDef['pos'])) : h('p', null, 'He will play goal.'),
+        h('p', null, 'A raw 63-overall kid from the neighborhood. He goes straight into the selected lineup spot; whoever was there moves to the bench. Name him, dress him, build him up.'),
+        sel < 5 ? seg([['FORWARD', 'F'], ['TRANSITION', 'T'], ['DEFENSE', 'D']] as [string, string][], pos, (v) => (pos = v as PlayerDef['pos'])) : h('p', null, 'He will play goal.'),
       ],
       [
         ['NEVER MIND', () => {}, 'ghost'],
@@ -342,7 +342,7 @@ export function crewScreen() {
     );
   };
 
-  const kitEl = h('button', { class: 'cwkit' + (save.hued ? '' : ' new'), 'aria-label': 'Your colours', onclick: () => {
+  const kitEl = h('button', { class: 'cwkit' + (save.hued ? '' : ' new'), 'aria-label': 'Your colors', onclick: () => {
       audio.play('click');
       save.hued = true;
       kitEl.classList.remove('new');

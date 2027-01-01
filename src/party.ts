@@ -31,22 +31,22 @@ const both = (m: Partial<Mods>): [Partial<Mods>, Partial<Mods>] => [m, m];
 export const BIG: Rule[] = [
   { id: 'potato', name: 'HOT POTATO', d: 'The ball is on a six-second fuse. Every pass buys two more.', say: 'HOT POTATO! GET RID OF IT!', tip: 'Shoot with a second left and the goalie is holding it when it goes.', color: '#ff5a2a', house: { fuse: 6 }, not: ['butter'] },
   { id: 'moon', name: 'MOON BOOTS', d: 'Dive from way out. Nothing wants to come down.', say: 'MOON BOOTS! UP YOU GO!', tip: 'Tap SHOOT on the run, way further out than usual, then wait for the goalie.', color: '#8fd6ff', house: { moon: 1.8, grav: 0.5 } },
-  { id: 'bump', name: 'BUMPER CARS', d: 'Every hit sends somebody flying.', say: 'BUMPER CARS! MIND YOUR HEAD!', tip: 'Do not carry it through a crowd. Move it, then go and hit somebody.', color: '#ffb52e', house: { bump: true } },
+  { id: 'bump', name: 'BUMPER CARS', d: 'Every hit sends somebody flying.', say: 'BUMPER CARS! WATCH YOUR HEAD!', tip: 'Do not carry it through a crowd. Move it, then go and hit somebody.', color: '#ffb52e', house: { bump: true } },
   { id: 'oil', name: 'OIL SPILL', d: 'Somebody greased the floor. Good luck stopping.', say: 'OIL SPILL! HOLD ON TO SOMETHING!', tip: 'Turn early. Everything takes twice as long as you think.', color: '#b98cff', house: { grip: 0.27 }, not: ['coffee'] },
   { id: 'beach', name: 'BEACH BALL', d: 'It is huge, it bounces, and no goalie can hold on to it.', say: 'BEACH BALL! WHO BROUGHT THAT?', tip: 'Shoot, then crash the net. The rebound is always coming.', color: '#ff7ac8', house: { ball: 3.3, grav: 0.55 }, mods: both({ pow: -16 }), not: ['cannon'] },
   { id: 'giants', name: 'GIANTS', d: 'Your crew is enormous and slow. Theirs is tiny and quick.', say: 'GIANTS! STEP ON THEM!', tip: 'You will not catch them. Stand in the way instead.', color: '#7de36a', house: { size: [1.3, 0.76] }, mods: [{ spd: 0.92, hit: 40, reach: 1.1, pow: 8 }, { spd: 1.09, hit: -26, dodge: 0.6 }], not: ['coffee'] },
-  { id: 'dark', name: 'LIGHTS OUT', d: 'Nobody paid the electric. All you get is a spotlight.', say: 'LIGHTS OUT! FOLLOW THE BALL!', tip: 'The light follows the ball. Everyone outside it is a rumour.', color: '#ffe27a', house: { dark: true } },
-  { id: 'tiny', name: 'SHRUNK KEEPERS', d: 'Both goalies went through the hot wash.', say: 'THE GOALIES SHRANK! LET IT FLY!', tip: 'Shoot from anywhere. So will they.', color: '#58e0c0', house: { keeper: 0.56 }, mods: both({ gk: -0.13 }) },
+  { id: 'dark', name: 'LIGHTS OUT', d: 'Nobody paid the electric bill. All you get is a spotlight.', say: 'LIGHTS OUT! FOLLOW THE BALL!', tip: 'The light follows the ball. Everyone outside it is a rumor.', color: '#ffe27a', house: { dark: true } },
+  { id: 'tiny', name: 'SHRUNK GOALIES', d: 'Both goalies went through the hot wash.', say: 'THE GOALIES SHRANK! LET IT FLY!', tip: 'Shoot from anywhere. So will they.', color: '#58e0c0', house: { keeper: 0.56 }, mods: both({ gk: -0.13 }) },
 ];
 
 /** The side order: seasoning on top. */
 export const SMALL: Rule[] = [
-  { id: 'heads', name: 'BIG HEADS', d: 'Everyone turned up with an enormous head.', say: 'BIG HEADS!', tip: 'It does nothing at all. It is just better.', color: '#ffd23e', house: { head: 2.05 } },
+  { id: 'heads', name: 'BIG HEADS', d: 'Everyone showed up with an enormous head.', say: 'BIG HEADS!', tip: 'It does nothing at all. It is just better.', color: '#ffd23e', house: { head: 2.05 } },
   { id: 'blood', name: 'BAD BLOOD', d: 'Both crews are on GRIT all night.', say: 'BAD BLOOD!', tip: 'Nobody has to earn it tonight. Hit everything.', color: '#ff4b3e', house: { rage: true } },
   { id: 'gold', name: 'GOLD RUSH', d: 'Every goal counts two.', say: 'GOLD RUSH!', tip: 'Two goals down is one good minute.', color: '#ffc83a', house: { gold: true } },
   { id: 'pinball', name: 'PINBALL', d: 'Rubber boards. The ball never slows down.', say: 'PINBALL!', tip: 'Run into the boards on purpose. They throw you back faster.', color: '#6fd0ff', house: { rubber: true } },
   { id: 'coffee', name: 'ESPRESSO', d: 'Everybody has had four coffees. Nobody gets tired.', say: 'ESPRESSO!', tip: 'Never let go of sprint.', color: '#e0a060', house: {}, mods: both({ spd: 1.15, lungs: 0.12, charge: 1.35 }) },
-  { id: 'trio', name: 'THREE A SIDE', d: 'Three runners each and all the room in the world.', say: 'THREE A SIDE!', tip: 'One pass and somebody is in alone.', color: '#9be15d', house: {}, three: true },
+  { id: 'trio', name: 'THREE ON THREE', d: 'Three runners each and all the room in the world.', say: 'THREE ON THREE!', tip: 'One pass and somebody is in alone.', color: '#9be15d', house: {}, three: true },
   { id: 'cannon', name: 'CANNONS', d: 'Shots leave the stick like they were fired out of it.', say: 'CANNONS!', tip: 'The green is wide open. Let it go from range.', color: '#ff8a4a', house: {}, mods: both({ pow: 24, green: 0.09, charge: 1.2 }) },
   { id: 'butter', name: 'BUTTERFINGERS', d: 'One good poke and it is gone.', say: 'BUTTERFINGERS!', tip: 'Tap CHECK the moment you are close enough.', color: '#ffe9a0', house: {}, mods: both({ strip: 0.34, reach: 0.7 }) },
 ];

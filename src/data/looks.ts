@@ -40,7 +40,7 @@ export const BEARDS: Beard[] = [
   { name: 'STUBBLE', dark: 0.4 },
   { name: 'GOATEE', mesh: 'goat', fit: true, dark: 0.16 },
   { name: 'FULL BEARD', mesh: 'full', fit: true, dark: 0.95 },
-  { name: 'MOUSTACHE', mesh: 'tache', dark: 0.12 },
+  { name: 'MUSTACHE', mesh: 'tache', dark: 0.12 },
 ];
 
 /** What's on his head. `over`: it goes over his hair, so only what hangs out below it shows. */
@@ -74,7 +74,7 @@ export const TOPS: Top[] = [
   { id: 'bucket', name: 'BUCKET HAT', mesh: 'bucket', over: true, dark: 0.5, pat: 3 },
   { id: 'crown', name: 'THE CROWN', mesh: 'crown', over: true },
   // one off each crew, for whoever they've come to trust (THE RINGER), in the order of the crews
-  { id: 'binlid', name: 'THE BIN LID', mesh: 'binlid', over: true, dark: 0.5, own: { metal: '#a4adb6', trim: '#cdb27c' } },
+  { id: 'binlid', name: 'THE TRASH LID', mesh: 'binlid', over: true, dark: 0.5, own: { metal: '#a4adb6', trim: '#cdb27c' } },
   { id: 'dogears', name: 'THE EARS', mesh: 'dogears', own: { cloth: '#8c5a30', trim: '#26221f', pad: '#e9a7a2' } },
   { id: 'hardhat', name: 'THE HARD HAT', mesh: 'hardhat', over: true, own: { shell: '#ffbe12', trim: '#26221f', cloth: 'c1' } },
   { id: 'hood', name: 'THE HOOD', mesh: 'hood', over: true, shut: true, own: { cloth: '#39434e', trim: '#97a8b3', pad: '#dfe8ea' } },

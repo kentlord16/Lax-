@@ -41,7 +41,7 @@ export const CUP_LEVELS: CupLevel[] = [
   { name: 'LEGEND CUP', diff: 3, hard: 2.1, pool: ['ghosts', 'bulls', 'vipers', 'shift', 'kings', 'barn', 'synd'], prize: [220, 380, 1000] },
 ];
 
-export const ROUND_NAMES = ['QUARTER-FINAL', 'SEMI-FINAL', 'FINAL'];
+export const ROUND_NAMES = ['QUARTERFINAL', 'SEMIFINAL', 'FINAL'];
 export const ME = 'mine';
 
 /** Whose colours are on it: whoever won the last one you played in, you if you've lifted it before anybody was counting, and

@@ -63,7 +63,7 @@ export function bankRapid(q: RapidSave, r: { score: number; best: number; top: n
   const was = q.best;
   // (a go that had fifteen seconds put on the end of it has been paid for once already)
   const pay0 = GO_PAY[m] - (r.paid ? GO_PAY[r.paid.m] : 0);
-  if (pay0) lines.push([m ? MEDALS[m - 1].name : 'HAD A GO', pay0]);
+  if (pay0) lines.push([m ? MEDALS[m - 1].name : 'GAVE IT A SHOT', pay0]);
   const first = Math.max(0, m - q.med);
   if (first) lines.push([`FIRST ${MEDALS[m - 1].name}`, MEDALS.slice(q.med, m).reduce((n, x) => n + x.pay, 0)]);
   q.med = Math.max(q.med, m);
@@ -341,7 +341,7 @@ export const LOOKS: Look[] = [
   {
     id: 'pick',
     name: 'THE PICK',
-    tip: ['Your mate’s in his way. Run off his shoulder', 'Your mate’s in his way. Run off his shoulder'],
+    tip: ['Your teammate’s in his way. Run off his shoulder', 'Your teammate’s in his way. Run off his shoulder'],
     from: 6,
     w: 1.6,
     len: 6.5,

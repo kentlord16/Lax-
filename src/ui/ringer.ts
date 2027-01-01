@@ -244,7 +244,7 @@ export function ringerScreen() {
     side.style.setProperty('--c1', t.c1);
     if (i >= heard(word(R))) {
       const nx = nextCrew(word(R));
-      return [h('div', { class: 'rghead' }, h('small', null, 'NOT ON YOUR PHONE YET'), h('h2', null, 'WHO?')), h('p', { class: 'rgsay' }, nx && nx.id === id ? `They’ve nearly heard of you. ${nx.left} more trust, from anybody, and they’ll ring.` : 'Nobody up there’s heard of you. Be good to the ones who have, and word gets round.')];
+      return [h('div', { class: 'rghead' }, h('small', null, 'NOT ON YOUR PHONE YET'), h('h2', null, 'WHO?')), h('p', { class: 'rgsay' }, nx && nx.id === id ? `They’ve nearly heard of you. ${nx.left} more trust, from anybody, and they’ll call.` : 'Nobody up there’s heard of you. Be good to the ones who have, and word gets round.')];
     }
     const k = stepAt(p);
     const him = nick(t);
@@ -256,7 +256,7 @@ export function ringerScreen() {
         ? h(
             'div',
             { class: 'rgfav' },
-            h('p', { class: 'rgsay' }, inn ? `${him} is in your six for your next game.` : owesNow(R, id, today()) ? `${him} owes you one. Call it in and he plays for you next game.` : `${him} has done a shift today. Try tomorrow.`),
+            h('p', { class: 'rgsay' }, inn ? `${him} is in your six for your next game.` : owesNow(R, id, today()) ? `${him} owes you one. Call it in and he plays for you next game.` : `${him} already worked a shift today. Try tomorrow.`),
             inn
               ? h('div', { class: 'row' }, btn('NEVER MIND', () => (callOff(), draw()), 'ghost sm'), btn('PLAY NOW ▶', () => playSetup(), 'pri sm'))
               : owesNow(R, id, today())
@@ -356,7 +356,7 @@ export function ringResult(r: MatchResult, spec: Spec) {
   const cashEl = countUp(save.cash - pay.total, save.cash);
   const earned = h('b', null, `+$${pay.total}`);
   // (what the night paid doubles; what being trusted is worth, bounties and the pass don't)
-  const own = Math.min(200, pay.lines.filter(([l]) => /ALL THREE|OUT OF 3|TURNING UP|^GRADE|POINT/.test(l)).reduce((s, x) => s + x[1], 0));
+  const own = Math.min(200, pay.lines.filter(([l]) => /ALL THREE|OUT OF 3|SHOWING UP|^GRADE|POINT/.test(l)).reduce((s, x) => s + x[1], 0));
   const got = [`${dash(LETTERS[g.at])}${g.stars[0] ? '' : ` · WANTED ${dash(LETTERS[c.want])}`}`, wants(N)[1], won ? `WON ${r.score[0]}–${r.score[1]}` : `LOST ${r.score[0]}–${r.score[1]}`];
   const stars = h('div', { class: 'rgstars' }, g.stars.map((on, i) => h('div', { class: on ? 'got' : 'no' }, star(), h('span', null, got[i]))));
   const trust = trustBar(c.crew, g.now, g.was);
@@ -471,7 +471,7 @@ function risen(g: RingGain, steps: number[], then: () => void) {
                   off();
                 }, 'pri'),
               ]
-            : btn(k === 4 ? 'ANY TIME' : 'CHEERS', off, 'pri'),
+            : btn(k === 4 ? 'ANY TIME' : 'THANKS', off, 'pri'),
         ),
       ),
     ),

@@ -439,7 +439,7 @@ const BOUNTY_POOL: BountyDef[] = [
   { id: 'wins', text: (n) => `Win ${n} games`, goals: [2, 3], reward: 150, val: (r) => (r.winner === 0 ? 1 : 0), sum: true },
   { id: 'blow', text: (n) => `Win a game by ${n}+`, goals: [3, 5], reward: 130, val: (r) => (r.winner === 0 ? r.score[0] - r.score[1] : 0), sum: false },
   { id: 'big', text: (n) => `Score ${n}+ in one game`, goals: [6, 8], reward: 130, val: (r) => r.score[0], sum: false },
-  { id: 'wall', text: (n) => `Win and let in ${n} at most`, goals: [3, 2], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
+  { id: 'wall', text: (n) => `Win and give up ${n} or fewer`, goals: [3, 2], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
   { id: 'hat', text: (n) => `Hat trick: ${n} by one player`, goals: [3], reward: 110, val: (r) => Math.max(...r.stats.slice(0, 6).map((s) => s.g)), sum: false },
   { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [12, 20], reward: 90, val: (r) => r.ts[0].saves, sum: true },
   { id: 'air', text: (n) => `Score ${n} goals in mid-air`, goals: [2, 4], reward: 140, val: (r) => r.x?.airg || 0, sum: true },
@@ -960,7 +960,7 @@ function leagueLines(lines: [string, number][], r: MatchResult): LeagueGain | un
   const day = dayKey();
   if (L.day !== day) {
     L.day = day;
-    lines.push(['MATCHDAY BONUS', MATCHDAY]);
+    lines.push(['GAME DAY BONUS', MATCHDAY]);
   }
   return g;
 }
@@ -1087,7 +1087,7 @@ export function settleRing(r: MatchResult, c: Call, slot: number, crew: TeamDef,
   const i = TEAMS.findIndex((t) => t.id === c.crew);
   const g = bankCall(ringState(), c, today(), r.grade?.at ?? 0, askMet(c.ask, c.need, viewOf(r, slot, crew, foe)), won);
   const n = g.stars.filter(Boolean).length;
-  lines.push([n === 3 ? 'ALL THREE' : n ? `${n} OUT OF 3` : 'FOR TURNING UP', n ? Math.round((c.pay * n) / 3) : 10]);
+  lines.push([n === 3 ? 'ALL THREE' : n ? `${n} OUT OF 3` : 'FOR SHOWING UP', n ? Math.round((c.pay * n) / 3) : 10]);
   const newSky = skyLines(lines, won, sky);
   if (r.grade && gradePay(r.grade.at)) lines.push([`GRADE ${LETTERS[r.grade.at]}`, gradePay(r.grade.at)]);
   const mine = r.stats[slot];
@@ -1844,7 +1844,7 @@ export function settleDuel(x: { stops?: number; round?: boolean; match?: boolean
   const lines: [string, number][] = [];
   if (x.stops) lines.push([`${x.stops} STOPPED`, DUEL_PAY.stop * x.stops]);
   if (x.round) lines.push(['YOUR ROUND', DUEL_PAY.round]);
-  if (x.match) lines.push(['AND THE LOT', DUEL_PAY.match]);
+  if (x.match) lines.push(['AND THE MATCH', DUEL_PAY.match]);
   const pass = passXp({ won: false, qLen: 0, goals: 0, online: false, bounties: 0, trophies: 0, flat: (x.stops === undefined ? 0 : 10) + (x.round ? 5 : 0) });
   for (const g of pass.got) if (g.cash) lines.push([`STREET PASS TIER ${g.tier}`, g.cash]);
   const total = lines.reduce((n, v) => n + v[1], 0);

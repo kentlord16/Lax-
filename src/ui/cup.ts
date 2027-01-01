@@ -29,7 +29,7 @@ export function cupTile(): [string, string] {
   const c = save.cup;
   const t = c && myTie(c);
   const won = lifted();
-  return t ? [`v ${crew(t.b).abbr}`, ROUND_NAMES[c!.round].replace('-FINAL', '')] : [won ? `won ${won}` : 'win 3', ''];
+  return t ? [`v ${crew(t.b).abbr}`, ROUND_NAMES[c!.round].replace(/(\w)FINAL$/, '$1')] : [won ? `won ${won}` : 'win 3', ''];
 }
 /** The tie you've got coming, in full. */
 export const cupLine = (c: Cup) => `${ROUND_NAMES[c.round].toLowerCase()} v ${crew(myTie(c)!.b).abbr}`;
@@ -85,7 +85,7 @@ function shelf(at?: number) {
     el.style.setProperty('--glow', CUP_LOOK[lvl].glow);
     terms.replaceChildren(
       h('div', { class: 'cupway' }, L.prize.map((p, i) => h('span', null, h('small', null, ['QUARTER', 'SEMI', 'FINAL'][i]), h('b', null, `+$${p}`)))),
-      h('div', { class: 'cupdraw' }, h('small', null, `IN THE DRAW · ${DIFFS[L.diff]}`), h('div', null, [ME, ...L.pool].map(chip))),
+      h('div', { class: 'cupdraw' }, h('small', null, `WHO’S IN · ${DIFFS[L.diff]}`), h('div', null, [ME, ...L.pool].map(chip))),
     );
     const mine = cupHolder(lvl) === ME;
     foot.replaceChildren(
@@ -234,12 +234,12 @@ function beaten(c: Cup) {
         'div',
         { class: 'cuppan', style: `--glow:${CUP_LOOK[c.lvl].glow}` },
         bracket(c),
-        h('div', { class: 'cupnext', style: `--c1:${t.c1}` }, h('div', null, h('small', null, `${L.name} · LIFTED BY`), h('b', null, t.name.toUpperCase()), h('span', null, 'Their colours are on it now. Go and get it back.'))),
+        h('div', { class: 'cupnext', style: `--c1:${t.c1}` }, h('div', null, h('small', null, `${L.name} · LIFTED BY`), h('b', null, t.name.toUpperCase()), h('span', null, 'Their colors are on it now. Go and get it back.'))),
         h(
           'div',
           { class: 'cupgo' },
           btn('ALL FOUR CUPS', () => (cupDrop(), sting(() => shelf(c.lvl))), 'ghost'),
-          btn('ONE MORE GO ▶', () => {
+          btn('ONE MORE SHOT ▶', () => {
             cupEnter(c.lvl);
             sting(cupScreen, CUP_LOOK[c.lvl].glow);
           }, 'pri big'),
@@ -266,7 +266,7 @@ function champions(c: Cup) {
         h('small', null, n > 1 ? `THAT’S ${n} OF THESE` : 'YOUR FIRST ONE'),
         h('h1', null, 'CHAMPIONS!'),
         h('div', { class: 'cwins' }, run.map((t, i) => h('div', { style: `--d:${0.25 + i * 0.16}s` }, h('small', null, ROUND_NAMES[i]), h('b', null, `${t.sa}–${t.sb}`, t.so ? h('em', null, ` (${t.so[0]}–${t.so[1]})`) : null), chip(t.b), h('span', null, `+$${L.prize[i]}`)))),
-        h('p', null, 'Your colours are on it till somebody takes it off you.'),
+        h('p', null, 'Your colors are on it till somebody takes it from you.'),
         h(
           'div',
           { class: 'cupgo' },

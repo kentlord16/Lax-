@@ -104,7 +104,7 @@ export function barrageScreen() {
         best
           ? h('div', { class: 'rfrec' }, [
               [num(best), 'BEST'],
-              [String(q!.row), 'ON THE TROT'],
+              [String(q!.row), 'IN A ROW'],
             ].map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))))
           : null,
       ),
@@ -171,9 +171,9 @@ function pause(m: Match, again: (same?: boolean) => void) {
   audio.play('click');
   const R = m.o.barrage!.run;
   const up = ['no bottles', 'one bottle', 'two bottles', 'all three bottles'][R.bottles];
-  modal('PAUSED', [h('p', { class: 'rfp' }, h('b', null, num(R.score)), ` with ${up} up`), h('p', null, `Saves on the trot for ×2, ×3, ×4 and ×5: ${STEPS.slice(1).join(', ')}. Get through a wave with nothing going by you and a bottle goes back up.`)], [
-    ['CARRY ON', () => m.setPaused(false), 'pri'],
-    ['START AGAIN', () => again(true)],
+  modal('PAUSED', [h('p', { class: 'rfp' }, h('b', null, num(R.score)), ` with ${up} up`), h('p', null, `Saves in a row for ×2, ×3, ×4 and ×5: ${STEPS.slice(1).join(', ')}. Get through a wave with nothing going by you and a bottle goes back up.`)], [
+    ['KEEP GOING', () => m.setPaused(false), 'pri'],
+    ['START OVER', () => again(true)],
     ['WALK OFF', () => m.quit(), 'red'],
   ]);
 }
@@ -250,7 +250,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: BarrageDare | undefine
         { class: 'rfstats' },
         [
           [String(R.saves), 'STOPPED'],
-          [String(R.best), 'ON THE TROT'],
+          [String(R.best), 'IN A ROW'],
           R.robbed ? [String(R.robbed), 'ROBBED'] : [`+${num(R.top)}`, 'BEST ONE'],
         ].map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))),
         h('div', { class: 'bglv' + (g.up ? ' up' : '') }, h('b', null, `${shortName(g.name).toUpperCase()} · LV ${g.lv || 1}`), h('span', { class: 'bar' }, bar), h('small', null, res.up ? '▲ LEVEL UP' : (g.lv || 1) >= LV_MAX ? 'MAX' : res.xp ? `+${res.xp} XP` : 'IN THE BANK')),
@@ -274,7 +274,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: BarrageDare | undefine
       R.score ? btn(dare ? 'SEND IT BACK' : 'SEND IT', send, 'ghost', dare ? '' : 'same shots, their turn') : null,
       h('div', { class: 'grow' }),
       g.up ? btn('LEVEL UP ▲', () => levelScreen(barrageScreen), 'bgup', shortName(g.name)) : null,
-      R.more || kind !== 'free' ? null : adOffer('barrage', 'ONE MORE BOTTLE', 'carry on from here', () => (mount(null), m.defend()), 'GO!'),
+      R.more || kind !== 'free' ? null : adOffer('barrage', 'ONE MORE BOTTLE', 'keep going from here', () => (mount(null), m.defend()), 'GO!'),
       btn('AGAIN ↻', () => between('barrage', again), on ? '' : 'pri big', kind === 'free' ? '' : 'the same shots'),
       on,
     ),

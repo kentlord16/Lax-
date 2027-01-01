@@ -245,7 +245,7 @@ export function beginSchool(then: () => void, only?: string[], to = '') {
   const pause = () => {
     if (out || root.querySelector('.over')) return;
     m.setPaused(true);
-    modal('PAUSED', [h('p', null, `${only ? 'Two' : 'A few'} quick drills, then ${only ? 'you’re on' : 'a real game'}.`)], [['SKIP IT', leave, 'ghost'], ['CARRY ON', () => m.setPaused(false), 'pri']]);
+    modal('PAUSED', [h('p', null, `${only ? 'Two' : 'A few'} quick drills, then ${only ? 'you’re on' : 'a real game'}.`)], [['SKIP IT', leave, 'ghost'], ['KEEP GOING', () => m.setPaused(false), 'pri']]);
   };
   const m = new Match({ canvas, teams: [save.crew, TEAMS[0]], arena: ARENAS[0], cfg, mode: 'local', audio, replays: false, fights: false, ...mine(), school: c, onPause: pause, onEnd: leave });
   cur = m;
@@ -478,7 +478,7 @@ const TIPS = [
   'Push the stick up or down as you shoot to pick a corner.',
   'A goalie caught moving is a goalie you can beat. Swing it cross-floor.',
   'Hits fill your GRIT meter faster than anything.',
-  '30 seconds to shoot. 8 seconds to get it over centre.',
+  '30 seconds to shoot. 8 seconds to get it past center.',
   'Stay out of the crease. Nobody scores from the blue.',
   'Hitting a guy who never had the ball buys you 30 seconds in the box.',
   'Street rules: no whistles for hits. Keep your head up.',
@@ -580,9 +580,9 @@ export function play(spec: Spec, again = false) {
       h('b', null, spec.arena.name),
       skyBadge(spec.arena, { pay: !spec.skyAsked && !spec.challenge }),
       spec.kind === 'cup' && save.cup
-        ? `  ·  ${CUP_LEVELS[save.cup.lvl].name} ${ROUND_NAMES[save.cup.round]}  ·  LEVEL AT THE HORN GOES TO A SHOOTOUT`
+        ? `  ·  ${CUP_LEVELS[save.cup.lvl].name} ${ROUND_NAMES[save.cup.round]}  ·  TIED AT THE HORN GOES TO A SHOOTOUT`
         : spec.po && save.league
-          ? `  ·  ${DIVS[save.league.div]} ${spec.po === 'final' ? 'FINAL' : 'SEMIFINAL'}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`
+          ? `  ·  ${DIVS[save.league.div]} ${spec.po === 'final' ? 'FINAL' : 'SEMIFINAL'}  ·  TIED AT THE HORN, NEXT GOAL WINS`
           : `  ·  ${spec.kind === 'online' ? 'ONLINE' : spec.ring ? `THE RINGER · ${DIFFS[spec.diff]}` : spec.raid ? `TURF WAR · ${DIFFS[spec.diff]}` : spec.warm ? 'WARM-UP · STILL LOOKING ONLINE' : DIFFS[spec.diff]}  ·  ${spec.shootout ? 'SHOOTOUT · FIVE EACH, THEN SUDDEN DEATH' : spec.three ? '3 ON 3 · GOLD BALLS COUNT TWO' : spec.street ? 'STREET RULES' : 'LEAGUE RULES'}`,
     ),
     h('div', { class: 'vtip' }, h('b', null, 'TIP'), h('span', null, TIPS[Math.floor(Math.random() * TIPS.length)]), spec.kind !== 'online' ? h('i', { class: 'tapgo' }, TAP() + ' TO PLAY ▶') : null),
@@ -764,7 +764,7 @@ function runCard(f: Foe) {
     mine: row(cur.perks, cur.order),
     theirs: row(f.perks, Object.keys(f.perks)),
     title: f.last ? 'THE LAST KING' : f.second ? 'THE KING’S BROTHER' : f.king ? (f.hour ? `KING OF ${HOURS[f.hour].at}` : 'THE KING') : f.twist ? TWISTS[f.twist].name : `GAME ${f.game}  ·  ${clockOf(minuteOf(f.late)).join(' ')}`,
-    sub: `FIRST TO ${['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'][f.first]}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`,
+    sub: `FIRST TO ${['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'][f.first]}  ·  TIED AT THE HORN, NEXT GOAL WINS`,
   };
 }
 
@@ -855,7 +855,7 @@ function tactics(m: Match) {
   const O = seg([['SPREAD', -1], ['NORMAL', 0], ['CRASH NET', 1]] as [string, number][], tc.o, (v) => (m.s.tac[0] = { ...m.s.tac[0], o: v }));
   const th = m.s.tac[1];
   const read = th.d > 0 ? 'pressing' : th.d < 0 ? 'packed in' : th.o > 0 ? 'crashing the net' : th.o < 0 ? 'spread out' : '';
-  return h('div', { class: 'set quick tac' }, h('label', null, 'Defence'), D, h('label', null, 'Offence'), O, read ? h('span', { class: 'theirs' }, `${m.o.teams[1].abbr} are ${read}`) : null);
+  return h('div', { class: 'set quick tac' }, h('label', null, 'Defense'), D, h('label', null, 'Offense'), O, read ? h('span', { class: 'theirs' }, `${m.o.teams[1].abbr} are ${read}`) : null);
 }
 
 /** The few switches worth flipping mid-game; they apply at once and are saved. */
@@ -1049,7 +1049,7 @@ function postGame(r: MatchResult, spec: Spec) {
                 { class: 'panel chres' + (chWon ? ' ok' : '') },
                 h('h3', null, `${ch.n}’S CHALLENGE`),
                 h('div', { class: 'chbar' }, h('span', null, 'YOU'), h('b', null, fmtM(mine)), h('span', null, ch.n), h('b', null, fmtM(ch.m))),
-                h('p', null, chWon ? (chPay ? `BEATEN · +$${chPay}` : 'BEATEN AGAIN') : mine === ch.m ? 'LEVEL ON MARGIN · NEEDED ONE MORE GOAL' : 'NOT THIS TIME · RUN IT BACK'),
+                h('p', null, chWon ? (chPay ? `BEATEN · +$${chPay}` : 'BEATEN AGAIN') : mine === ch.m ? 'TIED ON MARGIN · NEEDED ONE MORE GOAL' : 'NOT THIS TIME · RUN IT BACK'),
               )
             : null,
           maskPanel(r, pay.mask, b),

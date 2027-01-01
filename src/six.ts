@@ -149,9 +149,9 @@ export interface Habit {
   do: (k: Keeper, r: () => number) => void;
 }
 const BACK: Habit[] = [
-  { id: 'over', say: 'STANDS TOO FAR OVER', word: 'have a look at where he stands', do: (k, r) => (k.y = r() < 0.5 ? 1.15 : -1.15) },
-  { id: 'high', say: 'HOLDS HIS STICK HIGH', word: 'he’s got his stick up round his ears', do: (k) => (k.z = 3.5) },
-  { id: 'low', say: 'SITS DOWN ON IT', word: 'he’s half way to his knees before it’s left your stick', do: (k) => (k.z = 1.15) },
+  { id: 'over', say: 'STANDS TOO FAR OVER', word: 'take a look at where he stands', do: (k, r) => (k.y = r() < 0.5 ? 1.15 : -1.15) },
+  { id: 'high', say: 'HOLDS HIS STICK HIGH', word: 'he’s got his stick up around his ears', do: (k) => (k.z = 3.5) },
+  { id: 'low', say: 'SITS DOWN ON IT', word: 'he’s halfway to his knees before it leaves your stick', do: (k) => (k.z = 1.15) },
   { id: 'across', say: 'SLOW ACROSS', word: 'he’s no dancer', do: (k) => (k.across = 0.65) },
   { id: 'down', say: 'SLOW GETTING DOWN', word: 'his knees aren’t what they were', do: (k) => (k.down = 0.3) },
   { id: 'up', say: 'SLOW GETTING UP', word: 'he doesn’t like looking up', do: (k) => (k.up = 0.3) },
@@ -413,7 +413,7 @@ export class Hands implements Stand {
     if (w === 1) return [HAD[k], k];
     if (this.missed === i) return ['STILL LOOKING UP', 'lob'];
     if (K.cold && i < 2) return ['WASN’T READY', 'cold'];
-    if (K.tired && i > 3) return ['HIS LEGS HAVE GONE', 'tired'];
+    if (K.tired && i > 3) return ['HIS LEGS ARE GONE', 'tired'];
     const n = this.seen.length;
     if (K.stays && n) return ['LEFT HIMSELF TOO FAR TO GO', 'stays'];
     if (K.lean && n) return K.lean > 0 ? ['STILL THINKING ABOUT THE LAST ONE', 'lean'] : ['GUESSED THE OTHER WAY', 'guess'];
@@ -591,7 +591,7 @@ export function bankSix(q: SixSave, day: string, l: readonly Aim[], r: readonly 
     q.best = Math.max(q.best, q.st);
     q.in[q.goes.length - 1]++;
     lines.push([`ALL SIX IN ${q.goes.length}`, SOLVE_PAY[q.goes.length - 1]]);
-    if (q.st > 1) lines.push([`${q.st} DAYS RUNNING`, TROT_PAY * Math.min(10, q.st)]);
+    if (q.st > 1) lines.push([`${q.st} DAYS IN A ROW`, TROT_PAY * Math.min(10, q.st)]);
   } else if (over) {
     q.st = 0;
     if (bestOf(q)) lines.push([`${bestOf(q)} DOWN`, DOWN_PAY * bestOf(q)]);

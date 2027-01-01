@@ -59,11 +59,11 @@ export function shootAround(o: Waiting) {
     audio.play('click');
     const back = () => on?.m.setPaused(false);
     const it = o.code?.();
-    const p = it ? `Your room’s open: ${it}. The game starts by itself the moment they turn up.` : o.code || o.cpu ? 'Still looking. The game starts by itself the moment somebody turns up.' : 'No clock, and nothing to win. It gets harder the more you put away.';
+    const p = it ? `Your room’s open: ${it}. The game starts by itself the moment they show up.` : o.code || o.cpu ? 'Still looking. The game starts by itself the moment somebody shows up.' : 'No clock, and nothing to win. It gets harder the more you put away.';
     modal('SHOOTING AROUND', [h('p', null, p)], [
       [o.stopLabel, stop, 'ghost'],
       ...(o.cpu ? [['PLAY THE COMPUTER', () => (waitOver(), o.cpu!()), ''] as [string, () => void, string]] : []),
-      ['CARRY ON', back, 'pri'],
+      ['KEEP GOING', back, 'pri'],
     ]);
   };
   const m = rapidStage({ run, best: save.rapid?.free || 0 }, foe, ARENAS[Math.floor(Math.random() * ARENAS.length)], pause, () => {}, crew);

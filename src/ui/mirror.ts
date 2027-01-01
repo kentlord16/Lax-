@@ -119,7 +119,7 @@ export function mirror(o: {
       list.map((c, i) =>
         h('button', {
           class: i === cur ? 'on' : '',
-          'aria-label': 'Colour ' + (i + 1),
+          'aria-label': 'Color ' + (i + 1),
           style: `background:${c === '#TEAM' ? `linear-gradient(135deg, ${o.crew.c1} 50%, ${o.crew.c2} 50%)` : c || 'repeating-linear-gradient(115deg, #1a1512 0 4px, #5a3a22 4px 7px, #c9a35a 7px 9px)'}`,
           onclick: () => {
             audio.play('click');
@@ -209,8 +209,8 @@ export function mirror(o: {
         return b;
       }),
     );
-    if (part === 'HAIR' || part === 'BEARD') cols.replaceChildren(h('span', null, 'COLOUR'), swatch(DYES, L.dye, (i) => put({ ...p.look, dye: i }, true)));
-    else if (part === 'HAT') cols.replaceChildren(h('span', null, 'COLOUR'), swatch(HATS, L.helmet, (i) => put({ ...p.look, helmet: i }, true)));
+    if (part === 'HAIR' || part === 'BEARD') cols.replaceChildren(h('span', null, 'COLOR'), swatch(DYES, L.dye, (i) => put({ ...p.look, dye: i }, true)));
+    else if (part === 'HAT') cols.replaceChildren(h('span', null, 'COLOR'), swatch(HATS, L.helmet, (i) => put({ ...p.look, helmet: i }, true)));
     else cols.replaceChildren();
   }
   draw();

@@ -116,7 +116,7 @@ export class RapidHud {
         g.fillText(nx ? nx.name : 'CONCRETE', x + 9 * ui, yb + hb / 2);
         g.textAlign = 'right';
         g.fillStyle = 'rgba(255,255,255,0.85)';
-        g.fillText(nx ? num(nx.at) : 'THE LOT', x + w - 14 * ui, yb + hb / 2);
+        g.fillText(nx ? num(nx.at) : 'ALL FOUR', x + w - 14 * ui, yb + hb / 2);
       }
       // ---- the clock
       {
@@ -272,7 +272,7 @@ export class RapidHud {
         g.scale(s, s);
         g.textAlign = 'center';
         g.globalAlpha = Math.min(1, inn * 2.5);
-        word(g, R.open ? (R.row > 1 ? `${R.row} ON THE TROT` : 'BURIED') : `+${num(p.v)}`, 0, 0, (R.open ? 44 : 58) * ui, p.gold ? '#ffd23f' : p.col, 0.15);
+        word(g, R.open ? (R.row > 1 ? `${R.row} IN A ROW` : 'BURIED') : `+${num(p.v)}`, 0, 0, (R.open ? 44 : 58) * ui, p.gold ? '#ffd23f' : p.col, 0.15);
         g.restore();
         // the reasons, one under the other
         if (f <= 0) {
@@ -359,7 +359,7 @@ export class RapidHud {
     g.textAlign = 'left';
     g.font = `italic ${Math.round(15 * ui)}px ${FONT}`;
     g.fillStyle = '#fff';
-    g.fillText('ON THE TROT', x + 84 * ui, y0 + H * 0.34);
+    g.fillText('IN A ROW', x + 84 * ui, y0 + H * 0.34);
     const best = Math.max(this.best, R.best);
     g.font = `${Math.round(10.5 * ui)}px ${FONT}`;
     g.fillStyle = this.beat ? '#5dff9a' : 'rgba(255,255,255,0.62)';

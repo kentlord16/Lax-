@@ -24,7 +24,9 @@ breaking the feel.
 - The owner asked for: EA NHL/FIFA-style play adapted to box lacrosse, the gritty feel of the old
   street-sports games, mobile first, fun and moreish. Original names and art only: do not copy real
   leagues, teams, players, or another game's characters, branding, catchphrases or levels. Signs in the scenery are invented.
-- Anything people read has proper apostrophes and quotes in it (’ “ ”), and goalies, mates and rivals talk like the block does.
+- Anything people read has proper apostrophes and quotes in it (’ “ ”), and goalies, teammates and rivals talk like the block does. It's in
+  American English, because that's who plays this sport and where the chart is: colors, center, defense; tied (not level), in a row (not on the
+  trot), your turn (not your go), goalie (not keeper), teammate (not mate), a truck, a schedule, a grandma. Comments and these notes may say it how they like.
 - Saves are kept for ever. A new field needs a default for people who haven't got it (`dress()` in store.ts lays it
   over `fresh()`), and anything saved by number (looks, gear, stickers) only ever grows at the end.
 

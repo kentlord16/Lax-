@@ -338,7 +338,7 @@ export class BarrageHud {
       g.fillText(nx ? nx.name : 'CONCRETE', x + 9 * ui, yb + hb / 2);
       g.textAlign = 'right';
       g.fillStyle = 'rgba(255,255,255,0.85)';
-      g.fillText(nx ? num(nx.at) : 'THE LOT', x + w - 14 * ui, yb + hb / 2);
+      g.fillText(nx ? num(nx.at) : 'ALL FOUR', x + w - 14 * ui, yb + hb / 2);
     }
     // ---- what time it's got to, and how many there are still to come
     {

@@ -8,7 +8,7 @@ import type { PlayerDef, TeamDef } from '../sim/types';
 import { persist, save } from '../store';
 import { btn, h, mount, scr } from './dom';
 
-const POS = { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENCE', G: 'GOALIE' };
+const POS = { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENSE', G: 'GOALIE' };
 const KEYS: [keyof PlayerDef['a'], string][] = [['spd', 'SPEED'], ['sht', 'SHOT'], ['stk', 'STICK'], ['tgh', 'TOUGH']];
 
 /** Who he'd be in for: the weakest at his own job, or the weakest runner there is. */

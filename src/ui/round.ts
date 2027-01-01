@@ -90,7 +90,7 @@ export function roundScreen(g: Game = game, back: () => void = out) {
     const el = h(
       'div',
       { class: 'ppc', style: `--c:${t.c1};--d:${t.c2};--k:${lit(t)}` },
-      h('button', { class: 'ppf', 'aria-label': `Somebody else’s colours for ${p.n}`, onclick: () => {
+      h('button', { class: 'ppf', 'aria-label': `Somebody else’s colors for ${p.n}`, onclick: () => {
         p.t = nextColours(l, i);
         persist();
         audio.play('click');
@@ -145,7 +145,7 @@ export function roundScreen(g: Game = game, back: () => void = out) {
         owing = !owing;
         audio.play('click');
         feet();
-      } }, h('i', null, owing ? '✓' : ''), h('div', null, h('b', null, 'LAST PLACE OWES'), h('small', null, owing ? 'something daft' : 'nothing'))),
+      } }, h('i', null, owing ? '✓' : ''), h('div', null, h('b', null, 'LAST PLACE OWES'), h('small', null, owing ? 'something silly' : 'nothing'))),
       btn('LET’S GO ▶', () => begin(l), 'pri big', `${l[0].n} ${game === 'six' ? 'SHOOTS' : 'GOES'} FIRST`),
     );
   };
@@ -307,8 +307,8 @@ function pause() {
   audio.play('click');
   const run = g.game === 'barrage' ? q.o.barrage!.run : q.o.rapid!.run;
   const steps = (g.game === 'barrage' ? SAVED : BURIED).slice(1).join(', ');
-  modal('PAUSED', [h('p', { class: 'rfp' }, h('b', null, num(run.score)), ` so far for ${g.pals[g.up].n}`), h('p', null, `${g.game === 'barrage' ? 'Saves' : 'Goals'} on the trot for ×2, ×3, ×4 and ×5: ${steps}.`)], [
-    ['CARRY ON', () => q.setPaused(false), 'pri'],
+  modal('PAUSED', [h('p', { class: 'rfp' }, h('b', null, num(run.score)), ` so far for ${g.pals[g.up].n}`), h('p', null, `${g.game === 'barrage' ? 'Saves' : 'Goals'} in a row for ×2, ×3, ×4 and ×5: ${steps}.`)], [
+    ['KEEP GOING', () => q.setPaused(false), 'pri'],
     ['CALL IT A NIGHT', stopIt, 'red'],
   ]);
 }
@@ -352,7 +352,7 @@ function over(r: MatchResult) {
     gone = true;
     next();
   };
-  const b = btn(g.done ? 'WHO’S WON IT? ▶' : `PASS IT TO ${g.pals[g.up].n} ▶`, on, 'pri big ppnext');
+  const b = btn(g.done ? 'WHO WON IT? ▶' : `PASS IT TO ${g.pals[g.up].n} ▶`, on, 'pri big ppnext');
   b.style.setProperty('--h', `${HOLD}s`);
   // (whoever's just been is still hammering away at where the button is)
   b.disabled = true;
@@ -426,7 +426,7 @@ function wonIt() {
       h(
         'div',
         { class: 'rfl', style: `--k:${lit(t)}` },
-        h('small', { class: 'cvname' }, `${GAMES[g.game].name} · ROUND ${g.n}`, g.wins[w] > 1 ? h('em', { class: 'y' }, `${g.wins[w]} TONIGHT`) : null, g.tight ? h('em', null, 'LEVEL: THE BETTER STOPS SETTLED IT') : null),
+        h('small', { class: 'cvname' }, `${GAMES[g.game].name} · ROUND ${g.n}`, g.wins[w] > 1 ? h('em', { class: 'y' }, `${g.wins[w]} TONIGHT`) : null, g.tight ? h('em', null, 'TIED: THE BETTER STOPS SETTLED IT') : null),
         h('h1', null, p.n, h('small', null, 'TAKES IT')),
         owing
           ? h(
@@ -449,7 +449,7 @@ function wonIt() {
         btn('CALL IT A NIGHT', () => between('round', () => roundScreen(g.game)), 'ghost'),
         res.cash ? h('div', { class: 'pppay' }, h('b', null, `+$${res.cash}`), h('small', null, 'FOR THE PHONE')) : null,
         h('div', { class: 'grow' }),
-        btn(GAMES[other].name, () => again(other), 'ghost', 'same lot of you'),
+        btn(GAMES[other].name, () => again(other), 'ghost', 'same players'),
         btn('AGAIN ↻', () => again(g.game), 'pri big', `${p.n} ${g.game === 'six' ? 'SHOOTS FIRST' : 'SETS THE MARK'}`),
       ),
     ),

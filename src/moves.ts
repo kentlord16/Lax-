@@ -203,7 +203,7 @@ export const MOVES: Move[] = [
     id: 'dive',
     cat: 0,
     title: 'THE DIVE',
-    why: 'Up and over the crease, and round him.',
+    why: 'Up and over the crease, and around him.',
     say: ['Run at the net. Hold SHOOT at the ring, aim where he is not, let go.', 'Run at the net. Hold K at the ring, aim where he is not, let go.'],
     key: 'b',
     on: 'b',
@@ -341,7 +341,7 @@ export const MOVES: Move[] = [
     cat: 0,
     title: 'USE THE PICK',
     why: 'He runs into a wall. You walk in.',
-    say: ['Hold it a second. A mate stands in his way: run off his shoulder.', 'Hold it a second. A mate stands in his way: run off his shoulder.'],
+    say: ['Hold it a second. A teammate stands in his way: run off his shoulder.', 'Hold it a second. A teammate stands in his way: run off his shoulder.'],
     key: 'stick',
     on: 'b',
     men: { [ME]: [47, -13, 0.2], [MATE]: [70, 7, 2.8], [MAN]: [52.5, -11, 2.9], 11: goalie },
@@ -387,10 +387,10 @@ export const MOVES: Move[] = [
     see: (c, s, evs) => {
       for (const e of evs) {
         if (e.k === 'pick' && e.p === MATE && s.P[ME].x > 49) c.step(2, 'He is stuck. In you go!');
-        if (e.k === 'strip' || (e.k === 'hit' && e.p2 === ME)) return '!Closer to your mate. Brush right past him.';
+        if (e.k === 'strip' || (e.k === 'hit' && e.p2 === ME)) return '!Closer to your teammate. Brush right past him.';
         if (e.k === 'goal') return c.n === 2 ? 'WIDE OPEN' : '!It counts. Now run your man into the pick first.';
       }
-      if (c.n < 2 && s.P[ME].x > s.P[MATE].x + 9) return '!Go past your mate, close enough to touch him.';
+      if (c.n < 2 && s.P[ME].x > s.P[MATE].x + 9) return '!Go past your teammate, close enough to touch him.';
       return null;
     },
   },
@@ -497,7 +497,7 @@ export const MOVES: Move[] = [
     cat: 1,
     title: 'LIFT HIS STICK',
     why: 'He lets go, and there is nothing in it.',
-    say: ['Get right up to him. CHECK as the ring round him goes green.', 'Get right up to him. Press K as the ring round him goes green.'],
+    say: ['Get right up to him. CHECK as the ring around him goes green.', 'Get right up to him. Press K as the ring around him goes green.'],
     key: 'b',
     on: 'b',
     men: { [ME]: [-70, 10, -0.6], [MAN]: [-52, -6, PI], 5: ours },
@@ -639,7 +639,7 @@ export const MOVES: Move[] = [
     cat: 1,
     title: 'WIN THE DRAW',
     why: 'First touch, first shot.',
-    say: ['Tap any button the moment the whistle goes. Stick back sends it to a friend.', 'Press any key the moment the whistle goes. Back sends it to a friend.'],
+    say: ['Tap any button the moment the whistle blows. Stick back sends it to a teammate.', 'Press any key the moment the whistle blows. Back sends it to a teammate.'],
     key: 'b',
     on: 'abc',
     draw: true,

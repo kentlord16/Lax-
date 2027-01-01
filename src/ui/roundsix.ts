@@ -128,8 +128,8 @@ function pause() {
   if (!m || document.querySelector('.over')) return;
   m.setPaused(true);
   audio.play('click');
-  modal('PAUSED', [h('p', null, F!.R.idle ? 'They’ve not started yet.' : `${F!.R.tried.filter((t) => t && t.m !== 'in').length} stopped so far.`)], [
-    ['CARRY ON', () => m.setPaused(false), 'pri'],
+  modal('PAUSED', [h('p', null, F!.R.idle ? 'They haven’t started yet.' : `${F!.R.tried.filter((t) => t && t.m !== 'in').length} stopped so far.`)], [
+    ['KEEP GOING', () => m.setPaused(false), 'pri'],
     ['CALL IT A NIGHT', K.stop, 'red'],
   ]);
 }
@@ -166,7 +166,7 @@ function been6() {
       h('div', { class: 'fdrow' }, strip(r, true), h('b', { class: 'fdres', style: `color:${lit[by]}` }, c ? `${name(by)} +${c}` : `NOTHING FOR ${name(by)}`)),
       list,
     ),
-    h('div', { class: 'cvfoot' }, h('div', { class: 'grow' }), next >= 0 ? btn(`SIX FOR ${name(next)} ▶`, () => sting(lay, lit[next]), 'pri big', 'your turn to shoot') : btn('WHO’S WON IT? ▶', () => sting(() => K.won(f.m), '#ffe14a'), 'pri big')),
+    h('div', { class: 'cvfoot' }, h('div', { class: 'grow' }), next >= 0 ? btn(`SIX FOR ${name(next)} ▶`, () => sting(lay, lit[next]), 'pri big', 'your turn to shoot') : btn('WHO WON IT? ▶', () => sting(() => K.won(f.m), '#ffe14a'), 'pri big')),
   );
   mount(el);
   const T = 900;

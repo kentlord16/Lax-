@@ -20,7 +20,7 @@ export const BOARDS = {
   barrage: { id: 'barrage_best', name: 'Barrage: best ever' },
   daily: { id: 'stay_today', name: 'Winner Stays: today’s run', daily: true },
   run: { id: 'stay_best', name: 'Winner Stays: longest run' },
-  six: { id: 'six_best', name: 'Six Down: keepers on the trot' },
+  six: { id: 'six_best', name: 'Six Down: goalies in a row' },
   rep: { id: 'rep', name: 'REP' },
 } satisfies Record<string, Board>;
 export type BoardId = keyof typeof BOARDS;

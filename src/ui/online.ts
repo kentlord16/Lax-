@@ -110,7 +110,7 @@ function wire() {
   });
   net.on('inviteGone', () => {
     waitClose?.();
-    toast('CHALLENGE CANCELLED');
+    toast('CHALLENGE CANCELED');
   });
   net.on('match', (m: MatchInfo) => startOnlineMatch(m));
 }
@@ -605,7 +605,7 @@ function draw() {
         'div',
         { style: 'text-align:center;padding:10px' },
         h('p', { class: 'note' }, `${net.onlineCount} on the floor right now. One-minute quarters, league rules. Every game moves your ladder rating.`),
-        btn('FIND A GAME ▶', queueUp, 'pri big', 'shoot around till somebody turns up'),
+        btn('FIND A GAME ▶', queueUp, 'pri big', 'shoot around till somebody shows up'),
       );
     } else if (tab === 'friends') {
       const invite = () => brag(`Run it with me in Concrete Lax: I’m ${net.me?.name}#${net.me?.tag}. Open this and we’re friends.`);

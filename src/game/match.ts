@@ -438,7 +438,7 @@ export class Match {
       const tags = rules.map((q) => ({ id: q.id, name: q.name, n: 1, rar: 1 as const, at: -9, col: q.color }));
       if (o.party) {
         this.r.badges = [tags, []];
-        this.r.foCard = ['BLOCK PARTY', `FIRST TO ${o.cfg.first}  ·  LEVEL AT THE HORN, NEXT GOAL WINS`];
+        this.r.foCard = ['BLOCK PARTY', `FIRST TO ${o.cfg.first}  ·  TIED AT THE HORN, NEXT GOAL WINS`];
       } else {
         this.r.badges?.[1].unshift(...tags);
         this.r.ruleHead = 'THEIR FLOOR, THEIR RULES';
@@ -1636,7 +1636,7 @@ export class Match {
       a.play('cheer', { vol: 0.9 });
       fx.roar(0, 1);
       fx.glee = 1;
-      if (Math.random() < 0.5) a.say(pick(['Nothing gets by him!', 'Clean sheet!', 'He is a wall tonight!']));
+      if (Math.random() < 0.5) a.say(pick(['Nothing gets by him!', 'Shutout!', 'He is a wall tonight!']));
     } else if (n.k === 'over') {
       a.play('horn', { vol: 0.8 });
       this.slow = 0.9;
@@ -2404,7 +2404,7 @@ export class Match {
           else if (this.hintSeen.has('grit') && s.grit[0] >= 1.15) tryHint('rage', 'OR SIT ON IT — FILL A SECOND BAR FOR A RAMPAGE');
           if (mine && dirOf(0) * b.x > 40) tryHint('shoot', 'HOLD SHOOT — LET GO IN THE GREEN');
           if (mine && dirOf(0) * b.x > 10) tryHint('aim', this.r.gl ? (touch ? 'WHILE HOLDING SHOOT, SLIDE YOUR THUMB TO PICK A CORNER' : 'WHILE WINDING UP, STEER LEFT OR RIGHT TO PICK A CORNER') : 'WHILE WINDING UP, PUSH UP OR DOWN — PUT THE ARROW ON GREEN');
-          if (mine && s.off[0].pick >= 0 && s.P[s.off[0].pick].set) tryHint('screen', `${this.o.teams[0].roster[s.off[0].pick]?.name?.toUpperCase() || 'YOUR MATE'} HAS SET A PICK: RUN OFF HIS SHOULDER`);
+          if (mine && s.off[0].pick >= 0 && s.P[s.off[0].pick].set) tryHint('screen', `${this.o.teams[0].roster[s.off[0].pick]?.name?.toUpperCase() || 'A TEAMMATE'} HAS SET A PICK: RUN OFF HIS SHOULDER`);
           if (mine) tryHint('pass', 'POINT AT A TEAMMATE AND HIT PASS');
           if (mine && touch && this.hintSeen.has('pass')) tryHint('tap', 'OR TAP A TEAMMATE TO PASS STRAIGHT TO HIM');
           if (mine && (s.sty?.[0] ?? 0) && this.hintSeen.has('pass')) tryHint('style', 'NEW MOVES BUILD A STYLE CHAIN: SCORE OFF IT FOR EXTRA GRIT');
@@ -2741,7 +2741,7 @@ export class Match {
         if (!this.hint && !this.quiet && !this.o.school && this.o.tips && !this.did.lift && !this.hintSeen.has('lift')) {
           this.hintSeen.add('lift');
           this.hintK = 'lift';
-          this.hint = 'RING ROUND HIS FEET? HIT CHECK AS IT GOES GREEN: UP GOES HIS STICK';
+          this.hint = 'RING AT HIS FEET? HIT CHECK WHEN IT’S GREEN: UP GOES HIS STICK';
           this.hintT = 4.5;
         }
       }
@@ -3554,7 +3554,7 @@ export class Match {
           const o = +(e.s || 0);
           const ab = this.o.teams[t].abbr;
           const word = d > 0 ? `${ab} PRESSING` : d < 0 ? `${ab} PACK IT IN` : o > 0 ? `${ab} CRASHING THE NET` : `${ab} BACK TO NORMAL`;
-          const why = d > 0 ? 'Down late. They are coming after it.' : d < 0 ? 'Protecting a lead. Shooting lanes will be clogged.' : o > 0 ? 'Chasing the game. Bodies to the net.' : '';
+          const why = d > 0 ? 'Down late. They are coming after it.' : d < 0 ? 'Protecting a lead. Shooting lanes will be clogged.' : o > 0 ? 'Playing from behind. Bodies to the net.' : '';
           if (!this.quiet && why) fx.banner(word, why, '#16171b', kits[t].c1, false, 2.4);
           break;
         }
@@ -3899,9 +3899,9 @@ export class Match {
           break;
         }
         case 'soStart':
-          fx.banner('SHOOTOUT', 'LEVEL AT THE HORN  ·  FIVE EACH, THEN SUDDEN DEATH', '#b3261e', '#ffe14a', true, 2.6);
+          fx.banner('SHOOTOUT', 'TIED AT THE HORN  ·  FIVE EACH, THEN SUDDEN DEATH', '#b3261e', '#ffe14a', true, 2.6);
           sfx('whistle');
-          say('Level at the horn. It goes to a shootout!', true);
+          say('Tied at the horn. It goes to a shootout!', true);
           break;
         case 'overtime':
           fx.banner('SUDDEN DEATH', 'NEXT GOAL WINS', '#b3261e', '#ffe14a', true, 1.7);

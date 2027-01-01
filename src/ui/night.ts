@@ -162,7 +162,7 @@ export function lateScreen(o: { late: Late; man: number; arena: Arena; from: num
           'div',
           { class: 'lleft' },
           g ? h('div', { class: 'lpic' }, gearPic(g)) : null,
-          h('div', { class: 'grow' }, h('small', null, g ? (am ? 'FOR THE WALK HOME' : 'SOMEBODY LEFT THIS LYING ABOUT') : 'FIRST TIME HERE'), h('b', null, g ? g.name : H ? H.at : 'MORNING'), g ? h('span', null, `${KIND_NAME[g.k]} · in your locker`) : null),
+          h('div', { class: 'grow' }, h('small', null, g ? (am ? 'FOR THE WALK HOME' : 'SOMEBODY LEFT THIS LYING AROUND') : 'FIRST TIME HERE'), h('b', null, g ? g.name : H ? H.at : 'MORNING'), g ? h('span', null, `${KIND_NAME[g.k]} · in your locker`) : null),
           h('em', null, `+$${late.cash.toLocaleString('en-US')}`),
         )
       : null,

@@ -38,18 +38,18 @@ export const COLOURS = ['bulls', 'vipers', 'shift', 'rats', 'kings', 'ghosts', '
 
 /** What being last costs you. Nothing that needs anything, and nothing anybody'd mind doing in front of their gran. */
 export const OWES = [
-  'ten star jumps, and everybody counts',
-  'commentates the whole of the next go',
+  'ten jumping jacks, and everybody counts',
+  'does play-by-play for the whole next turn',
   'calls everybody CAPTAIN till the next round’s over',
   'does the winner’s celebration. With feeling',
   'fetches the snacks',
-  'plays the next one stood on one leg',
-  'does all the crowd noise for the next go',
+  'plays the next one standing on one leg',
+  'does all the crowd noise for the next turn',
   'tells a joke. If nobody laughs, tells another',
   'gives the winner their seat',
   'says one nice thing about everybody here',
   'talks like a referee till the next round’s over',
-  'plays the next one with their thumbs swapped over',
+  'plays the next one with their hands crossed',
   'five push-ups. Somebody else does the counting',
   'bows to the winner. Properly',
   'keeps a straight face for a whole minute',

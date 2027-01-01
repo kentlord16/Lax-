@@ -62,7 +62,7 @@ export function whence(g: Gear): [string, string] {
     return ['MASK OFF', `It’s on the ${t.name}’ goalie. ${['', 'One', 'Two', 'Three', 'Four', 'Five'][STRAIGHT]} straight past him takes it off, and it’s yours${lv ? ` (${LEVELS[lv]} or harder)` : ''}.`];
   }
   if (g.from === 'king') return ['BEAT THE KINGS', 'Take the Rooftop Kings’ block on the map and the crown is yours.'];
-  return ['GEAR BAG', 'Turns up in gear bags: your 1st, 4th and 8th win of the day.'];
+  return ['GEAR BAG', 'Shows up in gear bags: your 1st, 4th and 8th win of the day.'];
 }
 
 export function lockerScreen(back: () => void, first?: Tab) {

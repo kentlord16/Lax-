@@ -64,7 +64,7 @@ export interface Mark {
 const MARKS: Mark[] = [
   { g: 1, name: 'FIRST ONE', cash: 30 },
   { g: 5, name: 'GETTING NOTICED', cash: 50 },
-  { g: 10, name: 'DOUBLE FIGURES', cash: 60, bag: 0 },
+  { g: 10, name: 'DOUBLE DIGITS', cash: 60, bag: 0 },
   { g: 25, name: 'TWENTY-FIVE', cash: 120, bag: 0 },
   { g: 50, name: 'FIFTY CLUB', cash: 200, bag: 1 },
   { g: 75, name: 'SEVENTY-FIVE', cash: 220, bag: 0 },

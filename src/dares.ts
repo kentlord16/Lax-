@@ -30,7 +30,7 @@ const inOn = (e: Ev, s: S) => goalBy0(e) && (s.cfg.one === undefined || e.p === 
 export const DARES: Dare[] = [
   { id: 'ankles', text: 'BREAK AN ANKLE', say: "Bet you can’t shake him!", pay: 25, secs: 40, need: 1, hit: (e, s) => (e.k === 'ankles' && mine(e, s) ? 1 : 0) },
   { id: 'hits', text: 'FLATTEN TWO', say: 'Somebody hit somebody!', pay: 25, secs: 40, need: 2, hit: (e, s) => (e.k === 'hit' && mine(e, s) ? 1 : 0) },
-  { id: 'take', text: 'TAKE IT OFF THEM', say: 'Go and get it back!', pay: 20, secs: 30, need: 1, when: (s) => ballTeam(s) === 1, hit: (e, s) => ((e.k === 'strip' || e.k === 'lift' || e.k === 'intercept') && mine(e, s) ? 1 : 0) },
+  { id: 'take', text: 'TAKE IT AWAY', say: 'Go and get it back!', pay: 20, secs: 30, need: 1, when: (s) => ballTeam(s) === 1, hit: (e, s) => ((e.k === 'strip' || e.k === 'lift' || e.k === 'intercept') && mine(e, s) ? 1 : 0) },
   { id: 'green', text: 'SCORE ON THE GREEN', say: "Let’s see that release!", pay: 35, secs: 50, need: 1, hit: (e, s, d) => (myGoal(e, s) && d.shot.includes('perfect') ? 1 : 0) },
   { id: 'qs', text: 'SCORE A ONE-TIMER', say: "One touch. Bet you can’t!", pay: 50, secs: 60, need: 1, hit: (e, s, d) => (myGoal(e, s) && d.shot.includes('qs') ? 1 : 0) },
   { id: 'snap', text: 'SNAP ONE IN', say: 'Hit it as it lands!', pay: 65, secs: 70, need: 1, when: (_s, d) => d.won > 0, hit: (e, s, d) => (myGoal(e, s) && d.shot.includes('snap') ? 1 : 0) },

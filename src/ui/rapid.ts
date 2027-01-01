@@ -66,7 +66,7 @@ export function rapidScreen() {
         'div',
         { class: 'rfl' },
         h('h1', null, 'SIXTY SECONDS'),
-        h('p', null, 'One chance after another. Every goal on the trot is worth more: miss, and it’s back to ×1.'),
+        h('p', null, 'One chance after another. Every goal in a row is worth more: miss, and it’s back to ×1.'),
         h(
           'div',
           { class: 'rfmeds' },
@@ -97,7 +97,7 @@ export function rapidScreen() {
       best
         ? h('div', { class: 'rfrec' }, [
             [num(best), 'BEST'],
-            [String(q!.row), 'ON THE TROT'],
+            [String(q!.row), 'IN A ROW'],
             [num(q!.top), 'TOP GOAL'],
           ].map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))))
         : null,
@@ -157,9 +157,9 @@ function pause(m: Match, again: (same?: boolean) => void) {
   m.setPaused(true);
   audio.play('click');
   const R = m.o.rapid!.run;
-  modal('PAUSED', [h('p', { class: 'rfp' }, h('b', null, num(R.score)), ` with ${Math.ceil(R.t)} seconds to go`), h('p', null, `Goals on the trot for ×2, ×3, ×4 and ×5: ${STEPS.slice(1).join(', ')}. Each one puts three seconds back on the clock.`)], [
-    ['CARRY ON', () => m.setPaused(false), 'pri'],
-    ['START AGAIN', () => again(true)],
+  modal('PAUSED', [h('p', { class: 'rfp' }, h('b', null, num(R.score)), ` with ${Math.ceil(R.t)} seconds to go`), h('p', null, `Goals in a row for ×2, ×3, ×4 and ×5: ${STEPS.slice(1).join(', ')}. Each one puts three seconds back on the clock.`)], [
+    ['KEEP GOING', () => m.setPaused(false), 'pri'],
+    ['START OVER', () => again(true)],
     ['WALK OFF', () => m.quit(), 'red'],
   ]);
 }
@@ -232,7 +232,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
           { class: 'rfstats' },
           [
             [`${R.goals}/${R.n}`, 'BURIED'],
-            [String(R.best), 'ON THE TROT'],
+            [String(R.best), 'IN A ROW'],
             [`+${num(R.top)}`, 'BEST ONE'],
           ].map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))),
         ),
@@ -254,7 +254,7 @@ function over(r: MatchResult, m: Match, kind: Kind, dare: RapidDare | undefined,
         green ? null : btn('DONE', () => between('rapid', on ? outOf : rapidScreen), 'ghost'),
         R.score ? btn(dare ? 'SEND IT BACK' : 'SEND IT', send, 'ghost', dare ? '' : 'same set, their turn') : null,
         h('div', { class: 'grow' }),
-        kind === 'free' && !R.more ? adOffer('rapid', `+${MORE} SECONDS`, 'carry on from here', () => (mount(null), m.again()), 'GO!') : null,
+        kind === 'free' && !R.more ? adOffer('rapid', `+${MORE} SECONDS`, 'keep going from here', () => (mount(null), m.again()), 'GO!') : null,
         btn('AGAIN ↻', () => between('rapid', again), on ? '' : 'pri big', kind === 'free' ? '' : 'the same sixty'),
         on,
       ),

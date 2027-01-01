@@ -67,12 +67,12 @@ export function planNudges(q: NudgeFrom): Nudge[] {
   if (q.month) {
     const { cal, name, loot, hat } = q.month;
     // everything's changed overnight
-    add(at(q.month.at, 12.5), `IT’S ${cal}: ${name}`, `A new look on every floor, a new hat on the pass. Mind the ${loot.toLowerCase()}.`, 'pass');
+    add(at(q.month.at, 12.5), `IT’S ${cal}: ${name}`, `A new look on every floor, a new hat on the pass. Watch for the ${loot.toLowerCase()}.`, 'pass');
     // so near, and it won't be back for a year
     if (hat && hat.tiers <= 8) add(at(q.month.at - 3 * DAY + 2 * H, 17), `3 DAYS LEFT: ${hat.name}`, `${hat.tiers === 1 ? 'One tier' : `${hat.tiers} tiers`} to go. After that it’s gone till next year.`, 'pass');
   }
   // a friend's stood about waiting
-  if (q.owe) add(civil(at(q.now + (hour(q.now) < 15 ? 0 : DAY), 19)), `${q.owe} IS WAITING ON YOU`, 'They’ve had their go. It’s your six they want to see.', 'duel');
+  if (q.owe) add(civil(at(q.now + (hour(q.now) < 15 ? 0 : DAY), 19)), `${q.owe} IS WAITING ON YOU`, 'They took their turn. Now they want to see your six.', 'duel');
   // three new ones in the morning, and the last of them's a legend bag
   if (q.card === 6) add(at(q.now + DAY, 12.5), 'ONE STAMP OFF A LEGEND BAG', 'Three new ones today. Do them all and it’s yours.', 'today');
   // a run of days on the line
@@ -80,9 +80,9 @@ export function planNudges(q: NudgeFrom): Nudge[] {
   // the crate's in
   if (q.crates < 2) add(civil(q.now + q.crate), 'THE DROP’S IN', 'There’s a crate on the floor with your name on it.');
   // somebody else in net
-  if (q.card !== undefined) add(at(q.now + DAY, 12.5), 'THERE’S A NEW KEEPER IN', 'Six shots, six bottles, and he’s got habits. Today’s three are waiting.', 'today');
+  if (q.card !== undefined) add(at(q.now + DAY, 12.5), 'THERE’S A NEW GOALIE IN', 'Six shots, six bottles, and he’s got habits. Today’s three are waiting.', 'today');
   // a new one for everybody
-  add(at(q.now + 2 * DAY, 17.5), 'NEW DAILY RUN', 'Same crews for everybody, one go each. How long can you stay on?', 'stays');
+  add(at(q.now + 2 * DAY, 17.5), 'NEW DAILY RUN', 'Same crews for everybody, one try each. How long can you stay on?', 'stays');
   add(at(q.now + 4 * DAY, 18), q.foe ? `${q.foe.toUpperCase()} ARE ON YOUR FLOOR` : 'SOMEBODY’S ON YOUR FLOOR', q.foe ? 'They’re saying you won’t come back for it.' : `${q.crew} want it back.`, 'circuit');
   add(at(q.now + 9 * DAY, 18), 'THE LIGHTS ARE STILL ON', `${q.crew} are down one. You.`);
   return out.sort((a, b) => a.at - b.at);

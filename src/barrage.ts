@@ -78,7 +78,7 @@ export function bankBarrage(q: BarrageSave, r: { score: number; best: number; n:
   const waveWas = q.wave;
   // (a go that had a bottle put back at the end of it has been paid for once already)
   const pay0 = GO_PAY[m] - (r.paid ? GO_PAY[r.paid.m] : 0);
-  if (pay0) lines.push([m ? MEDALS[m - 1].name : 'HAD A GO', pay0]);
+  if (pay0) lines.push([m ? MEDALS[m - 1].name : 'GAVE IT A SHOT', pay0]);
   const first = Math.max(0, m - q.med);
   if (first) lines.push([`FIRST ${MEDALS[m - 1].name}`, MEDALS.slice(q.med, m).reduce((n, x) => n + x.pay, 0)]);
   q.med = Math.max(q.med, m);

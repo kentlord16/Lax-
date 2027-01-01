@@ -26,12 +26,12 @@ const COL = '#35e0ff';
 const HCOL = ['#2bd65b', '#ffb02a', '#ff4a3a'];
 type Kind = 'day' | 'row';
 const COUNT = ['NONE', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'];
-const left = (n: number) => `${n} GO${n === 1 ? '' : 'ES'} LEFT`;
+const left = (n: number) => `${n} ${n === 1 ? 'TRY' : 'TRIES'} LEFT`;
 
 /** What the tile says. */
 export function sixLine(): string {
   const q = sixToday();
-  return q.won ? `got him in ${q.goes}` : q.over ? 'he held out' : q.goes ? `${GOES - q.goes} goes left` : 'today’s keeper';
+  return q.won ? `got him in ${q.goes}` : q.over ? 'he held out' : q.goes ? `${GOES - q.goes} tries left` : 'today’s goalie';
 }
 
 /** Whoever's in net: which crew's he is, in his mask. */
@@ -83,7 +83,7 @@ function stood(S: Sit, face: Room) {
 function grid(goes: readonly { r: readonly Tried[] }[], of = GOES, cls = '') {
   return h(
     'div',
-    { class: 's6grid ' + cls, role: 'img', 'aria-label': `${goes.length} of ${of} goes` },
+    { class: 's6grid ' + cls, role: 'img', 'aria-label': `${goes.length} of ${of} tries` },
     Array.from({ length: of }, (_, g) => h('i', { class: goes[g] ? '' : 'yet' }, Array.from({ length: SIX }, (_, i) => h('u', { class: goes[g]?.r[i]?.m || '', style: `--i:${g * 2 + i}` })))),
   );
 }
@@ -110,14 +110,14 @@ export function sixScreen() {
     h(
       'div',
       { class: 'rfl' },
-      h('small', { class: 'cvname' }, `TODAY’S KEEPER · #${T.n}`, h('em', { class: 's6h', style: `--c:${HCOL[T.hard]}` }, HARD[T.hard])),
+      h('small', { class: 'cvname' }, `TODAY’S GOALIE · #${T.n}`, h('em', { class: 's6h', style: `--c:${HCOL[T.hard]}` }, HARD[T.hard])),
       h('h1', { class: name.length > 13 ? 'long' : '' }, name),
       t.over || green ? h('p', null, t.over ? (t.won ? `All six by him in ${t.goes}. Somebody else tomorrow.` : 'He held out. Somebody else tomorrow.') : S.goes.length ? 'He does the same thing every time. Keep what went in, and change what didn’t.' : 'Six bottles on his net, and six shots to knock them off. He’s got habits, and he never changes them.') : null,
       h('div', { class: 's6at' }, grid(S.goes), h('div', null, h('small', null, t.over ? 'WHAT HE’S LIKE' : 'WORD IS'), t.over ? h('b', { class: 's6told' }, S.T.book.filter((b) => !b.good).slice(0, 3).map((b) => h('span', null, b.say))) : h('b', null, `“${T.word[0].toUpperCase()}${T.word.slice(1)}.”`))),
       h(
         'div',
         { class: 'rfgo' },
-        t.over ? btn('HOW IT WENT ▶', () => over(S), 'big') : btn('LINE THEM UP ▶', () => lay(S), 'pri big', S.goes.length ? left(GOES - S.goes.length) : `${GOES} goes at him`),
+        t.over ? btn('HOW IT WENT ▶', () => over(S), 'big') : btn('LINE THEM UP ▶', () => lay(S), 'pri big', S.goes.length ? left(GOES - S.goes.length) : `${GOES} tries`),
         h(
           'button',
           { class: 'rfday s6row' + (t.over ? ' new' : ''), onclick: () => (audio.unlock(), audio.play('confirm'), queue()) },
@@ -133,9 +133,9 @@ export function sixScreen() {
           'div',
           { class: 'rfrec' },
           [
-            [String(st), st === 1 ? 'DAY RUNNING' : 'DAYS RUNNING'],
+            [String(st), st === 1 ? 'DAY STRAIGHT' : 'DAYS STRAIGHT'],
             ...(q.best > st ? [[String(q.best), 'MOST']] : []),
-            [`${sum}/${q.n}`, 'KEEPERS HAD'],
+            [`${sum}/${q.n}`, 'GOALIES BEATEN'],
           ].map(([a, b]) => h('div', null, h('b', null, a), h('small', null, b))),
         )
       : null,
@@ -153,7 +153,7 @@ export function friendBtn(back: () => void) {
     { class: 'fdin' + (o ? ' go' : ''), onclick: () => (audio.unlock(), audio.play('confirm'), sting(() => duelScreen(back), COL)) },
     h('small', null, 'A FRIEND IN NET'),
     h('b', null, o ? `${o.n}’S WAITING ▶` : n ? `${n} ON THE GO ▶` : 'SIX FOR A FRIEND ▶'),
-    h('span', null, o ? 'it’s your go' : 'by message, whenever you like'),
+    h('span', null, o ? 'it’s your turn' : 'by message, whenever you like'),
   );
 }
 
@@ -192,8 +192,8 @@ function bring(S: Sit, i: number) {
 }
 
 const tagOf = (S: Sit): Kid =>
-  S.kind === 'day' ? [h('b', null, `GO ${S.goes.length + 1}`), h('small', null, `OF ${GOES}`)] : [h('b', null, String(save.six!.row!.left)), h('small', null, save.six!.row!.left === 1 ? 'GO LEFT' : 'GOES LEFT')];
-const goSub = (S: Sit) => (S.kind === 'day' ? (S.goes.length === GOES - 1 ? 'LAST GO AT HIM' : `$${sixToday().next} if they all go in`) : `+${ROW_MORE} goes if they all go in`);
+  S.kind === 'day' ? [h('b', null, `TRY ${S.goes.length + 1}`), h('small', null, `OF ${GOES}`)] : [h('b', null, String(save.six!.row!.left)), h('small', null, save.six!.row!.left === 1 ? 'TRY LEFT' : 'TRIES LEFT')];
+const goSub = (S: Sit) => (S.kind === 'day' ? (S.goes.length === GOES - 1 ? 'LAST SHOT AT HIM' : `$${sixToday().next} if they all go in`) : `+${ROW_MORE} tries if they all go in`);
 
 /** Six slots, nine cards and him. */
 function lay(S: Sit, wipe = false) {
@@ -300,7 +300,7 @@ function callOut(S: Sit) {
 function through(res: Res) {
   const R = save.six!.row!;
   gamePlayed();
-  const e = h('div', { class: 's6past' }, h('b', null, `${R.had} BEATEN`), h('span', null, `+${ROW_MORE} GOES`), h('span', { class: 'y' }, `+$${res.total}`), res.best ? h('em', null, 'NEW BEST') : null);
+  const e = h('div', { class: 's6past' }, h('b', null, `${R.had} BEATEN`), h('span', null, `+${ROW_MORE} TRIES`), h('span', { class: 'y' }, `+$${res.total}`), res.best ? h('em', null, 'NEW BEST') : null);
   L?.el.append(e);
   audio.play('cash', { vol: 0.8 });
   slapOn(900);
@@ -367,7 +367,7 @@ function over(S: Sit, res?: Res) {
   const tier = res?.pass.got[res.pass.got.length - 1];
   const name = him.roster[5].name.toUpperCase();
   const on = kind === 'day' ? onward('six') : null;
-  const send = () => (kind === 'day' ? brag(`${boast(q, T)}\nYour go:`, placeLink('six')) : brag(`${had} keepers beaten on the trot in SIX DOWN. Your go:`, placeLink('six')));
+  const send = () => (kind === 'day' ? brag(`${boast(q, T)}\nYour turn:`, placeLink('six')) : brag(`${had} goalies in a row in SIX DOWN. Your turn:`, placeLink('six')));
   const el = scr(
     'live rfres s6end' + (won || best ? ' won' : ''),
     h(
@@ -393,11 +393,11 @@ function over(S: Sit, res?: Res) {
         { class: 'cvpay' },
         res?.total ? cash : null,
         xp ? h('span', null, `+${xp} XP`) : null,
-        kind === 'day' && st > 1 ? h('span', { class: 'y' }, `${st} DAYS RUNNING`) : kind === 'day' && st === 1 && won ? h('span', { class: 'y' }, 'THAT’S ONE. SAME AGAIN TOMORROW') : null,
+        kind === 'day' && st > 1 ? h('span', { class: 'y' }, `${st} DAYS IN A ROW`) : kind === 'day' && st === 1 && won ? h('span', { class: 'y' }, 'THAT’S ONE. DO IT AGAIN TOMORROW') : null,
         tier ? h('span', { class: 'y' }, `PASS TIER ${tier.tier}: ${rewardName(tier.r)}`) : null,
       ),
     ),
-    kind === 'day' ? h('div', { class: 's6till' }, h('small', null, 'NEXT KEEPER IN'), h('b', null, till())) : null,
+    kind === 'day' ? h('div', { class: 's6till' }, h('small', null, 'NEXT GOALIE IN'), h('b', null, till())) : null,
     h(
       'div',
       { class: 'cvfoot' },
@@ -405,7 +405,7 @@ function over(S: Sit, res?: Res) {
       won || bestOf(q) || had ? btn('SEND IT', send, 'ghost', kind === 'day' ? 'nothing given away' : '') : null,
       h('div', { class: 'grow' }),
       kind === 'day' && !won ? btn('SHOW ME', () => show(S), '', 'there was a way') : null,
-      on ? on : kind === 'day' ? btn('NEXT MAN UP ▶', () => between('six', queue), 'pri big', 'one after another') : btn('AGAIN ↻', () => between('six', queue), 'pri big', `${ROW_FROM} goes, new keepers`),
+      on ? on : kind === 'day' ? btn('NEXT MAN UP ▶', () => between('six', queue), 'pri big', 'one after another') : btn('AGAIN ↻', () => between('six', queue), 'pri big', `${ROW_FROM} tries, new goalies`),
     ),
   );
   mount(el);

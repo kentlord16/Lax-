@@ -9,7 +9,7 @@ import { pauseGame } from './game';
 import { mainMenu } from './menus';
 
 /** The ways out of a card or a screen with no BACK on it, best first. */
-const OUT = ['RESUME', 'CARRY ON', 'KEEP PLAYING', 'NOT NOW', 'NO THANKS', 'NEVER MIND', 'LATER', 'CANCEL', 'CLOSE', 'LEAVE IT', 'HANG UP', 'DONE', 'CALL IT A NIGHT', 'GOT IT', 'SKIP', 'MAIN MENU', 'HOME', 'ALL MOMENTS', 'BACK', '◀', 'LET’S GO', 'PLAY ▶'];
+const OUT = ['RESUME', 'KEEP GOING', 'KEEP PLAYING', 'NOT NOW', 'NO THANKS', 'NEVER MIND', 'LATER', 'CANCEL', 'CLOSE', 'LEAVE IT', 'HANG UP', 'DONE', 'CALL IT A NIGHT', 'GOT IT', 'SKIP', 'MAIN MENU', 'HOME', 'ALL MOMENTS', 'BACK', '◀', 'LET’S GO', 'PLAY ▶'];
 const seen = (e: Element) => (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled;
 export function wayOut<T extends { textContent: string | null }>(of: T[]): T | undefined {
   for (const w of OUT) {
@@ -113,7 +113,7 @@ export function trapBack() {
     if (goBack()) arm();
     else {
       audio.play('click');
-      toast('ONCE MORE TO LEAVE');
+      toast('PRESS AGAIN TO LEAVE');
     }
   });
 }

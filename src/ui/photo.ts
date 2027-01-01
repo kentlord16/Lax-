@@ -130,7 +130,7 @@ export async function takePhoto(m: Match, crew: TeamDef, lvl: number, line: stri
   const cv = print(pic, crew, lvl, line, belt);
   const what = belt ? DIVS[lvl] : CUP_LEVELS[lvl].name;
   const name = `concrete-lax-${what.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`;
-  const { can, keep, send } = await picture(cv, name, `${crew.name}: ${what.toLowerCase()} champions. Come and take it off us.\nConcrete Lax ${shareUrl()}`);
+  const { can, keep, send } = await picture(cv, name, `${crew.name}: ${what.toLowerCase()} champions. Come take it from us.\nConcrete Lax ${shareUrl()}`);
   const ov = h(
     'div',
     { class: 'over photo' },

@@ -47,7 +47,7 @@ export function seasonCard(e: SeasonEnd, then?: () => void) {
   // the belt's what makes a champion, not the table
   const champ = e.run === 3;
   const them = !champ && e.champ ? leagueTeam(e.champ).name : '';
-  const head = champ ? 'CHAMPIONS!' : e.move > 0 ? 'PROMOTED!' : e.move < 0 ? 'RELEGATED' : 'SEASON OVER';
+  const head = champ ? 'CHAMPIONS!' : e.move > 0 ? 'PROMOTED!' : e.move < 0 ? 'SENT DOWN' : 'SEASON OVER';
   audio.play(e.move >= 0 && e.place < 4 ? 'win' : 'lose');
   modal(
     head,

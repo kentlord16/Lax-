@@ -515,7 +515,7 @@ function circuitList(o: MapGo) {
           next ? h('div', { class: 'go' }, 'PLAY ▶') : null,
         );
       }),
-      save.circuit >= TEAMS.length ? h('div', { class: 'panel tape' }, h('h3', null, 'YOU RUN THE CITY'), h('p', { class: 'note' }, 'Every crew beaten. Go back for the stars, and mind who turns up at the door.')) : null,
+      save.circuit >= TEAMS.length ? h('div', { class: 'panel tape' }, h('h3', null, 'YOU RUN THE CITY'), h('p', { class: 'note' }, 'Every crew beaten. Go back for the stars, and watch who shows up at the door.')) : null,
     ),
   );
   mount(el);

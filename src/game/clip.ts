@@ -112,7 +112,7 @@ export const CUTS: { id: CutId; name: string; d: string }[] = [
   { id: 'director', name: 'DIRECTOR', d: 'Live, then again, then him' },
   { id: 'take', name: 'ONE TAKE', d: 'Ride the ball in, no cuts' },
   { id: 'net', name: 'NET CAM', d: 'From behind the cage' },
-  { id: 'fence', name: 'FENCE', d: 'A mate at the glass' },
+  { id: 'fence', name: 'FENCE', d: 'A friend at the glass' },
 ];
 
 /** One camera set-up: the frames it covers, how fast they run, and how long it stays on the last one. */

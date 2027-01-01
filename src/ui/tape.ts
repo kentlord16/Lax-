@@ -76,7 +76,7 @@ export function tapeScreen(back: () => void, icon: (p: Perk) => HTMLElement, ope
           'div',
           { class: 'tleft' },
           cassette(n, 'spin'),
-          h('p', null, n ? (left ? h('b', null, left === 1 ? 'ONE TO FIND' : `${left} TO FIND`) : h('b', null, 'THAT’S THE LOT')) : h('b', null, 'IT’S BLANK'), left ? 'Carry two perks that go together, win, and the next draft has what they make in it.' : 'Every mix in the city, and you made them all.'),
+          h('p', null, n ? (left ? h('b', null, left === 1 ? 'ONE TO FIND' : `${left} TO FIND`) : h('b', null, 'THAT’S ALL OF THEM')) : h('b', null, 'IT’S BLANK'), left ? 'Carry two perks that go together, win, and the next draft has what they make in it.' : 'Every mix in the city, and you made them all.'),
           foot,
         ),
         h('div', { class: 'jcard' }, side(0), side(1)),

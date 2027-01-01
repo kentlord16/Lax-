@@ -56,7 +56,7 @@ export const ARENAS: Arena[] = [
   {
     id: 'subway', name: 'THE DEPOT', sub: 'Railyard · tile, steam and third rails', floor: '#6d675c', floorB: '#5c574d', line: '#f25c05', crease: 'rgba(242,92,5,0.15)',
     boards: '#3a3d42', boardTrim: '#f2c230', kick: '#f2c230', wall: 'chain', ground: '#191a1c', sky: ['#22252b', '#0c0d0f'], weather: 'steam', dark: 0.4,
-    tint: 'rgba(120,255,160,0.05)', crowd: 0.66, backdrop: 'tunnel', surface: 'tile', logo: 'DEPOT', tags: ['MIND THE GAP', 'MIDNIGHT SHIFT', 'LINE 6'], dust: 'rgba(210,210,200,0.5)', stage: 6,
+    tint: 'rgba(120,255,160,0.05)', crowd: 0.66, backdrop: 'tunnel', surface: 'tile', logo: 'DEPOT', tags: ['WATCH THE GAP', 'MIDNIGHT SHIFT', 'LINE 6'], dust: 'rgba(210,210,200,0.5)', stage: 6,
   },
   {
     id: 'roof', name: 'THE ROOFTOP', sub: 'Uptown · neon turf, forty floors up', floor: '#1f4f4a', floorB: '#1a433f', line: '#ff3fa4', crease: 'rgba(60,240,255,0.16)',

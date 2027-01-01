@@ -31,7 +31,7 @@ export const stockOf = (ovr: number) => STOCKS.reduce((s, q) => (ovr >= q.at ? q
 /** What he's got to get to for the next one, or null if there isn't one. */
 export const nextStock = (ovr: number) => STOCKS.find((q) => q.at > ovr) ?? null;
 
-const POS = { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENCE', G: 'GOALIE' };
+const POS = { F: 'FORWARD', T: 'TRANSITION', D: 'DEFENSE', G: 'GOALIE' };
 const STATS: [keyof Attrs, string][] = [['spd', 'SPD'], ['sht', 'SHT'], ['pow', 'POW'], ['stk', 'STK'], ['def', 'DEF'], ['tgh', 'TGH']];
 
 function dice(seed: number) {

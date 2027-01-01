@@ -120,9 +120,9 @@ export const SAYS = [
   'Watch number four.',
   'One of them’s not where it looks.',
   'Don’t blink.',
-  'You’ll want a sit down after.',
+  'You’ll want to sit down after.',
   'Go on. Make me look silly.',
-  'My gran saved five.',
+  'My grandma saved five.',
   'Stay low. Trust me.',
   'Stay high. Trust me.',
   'Nothing personal.',
@@ -331,6 +331,6 @@ export const OWES = [
   'a speech. Two sentences will do',
   'the last word in the chat, for a whole day',
   'three facts about lacrosse. Made up is fine',
-  'a poem about their own goalkeeping',
+  'a poem about their own goaltending',
 ];
 export const owes = (seed: number) => OWES[Math.floor(mulberry((seed ^ 0x5eed) >>> 0)() * OWES.length)];

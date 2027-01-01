@@ -42,7 +42,7 @@ function told(id: ThreeId): [Kid, Kid] {
     const T = tonights(today());
     const q = sixToday();
     const him = TEAMS.find((t) => t.id === T.crew)!.roster[5].name.split(' ').pop()!.toUpperCase();
-    return [`KEEPER #${T.n} · ${HARD[T.hard]}`, q.won ? `GOT HIM IN ${q.goes}` : q.over ? 'HE HELD OUT' : q.goes ? [`${bestOf(save.six!)} OF 6`, h('em', null, `${GOES - q.goes} LEFT`)] : him];
+    return [`GOALIE #${T.n} · ${HARD[T.hard]}`, q.won ? `GOT HIM IN ${q.goes}` : q.over ? 'HE HELD OUT' : q.goes ? [`${bestOf(save.six!)} OF 6`, h('em', null, `${GOES - q.goes} LEFT`)] : him];
   }
   const [q, floor, l, what] = id === 'rapid' ? ([rapidToday(), ARENAS[todaysSet(today()) % ARENAS.length], MEDALS, 'TODAY’S SIXTY'] as const) : ([barrageToday(), floorOf(todaysBarrage(today())), KEPT, 'TODAY’S BARRAGE'] as const);
   return [what, q.played ? [num(q.best), q.med ? h('em', { style: `color:${l[q.med - 1].c}` }, l[q.med - 1].name) : null] : floor.name.toUpperCase()];
@@ -65,7 +65,7 @@ function card(id: ThreeId, done: boolean) {
       done ? (m ? medal(m - 1, true, 't3m', id === 'barrage' ? 'bottle' : '60') : h('i', { class: 't3ok' }, '✔')) : unseen(save.modes, id) ? h('em', null, `+$${LOOK_PAY}`) : null,
     ),
     h('div', { class: 't3t' }, h('small', null, a), h('b', null, b)),
-    done ? btn(id === 'six' ? 'NEXT MAN UP ▶' : 'FREE PLAY ▶', more, 'sm') : btn(id === 'six' && sixToday().goes ? 'CARRY ON ▶' : 'PLAY ▶', () => play(id), 'pri'),
+    done ? btn(id === 'six' ? 'NEXT MAN UP ▶' : 'FREE PLAY ▶', more, 'sm') : btn(id === 'six' && sixToday().goes ? 'KEEP GOING ▶' : 'PLAY ▶', () => play(id), 'pri'),
   );
 }
 
@@ -143,7 +143,7 @@ function stamp(el: HTMLElement, k: HTMLElement, due: { at: number; full: boolean
   });
   at(1300, () => {
     k.querySelector('.t3h')?.replaceWith(word(true));
-    k.append(h('div', { class: 't3got' }, h('b', null, `+$${STAMP_PAY}`), h('span', null, due.full ? 'AND THAT’S THE LOT' : `${due.at} OF ${STAMPS}`)));
+    k.append(h('div', { class: 't3got' }, h('b', null, `+$${STAMP_PAY}`), h('span', null, due.full ? 'AND THAT’S ALL OF THEM' : `${due.at} OF ${STAMPS}`)));
     roll(cash, save.cash - STAMP_PAY, save.cash, 0, 600);
     audio.play('cash');
     heroShow();

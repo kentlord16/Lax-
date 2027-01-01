@@ -98,7 +98,7 @@ describe('a shout when nobody’s playing', () => {
         expect(n.body.length, n.body).toBeLessThan(80);
       }
     expect(new Date(planNudges(from({ owe: 'SAM' }))[0].at).getHours()).toBe(19);
-    expect(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0]).toMatchObject({ title: 'THERE’S A NEW KEEPER IN', go: 'today' });
+    expect(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0]).toMatchObject({ title: 'THERE’S A NEW GOALIE IN', go: 'today' });
     expect(new Date(planNudges(from({ crates: 2, streak: 1, card: 2 }))[0].at).getDate()).toBe(25);
     // one more for the bag matters more than the streak does
     expect(planNudges(from({ crates: 2, card: 6 }))[0]).toMatchObject({ title: 'ONE STAMP OFF A LEGEND BAG', go: 'today' });

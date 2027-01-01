@@ -73,14 +73,14 @@ export function kitCard(crew: TeamDef, on: () => void, done: () => void) {
     inksEl.replaceChildren(
       ...INKS.map((c) => h('button', { class: same(crew[part], c) ? 'on' : '', style: `background:${c}`, 'aria-label': c, onclick: () => put({ [part]: c }) })),
       // (and for anybody who's got a colour in mind)
-      h('label', { class: 'any' + (ours(crew[part]) ? '' : ' on') }, 'ANY', h('input', { type: 'color', value: crew[part], 'aria-label': 'Any colour', oninput: (e: Event) => { Object.assign(crew, { [part]: (e.target as HTMLInputElement).value }); on(); }, onchange: draw })),
+      h('label', { class: 'any' + (ours(crew[part]) ? '' : ' on') }, 'ANY', h('input', { type: 'color', value: crew[part], 'aria-label': 'Any color', oninput: (e: Event) => { Object.assign(crew, { [part]: (e.target as HTMLInputElement).value }); on(); }, onchange: draw })),
     );
   };
   const shut = () => {
     ov.remove();
     done();
   };
-  const ov = h('div', { class: 'over kitov', onclick: (e: Event) => e.target === ov && shut() }, h('div', { class: 'modal kitc' }, h('div', { class: 'kch' }, h('h2', null, 'YOUR COLOURS'), btn('DONE', shut, 'pri')), kitsEl, h('small', { class: 'kcm' }, 'OR MIX YOUR OWN'), partsEl, inksEl));
+  const ov = h('div', { class: 'over kitov', onclick: (e: Event) => e.target === ov && shut() }, h('div', { class: 'modal kitc' }, h('div', { class: 'kch' }, h('h2', null, 'YOUR COLORS'), btn('DONE', shut, 'pri')), kitsEl, h('small', { class: 'kcm' }, 'OR MIX YOUR OWN'), partsEl, inksEl));
   draw();
   root.appendChild(ov);
 }

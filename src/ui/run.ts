@@ -120,7 +120,7 @@ export function runScreen(): void {
               'button',
               { class: 'rday' + (daily ? '' : ' done'), onclick: () => (daily ? (audio.unlock(), audio.play('confirm'), setOff(true)) : audio.play('back')) },
               h('b', null, 'DAILY RUN'),
-              h('span', null, daily ? 'The same run for everyone. One go.' : `Today: ${R.daily!.n} straight. New one tomorrow.`),
+              h('span', null, daily ? 'The same run for everyone. One try.' : `Today: ${R.daily!.n} straight. New one tomorrow.`),
               R.dailyBest ? h('em', null, `BEST ${R.dailyBest}`) : null,
             ),
         // (once they've seen what a run is)
@@ -299,7 +299,7 @@ export function nextUp() {
   );
   mount(el);
   audio.play(f.king ? 'bighit' : 'boards', { vol: 0.6 });
-  if (f.king) audio.say(f.last ? 'This is it. The last king.' : f.second ? 'The king’s brother is on the door.' : 'Here comes the king.', true);
+  if (f.king) audio.say(f.last ? 'This is it. The last king.' : f.second ? 'The king’s brother is at the door.' : 'Here comes the king.', true);
 }
 
 // ---------------------------------------------------------------- after a game
@@ -581,7 +581,7 @@ function closeOut(): void {
       { class: 'eleft' },
       h('small', null, run.dawn ? 'ALL NIGHT LONG' : `${run.day ? 'DAILY · ' : ''}OUT AT ${time}`),
       h('div', { class: 'enum' }, count, h('span', null, 'STRAIGHT')),
-      nb ? h('div', { class: 'enb' }, 'NEW BEST') : h('div', { class: 'enb' + (short < 3 ? ' near' : ' dim') }, short === 0 ? 'LEVEL WITH YOUR BEST' : short < 3 ? `${short === 1 ? 'ONE' : 'TWO'} SHORT OF YOUR BEST` : `BEST ${was}`),
+      nb ? h('div', { class: 'enb' }, 'NEW BEST') : h('div', { class: 'enb' + (short < 3 ? ' near' : ' dim') }, short === 0 ? 'TIED YOUR BEST' : short < 3 ? `${short === 1 ? 'ONE' : 'TWO'} SHORT OF YOUR BEST` : `BEST ${was}`),
       hourOf(run) || reached(R) ? nightLine(hourOf(run), Math.max(run.hr || 0, hourOf(run)), undefined, 'end') : null,
       h('div', { class: 'esq' }, sq),
       h('div', { class: 'emeta' }, `${run.gf} for · ${run.ga} against · $${run.cash.toLocaleString('en-US')} made`),

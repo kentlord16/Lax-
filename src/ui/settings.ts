@@ -199,14 +199,14 @@ const PAGES: Record<Tab, () => Kid[]> = {
           row('LEFT-HANDED', '', bit('lefty', pic.draw)),
         ),
       ),
-      row('SPRINT AT THE RIM', 'Push the stick all the way out to run flat out', bit('autoSprint')),
+      row('SPRINT AT THE RIM', 'Push the stick all the way out to run all out', bit('autoSprint')),
       row('VIBRATION', '', bit('vibrate', (v) => v && audio.buzz([20, 40, 50]))),
     ];
   },
   picture: () => {
     const st = save.settings;
     const now = h('small');
-    const say = () => (now.textContent = st.gfx === 'auto' ? `This phone gets ${['the light one', 'most of it', 'the lot'][gfxQ()]}` : st.gfx === 'high' ? 'Everything on, whatever it costs' : 'Fewer lights, more frames');
+    const say = () => (now.textContent = st.gfx === 'auto' ? `This phone gets ${['the light one', 'most of it', 'all of it'][gfxQ()]}` : st.gfx === 'high' ? 'Everything on, whatever it costs' : 'Fewer lights, more frames');
     const q = row('QUALITY', '', seg([['AUTO', 'auto'], ['BEST', 'high'], ['SMOOTH', 'smooth']] as [string, GfxMode][], st.gfx, (v) => {
       st.gfx = v;
       setGfx(v, true);
@@ -236,10 +236,10 @@ const PAGES: Record<Tab, () => Kid[]> = {
       row('GOAL REPLAYS', '', bit('replays')),
       row('HINTS', 'What to press, while you’re finding your feet', bit('hints')),
       row('FIGHTS', 'Off, and nobody squares up to you', bit('fights')),
-      row('BACK CHAT', 'Their captain has plenty to say while you play', bit('chirp')),
+      row('TRASH TALK', 'Their captain has plenty to say while you play', bit('chirp')),
       canNudge()
         ? row(
-            'GIVE ME A SHOUT',
+            'GIVE ME A HEADS-UP',
             'When a crate lands, or a streak’s about to go. Never at night',
             flip(!!st.nudge, (v) => {
               const set = (on: boolean) => {
@@ -278,7 +278,7 @@ const PAGES: Record<Tab, () => Kid[]> = {
         btn(
           'START OVER',
           () =>
-            modal('START OVER?', [h('p', null, 'A new crew, no cash, nobody beaten.'), h('p', null, 'The one you’ve got is put to one side: you can have it back from this screen until you do this again.')], [
+            modal('START OVER?', [h('p', null, 'A new crew, no cash, nobody beaten.'), h('p', null, 'The one you’ve got is set aside: you can have it back from this screen until you do this again.')], [
               ['KEEP IT', () => {}, 'pri'],
               ['START OVER', () => (resetSave(), into()), 'red'],
             ]),

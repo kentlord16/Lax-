@@ -228,7 +228,7 @@ export function mainMenu(floor?: Arena) {
       ['circuit', () => tile('circuit', 'CIRCUIT', circuitLine()[0], () => visit('circuit'), circuitLine()[1])],
       ['rapid', () => tile('rapid', 'RAPID FIRE', rapidLine(), () => visit('rapid'), rapidToday().played ? '' : 'TODAY')],
       ['barrage', () => tile('barrage', 'BARRAGE', barrageLine(), () => visit('barrage'), barrageToday().played ? '' : 'TODAY')],
-      ['six', () => tile('six', 'SIX DOWN', sixLine(), () => visit('six'), sixToday().over ? '' : sixToday().goes ? 'TODAY' : 'NEW KEEPER')],
+      ['six', () => tile('six', 'SIX DOWN', sixLine(), () => visit('six'), sixToday().over ? '' : sixToday().goes ? 'TODAY' : 'NEW GOALIE')],
       ['three', threeTile],
       ['clutch', clutchBtn],
       ['cup', () => tile('cup', 'CUP', cupTile()[0], () => visit('cup'), cupTile()[1])],
@@ -423,16 +423,16 @@ export function nextThing(): Next {
   const from = owedPick();
   if (from) return { tag: 'YOU TOOK THEIR BLOCK', title: 'PICK YOUR RECRUIT', sub: `One of the ${from.name.replace(/^The /, '')} wants in`, go: () => poachScreen(from, mainMenu), cls: 'gold' };
   const nw = OPENS.find((o) => unseen(save.modes, o.id));
-  if (nw) return { tag: `JUST OPENED · +$${LOOK_PAY}`, title: nw.name, sub: 'Come and have a look', go: () => visit(nw.id), cls: 'warn' };
+  if (nw) return { tag: `JUST OPENED · +$${LOOK_PAY}`, title: nw.name, sub: 'Come take a look', go: () => visit(nw.id), cls: 'warn' };
   const L = save.league;
   const po = L && myPlayoff(L);
   if (po) {
     const foe = leagueTeam(L.ids[po.g.a || po.g.b]).name;
     return { tag: `${po.final ? 'FOR THE BELT' : 'LEAGUE PLAYOFFS'}${daysLeft() === 1 ? ' · ENDS TONIGHT' : ''}`, title: po.final ? 'THE FINAL' : 'YOUR SEMI', sub: `${foe}. Win or go home`, go: leagueScreen, cls: 'gold' };
   }
-  if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE GO', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), sting(nextUp)), cls: 'warn' };
-  if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOUR TIE IS UP', sub: cupLine(save.cup), go: cupScreen, cls: 'gold' };
-  if (L && L.played > 0 && L.played < L.rounds.length && L.day !== dayKey()) return { tag: `MATCHDAY · +$${MATCHDAY}`, title: 'LEAGUE GAME', sub: leagueLine(), go: leagueScreen };
+  if (R && R.runs > 0 && dailyOpen()) return { tag: 'TODAY ONLY · ONE TRY', title: 'DAILY RUN', sub: R.dailyBest ? `Your best daily: ${R.dailyBest} straight` : 'Same crews and perks for everyone', go: () => (runStart(true), sting(nextUp)), cls: 'warn' };
+  if (save.cup && myTie(save.cup)) return { tag: 'THE CUP', title: 'YOU’RE UP NEXT', sub: cupLine(save.cup), go: cupScreen, cls: 'gold' };
+  if (L && L.played > 0 && L.played < L.rounds.length && L.day !== dayKey()) return { tag: `GAME DAY · +$${MATCHDAY}`, title: 'LEAGUE GAME', sub: leagueLine(), go: leagueScreen };
   const three = halfDone();
   if (three) return three;
   const w = R && R.runs > 0 && raidOn();
@@ -458,7 +458,7 @@ function crewBtn() {
   const n = save.crew.roster.filter((p) => p.trait).length;
   const ready = save.stats.games >= 1 && n < TRAIT_MAX && save.cash >= 300 + n * 200;
   const up = levelUps().length;
-  return tile('crew', 'MY CREW', `${teamOverall(save.crew)} OVR`, crewScreen, up ? 'LEVEL UP' : ready ? 'TRAIT' : save.hued || !save.stats.games ? '' : 'COLOURS');
+  return tile('crew', 'MY CREW', `${teamOverall(save.crew)} OVR`, crewScreen, up ? 'LEVEL UP' : ready ? 'TRAIT' : save.hued || !save.stats.games ? '' : 'COLORS');
 }
 
 /** Online, flagged when a friend's link is waiting to be picked up. */

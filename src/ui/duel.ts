@@ -124,7 +124,7 @@ export function duelScreen(back: () => void = out) {
       maskPic(t, '', 0.34),
       h('div', null, h('b', null, d.n), h('small', null, d.k[0] + d.k[1] ? `${d.k[0]}–${d.k[1]} IN MATCHES` : t.name.toUpperCase())),
       score(d.p, d.n),
-      h('span', null, mine ? 'YOUR GO ▶' : 'WAITING'),
+      h('span', null, mine ? 'YOUR TURN ▶' : 'WAITING'),
     );
   };
   const sent = save.duelOut;
@@ -135,9 +135,9 @@ export function duelScreen(back: () => void = out) {
       'div',
       { class: 'rfl' },
       l.length
-        ? h('div', { class: 'fdl' }, l.map(row), sent ? h('button', { class: 'fdr out', onclick: again }, h('i', { class: 'fdq' }, '?'), h('div', null, h('b', null, 'SIX OUT THERE'), h('small', null, 'NOBODY’S HAD A GO YET')), h('span', null, 'SEND IT ON')) : null)
+        ? h('div', { class: 'fdl' }, l.map(row), sent ? h('button', { class: 'fdr out', onclick: again }, h('i', { class: 'fdq' }, '?'), h('div', null, h('b', null, 'SIX OUT THERE'), h('small', null, 'NOBODY’S TRIED THEM YET')), h('span', null, 'SEND IT ON')) : null)
         : [
-            h('h1', null, sent ? 'OFF THEY’VE GONE' : 'STOP THIS!'),
+            h('h1', null, sent ? 'THEY’RE ON THEIR WAY' : 'STOP THIS!'),
             h('ol', { class: 'fdhow' }, [
               [sent ? '✔' : '1', 'You lay six shots out, and send them the link.'],
               ['2', 'They get in net, stop what they can, and lay six out for you.'],
@@ -149,9 +149,9 @@ export function duelScreen(back: () => void = out) {
         'div',
         { class: 'rfgo' },
         green ? btn('PLAY ▶', () => ((been = false), leave()), 'pri big', 'there’s a whole game behind this') : null,
-        btn(l.length || sent ? 'SIX FOR SOMEBODY NEW' : 'SIX FOR SOMEBODY ▶', () => sting(() => lay(null), COL), green ? '' : l.some((d) => d.in) ? 'big' : 'pri big', 'a mate, a group chat, anybody'),
+        btn(l.length || sent ? 'SIX FOR SOMEBODY NEW' : 'SIX FOR SOMEBODY ▶', () => sting(() => lay(null), COL), green ? '' : l.some((d) => d.in) ? 'big' : 'pri big', 'a friend, a group chat, anybody'),
         !l.length && sent ? btn('SEND IT AGAIN', again, '', 'as many people as you like') : null,
-        green || (!l.length && sent) ? null : btn('SAME ROOM?', () => (audio.play('click'), clear(), (F = null), roundScreen('six', () => duelScreen())), 'ghost', 'pass the phone round'),
+        green || (!l.length && sent) ? null : btn('SAME ROOM?', () => (audio.play('click'), clear(), (F = null), roundScreen('six', () => duelScreen())), 'ghost', 'pass the phone around'),
       ),
     ),
   );
@@ -162,11 +162,11 @@ export function duelScreen(back: () => void = out) {
 /** The same six again, for anybody. */
 const again = () => brag(FIRST, duelLink(save.duelOut!.raw));
 const FIRST = 'Six shots, all for you. Get in net, stop what you can, then send me six back:';
-const BACK = 'I’ve had your six. Come and see how they got on, then it’s you in net:';
+const BACK = 'I took on your six. Come see how they did, then it’s you in net:';
 
 function waiting(d: Duel, had = false) {
   audio.play('click');
-  modal(had ? 'YOU’VE HAD YOUR GO AT THAT ONE' : `WAITING ON ${d.n}`, [h('p', null, had ? `It’s ${s(d.n)} go. ` : '', 'Links get lost. You can always send them the same one again.')], [
+  modal(had ? 'YOU ALREADY TOOK THAT ONE ON' : `WAITING ON ${d.n}`, [h('p', null, had ? `It’s ${s(d.n)} turn. ` : '', 'Links get lost. You can always send them the same one again.')], [
     ['OK', () => {}, 'ghost'],
     ...(d.out ? [['SEND IT AGAIN', () => brag(BACK, duelLink(d.out!)), 'pri'] as [string, () => void, string]] : []),
     ['TAKE THEM OFF', () => ((save.duels = save.duels!.filter((q) => q !== d)), persist(), duelScreen()), 'ghost'],
@@ -215,7 +215,7 @@ export function duelIn(raw: string, back: () => void = mainMenu) {
     sting(() => open(d), lit(crewOf(d)));
   };
   // (posted in front of everybody, and it's somebody else's answer. Or it's you, on a different phone)
-  if (M.u && M.u !== myTag() && !list.some((d) => d.i === M.i)) return under('IS THAT ONE FOR YOU?', `${M.n} sent it back to whoever sent them six. If that was you on another phone, carry on.`, [['NOT ME', () => {}, 'ghost'], ['THAT WAS ME ▶', take, 'pri']]);
+  if (M.u && M.u !== myTag() && !list.some((d) => d.i === M.i)) return under('IS THAT ONE FOR YOU?', `${M.n} sent it back to whoever sent them six. If that was you on another phone, go ahead.`, [['NOT ME', () => {}, 'ghost'], ['THAT WAS ME ▶', take, 'pri']]);
   take();
 }
 
@@ -302,7 +302,7 @@ function verdict(d: Duel, M: Msg) {
   const pay = new1 ? settleDuel({ round: q?.won === 1, match: q?.over === 1 }) : null;
   persist();
   if (q?.over) return whole(d, q, [g, M.b!.h!], M.b!.s, true, pay);
-  const head = q ? (q.won > 0 ? 'YOUR ROUND' : q.won < 0 ? `${s(d.n)} ROUND` : 'LEVEL') : g ? `${COUNT[g]} WENT IN` : 'NOT ONE OF THEM';
+  const head = q ? (q.won > 0 ? 'YOUR ROUND' : q.won < 0 ? `${s(d.n)} ROUND` : 'TIED') : g ? `${COUNT[g]} WENT IN` : 'NOT ONE OF THEM';
   const text = q
     ? q.won
       ? `YOU ${g}, ${d.n} ${M.b!.h}`
@@ -311,7 +311,7 @@ function verdict(d: Duel, M: Msg) {
       ? need(g) === SIX
         ? 'STOP ALL SIX AND IT’S YOUR ROUND'
         : `STOP ${need(g)} AND IT’S YOUR ROUND`
-      : 'STOP ALL SIX AND IT’S LEVEL';
+      : 'STOP ALL SIX AND IT’S TIED';
   const go = () => sting(() => net(d), lit(crewOf(d)));
   L.el.append(
     h(
@@ -350,8 +350,8 @@ function pause() {
   m.setPaused(true);
   audio.play('click');
   const n = F!.R.tried.filter((t) => t && t.m !== 'in').length;
-  modal('PAUSED', [h('p', null, F!.R.idle ? 'They’ve not started yet.' : `${n} stopped so far. Leave now and you’ll be starting them again, and they’ll get to hear about it.`)], [
-    ['CARRY ON', () => m.setPaused(false), 'pri'],
+  modal('PAUSED', [h('p', null, F!.R.idle ? 'They haven’t started yet.' : `${n} stopped so far. Leave now and you’ll be starting them again, and they’ll get to hear about it.`)], [
+    ['KEEP GOING', () => m.setPaused(false), 'pri'],
     ['LEAVE IT', () => (m.setPaused(false), duelScreen()), 'ghost'],
   ]);
 }
@@ -390,9 +390,9 @@ function after(d: Duel, M: Msg) {
             ? `That’s your round${q.pts > 1 ? `, and it was worth ${q.pts}` : ''}. You shoot first in the next one.`
             : q.won < 0
               ? `${s(d.n)} round${q.pts > 1 ? `, and it was worth ${q.pts}` : ''}. You shoot first in the next one.`
-              : `Level, so it’s nobody’s. The next one’s worth ${q.x}, and you shoot first.`
+              : `Tied, so it’s nobody’s. The next one’s worth ${q.x}, and you shoot first.`
           : c === SIX
-            ? 'Every one of them. Put all six back and it’s level.'
+            ? 'Every one of them. Put all six back and it’s tied.'
             : c
               ? `${d.n}’s put ${c} by you. Put ${c + 1} back and it’s your round.`
               : 'Nothing got by. Put one back and it’s your round.',
@@ -423,7 +423,7 @@ function whole(d: Duel, q: Settled, n: [number, number], seed: number, far: bool
       'div',
       { class: 'rfl' },
       h('small', { class: 'cvname' }, `THE LAST ROUND: YOU ${n[0]}, ${d.n} ${n[1]}`, q.k[0] + q.k[1] > 1 ? h('em', null, `${q.k[0]}–${q.k[1]} IN MATCHES`) : null),
-      h('h1', null, won ? `YOU’VE HAD ${d.n}` : `${d.n} TAKES IT`),
+      h('h1', null, won ? `YOU BEAT ${d.n}` : `${d.n} TAKES IT`),
       score(q.at.map((v) => Math.min(ROUNDS, v)) as [number, number], d.n, [Math.max(0, q.at[0] - (won ? q.pts : 0)), Math.max(0, q.at[1] - (won ? 0 : q.pts))]),
       r ? strip(r, true) : null,
       h('div', { class: 'fdowe' }, h('small', null, won ? `${d.n} OWES YOU` : `YOU OWE ${d.n}`), h('b', null, owes(seed))),
@@ -450,8 +450,8 @@ function known(d: Duel | null): Kid[] {
   const c = got(M) === null ? goals(readUp(d.r)!) : -1;
   return [
     h('h3', null, `THE BOOK ON ${d.n}`),
-    b.length ? h('ul', null, b.map((q) => h('li', { class: q.good ? 'in' : 'no' }, `${q.say} ${q.of[0]}/${q.of[1]}`))) : h('p', { class: 'fdtip' }, 'Nothing in it yet. Once they’ve had six of yours, what went in goes down here.'),
-    c < 0 ? null : h('b', { class: 'fdneed' }, c === SIX ? 'ALL SIX IN, AND IT’S LEVEL' : `${c + 1} IN, AND IT’S YOUR ROUND`),
+    b.length ? h('ul', null, b.map((q) => h('li', { class: q.good ? 'in' : 'no' }, `${q.say} ${q.of[0]}/${q.of[1]}`))) : h('p', { class: 'fdtip' }, 'Nothing in it yet. Once they’ve faced six of yours, what went in goes down here.'),
+    c < 0 ? null : h('b', { class: 'fdneed' }, c === SIX ? 'ALL SIX IN, AND IT’S TIED' : `${c + 1} IN, AND IT’S YOUR ROUND`),
   ];
 }
 /** Six slots, nine cards and them. */

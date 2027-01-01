@@ -45,14 +45,14 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 
 **Description**
 
-> Five runners, one goalie, boards all the way round. Concrete Lax is street box lacrosse: fast, loud and a
+> Five runners, one goalie, boards all the way around. Concrete Lax is street box lacrosse: fast, loud and a
 > little mean.
 >
 > PICK IT UP IN A MINUTE. Six quick drills teach you by playing. One thumb moves, the other shoots, passes,
 > dodges and hits. Then make your man: your face, your number, your name on the back.
 >
-> SIXTY SECONDS. GO. Rapid Fire throws you one chance after another, and goals on the trot are worth up to five times
-> as much. Everybody gets the same sixty today, and your friends can have a go at yours.
+> SIXTY SECONDS. GO. Rapid Fire throws you one chance after another, and goals in a row are worth up to five times
+> as much. Everybody gets the same sixty today, and your friends can take a shot at yours.
 >
 > TAKE HIS MASK. Every goalie wears one of his own: a rat with ears, a bull with horns, a crown. Put four straight past him and
 > it comes off, and it's yours to wear.
@@ -60,8 +60,8 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > KEEP IT OUT. In Barrage you're the one in net, looking out through the back of the cage at five of them with a ball each. Be on
 > the ring when it closes. Three bottles on the crossbar, one thumb, and it only gets later.
 >
-> THREE NEW ONES EVERY DAY. A sixty, a barrage, and a keeper to work out: six bottles on his net, six shots to lay out for him and
-> six goes to find his habits. The same for everybody, and all three's a stamp on your card.
+> THREE NEW ONES EVERY DAY. A sixty, a barrage, and a goalie to figure out: six bottles on his net, six shots to lay out for him and
+> six tries to find his habits. The same for everybody, and all three's a stamp on your card.
 >
 > A FRIEND IN NET. Lay six shots out and send them the link. They get in net, stop what they can and send six back, whenever they
 > like. First to three. Loser owes.
@@ -78,11 +78,11 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 > TAKE THE CITY. Ten crews on ten blocks, from a chain-link lot to a neon rooftop. Beat them on their own floor, take the
 > block and one of their men with you, and hold on to it when they come back for it.
 >
-> YOUR PHONE'S RINGING. A crew's a man short tonight and they want you. Wear their colours, run just your own man, and earn a
-> grade. Turn up enough and they'll give you their hat and lend you their captain.
+> YOUR PHONE'S RINGING. A crew's a man short tonight and they want you. Wear their colors, run just your own man, and earn a
+> grade. Show up enough and they'll give you their hat and lend you their captain.
 >
 > LEAVE YOUR FEET. Dive over the crease, finish an alley-oop, sit a man down with a dodge, put one behind your back. String
-> moves together, build GRIT and turn it loose. Twenty moves in the Playbook, each one shown live and then it's your go.
+> moves together, build GRIT and turn it loose. Twenty moves in the Playbook, each one shown live and then it's your turn.
 >
 > REAL WEATHER. Rain, snow, fog, wind and thunderstorms, changing every few hours, the same for everybody.
 >
@@ -91,7 +91,7 @@ else has next. New: be one man, get graded on every play, and pick up when anoth
 >
 > TEN CREWS, ALL TALK. Every captain's got something to say, and he remembers how it went last time.
 >
-> And there's more: a weekly league with playoffs for a title belt, a knockout cup, clutch moments, a block party with new daft rules every
+> And there's more: a weekly league with playoffs for a title belt, a knockout cup, clutch moments, a block party with new silly rules every
 > night, dares from the stands, 3 on 3, shootouts, your goals as videos to send to your friends, and online games by a
 > four-letter code. Most of it plays with no signal at all.
 >
@@ -113,7 +113,7 @@ at least 14 days ahead to be thought about for the front page.
 | April | All Fools | There’s a giant duck. Nobody will say why. | Bubbles in the air, googly eyes on the ball, and small ducks knocked loose with every big hit. |
 | May | In Bloom | Something’s growing through the concrete. | Petals on every floor and flowers falling out of the toughest people in the city. Go and pick some. |
 | June | School’s Out | That’s everybody’s homework, coming down. | Paper all over the floor, water balloons in everybody’s pockets, and a graduation cap to earn. |
-| July | Big Bang | Stand back. No, further than that. | Lights round the glass, rockets in every corner, and firecrackers knocked loose with every big hit. |
+| July | Big Bang | Stand back. No, further than that. | Lights around the glass, rockets in every corner, and firecrackers knocked loose with every big hit. |
 | August | Dog Days | Too hot to run. Everybody’s running. | Ice pops all over the floor and a dropped cone for a hat. It’s the hottest month on the block. |
 | September | First Bell | Class is in. Bring a pencil and a stick. | Paper planes over every floor, apples falling out of people, and a pencil to wear if you earn it. |
 | October | Trick Shots | Half of these aren’t masks. | Bats in the air, a pumpkin in every corner, and candy that falls out when you hit somebody hard enough. |
@@ -164,7 +164,7 @@ Barrage, Six Down, Winner Stays and the stickers. In a browser, or without the p
 | `rapid_best` | Rapid Fire: best ever | never |
 | `barrage_today` | Barrage: today's shots | every day |
 | `barrage_best` | Barrage: best ever | never |
-| `six_best` | Six Down: keepers on the trot | never |
+| `six_best` | Six Down: goalies in a row | never |
 | `stay_today` | Winner Stays: today's run | every day |
 | `stay_best` | Winner Stays: longest run | never |
 | `rep` | REP | never |

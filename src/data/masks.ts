@@ -33,7 +33,7 @@ export const MASKS: Mask[] = [
   { id: 'bull', name: 'SEEING RED', d: 'Go on. Wave something at it.', shell: '#86201a', a: '#2a0d0b', b: '#f3e6c8', c: '#ffcf3a', cage: '#e0ac3c', on: 'mk_horns', matte: true },
   { id: 'owl', name: 'NIGHT OWL', d: 'Does its best work after midnight.', shell: '#6e4c2d', a: '#ead9b2', b: '#2e2016', c: '#ffac14', cage: '#2c2620', on: 'mk_owl', matte: true },
   { id: 'bot', name: 'TIN HEAD', d: 'SAVE. SAVE. SAVE. SAVE.', shell: '#9ba7b3', a: '#363f49', b: '#c05a2c', c: '#dfe6ec', cage: '#5c6672', lamp: '#ff2b2b', on: 'mk_bot' },
-  { id: 'dragon', name: 'THE DRAGON', d: 'Every hoard has something sat on it.', shell: '#146a3e', a: '#08301d', b: '#f0b832', c: '#fff0a0', cage: '#f0b832', lamp: '#ffb01a', on: 'mk_dragon' },
+  { id: 'dragon', name: 'THE DRAGON', d: 'Every hoard has something sitting on it.', shell: '#146a3e', a: '#08301d', b: '#f0b832', c: '#fff0a0', cage: '#f0b832', lamp: '#ffb01a', on: 'mk_dragon' },
   { id: 'jack', name: 'THE LANTERN', d: 'Somebody left a light on in there.', shell: '#f07f14', a: '#a94a08', b: '#2f6b22', c: '#ffe08a', cage: '#2a1a10', lamp: '#ffc23a', on: 'mk_stem' },
   { id: 'crane', name: 'KEEP BACK', d: 'Heavy loads. No loitering.', shell: '#ffc414', a: '#17181c', b: '#f1f1ea', c: '#f1f1ea', cage: '#17181c', lamp: '#ff9a1a', on: 'mk_beacon' },
   { id: 'barn', name: 'THE BARN DOOR', d: 'And they still couldn’t hit it.', shell: '#9c2a22', a: '#f1e9d8', b: '#4c120e', c: '#c9ced6', cage: '#b9bfc8', on: 'mk_shoe', matte: true },

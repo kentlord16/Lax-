@@ -19,7 +19,7 @@ const TALE: [string, (t: TeamDef) => number][] = [
   ['SPEED', (t) => avg(t, 'spd')],
   ['SHOT', (t) => avg(t, 'sht')],
   ['HITS', (t) => avg(t, 'tgh')],
-  ['DEFENCE', (t) => avg(t, 'def')],
+  ['DEFENSE', (t) => avg(t, 'def')],
   ['GOALIE', (t) => t.roster[5].a.gk],
 ];
 const avg = (t: TeamDef, k: 'spd' | 'sht' | 'tgh' | 'def') => t.roster.slice(0, 5).reduce((s, p) => s + p.a[k], 0) / 5;
@@ -151,7 +151,7 @@ export function playSetup(there?: Arena) {
   }, 'wide');
   const dc = cycler('DIFFICULTY', DIFFS, L.diff, (i) => {
     L.diff = i;
-    say(LEVEL_SAYS[i] + (levelFor(save.form, i) > i + 0.2 ? ' You keep winning, so they turn up sharper now.' : ''));
+    say(LEVEL_SAYS[i] + (levelFor(save.form, i) > i + 0.2 ? ' You keep winning, so they show up sharper now.' : ''));
     pays();
     stake();
   });

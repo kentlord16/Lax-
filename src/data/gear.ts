@@ -66,7 +66,7 @@ export interface Head {
 }
 
 export const HEADS: Head[] = [
-  { id: 'std', name: 'CREW COLOURS', hc: '', mesh: '' },
+  { id: 'std', name: 'CREW COLORS', hc: '', mesh: '' },
   { id: 'onyx', name: 'ONYX', hc: '#1c1d21', mesh: '#e0442a' },
   { id: 'ice', name: 'ICE', hc: '#f4f6f8', mesh: '#56d4ff' },
   { id: 'neon', name: 'NEON', hc: '#a4ff3a', mesh: '#1c1d21' },
@@ -128,18 +128,18 @@ export interface Blast {
 }
 
 export const BLASTS: Blast[] = [
-  { id: 'std', name: 'CONFETTI', d: 'Paper everywhere, in your colours.' },
-  { id: 'paint', name: 'PAINT BOMB', d: 'Buckets of your colours, all over the floor.' },
+  { id: 'std', name: 'CONFETTI', d: 'Paper everywhere, in your colors.' },
+  { id: 'paint', name: 'PAINT BOMB', d: 'Buckets of your colors, all over the floor.' },
   { id: 'cash', name: 'MAKE IT RAIN', d: 'It comes down in twenties.' },
   { id: 'bolt', name: 'LIGHTNING', d: 'Out of the sky and straight through their net.' },
-  { id: 'blaze', name: 'INFERNO', d: 'Fire up through the floor all round it.' },
+  { id: 'blaze', name: 'INFERNO', d: 'Fire up through the floor all around it.' },
   { id: 'works', name: 'FIREWORKS', d: 'The full display, right over the end glass.' },
   { id: 'nova', name: 'SUPERNOVA', d: 'It all gets sucked in. Then it gets let go.' },
   { id: 'stars', name: 'SHOOTING STARS', d: 'Make a wish. Then make eleven more.' },
 ];
 
 /** Helmet paint jobs, by their number in game/crew3.ts. */
-export const LID_NAMES = ['CENTRE STRIPE', 'TWIN STRIPES', 'CLEAN', 'TWO-FACE', 'THE CREST', 'FLAMES', 'CHECKER', 'BOLTS'];
+export const LID_NAMES = ['CENTER STRIPE', 'TWIN STRIPES', 'CLEAN', 'TWO-FACE', 'THE CREST', 'FLAMES', 'CHECKER', 'BOLTS'];
 
 export const trailById = (id?: string) => TRAILS.find((t) => t.id === id) || TRAILS[0];
 export const headById = (id?: string) => HEADS.find((t) => t.id === id) || HEADS[0];

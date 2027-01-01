@@ -11,32 +11,32 @@ loud, and a little mean.
   a **mix** in it, made of both: sixteen of them to find, and a mixtape to write them on. It starts at sundown, and it's an
   hour later every time a king goes down: 10 PM, midnight, on to sunrise, each hour with its own rule, its own light and
   something left lying about for the first to get there. Any hour you've seen you can start from. A **daily run** deals
-  everyone the same crews and perks, one go a day
-- **Rapid Fire**: sixty seconds, one chance after another. Goals on the trot are worth up to five times as much.
+  everyone the same crews and perks, one try a day
+- **Rapid Fire**: sixty seconds, one chance after another. Goals in a row are worth up to five times as much.
   Today's sixty is the same for everybody, and a link sends a friend the one you've just played
 - **Barrage**: you're in net, looking out from behind the cage, and all of them are shooting. One thumb: be on the ring when it
   closes. Three bottles on the crossbar, and every one that gets by you knocks one off. It gets later with every wave, sundown to
   sunrise, and your goalie gets better for it. Today's shots are the same for everybody, and a friend can have yours
-- **Six Down**: a new keeper every day, the same one for everybody. Six bottles on his net and six shots to lay out for him, in any
-  order, to any corner: bouncers, fakes, spinners, one-timers. He's got habits and he never changes them, so you've got six goes to
-  work him out. **Next Man Up** is the same thing one keeper after another, for as long as you can keep it going
+- **Six Down**: a new goalie every day, the same one for everybody. Six bottles on his net and six shots to lay out for him, in any
+  order, to any corner: bouncers, fakes, spinners, one-timers. He's got habits and he never changes them, so you've got six tries to
+  work him out. **Next Man Up** is the same thing one goalie after another, for as long as you can keep it going
 - **A Friend in Net**: Six Down by message. Lay six out and send somebody the link: it opens in their browser, they get in net, stop
   what they can and lay six out for you. Most goals takes the round, first to three takes the match, and the loser owes. Nobody has to
   be there at the same time, and your phone keeps a book on what gets past them
-- **Today's Three**: today's sixty, today's barrage and today's keeper. All three's a stamp on the card, and seven stamps is a legend bag.
+- **Today's Three**: today's sixty, today's barrage and today's goalie. All three's a stamp on the card, and seven stamps is a legend bag.
   Miss a day and the card waits for you
-- **Pass the Phone**: two to six of you in a room with one phone. Everybody picks colours, everybody gets exactly the same Barrage
+- **Pass the Phone**: two to six of you in a room with one phone. Everybody picks colors, everybody gets exactly the same Barrage
   or Rapid Fire, and the best score takes it. Or it's Six Down at each other: six for whoever's next, no looking, then you're in net for
-  somebody else's. Whoever comes last owes something daft
+  somebody else's. Whoever comes last owes something silly
 - **Street Circuit**: ten blocks of a city map, one crew on each. Beat them on their own floor, take the block
   and one of their men with you; three stars to win on every block, a cut of the takings every day, and a crew
   that wants theirs back every night
-- **The Ringer**: your phone rings. A crew's a man short and wants you for the night: their colours, just you, and three stars to
+- **The Ringer**: your phone rings. A crew's a man short and wants you for the night: their colors, just you, and three stars to
   earn. Do right by them and they'll give you their hat, then lend you their captain, then never forget it
-- **Block Party**: two daft house rules a night (moon boots, a beach ball, enormous heads...), the same for everyone
+- **Block Party**: two silly house rules a night (moon boots, a beach ball, enormous heads...), the same for everyone
 - **Quick Game** against the CPU on four difficulties (Rookie, Pro, All-Star, Legend): league rules, street
   rules, **3 ON 3** (three runners a side, gold balls worth two) or a **SHOOTOUT** (penalty shots in turn,
-  five each, then sudden death). Keep winning and they turn up sharper; keep winning easily and you're told to step up
+  five each, then sudden death). Keep winning and they show up sharper; keep winning easily and you're told to step up
 - **League**: a weekly table with promotion, matchday side bets and a REP ladder, and playoffs for a title belt: the top
   four go through, and the winner's captain wears it into the next week, till somebody takes it off him
 - **Street Cup**: an eight-crew knockout at four levels. Three wins lifts it. A game level at the horn
@@ -57,10 +57,10 @@ your bit at the other end, and watch your grade move with everything you do.
   game the coach picks out one thing to work on and takes you to it
 - **You**: your face, hair, hat, shades, name, number and how you play. You're the captain on every card, with a career and a
   player card of your own
-- **My Crew**: rename and recolour your team, create players, level them up by playing, give them signature traits, and
+- **My Crew**: rename and recolor your team, create players, level them up by playing, give them signature traits, and
   dress them out of the locker: jerseys, lids, stick heads, balls, trails, goal blasts and celebrations
 - **Every month has a name**: Deep Freeze, Heartbreakers, All Fools, Trick Shots, Lit Up... Lights or flags go up round the glass, something
-  big turns up in every corner, and presents (or candies, or ducks) fall out of people who get hit. Run over them before the other lot do
+  big shows up in every corner, and presents (or candies, or ducks) fall out of people who get hit. Run over them before the other crew does
 - **Gear bags** (for the first, fourth and eighth win of the day), the free monthly **Street Pass** with a ball, a trail and a hat that are
   only on it while the month lasts, **The Drop** (a crate out of the sky every four hours),
   fifty-eight **stickers** and ten crews' hats to earn. All of it by playing: nothing's for sale
@@ -124,7 +124,7 @@ lefty, in Settings.
 ## The rules it follows
 
 Box lacrosse as played in the pro indoor game, trimmed for short arcade quarters:
-30-second shot clock (reset when a shot hits the goalie or pipe), 8 seconds to clear centre,
+30-second shot clock (reset when a shot hits the goalie or pipe), 8 seconds to clear center,
 over-and-back (once it's been well over halfway), a goalie-only crease, face-offs to start quarters and after goals, minor penalties
 served in the box with power plays (released on a goal), sudden-death overtime.
 **Street rules** turns penalties and over-and-back off.

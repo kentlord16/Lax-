@@ -53,10 +53,10 @@ if (typeof document !== 'undefined')
 /** Once, when a crate's just been opened and they know what one's worth: do they want telling? */
 export function nudgeAsk() {
   if (!canNudge() || save.settings.nudge !== undefined || save.stats.games < 2) return;
-  modal('WANT A SHOUT WHEN THE NEXT ONE LANDS?', [h('p', null, 'One a day at most, and never at night. Turn it off in Settings whenever you like.')], [
+  modal('WANT A HEADS-UP WHEN THE NEXT ONE LANDS?', [h('p', null, 'One a day at most, and never at night. Turn it off in Settings whenever you like.')], [
     ['NO THANKS', () => ((save.settings.nudge = false), persist()), 'ghost'],
     [
-      'GIVE ME A SHOUT',
+      'GIVE ME A HEADS-UP',
       () =>
         void askNudge().then((ok) => {
           save.settings.nudge = ok;

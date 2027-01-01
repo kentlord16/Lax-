@@ -985,7 +985,7 @@ const GROUND: Record<string, Ground> = {
       g.fillStyle = 'rgba(80,56,8,0.6)';
       for (let y = -GY; y < GY; y += 1) for (let k = 0; k < 4; k++) g.fillRect(x + 0.3 + k * 0.85, y, 0.4, 0.5);
     }
-    for (const y of [-54, 0, 54]) stamp(g, 'MIND THE GAP', 131, y, -Math.PI / 2, 4.2, '#e9dfc0', 0.5);
+    for (const y of [-54, 0, 54]) stamp(g, 'WATCH THE GAP', 131, y, -Math.PI / 2, 4.2, '#e9dfc0', 0.5);
     // ballast, sleepers, rails
     g.fillStyle = '#211e1b';
     g.fillRect(137.6, -GY, 26.8, GY * 2);
