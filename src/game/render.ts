@@ -1397,12 +1397,12 @@ export class Renderer {
     }
     if (this.passPopT > 0) this.passPopT -= v.dt;
     if (this.passNameT > 0) this.passNameT -= v.dt;
+    // (however near the edge he is, all of it's on the glass)
+    const inside = (x: number, half: number) => Math.max(this.inn.l + half, Math.min(this.W - this.inn.r - half, x));
     if (v.passTo >= 0 && v.P[v.passTo]) {
       const m = v.P[v.passTo];
       const off = this.offGlass(m, 5 * this.ui);
       const at = off || this.pt(m.x, m.y, 9.2 + Math.sin(v.t * 9) * 0.5);
-      // (however near the edge he is, all of it's on the glass)
-      const inside = (x: number, half: number) => Math.max(this.inn.l + half, Math.min(this.W - this.inn.r - half, x));
       const mx = inside(at[0], 7 * this.ui);
       const my = at[1];
       // the arrow pops when the target hops to someone new, so the change is noticed
@@ -1445,9 +1445,11 @@ export class Renderer {
     }
     // in 3D the ring already marks you: the name only shows in open play, and steps aside for the shot HUD
     if (this.gl && (s.phase !== PH.PLAY || p.charge > 0 || p.st === PS.LEAP || v.mode === 5 || v.mode === 6)) return;
+    // (gone off the edge of it he gets an arrow instead: `edgeArrow`)
+    if (this.gl && this.offGlass(p, 0)) return;
     const def = this.teams[p.team].roster[p.id % 6];
     const q = this.pt(p.x, p.y, this.gl ? 9.6 : 8.4);
-    const x = q[0];
+    const hx = q[0];
     let y = q[1];
     const ui = this.ui;
     g.font = `${Math.round(11 * ui)}px ${FONT}`;
@@ -1457,11 +1459,12 @@ export class Renderer {
     // a small dark pill, like the pass tag, so the name reads over busy floors and bodies
     const tw = g.measureText(name).width + 10 * ui;
     const th = 14 * ui;
+    const x = inside(hx, tw / 2 + 4 * ui);
     // away up the other end his name would be all over the scoreboard: under his feet instead
     const off = Math.abs(x - this.W / 2) - tw / 2;
     // (and there it stays till it's well clear again, or it hops up and down on the edge of it)
     const more = this.tagLow === p.id ? 14 * ui : 0;
-    const low = !!this.gl && ((off < 132 * ui + more && y - th < 40 * ui + more) || (off < 42 * ui + more && y - th < 74 * ui + more));
+    const low = !!this.gl && ((off < 132 * ui + more && y - th < 40 * ui + more) || (off < 42 * ui + more && y - th < 74 * ui + more) || y - th < 4 * ui + more);
     this.tagLow = low ? p.id : -1;
     if (low) y = this.pt(p.x, p.y, 0)[1] + th + 10 * ui;
     this.tags.push({ id: low ? -1 : p.id, x, y: y - th / 2 - ui, w: tw / 2, h: th / 2 + ui });
@@ -1473,9 +1476,11 @@ export class Renderer {
     g.fillText(name, x, y - 3 * ui);
     g.beginPath();
     const [y0, y1] = low ? [y - th - 1 * ui, y - th - 7 * ui] : [y, y + 6 * ui];
-    g.moveTo(x - 5 * ui, y0);
-    g.lineTo(x + 5 * ui, y0);
-    g.lineTo(x, y1);
+    // (him, still, if his name's had to step in from the edge)
+    const ax = Math.max(x - tw / 2 + 5 * ui, Math.min(x + tw / 2 - 5 * ui, hx));
+    g.moveTo(ax - 5 * ui, y0);
+    g.lineTo(ax + 5 * ui, y0);
+    g.lineTo(ax, y1);
     g.closePath();
     g.fillStyle = '#ffe14a';
     g.fill();
