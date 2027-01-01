@@ -2173,7 +2173,8 @@ export class Renderer {
   /** MASK OFF: their goalie, and how many have gone past him since they last scored. */
   private maskChip(v: RView, x: number, y: number, s: number) {
     const q = this.mask;
-    if (!q || v.replay) return;
+    // (no 3D, no picture of it)
+    if (!q?.pic || v.replay) return;
     const { m, pic } = q;
     const age = v.t - q.at;
     const gone = !!m.fly;

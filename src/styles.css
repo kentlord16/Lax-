@@ -14962,11 +14962,12 @@ button.plate:active {
 .s6left li.not::before { background: rgba(255, 255, 255, .16); }
 .s6left li.fresh { animation: s6stamp .3s calc(.26s + var(--i) * .24s) cubic-bezier(.2, 1.2, .4, 1) backwards; }
 @keyframes s6stamp { from { transform: scale(1.9) rotate(-4deg); opacity: 0; } }
-.s6goes { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 1px 12px; margin-top: auto; }
-.s6goes button { display: flex; align-items: center; gap: 3px; align-self: flex-start; padding: 2px 6px 2px 0; border: 0; background: none; cursor: pointer; }
-.s6goes button b { width: 13px; font: 400 11px/1 var(--head); color: #8d929e; text-align: left; }
-.s6goes button em { margin-left: 5px; font: 400 12px/1 var(--head); color: #fff; }
-.s6goes u { width: clamp(12px, 1.9vw, 20px); height: clamp(7px, 2.2vh, 13px); background: #4a4d57; }
+/* (as far as the net's left corner, whatever the phone: the sixth ball can lie there) */
+.s6goes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 10px; margin-top: auto; }
+.s6goes button { display: flex; align-items: center; gap: 2px; align-self: flex-start; min-width: 0; padding: 2px 0; border: 0; background: none; cursor: pointer; }
+.s6goes button b { width: 9px; font: 400 11px/1 var(--head); color: #8d929e; text-align: left; }
+.s6goes button em { width: 9px; margin-left: 2px; font: 400 12px/1 var(--head); color: #fff; }
+.s6goes u { flex: 1 1 0; max-width: 20px; height: clamp(7px, 2.2vh, 13px); background: #4a4d57; }
 .s6goes u.in { background: #2bd65b; }
 .s6goes u.near { background: #f0b81e; }
 .s6what { display: flex; flex-direction: column; align-items: flex-end; gap: clamp(1px, .6vh, 6px); max-width: 100%; }
@@ -15042,10 +15043,6 @@ button.plate:active {
 .s6till b { font: 400 clamp(16px, 5.2vh, 28px)/1.1 var(--head); }
 @media (max-width: 740px) {
   .s6goes { gap: 1px 7px; }
-  .s6goes button { gap: 2px; padding-right: 0; }
-  .s6goes button b { width: 8px; }
-  .s6goes button em { margin-left: 2px; }
-  .s6goes u { width: 9px; }
   .s6l .btn.s6go { min-width: 136px; padding-left: 12px; padding-right: 12px; }
   .s6slot { gap: 1px; }
 }

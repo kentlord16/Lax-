@@ -3,6 +3,7 @@
 import { type Note, type Shot, ringAt } from '../barrage';
 import { type Aim, type CardId, type Mark, SAME, SIX, type SixNet, type Tried, cardOf, lay } from '../six';
 import { BarrageHud } from './barragehud';
+import { edges } from '../fit';
 import { CALM } from './fx';
 import type { NetFront } from './netfront';
 import { INK, back, cl, word } from './plates';
@@ -276,8 +277,10 @@ export class SixHud extends BarrageHud {
           const [a, b] = V.toGlass(q.y, q.z);
           return Math.abs(a - tx) < 62 * ui && Math.abs(b - ty(low)) < 22 * ui;
         });
-      const low = P.his.z < 2.6;
-      word(g, 'HE GOT TO HERE', tx, ty(taken(low) && !taken(!low) ? !low : low), 12.5 * ui, '#ff9a8c', 0.24);
+      // (and not down behind the cards)
+      const off = ty(true) > V.H * 0.834 - 16 * ui - edges().b;
+      const low = P.his.z < 2.6 && !off;
+      word(g, 'HE GOT TO HERE', tx, ty(taken(low) && !off && !taken(!low) ? !low : low), 12.5 * ui, '#ff9a8c', 0.24);
       g.restore();
     }
     if (c) this.path(g, c, ui, t, cardOf(c.k).c);
