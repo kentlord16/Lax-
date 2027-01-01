@@ -45,6 +45,7 @@ npx vite-node scripts/sixbot.ts 40              # SIX DOWN: how many goes each d
 node scripts/store-shots.cjs <id> <dir>         # one store picture (needs `npm run dev` running)
 node scripts/trailer.cjs shoot all film         # the store film, a frame at a time, then `... cut film film.mp4`
 node scripts/store-badges.cjs <dir>             # the stickers as Game Center pictures, and a list of them
+node scripts/fits.cjs 800x360 [dir] [pages]     # does it fit: every page at one size of screen, and what's cut, covered or too small
 npm run server                   # online server on :8787
 ```
 
@@ -53,7 +54,8 @@ Handy for forcing states from the console or Playwright (e.g. `__m.s.grit[0] = 1
 quality still), `__gl1` (pretend there's no WebGL2), `__sh` (which way shadows are done: 0, 1 or -1), localStorage `concrete-lax-gfx` = `2` / `1` / `0`, and `?adtest`.
 A save made by a script should carry `news: 99` (or the what's-new card gets in the way) and leave `modes` out (or half the
 menu's shut). Chromium + Playwright are preinstalled in Claude cloud sessions: look at 844 x 390 (a phone in landscape),
-667 x 375 (a small one) and 1376 x 1032 (a tablet).
+667 x 375 (a small one) and 1376 x 1032 (a tablet). Run `scripts/fits.cjs` after touching a page's layout; the sizes worth trying are at
+the top of it. The one that's easy to forget is an iPhone in Safari: the browser's own bar leaves it 900 x 363, less the notch.
 
 ## Where things are
 

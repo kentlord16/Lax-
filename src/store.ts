@@ -430,6 +430,7 @@ interface BountyDef {
   bg?: (r: Barrage) => number;
 }
 
+/** (Each on one line of the smallest phone's home page: 28 letters at the most.) */
 const BOUNTY_POOL: BountyDef[] = [
   { id: 'goals', text: (n) => `Score ${n} goals`, goals: [10, 15, 20], reward: 120, val: (r) => r.score[0], sum: true },
   { id: 'hits', text: (n) => `Land ${n} hits`, goals: [15, 22], reward: 100, val: (r) => r.ts[0].hits, sum: true },
@@ -438,12 +439,12 @@ const BOUNTY_POOL: BountyDef[] = [
   { id: 'wins', text: (n) => `Win ${n} games`, goals: [2, 3], reward: 150, val: (r) => (r.winner === 0 ? 1 : 0), sum: true },
   { id: 'blow', text: (n) => `Win a game by ${n}+`, goals: [3, 5], reward: 130, val: (r) => (r.winner === 0 ? r.score[0] - r.score[1] : 0), sum: false },
   { id: 'big', text: (n) => `Score ${n}+ in one game`, goals: [6, 8], reward: 130, val: (r) => r.score[0], sum: false },
-  { id: 'wall', text: (n) => `Hold them to ${n} or fewer and win`, goals: [3, 2], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
-  { id: 'hat', text: (n) => `Get a hat trick with one player (${n} goals)`, goals: [3], reward: 110, val: (r) => Math.max(...r.stats.slice(0, 6).map((s) => s.g)), sum: false },
+  { id: 'wall', text: (n) => `Win and let in ${n} at most`, goals: [3, 2], reward: 140, val: (r) => (r.winner === 0 ? 100 - r.score[1] : 0), sum: false },
+  { id: 'hat', text: (n) => `Hat trick: ${n} by one player`, goals: [3], reward: 110, val: (r) => Math.max(...r.stats.slice(0, 6).map((s) => s.g)), sum: false },
   { id: 'saves', text: (n) => `Your goalie makes ${n} saves`, goals: [12, 20], reward: 90, val: (r) => r.ts[0].saves, sum: true },
   { id: 'air', text: (n) => `Score ${n} goals in mid-air`, goals: [2, 4], reward: 140, val: (r) => r.x?.airg || 0, sum: true },
-  { id: 'rob', text: (n) => `Read ${n} shooters on your goalie`, goals: [4, 7], reward: 110, val: (r) => r.x?.read || 0, sum: true },
-  { id: 'mask', text: () => 'Take a goalie’s mask off (four straight)', goals: [1], reward: 150, val: (r) => (r.mask?.off ? 1 : 0), sum: true },
+  { id: 'rob', text: (n) => `Read ${n} shooters in net`, goals: [4, 7], reward: 110, val: (r) => r.x?.read || 0, sum: true },
+  { id: 'mask', text: () => 'Win a mask: 4 goals in a row', goals: [1], reward: 150, val: (r) => (r.mask?.off ? 1 : 0), sum: true },
   { id: 'rfs', text: (n) => `Put up ${n.toLocaleString('en-US')} in Rapid Fire`, goals: [2000, 4000], reward: 120, val: () => 0, sum: false, rf: (q) => q.score },
   { id: 'rfg', text: (n) => `Bury ${n} in Rapid Fire`, goals: [20, 35], reward: 110, val: () => 0, sum: true, rf: (q) => q.goals - (q.paid?.goals || 0) },
   { id: 'bgs', text: (n) => `Put up ${n.toLocaleString('en-US')} in Barrage`, goals: [4000, 12000], reward: 120, val: () => 0, sum: false, bg: (q) => q.score },

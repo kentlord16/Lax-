@@ -464,6 +464,7 @@ export function cupStage(mode: CupMode, o: { lvl: number; holders: string[]; lef
   return cur!;
 }
 
+/** (Read in two seconds and a bit, on one line of the smallest phone: 80 letters at the most.) */
 const TIPS = [
   'Let go of SHOOT in the green for a laser.',
   'Hold SHOOT while a pass is in the air to quick-stick it.',
@@ -478,9 +479,9 @@ const TIPS = [
   'A ★ means a signature trait. Teach your guys one in MY CREW.',
   'Down late? Pause and set PRESS and CRASH NET. Up late? PACK IT IN.',
   'Beat a crew on their floor and you can poach their star, trait and all.',
-  'Running away from the net? A quick flick of SHOOT goes behind the back. The goalie reads it late.',
-  'Hack a man in alone from behind and he gets a penalty shot. Keep your stick to yourself.',
-  'In a shooter’s lane while he winds up? HIT lays you out in front of it. Low shots hit you; he can still go high.',
+  'Running away from the net? Flick SHOOT and it goes behind the back.',
+  'Hack a man in alone from behind and he gets a penalty shot.',
+  'In his lane while he winds up? HIT lays you out in front of it.',
 ];
 
 /** Each crew's signature players, for the VS card. */

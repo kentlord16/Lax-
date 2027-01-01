@@ -5,7 +5,7 @@ import { SKIN, portrait } from '../game/render';
 import { TRAITS, type Trait, traitsFor } from '../sim/traits';
 import type { Attrs, PlayerDef } from '../sim/types';
 import { ATTR_KEYS, ATTR_NAMES, CREATE_COST, TRAIT_MAX, learnTrait, myMan, newCustomPlayer, persist, save, traitCost, traitRoom, upgrade, upgradeCost } from '../store';
-import { type Kid, btn, h, modal, mount, roll, scr, seg, toast, topBar } from './dom';
+import { type Kid, bar, btn, h, modal, mount, roll, scr, seg, toast, topBar } from './dom';
 import { LV_MAX, needFor, progress } from '../level';
 import { soloStage } from './game';
 import { mirror } from './mirror';
@@ -252,11 +252,11 @@ export function crewScreen() {
   const row = (name: string, ...k: Kid[]) => h('div', { class: 'cwset' }, h('span', null, name), ...k);
   /** Drag it and he grows (or shrinks) as you watch. */
   const slide = (p: PlayerDef, k: 'build' | 'mass', min: number, max: number, was: number) =>
-    h('input', { type: 'range', min, max, step: 0.02, value: p.look[k] ?? was, 'aria-label': k === 'build' ? 'Height' : 'Weight', oninput: (e: Event) => {
-      p.look[k] = +(e.target as HTMLInputElement).value;
+    bar({ min, max, step: 0.02, value: p.look[k] ?? was, label: k === 'build' ? 'Height' : 'Weight', on: (v) => {
+      p.look[k] = v;
       m.looks(p.look, false);
       if (pic) portrait(pic, crew, sel);
-    }, onchange: persist });
+    }, end: persist });
   const two = (a: Kid, b: Kid) => h('div', { class: 'cwtwo' }, a, b);
   const look = (): Kid[] => [mirror({ crew, slot: sel, stage: m, saved, body: build })];
   const build = (p: PlayerDef): Kid[] => [

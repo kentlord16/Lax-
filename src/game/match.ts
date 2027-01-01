@@ -1091,9 +1091,11 @@ export class Match {
       const want = q.cups[q.sel].y;
       this.shelfY = Number.isNaN(this.shelfY) ? want : this.shelfY + (want - this.shelfY) * Math.min(1, dt * 3.4);
       const wide = this.r.W / this.r.H;
-      const d = 21.5 * Math.max(0.82, 2.05 / wide) - q.heat * 0.7;
+      // (a short screen: what's along the bottom's a bigger part of it, so they stand further off, and higher up)
+      const short = Math.max(0, (this.r.inn.b + 67) / this.r.H - 0.18);
+      const d = (21.5 * Math.max(0.82, 2.05 / wide) - q.heat * 0.7) * (1 + short * 2);
       const y = this.shelfY;
-      gl.camOverride = { e: [d, 6.1 + Math.sin(this.t * 0.3) * 0.12, y * 0.34 + Math.sin(this.t * 0.21) * 0.5], c: [0, 1.75, y * 0.13] };
+      gl.camOverride = { e: [d, 6.1 + Math.sin(this.t * 0.3) * 0.12, y * 0.34 + Math.sin(this.t * 0.21) * 0.5], c: [0, 1.75 - short * 9, y * 0.13] };
       gl.focus = [0, 4, y];
       return;
     }

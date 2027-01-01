@@ -10,7 +10,7 @@ import { TRAITS } from '../sim/traits';
 import { type MyNight, myMan, persist, save, shareUrl } from '../store';
 import { LV_MAX, needFor, progress } from '../level';
 import { drawCard, nextStock, stockOf } from './cardart';
-import { type Kid, btn, h, mount, scr, seg, toast, topBar } from './dom';
+import { type Kid, bar, btn, h, mount, scr, seg, toast, topBar } from './dom';
 import { soloStage } from './game';
 import { letterOf } from './gradeui';
 import { soon } from './gearpic';
@@ -99,18 +99,17 @@ export function whoScreen(then: () => void, fresh = true) {
   });
   // (what he's built like, with the rest of his face)
   const slide = (k: 'build' | 'mass', min: number, max: number, was: number) =>
-    h('input', {
-      type: 'range',
+    bar({
       min,
       max,
       step: 0.02,
       value: p.look[k] ?? was,
-      'aria-label': k === 'build' ? 'Height' : 'Weight',
-      oninput: (e: Event) => {
-        p.look[k] = +(e.target as HTMLInputElement).value;
+      label: k === 'build' ? 'Height' : 'Weight',
+      on: (v) => {
+        p.look[k] = v;
         m.looks(p.look, false);
       },
-      onchange: persist,
+      end: persist,
     });
   const row = (n: string, ...k: Kid[]) => h('div', { class: 'cwset' }, h('span', null, n), ...k);
   const mir = h('div', { class: 'yomir' });

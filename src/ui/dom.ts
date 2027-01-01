@@ -175,6 +175,26 @@ export function modal(title: string, body: Kid[], actions: [string, () => void, 
   return close;
 }
 
+/** A bar you drag, painted in as far as it's gone. */
+export function bar(o: { min: number; max: number; step: number; value: number; label?: string; on: (v: number) => void; end?: () => void }): HTMLInputElement {
+  const paint = () => el.style.setProperty('--v', `${((+el.value - o.min) / (o.max - o.min)) * 100}%`);
+  const el: HTMLInputElement = h('input', {
+    type: 'range',
+    min: o.min,
+    max: o.max,
+    step: o.step,
+    value: o.value,
+    'aria-label': o.label,
+    oninput: () => {
+      paint();
+      o.on(+el.value);
+    },
+    onchange: o.end,
+  });
+  paint();
+  return el;
+}
+
 export function seg<T>(opts: [string, T][], cur: T, on: (v: T) => void): HTMLDivElement {
   const el = h('div', { class: 'seg' });
   const draw = (c: T) => {

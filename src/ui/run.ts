@@ -104,14 +104,15 @@ export function runScreen(): void {
   extra();
   const el = scr(
     'live runs',
-    topBar('WINNER STAYS', mainMenu, boardsBtn('run'), h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`)),
+    topBar('WINNER STAYS', mainMenu, boardsBtn('run'), R.runs ? h('div', { class: 'season' }, `${R.wins} WON · ${R.runs} RUN${R.runs === 1 ? '' : 'S'}`) : null),
     h(
       'div',
       { class: 'rlob' },
       h(
         'div',
         { class: 'rleft' },
-        h('div', { class: 'rbest' }, h('b', null, String(R.best)), h('div', null, h('small', null, 'BEST RUN'), h('span', null, R.best ? (R.best === 1 ? 'STRAIGHT WIN' : 'STRAIGHT WINS') : 'NOT PLAYED YET'))),
+        // (nothing to show yet: what there is to do)
+        h('div', { class: 'rbest' }, h('b', null, String(R.best || 5)), h('div', null, h('small', null, R.best ? 'BEST RUN' : 'STRAIGHT WINS'), h('span', null, R.best ? (R.best === 1 ? 'STRAIGHT WIN' : 'STRAIGHT WINS') : 'BEATS THE KING'))),
         R.runs < 2 ? h('p', { class: 'note' }, 'First to five. Win and you keep the floor and draft a perk. Lose and somebody else has next. Every fifth game is a king.') : null,
         cur
           ? h('div', { class: 'rcur' }, h('b', null, `${cur.day ? 'DAILY · ' : ''}${cur.n} STRAIGHT`, clockAt(cur, 'sm')), ladder(cur), h('div', { class: 'pks' }, rowOf(cur.perks, cur.order)))

@@ -11,7 +11,7 @@ import { blown, dense } from '../fit';
 import { canSend, send } from '../share';
 import { askNudge, canNudge, native } from '../shell';
 import { type Save, myMan, oldSave, persist, resetSave, save, swapSave } from '../store';
-import { type Kid, btn, brag, h, ico, modal, mount, scr, seg, toast, topBar } from './dom';
+import { type Kid, bar, brag, btn, h, ico, modal, mount, scr, seg, toast, topBar } from './dom';
 import { beginSchool, heroJolt, standOn } from './game';
 import { canInstall, install } from './install';
 import { mainMenu } from './menus';
@@ -58,24 +58,19 @@ const row = (name: string, note: string, ctl: Kid, cls = '') => h('div', { class
 
 type Num = 'sfx' | 'music' | 'voice' | 'crowd' | 'zoom';
 function dial(at: number, min: number, max: number, on: (v: number) => void, end?: () => void) {
-  const n = h('em');
-  const paint = (v: number) => {
-    n.textContent = `${Math.round(v * 100)}%`;
-    el.style.setProperty('--v', `${((v - min) / (max - min)) * 100}%`);
-  };
-  const el = h('input', {
-    type: 'range',
+  const say = (v: number) => `${Math.round(v * 100)}%`;
+  const n = h('em', null, say(at));
+  const el = bar({
     min,
     max,
     step: 0.05,
     value: at,
-    oninput: () => {
-      paint(+el.value);
-      on(+el.value);
+    on: (v) => {
+      n.textContent = say(v);
+      on(v);
     },
-    onchange: end,
+    end,
   });
-  paint(at);
   return h('div', { class: 'sxd' }, el, n);
 }
 const level = (k: Num, min: number, max: number, end?: () => void) =>
