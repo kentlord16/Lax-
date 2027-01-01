@@ -55,6 +55,7 @@ const phone = {
     },
     shot: (f) => writeFileSync(f, quiet('adb', 'exec-out', 'screencap', '-p')),
     back: () => quiet('adb', 'shell', 'input', 'keyevent', '4'),
+    edge: (w, h, k) => quiet('adb', 'shell', 'input', 'swipe', ...[2, h * 0.6, w * 0.45, h * 0.6].map((q) => String(Math.round(q * k))), '220'),
     link: (url) => quiet('adb', 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', APP),
     tap: (x, y, k) => quiet('adb', 'shell', 'input', 'tap', String(Math.round(x * k)), String(Math.round(y * k))),
     stop: () => quiet('adb', 'shell', 'am', 'force-stop', APP),
@@ -144,6 +145,7 @@ const hear = (b) => {
     note(say);
     if (k === 'shot') phone.shot(join(out, `${String(++n).padStart(2, '0')}-${a[0]}.png`));
     else if (k === 'back') phone.back();
+    else if (k === 'edge') phone.edge?.(+a[0], +a[1], +a[2]);
     else if (k === 'link') phone.link(a[0]);
     else if (k === 'tap') phone.tap(+a[0], +a[1], +a[2]);
     else if (k === 'kill') {

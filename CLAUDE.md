@@ -367,6 +367,16 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - `Renderer.pace` steps down when frames are slow (effects, then sharpness) and remembers it (`learnGfx`). Five frames on the trot over a
   quarter of a second and it goes straight to the plainest; the title's city does the same and tells the rest (`plainGfx`). A phone that's
   kept up for three days since gets one step back. Look at `concrete-lax-gfx` = 0 and 1 as well as 2 before you call a picture done.
+- Anything that draws on its own clock asks `due` first (`src/game/pace.ts`): a 120 Hz screen gets 60 pictures a second unless BEST or SMOOTH
+  was picked by hand, and SAVE THE BATTERY gets 30 everywhere, over the city too. `Watch` in the same place is who says a phone's slow: an
+  iPhone in Low Power Mode shows 30 a second whatever's in them, so it leaves half a dozen pictures out to find out whose fault it is before
+  anything gets plainer.
+- While a game's going the apps keep the screen lit, and an Android lets a thumb run in from the edge without calling it BACK (`gameOn` in
+  `src/shell.ts`, told by `Match`; the plugin's ours, in `scripts/phone/MainActivity.java` and `MainViewController.swift`). Nowhere else: a page left
+  up on a table has to be able to go dark. The phone builds' logs say how it stands.
+- A game stops when something's over it: the page hidden, another window in front, an iPhone's Control Center (`covered` in `src/ui/game.ts`).
+  Not one with somebody else in it. And a front page left up overnight starts the new day when it's next looked at (`src/ui/menus.ts`).
+- When there are real music files: set `navigator.audioSession.type = 'ambient'` first, or an iPhone stops whatever the player had on.
 - Shaders are sent off together and asked about afterwards (`prog`: the first look at `.u` waits). The men's and the crowd's are built while the
   title's up (`warm`), so going in doesn't stop for them. A lost context builds the lot again (`init`).
 - Some phones say they can draw into a float target and then show you white. `GL3.check` looks at the first few pictures, and if there's

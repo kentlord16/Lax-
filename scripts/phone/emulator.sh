@@ -45,6 +45,8 @@ adb shell getprop ro.build.fingerprint
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put secure show_ime_with_hard_keyboard 1
+# (the way most of them come: a swipe in from the edge is BACK)
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
 adb shell svc power stayon true
 adb shell input keyevent 82
 # (a very small screen: there's no graphics chip here, and every dot of it's work)
@@ -57,4 +59,5 @@ done
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
 say 'letting it settle'
 sleep 45
+echo "swipes for BACK (2 is yes): $(adb shell settings get secure navigation_mode)"
 say 'ready'

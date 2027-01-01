@@ -23,6 +23,11 @@
     else say('NO BUTTON', t, 'in', shown().map((x) => x.textContent.slice(0, 18)).join(' | '));
     return !!b;
   };
+  /** Is the phone being kept from nodding off? It should be in a game, and nowhere else. */
+  const lit = async () => {
+    const k = window.Capacitor?.Plugins?.GameOn;
+    return !k ? 'NO PLUGIN' : (await k.look()).lit ? 'yes' : 'no';
+  };
   // (it all holds still while a picture's being taken: they're slow at it, the first time above all, and by then it'd be of
   // something else)
   let hold = false;
@@ -59,10 +64,16 @@
     const o = [...document.querySelectorAll('.over')].pop();
     return (o ? 'CARD ' + (o.querySelector('h2') || o).textContent.slice(0, 24) + ' over ' : '') + ($('.scr') ? $('.scr').className : 'the game');
   };
-  const back = async (from) => {
+  const back = async (from, ms = 2500) => {
     say('back');
-    await sleep(2500);
+    await sleep(ms);
     say('BACK from', from, '->', where());
+  };
+  // (an Android's other BACK, a swipe in from the edge: in a game it's only a man running)
+  const edge = async (from, ms = 2500) => {
+    say('edge', screen.width, screen.height, devicePixelRatio);
+    await sleep(ms);
+    say('SWIPE from', from, '->', where());
   };
   // (all the way back to the front page, however far in it is: an iPhone's got no BACK of its own to press)
   const home = async () => {
@@ -447,7 +458,7 @@
     }
     say('at', where());
     await pic('home');
-    say('home', await frames(6000), 'picture', d.how || 0, 'shadows', d.sh);
+    say('home', await frames(6000), 'picture', d.how || 0, 'shadows', d.sh, 'kept lit:', await lit());
     press('QUICK GAME');
     await sleep(5000);
     press('DROP THE BALL');
@@ -455,7 +466,11 @@
     await until(() => !$('.vwho') && !$('.scr'), 90000);
     await sleep(20000);
     await pic('game');
-    say('game', await frames(8000));
+    say('game', await frames(8000), 'kept lit:', await lit());
+    await edge('a game', 8000);
+    await back('a game', 8000);
+    say('paused, kept lit:', await lit());
+    await edge('the pause card', 8000);
     fall();
   }
 
@@ -530,7 +545,7 @@
       await sleep(1500);
     }
     say('at', where());
-    say('home', await frames(4000), 'picture', $('#game3d').dataset.how || 0, 'shadows', $('#game3d').dataset.sh);
+    say('home', await frames(4000), 'picture', $('#game3d').dataset.how || 0, 'shadows', $('#game3d').dataset.sh, 'kept lit:', await lit());
     await shot('home');
     for (const t of ['TODAY’S THREE', 'MY CREW', 'ONLINE']) {
       if (press(t)) {
@@ -560,15 +575,19 @@
       point('pointermove', 1, W * 0.2 + 26 * Math.sin(i / 2), H * 0.72 - 44);
       await sleep(180);
     }
-    say('game', await frames(5000));
+    say('game', await frames(5000), 'kept lit:', await lit());
     await shot('game');
     point('pointerup', 1, W * 0.2, H * 0.72);
     await sleep(3000);
     await shot('game2');
+    const droid = window.Capacitor.getPlatform() === 'android';
+    if (droid) await edge('a game');
     await back('a game');
     await shot('paused');
-    await back('the pause card');
-    // a link of ours, from outside: it's in the middle of a game, so that's to stop where it is and say so
+    say('paused, kept lit:', await lit());
+    await (droid ? edge : back)('the pause card');
+    // a link of ours, from outside: it's in the middle of a game, so that's to stop where it is and say so. (An iPhone asks first, and
+    // nobody's here to say yes. But the game should have stopped underneath the question)
     say('link', 'concretelax://rapid');
     await until(() => $('.toast'), 9000);
     say('after the link:', where(), '|', $('.toast')?.textContent || 'nothing said');

@@ -139,6 +139,11 @@ export function arrived() {
   mainMenu();
 }
 
+// (left open overnight, as a phone does: it's another day, and there's something on the front page for it)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && save.daily.day !== dayKey() && root.querySelector('.scr.home') && !root.querySelector('.over')) mainMenu();
+});
+
 /** The first time on this phone. What they came for goes first, with as much of the lesson in front of it as it wants: none of it, if
  *  it's all in one thumb; how to shoot and pass, for sixty seconds of that; all of it for a game. The rest comes after, and so does who
  *  they are. */

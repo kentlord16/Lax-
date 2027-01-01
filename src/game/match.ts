@@ -46,9 +46,11 @@ import { SixNet } from '../six';
 import { GradeHud } from './gradehud';
 import type { Named } from './plates';
 import { MaskOff, PARKED, STRAIGHT, facing, launch, looseAt, thumps } from './maskoff';
-import { Badge, FONT, RB, RP, RView, Renderer, SAVER, type Wipe, portrait } from './render';
+import { Badge, FONT, RB, RP, RView, Renderer, type Wipe, portrait } from './render';
+import { due } from './pace';
 import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T } from './stance';
 import { RAR_COL } from '../data/perkart';
+import { gameOn } from '../shell';
 
 export interface NetLink {
   send(m: any): void;
@@ -502,6 +504,7 @@ export class Match {
   start() {
     this.last = performance.now();
     if (!this.quiet) {
+      gameOn(true);
       this.o.audio.crowd(true, 0.25 + this.o.arena.crowd * 0.75);
       this.o.audio.music(this.o.gameMusic === false ? '' : 'game');
       const M = this.o.mouth;
@@ -546,6 +549,7 @@ export class Match {
     this.ctl.destroy();
     this.r.destroy();
     if (!this.quiet) {
+      gameOn(false);
       this.o.audio.crowd(false);
       this.o.audio.weather('');
     }
@@ -557,6 +561,7 @@ export class Match {
     const was = this.paused;
     this.paused = p && this.o.mode !== 'host' && this.o.mode !== 'guest';
     this.last = performance.now();
+    if (!this.quiet) gameOn(!this.paused);
     // coming back to live play: a beat to get the thumbs on the controls before the clock runs
     if (was && !this.paused && this.s.phase === PH.PLAY && !this.replay && !this.fight) {
       this.freeze = Math.max(this.freeze, 0.75);
@@ -607,6 +612,7 @@ export class Match {
     this.result = { score: [s.score[0], s.score[1]], winner, me: 0, ts: s.ts, stats: s.stats, ot: s.q > 4, so: s.so && !s.cfg.shootout ? soTally(s) : undefined, fw: this.fw, x: this.feats, did: this.did, clutch: this.verdict ?? undefined, loot: this.loot?.n, clips: this.clips.length ? this.clips : undefined, mask: this.mo ? { i: this.mo.i, best: this.mo.best, off: !!this.mo.fly, got: !!this.mo.fly && this.mo.live, own: this.mo.own, need: this.mo.need } : undefined, dares: this.o.dares?.won ? { n: this.o.dares.won, cash: this.o.dares.cash } : undefined, grade: this.grade ? { at: this.grade.close(winner === 0), v: this.grade.v, ...this.grade.sheet() } : undefined, ...extra };
     const r = this.result;
     this.done = true;
+    if (!this.quiet) gameOn(false);
     setTimeout(() => this.o.onEnd?.(r), 0);
   }
 
@@ -1944,11 +1950,11 @@ export class Match {
 
   private frame(now: number) {
     const ms = now - this.last;
-    if (SAVER.on && ms > 0 && ms < 26) return;
+    if (!due(ms)) return;
     // a frame queued before start() carries an older timestamp: never let the clock run backwards
     const dt = Math.max(0, Math.min(0.05, ms / 1000));
     this.last = now;
-    if (!this.paused && !document.hidden) this.r.pace(SAVER.on ? ms / 2 : ms);
+    if (!this.paused && !document.hidden && this.r.pace(ms)) return;
     const s = this.s;
     const o = this.o;
     if (!this.paused) {

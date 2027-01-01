@@ -237,6 +237,8 @@ const SCENES = {
           for (const x of e) if (x.k === 'shot' && x.t === 0) (s.ball.out = 0), (s.P[11].saveK = 0);
           return ev(e);
         };
+        // (the words go where the little map is)
+        m.r.radar = () => {};
         // two thumbs on the glass
         C.touchUsed = true;
         const press = (id, on) => {
@@ -406,6 +408,7 @@ const SCENES = {
 
   // ---------------------------------------------------------------- what there is to it
   mouth: {
+    touch: true,
     beats: 3,
     crowd: 0.35,
     save: { rivals: { bulls: { n: 'x', w: 1, l: 4, k: 6, m: -2, r: -3 } } },

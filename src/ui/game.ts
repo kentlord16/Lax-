@@ -36,6 +36,7 @@ import type { PlayerDef, TeamDef } from '../sim/types';
 import { CUT, DIVS, beltOf, champOf, myPlayoff, ordinal, rankOf, standings } from '../league';
 import { Challenge, type LeagueGain, blockStars, bonusCash, PB_NAME, brokenStreak, closest, chPrize, challengeLink, dropEscrow, guestGone, levelBeat, maskStake, mendStreak, myMan, newChallengeId, paybackFor, passState, persist, placeBet, save, settle, sixTonight } from '../store';
 import { FIRST_PAY, LEVELS, LEVEL_SAYS, levelFor, outgrown } from '../flow';
+import { onCovered } from '../shell';
 import { between, gamePlayed } from '../ads';
 import { adOffer } from './adoffer';
 import { beltPic } from './belt';
@@ -725,11 +726,12 @@ function blockJob(i: number): Chore {
 }
 
 // a phone call or a swipe away mid-play: stop the clock and hold the pause menu for when they're back
-document.addEventListener('visibilitychange', () => {
-  const m = cur;
-  if (!document.hidden || !m || isDemo || m.done || m.paused) return;
-  m.o.onPause?.();
-});
+document.addEventListener('visibilitychange', () => document.hidden && pauseGame());
+// and the same when something's come down over the top of it, or they're typing in another window. (A game with somebody else in it goes on
+// underneath: a card in the way of it would only make that worse)
+const covered = () => void (cur?.o.net || pauseGame());
+window.addEventListener('blur', covered);
+onCovered(covered);
 
 const tc = (c: string) => (lum(c) > 0.62 ? '#111' : '#fff');
 

@@ -28,6 +28,7 @@ import type { Chore } from './match';
 import { GL3, sharedGL } from './gl3';
 import { getCrew, peekCrew } from './crew3';
 import { getModels, peekModels } from './models';
+import { SAVER, Watch } from './pace';
 import { ARENAS } from './arenas';
 import { type Act, Scene3, type Shot } from './scene3d';
 
@@ -226,12 +227,11 @@ export const plainGfx = (k: number) => {
 };
 /** How big everything on the glass is on a screen this size. */
 export const hudScale = (w: number, h: number) => Math.max(0.75, Math.min(1.5, Math.min(h / 390, w / 760)));
-/** Every other frame, for a battery that's got to last. */
-export const SAVER = { on: false };
 /** How much this phone can take: 2 everything .. 0 the least. */
 export const gfxQ = () => gfx.q;
 export function setGfx(mode: GfxMode, fresh = false) {
   gfx.mode = mode;
+  SAVER.all = mode !== 'auto';
   if (mode === 'high') [gfx.q, gfx.k] = [2, 1];
   else if (mode === 'smooth') [gfx.q, gfx.k] = [0, 0.75];
   else {
@@ -428,51 +428,33 @@ export class Renderer {
 
   /** 3D resolution scale on top of the device ratio, eased down when frames run long. */
   private glk = gfx.k;
-  private ft = 16.7;
-  private slowT = 0;
-  private fastT = 0;
-  /** Very long ones in a row. */
-  private long = 0;
+  private watch = new Watch();
   /** Dots to a pixel for the floor and the men. (A tablet's got twice as many to fill as a phone: they all get filled on the top setting only.) */
   private fine() {
     return this.gl!.gl.q > 1 ? this.dpr : Math.min(this.dpr, 2);
   }
   /** Frame-time watchdog: on a struggling phone drop the costly effects first, then shrink the 3D canvas; grow
    *  the canvas back when there's headroom. What it settles on is remembered for the next game.
-   *  The HUD canvas keeps full resolution so text stays sharp. */
+   *  The HUD canvas keeps full resolution so text stays sharp. (True: leave this one out. See `Watch`.) */
   pace(ms: number) {
-    if (!this.gl || (window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
+    if (!this.gl || (window as unknown as { __fixedRes?: boolean }).__fixedRes) return false;
     const least = Math.min(1, Math.max(0.5, 1 / this.dpr));
-    if (ms > 250) {
-      // one's a phone call, or whatever was being put together behind a wipe. Five on the trot is a phone that can't do anything
-      // like this: the plainest picture there is, now, and not a step at a time
-      if (++this.long < 5) return;
-      this.long = 0;
-      const q = gfx.mode === 'high' ? this.gl.gl.q : 0;
-      if (this.glk > least || this.gl.gl.q > q) this.settle(q, least, true);
-      return;
-    }
-    this.long = 0;
-    this.ft += (ms - this.ft) * 0.05;
-    if (this.ft > 21) {
-      this.slowT += ms;
-      this.fastT = 0;
-    } else if (this.ft < 14.5) {
-      this.fastT += ms;
-      this.slowT = 0;
-    } else this.slowT = this.fastT = 0;
     const k = this.glk;
     const q = this.gl.gl.q;
-    if (this.slowT > 1500 && (k > least || q > 0)) {
+    const say = this.watch.see(ms, k > least || q > 0);
+    if (say === 'lost') {
+      const to = gfx.mode === 'high' ? q : 0;
+      if (k > least || q > to) this.settle(to, least, true);
+    } else if (say === 'slow' && (k > least || q > 0)) {
       // effects, a little sharpness, more effects, then as much sharpness as it takes
       if (q === 2 && gfx.mode !== 'high') this.settle(1, k, true);
       else if (q === 1 && k <= 0.82) this.settle(0, k, true);
       else this.settle(q, Math.max(least, k * 0.82), true);
-    } else if (this.fastT > 8000 && k < 1) this.settle(q, Math.min(1, k * 1.15), false);
+    } else if (say === 'fast' && k < 1) this.settle(q, Math.min(1, k * 1.15), false);
+    return say === 'skip';
   }
   /** This much of it, this sharp, from here on. */
   private settle(q: number, k: number, down: boolean) {
-    this.slowT = this.fastT = 0;
     this.glk = k;
     this.gl!.gl.q = q;
     this.gl!.refl = q > 0;

@@ -4,6 +4,7 @@ import { audio } from '../game/audio';
 import { CUTS, Clip, CutId } from '../game/clip';
 import { LOOKS, LookId } from '../game/clipart';
 import { Take, canShoot, canTakeTime, shoot } from '../game/rec';
+import { due } from '../game/pace';
 import { gfxQ } from '../game/render';
 import { Shape, Theatre } from '../game/theatre';
 import { canSend as canSendOut, send as sendOut } from '../share';
@@ -90,6 +91,7 @@ export function theatreScreen(back: () => void) {
   };
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
+    if (!due(now - last)) return;
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     if (making || take || !th || document.hidden) return;

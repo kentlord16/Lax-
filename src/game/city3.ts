@@ -5,6 +5,7 @@ import { dense } from '../fit';
 import { CALM } from './fx';
 import { type Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, type Light, type M4, METAL, type RGBA, SKY, UNLIT, type V3, lookAt, mmul, norm, perspective, rgba } from './gl3';
 import { glow } from './motes3';
+import { Watch, due } from './pace';
 import { peekCrew } from './crew3';
 
 interface Head {
@@ -284,9 +285,7 @@ export class City {
   private shAt: number[] = [];
   private raf = 0;
   private last = 0;
-  private slow = 0;
-  private long = 0;
-  private avg = 16;
+  private watch = new Watch(1200);
   private was: [number, number];
   private k: number;
   private dead = false;
@@ -881,8 +880,9 @@ export class City {
       this.raf = requestAnimationFrame(go);
       // (a slow start and the first picture's stamped from before start(): never let the clock run backwards)
       const ms = Math.max(0, now - this.last);
+      if (!due(ms)) return;
       this.last = now;
-      if (ms) this.pace(ms);
+      if (ms && this.pace(ms)) return;
       const dt = Math.min(0.05, ms / 1000);
       this.frame(dt);
       this.onFrame?.(dt);
@@ -915,28 +915,22 @@ export class City {
     this.g.resize(this.W, this.H, (this.g.q > 1 ? dense() : Math.min(dense(), 2)) * this.k);
   };
 
-  /** A slow phone gets a softer picture rather than a jerky one. */
   /** It can't manage any of this: nor will it whatever comes next. */
   onLost: ((k: number) => void) | null = null;
+  /** A slow phone gets a softer picture rather than a jerky one. (True: leave this one out. See `Watch`.) */
   private pace(ms: number) {
-    if ((window as unknown as { __fixedRes?: boolean }).__fixedRes) return;
-    // (five very long ones on the trot: it's never going to manage, so straight to the plainest)
-    const lost = ms > 250 && ++this.long > 4;
-    if (ms > 250 && !lost) return;
-    this.long = 0;
-    this.avg += (ms - this.avg) * 0.06;
-    this.slow = this.avg > 23 ? this.slow + ms : 0;
-    if (this.slow < 1200 && !lost) return;
-    this.slow = 0;
-    if (lost) {
+    if ((window as unknown as { __fixedRes?: boolean }).__fixedRes) return false;
+    const say = this.watch.see(ms, this.g.q > 0 || this.k > 0.55);
+    if (say !== 'slow' && say !== 'lost') return say === 'skip';
+    if (say === 'lost') {
       [this.g.q, this.k] = [0, Math.min(this.k, 1, Math.max(0.5, 1 / dense()))];
       this.onLost?.(this.k);
-    }
-    else if (this.g.q > 1) this.g.q = 1;
+    } else if (this.g.q > 1) this.g.q = 1;
     else if (this.k > 0.55) this.k *= 0.8;
     else if (this.g.q > 0) this.g.q = 0;
     City.keep = { q: this.g.q, k: this.k };
     this.resize();
+    return false;
   }
 
   // ------------------------------------------------------------ the camera

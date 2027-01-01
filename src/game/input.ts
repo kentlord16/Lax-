@@ -86,6 +86,11 @@ export class Controls {
     on(el, 'pointerup', (e: PointerEvent) => this.pu(e));
     on(el, 'pointercancel', (e: PointerEvent) => this.pu(e));
     on(el, 'contextmenu', (e: Event) => e.preventDefault());
+    // (an iPhone's browser takes a thumb that runs in from the edge for the way back, whatever the style sheet says, unless it's told here)
+    on(el, 'touchstart', (e: TouchEvent) => {
+      const x = e.changedTouches[0].clientX;
+      if (e.cancelable && (x < 32 || x > window.innerWidth - 32)) e.preventDefault();
+    }, { passive: false });
     on(window, 'keydown', (e: KeyboardEvent) => {
       if (e.repeat) return;
       const k = e.key.toLowerCase();

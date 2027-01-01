@@ -14,11 +14,20 @@ export const site = () => (native() ? SITE : location.origin + location.pathname
 /** `@capacitor/splash-screen`: the title's up, down it comes. */
 export const splashDown = () => void plug('SplashScreen')?.hide?.({ fadeOutDuration: 260 })?.catch?.(() => {});
 
+/** Our own, in both apps (scripts/phone): is there a game on? While there is the screen stays lit, because a long wind-up on a face-off isn't
+ *  somebody who's gone to bed, and an Android lets a thumb run in from the edge of the glass without taking it for the way back. Anywhere
+ *  else the phone goes by its own rules: left on a table with a page up, it'd be lit till it was flat. */
+export const gameOn = (on: boolean) => void plug('GameOn')?.turn?.({ on })?.catch?.(() => {});
+
 /** `@capacitor/app`: the BACK an Android has (ui/back.ts says what it does), and out of the way without shutting it. */
 export const onBack = (f: () => void) => void plug('App')?.addListener?.('backButton', f);
 export const leave = () => void plug('App')?.minimizeApp?.()?.catch?.(() => {});
 
-/** The same plugin: a link of ours that opened the app, or arrived while it was up (`concretelax://party`; links.ts reads it). */
+/** The same plugin: something of the phone's own has come down over the game (an iPhone's Control Center, a question from Apple). The page
+ *  isn't told: as far as it knows it's still being looked at. */
+export const onCovered = (f: () => void) => void plug('App')?.addListener?.('appStateChange', (e: { isActive?: boolean }) => e?.isActive || f())?.catch?.(() => {});
+
+/** And again: a link of ours that opened the app, or arrived while it was up (`concretelax://party`; links.ts reads it). */
 export function onLink(f: (url: string) => void) {
   const app = plug('App');
   let last = '';
