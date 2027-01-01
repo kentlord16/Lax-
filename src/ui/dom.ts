@@ -79,6 +79,8 @@ export function cut(fn: () => void, css = '#fff', up = 90) {
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let wiping = false;
+/** Is the page half changed already? */
+export const midWipe = () => wiping;
 /** A sports-show wipe: slabs of colour sweep across, `fn` changes the picture while it's covered, and they sweep off.
  *  (They move on their own while a stage is being built behind them.) */
 export function sting(fn: () => void, a = '#ffe14a', b = '#16181f') {

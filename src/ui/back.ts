@@ -3,7 +3,7 @@
 import { adComing } from '../ads';
 import { audio } from '../game/audio';
 import { leave, native, onBack } from '../shell';
-import { root, toast } from './dom';
+import { midWipe, root, toast } from './dom';
 import { pauseGame } from './game';
 
 /** The ways out of a card or a screen with no BACK on it, best first. */
@@ -18,9 +18,12 @@ export function wayOut<T extends { textContent: string | null }>(of: T[]): T | u
 }
 const buttons = (e: Element) => [...e.querySelectorAll('button')].filter(seen);
 
+/** An advert on its way, or the page half changed already: a thumb can't get at it then, and no more can a key. */
+const held = () => adComing() || midWipe();
+
 /** One step back from wherever they are. False: there's nowhere further back than here. */
 export function goBack(): boolean {
-  if (adComing()) return true;
+  if (held()) return true;
   const cards = root.querySelectorAll('.over');
   const card = cards[cards.length - 1];
   if (card) {
@@ -73,7 +76,7 @@ export function trapBack() {
     if (on) played = e.timeStamp;
     if (e.key === 'Enter') {
       // (GRIT's on Enter too: leaning on it at the horn isn't asking for another game)
-      if (typing || on || adComing() || (tabbed && t?.tagName === 'BUTTON') || e.timeStamp - played < 1500 || !goOn()) return;
+      if (typing || on || held() || (tabbed && t?.tagName === 'BUTTON') || e.timeStamp - played < 1500 || !goOn()) return;
       e.preventDefault();
       return e.stopImmediatePropagation();
     }
