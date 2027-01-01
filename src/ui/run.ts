@@ -264,7 +264,6 @@ export function nextUp() {
   const soon = mixReady(run.perks)[0];
   const el = scr(
     'live nextup' + (f.king ? ' king' : ''),
-    h('div', { class: 'nmark', style: `color:${t.c1}` }, t.abbr),
     h('div', { class: 'nband', style: `--c1:${t.c1};--c2:${t.c2}` }),
     h(
       'span',
