@@ -690,6 +690,12 @@ void main(){
         rut *= lie;
       }
       n = normalize(n + vec3(nz.r - 0.5, 0.0, nz.g - 0.5) * uFl.w * (1.0 - wet * 0.93) + vec3(nf.r - 0.5, 0.0, nf.g - 0.5) * uFl.w * fade * (1.0 - wet));
+      if (uLow.w > 0.0) {
+        // the harbour never lies still
+        vec2 w1 = texture2D(uNz, vW.xz * vec2(0.008, 0.031) + vec2(uT * 0.003, uT * 0.012)).rg;
+        vec2 w2 = texture2D(uNz, vW.xz * vec2(0.021, 0.073) - vec2(uT * 0.005, uT * 0.019)).rg;
+        n = normalize(n + vec3((w1.x + w2.x - 1.0) * 0.16, 0.0, (w1.y + w2.y - 1.0) * 0.34));
+      }
       alb *= 0.86 + 0.28 * nz.a;
       alb *= 1.0 + (nf.a - 0.5) * 0.5 * fade * (1.0 - wet);
       alb *= 1.0 - 0.3 * wet;
@@ -793,6 +799,7 @@ void main(){
         float lk = uQ > 0.5 ? 1.0 : 2.0;
         for (int i = 0; i < 6; i++) {
           if (lk > 1.5 && i > 2) break;
+          if (uLow.w > 0.0 && (i == 2 || i == 5)) continue; // (nothing but the moon on the harbour)
           vec3 ld = normalize(uLamp[i] - vW);
           float a = max(dot(rs, normalize(vec3(ld.x, ld.y * 0.6, ld.z))), 0.0);
           sp += pow(a, uFl.y) * 0.5 * (1.0 - 0.8 * wet);

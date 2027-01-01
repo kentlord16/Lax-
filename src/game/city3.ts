@@ -3,7 +3,7 @@
 // block wears, which lights are on, what the signs say, and the flags, traffic, smoke and snow.
 import { dense } from '../fit';
 import { CALM } from './fx';
-import { type Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, type Light, type M4, METAL, type RGBA, SKY, UNLIT, type V3, lookAt, mmul, mul, norm, perspective, rgba } from './gl3';
+import { type Batch, FL, GL3, GLOSS, GLOW, Geo, LIT, type Light, type M4, METAL, type RGBA, SKY, UNLIT, type V3, lookAt, mmul, norm, perspective, rgba } from './gl3';
 import { glow } from './motes3';
 import { peekCrew } from './crew3';
 
@@ -127,7 +127,7 @@ const SUNK = 5; // how bright the lights go (see Light.glow)
 const NIGHT: Light = {
   L: norm([-0.52, 0.7, 0.5]), sun: [2.9, 2.8, 2.7], sky: [0.17, 0.21, 0.46], gnd: [0.13, 0.07, 0.08],
   r1: norm([0.62, 0.25, -0.74]), r1c: [0.55, 0.16, 0.34], r2: norm([-0.8, 0.2, -0.4]), r2c: [0.05, 0.22, 0.42],
-  lamps: [[235, 205, -1100], [235, 205, -1100], [200, 2100, -1500], [200, 2100, -1500], [-900, 260, -900], [900, 300, -900]], lampC: [0.42, 0.27, 0.27],
+  lamps: [[356, 101, -700], [356, 101, -700], [200, 2100, -1500], [200, 2100, -1500], [-900, 260, -900], [900, 300, -900]], lampC: [0.42, 0.27, 0.27],
   fog: [0.15, 0.07, 0.17], top: [0.008, 0.012, 0.05], fogR: [300, 1500, 0.0006],
   exp: 1.12, lift: [0.012, 0.0, 0.03], gain: [1.03, 1, 1.02], con: 0.34, sat: 1.16, bloom: 0.3, glow: SUNK,
   wet: 1.4, shin: 60, ks: 0.05, bump: 0.5, low: [0.095, 0.14, 0.28, 0.085],
@@ -248,6 +248,11 @@ export class City {
   private glassB!: Batch;
   private skyB!: Batch;
   private farB!: Batch;
+  private hazeB!: Batch;
+  private duskB!: Batch;
+  private wallT: WebGLTexture | null = null;
+  /** The red lights on the far towers. */
+  private tips: V3[] = [];
   private waterB!: Batch;
   private signB!: Batch;
   private flagB!: Batch;
@@ -340,7 +345,7 @@ export class City {
       }
     this.waterB = g.batch(tmp, null, false);
     this.skyB = this.dome();
-    this.farB = this.shore();
+    this.shore();
     this.moon();
     this.signB = g.batch(tmp, null, false);
     this.flagB = g.batch(this.gFlag, null, true);
@@ -370,13 +375,37 @@ export class City {
     return this.g.batch(g, null, false);
   }
 
-  /** The far shore: other people's city, and hills behind it. */
-  private shore(): Batch {
+  /** Other people's windows, a quarter of the sheet to each kind of place: offices, flats, somewhere tall with its stairs lit, nobody much. */
+  private facades(): WebGLTexture {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const x = c.getContext('2d')!;
+    const r = dice(31);
+    for (let k = 0; k < 4; k++) {
+      x.fillStyle = ['#14131f', '#1a121c', '#111221', '#150f19'][k];
+      x.fillRect(k * 128, 0, 128, 512);
+      for (let j = 0; j < 32; j++) {
+        const late = r() < 0.34; // (somebody's working late on this floor)
+        for (let i = 0; i < 16; i++) {
+          if (!(k === 0 ? r() < (late ? 0.88 : 0.16) : k === 1 ? r() < 0.27 : k === 2 ? i % 5 === 2 || r() < 0.12 : r() < 0.1)) continue;
+          const v = 0.2 + r() * 0.2;
+          const q = k === 0 || r() < 0.24 ? [158, 184, 255] : [255, 182, 118];
+          x.fillStyle = `rgb(${q.map((n) => Math.round(n * v)).join()})`;
+          x.fillRect(k * 128 + i * 8 + 1, j * 16 + 4, 6, 9);
+        }
+      }
+    }
+    return this.g.texture(c, true);
+  }
+
+  /** The far shore: other people's city, with hills behind it. Ground to stand on, a front along the water, and the haze lying thicker
+      in every street further back. What's left of the day is behind the lot. */
+  private shore() {
     const g = this.tmp;
     g.reset();
     const r = dice(77);
     // hills
-    for (const [z, h, c] of [[-820, 120, '#4a2c4c'], [-560, 70, '#33233f']] as [number, number, string][]) {
+    for (const [z, h, c] of [[-820, 120, '#4a2c4c'], [-560, 50, '#33233f']] as [number, number, string][]) {
       let y0 = h * 0.6;
       const col = rgba(c);
       for (let x = -1300; x < 1300; x += 65) {
@@ -385,22 +414,116 @@ export class City {
         y0 = y1;
       }
     }
-    for (let k = 0; k < 120; k++) {
-      const x = -520 + r() * 1040;
-      const z = -190 - r() * 170;
-      const mid = Math.exp(-(((x - 60) / 190) ** 2));
-      const h = 8 + r() * 22 + mid * r() * 58;
-      const w = 7 + r() * 13;
-      const c = mul(rgba('#251b36'), 0.75 + r() * 0.5);
-      g.quad([x - w / 2, 0, z], [x + w / 2, 0, z], [x + w / 2, h, z], [x - w / 2, h, z], c, UNLIT, undefined, [0, 0, 1]);
-      const n = Math.floor(h * w * 0.035);
-      for (let i = 0; i < n; i++) {
-        const wx = x + (Math.floor(r() * (w / 1.6)) * 1.6 - w / 2 + 0.9);
-        const wy = 2 + Math.floor((r() * (h - 4)) / 2.4) * 2.4;
-        g.quad([wx, wy, z + 0.4], [wx + 0.9, wy, z + 0.4], [wx + 0.9, wy + 1.3, z + 0.4], [wx, wy + 1.3, z + 0.4], lit(r() < 0.75 ? '#ffb765' : '#a9ccff', 0.35 + r() * 0.75), GLOW, undefined, [0, 0, 1]);
+    const up: V3 = [0, 0, 1];
+    /** Four corners from bottom left, one colour at its foot and another at its head. */
+    const face = (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, foot: RGBA, head: RGBA, flag: number, uv = [-1, -1, -1, -1]) => {
+      const o = g.vert([x0, y0, z0], up, uv[0], uv[1], foot, flag);
+      g.vert([x1, y0, z1], up, uv[2], uv[1], foot, flag);
+      g.vert([x1, y1, z1], up, uv[2], uv[3], head, flag);
+      g.vert([x0, y1, z0], up, uv[0], uv[3], head, flag);
+      g.tri(o, o + 1, o + 2);
+      g.tri(o, o + 2, o + 3);
+    };
+    const flat = (x0: number, x1: number, z0: number, z1: number, y: number, c: RGBA, flag = UNLIT) => g.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c, flag, undefined, [0, 1, 0]);
+    // the ground, and a wall for the water to come up to
+    flat(-1300, 1300, -560, BANK, 1.2, rgba('#1b1226'));
+    face(-1300, BANK, 1300, BANK, 0, 1.2, rgba('#2b1e38'), rgba('#54405e'), UNLIT);
+    /** One box of a building, `k` its kind of windows and `b` how awake it is. */
+    const box = (x: number, z: number, w: number, d: number, y0: number, h: number, k: number, b: number) => {
+      const cells = (ft: number) => Math.max(2, Math.min(15, Math.round(ft / 1.5)));
+      const rows = Math.max(1, Math.round(h / 2.2));
+      const j = Math.floor(r() * 32);
+      const at = (n: number): number[] => {
+        const i = k * 16 + Math.floor(r() * (16 - n));
+        return [i / 64, j / 32, (i + n) / 64, (j + rows) / 32];
+      };
+      const lo = Math.max(0, 1 - y0 / 16);
+      const foot = (q: number): RGBA => [b * q * (1 + 0.5 * lo), b * q * (1 + 0.28 * lo), b * q * (1 + 0.1 * lo), 1];
+      const head = (q: number): RGBA => [b * q * 0.9, b * q * 0.92, b * q * 1.06, 1];
+      const [x0, x1, z0, z1] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+      const n = cells(d);
+      face(x0, z0, x0, z1, y0, y0 + h, foot(0.62), head(0.6), GLOW, at(n));
+      face(x1, z1, x1, z0, y0, y0 + h, foot(0.8), head(0.82), GLOW, at(n));
+      face(x0, z1, x1, z1, y0, y0 + h, foot(1), head(1), GLOW, at(cells(w)));
+      flat(x0, x1, z0, z1, y0 + h, rgba(b > 0.9 ? '#33273f' : '#3a2c48'));
+    };
+    const lamp = (x: number, z: number, y: number, s: number, c: RGBA) => g.quad([x - s, y - s, z], [x + s, y - s, z], [x + s, y + s, z], [x - s, y + s, z], c, GLOW, undefined, up);
+    this.tips = [];
+    // five streets of it. The tall ones stand either side of where the name goes
+    const AVE = [[BANK - 13, 7, 11, 2], [BANK - 38, 11, 20, 8], [BANK - 66, 13, 24, 20], [BANK - 100, 15, 26, 42], [BANK - 142, 16, 24, 62]];
+    AVE.forEach(([z, lo, more, tall], row) => {
+      let x = -640 + r() * 12;
+      let n = 0;
+      while (x < 660) {
+        const w = 9 + r() * (row ? 10 : 14);
+        const mid = Math.exp(-(((x + 118) / 74) ** 2)) * 0.92 + Math.exp(-(((x - 196) / 88) ** 2));
+        const h = lo + r() * more + mid * tall * (0.35 + 0.65 * r());
+        const d = 10 + r() * 8;
+        const k = h > 44 ? (r() < 0.5 ? 0 : 2) : row && r() < 0.3 ? 0 : r() < 0.72 ? 1 : 3;
+        const b = [1, 0.86, 0.8, 0.84, 0.92][row] * (0.66 + r() * 0.36);
+        const c = x + w / 2;
+        if (h > 46) {
+          // (they step in as they go up)
+          const a = h * (0.56 + r() * 0.14);
+          box(c, z, w, d, 1.2, a, k, b);
+          box(c, z, w * 0.74, d * 0.74, 1.2 + a, (h - a) * 0.72, k, b);
+          box(c, z, w * 0.42, d * 0.42, 1.2 + a + (h - a) * 0.72, (h - a) * 0.28, k, b);
+          if (r() < 0.55) {
+            const s = 7 + r() * 11;
+            face(c - 0.35, z, c + 0.35, z, h + 1.2, h + 1.2 + s, rgba('#2a2036'), rgba('#3a2c48'), UNLIT);
+            this.tips.push([c, h + 1.6 + s, z + 0.3]);
+          } else lamp(c, z + 3, h + 2, 0.45, lit('#ff3a2a', 3));
+        } else {
+          box(c, z, w, d, 1.2, h, k, b);
+          if (r() < 0.3) box(c + w * 0.18, z, 3.4, 3.4, 1.2 + h, 2.6, 3, 0.5);
+        }
+        // somebody's open downstairs
+        if (!row && r() < 0.42) {
+          const a = x + 1 + r() * w * 0.4;
+          face(a, z + d / 2 + 0.1, a + 2.5 + r() * w * 0.45, z + d / 2 + 0.1, 1.6, 2.6 + r() * 1.3, lit(r() < 0.66 ? '#ffb45e' : r() < 0.5 ? '#ff6a8a' : '#6fd0ff', 0.3 + r() * 0.7), lit('#ffcf8e', 0.3), GLOW);
+        }
+        x += w + 0.8 + r() * 2.6 + (++n % 5 === 0 ? 8 : 0);
       }
-    }
-    return this.g.batch(g, null, false);
+      // the street in front of it
+      const s = z + 14;
+      if (row) flat(-660, 660, s - 2, s + 2, 1.3, lit('#c8604e', 0.05), GLOW);
+      for (let q = -655; q < 655; q += row ? 15 : 10.5) lamp(q + (row % 2) * 7, row ? s : BANK - 1.5, row ? 3.4 : 4, row ? 0.5 : 0.44, lit(row && r() < 0.2 ? '#fff0d8' : '#ffa552', (row ? 0.8 : 1.5) + r() * 0.7));
+    });
+    if (this.wallT) this.g.freeTex(this.wallT);
+    this.farB = this.g.batch(g, (this.wallT = this.facades()), false);
+
+    // the haze: a sheet of it behind every street, furthest first
+    g.reset();
+    const sheet = (z: number, h: number, a: number, foot: string, head: string) => {
+      const [p, q] = [rgba(foot), rgba(head)];
+      const N = 5;
+      for (let j = 0; j < N; j++) {
+        const at = (k: number): RGBA => [mx(p[0], q[0], k), mx(p[1], q[1], k), mx(p[2], q[2], k), a * (1 - k) * (1 - k)];
+        face(-1000, z, 1000, z, 0.5 + (h * j) / N, 0.5 + (h * (j + 1)) / N, at(j / N), at((j + 1) / N), UNLIT);
+      }
+    };
+    for (let i = AVE.length - 1; i >= 0; i--) sheet(AVE[i][0] + 9.5, 30 + i * 14, 0.42 + i * 0.05, '#8c4a72', '#4c3c86');
+    this.hazeB = this.g.batch(g, null, false);
+
+    // and what's left of the day: most of it to the left, nothing where the moon is
+    g.reset();
+    const DUSK = [['#ff9a5a', 0.62], ['#ee6a62', 0.5], ['#b8487c', 0.34], ['#7c3c8c', 0.16], ['#4a3080', 0]] as [string, number][];
+    const X = 14;
+    const warm = (i: number) => Math.exp(-(((-1500 + (3000 * i) / X + 330) / 620) ** 2)) * 0.86 + 0.14;
+    for (let j = 0; j < 4; j++)
+      for (let i = 0; i < X; i++) {
+        const P = (a: number, b: number) => {
+          const c = rgba(DUSK[b][0]);
+          return g.vert([-1500 + (3000 * a) / X, b * b * 15 + b * 22, -1150], up, -1, -1, [c[0], c[1], c[2], DUSK[b][1] * warm(a)], GLOW);
+        };
+        const o = P(i, j);
+        P(i + 1, j);
+        P(i + 1, j + 1);
+        P(i, j + 1);
+        g.tri(o, o + 1, o + 2);
+        g.tri(o, o + 2, o + 3);
+      }
+    this.duskB = this.g.batch(g, null, false);
   }
 
   private moon() {
@@ -427,8 +550,8 @@ export class City {
     const g = this.tmp;
     g.reset();
     const [X, Y, Z] = MOON;
-    const R = 46;
-    g.quad([X - R, Y - R, Z], [X + R, Y - R, Z], [X + R, Y + R, Z], [X - R, Y + R, Z], [1, 1, 1, 1], UNLIT, [0.001, 0.999, 0.999, 0.001], [0, 0, 1]);
+    const R = 28;
+    g.quad([X - R, Y - R, Z], [X + R, Y - R, Z], [X + R, Y + R, Z], [X - R, Y + R, Z], [0.72, 0.72, 0.72, 1], GLOW, [0.001, 0.999, 0.999, 0.001], [0, 0, 1]);
     this.moonB = this.g.batch(g, this.moonT, false);
   }
 
@@ -711,6 +834,13 @@ export class City {
         x.strokeRect(X(a + 1), Y(e + 1), (b - a - 2) * u, (f - e - 2) * u);
       }
     });
+    // (past the edge of this it's whatever its last dot was: plain dark, or a lamp on the bridge lights the water for miles)
+    x.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 14; i++) {
+      x.strokeStyle = `rgba(${byte(low[0])},${byte(low[1])},${byte(low[2])},${1 - i / 14})`;
+      x.lineWidth = 1;
+      x.strokeRect(i + 0.5, i + 0.5, W - 2 * i - 1, H - 2 * i - 1);
+    }
     this.g.setLightMap(c);
   }
 
@@ -769,9 +899,10 @@ export class City {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resize);
     const { g } = this;
-    for (const b of [...this.blk, ...this.lits.map((l) => l.b), this.glassB, this.skyB, this.farB, this.waterB, this.signB, this.flagB, this.dynB, this.fxB, this.moonB]) g.free(b);
+    for (const b of [...this.blk, ...this.lits.map((l) => l.b), this.glassB, this.skyB, this.farB, this.hazeB, this.duskB, this.waterB, this.signB, this.flagB, this.dynB, this.fxB, this.moonB]) g.free(b);
     g.freeTex(this.tex);
     g.freeTex(this.moonT);
+    g.freeTex(this.wallT);
     g.setLightMap(null);
     g.flash = [0, 0, 0, 0];
     [g.near, g.far] = this.was;
@@ -1107,7 +1238,7 @@ export class City {
     const near = cl((200 - this.pose.d) / 100, 0, 1);
     // stars, when there's any sky to see them in
     if (this.pose.el < 0.5) {
-      M.glow([MOON[0], MOON[1], MOON[2] + 4], 190, [0.75, 0.42, 0.36], 0.34);
+      M.glow([MOON[0], MOON[1], MOON[2] + 4], 124, [0.75, 0.42, 0.36], 0.34);
       const r = dice(3);
       for (let i = 0; i < 110; i++) {
         const a = (r() - 0.5) * 2.6;
@@ -1116,6 +1247,7 @@ export class City {
         M.glow([Math.sin(a) * 1500, Math.sin(e) * 1500, -Math.cos(a) * 1500], 3.4 + k * 2.4, [1, 0.95, 1], k * (0.75 + 0.25 * Math.sin(t * (1 + r() * 2) + i)));
       }
     }
+    if (this.pose.el < 0.62) this.tips.forEach((p, i) => M.glow(p, 7, [1.9, 0.12, 0.07], 0.1 + 0.8 * Math.max(0, Math.sin(t * 1.7 + i * 2.3)) ** 5));
     for (const [d, x, y, z, s, kind] of h.smoke) {
       const off = this.look[d].st === 'locked';
       const n = kind ? 9 : 5;
@@ -1191,8 +1323,10 @@ export class City {
     g.begin(this.vp, li, { t: this.t, hype: 0, eye: this.eye });
     if (p.el < 0.62) {
       g.draw(this.skyB);
+      g.draw(this.duskB, true);
       g.draw(this.moonB, true);
       g.draw(this.farB);
+      g.draw(this.hazeB, true);
     }
     for (const b of this.blk) g.draw(b);
     g.draw(this.dynB);
@@ -1208,7 +1342,9 @@ export class City {
   }
 }
 
-const MOON: V3 = [235, 205, -1100];
+const MOON: V3 = [356, 101, -700];
+/** Where the far shore starts. */
+const BANK = -172;
 
 /** The share of a block's windows with a light on. */
 const onOf = (q: BlockLook) => (q.st === 'locked' ? 0.2 : q.st === 'next' ? 0.86 : 1);
