@@ -2030,7 +2030,7 @@ export class Renderer {
     g.font = `${Math.round(10 * ui)}px ${FONT}`;
     g.textAlign = 'center';
     if (s.so) {
-      const rd = Math.max(s.so.r[0].length, s.so.r[1].length) + (s.so.t === 0 && s.phase !== PH.FINAL ? 1 : 0);
+      const rd = s.phase === PH.FINAL ? Math.max(s.so.r[0].length, s.so.r[1].length) : s.so.r[s.so.t].length + 1;
       g.fillText(rd > 5 ? 'SUDDEN' : `ROUND ${Math.max(1, rd)}`, W / 2, y0 + 7 * ui);
       g.font = `${Math.round(15 * ui)}px ${FONT}`;
       g.fillStyle = '#ffe14a';
@@ -3882,7 +3882,8 @@ export class Renderer {
       g.translate(W / 2 + (1 - e) * W * 0.3, y + 1);
       g.scale(pop * small, pop * small);
       g.lineWidth = 6;
-      g.strokeStyle = 'rgba(0,0,0,0.5)';
+      // (dark letters on a pale plate go to mud with a dark edge on them)
+      g.strokeStyle = tc === '#fff' ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.7)';
       g.strokeText(b.text, 0, 0);
       g.fillStyle = tc;
       g.fillText(b.text, 0, 0);

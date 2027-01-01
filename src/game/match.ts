@@ -1192,6 +1192,11 @@ export class Match {
     gl.lamp = (mood === 'loss' ? 0.45 : 0.85) * (b ? this.camK : 1);
     gl.focus = b && this.camK < 0.5 ? [b.x, 1.2, b.y] : near > 0.4 ? [p.x + 0.6, 6.4, p.y] : null;
   }
+  /** What the man who's up decides in a shootout: 1 = if it goes your way you've won it, -1 = if it doesn't you've lost it. */
+  private stake(): number {
+    const ours = this.s.so?.t === 0;
+    return soSettled(this.s, ours ? 1 : 0) ? 1 : soSettled(this.s, ours ? 0 : 1) ? -1 : 0;
+  }
   /** A situation, held just as it starts, with the camera drifting round it. */
   private stillCam() {
     const gl = this.r.gl;
@@ -2546,7 +2551,7 @@ export class Match {
     // it's just come off him: that's what everybody's looking at
     const off = !!mo?.fly && !mo.put && !this.replay && s.phase === PH.GOAL && this.t - this.moAt < MASK_SHOT && !!r.gl;
     let passTo = -1;
-    if (this.me >= 0 && !this.replay && !s.ps?.live && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
+    if (this.me >= 0 && !this.replay && this.upNow < 0 && s.phase === PH.PLAY && s.ball.owner === s.ctrl[0] && s.ball.mode === BM.HELD) {
       // the sim keeps a sticky target each tick; fall back to a fresh pick before its first tick
       if (s.ptg[0] >= 0) passTo = s.ptg[0];
       else {
@@ -3438,7 +3443,7 @@ export class Match {
           sfx('ooh', 0.7);
           if (p && p.team === 0 && this.me >= 0 && this.lastShot.includes(' read')) {
             // you called it: the biggest cheer there is that isn't a goal
-            fx.banner(pick(['ROBBED HIM!', 'READ HIM LIKE A BOOK!', 'NOT IN YOUR HOUSE!']), `${this.nm(p.id)} KNEW ALL ALONG` + (s.ps || s.so ? '' : '  ·  YOUR BALL, GO!'), kits[0].c1, '#3cf0ff', true, 1.7);
+            fx.banner(pick(['ROBBED HIM!', 'READ HIM LIKE A BOOK!', 'NOT IN YOUR HOUSE!']), `${this.nm(p.id)} KNEW ALL ALONG` + (this.upNow >= 0 || s.so ? '' : '  ·  YOUR BALL, GO!'), kits[0].c1, '#3cf0ff', true, 1.7);
             this.feats.read = (this.feats.read || 0) + 1;
             this.slow = 0.35;
             this.slowK = 0.35;
@@ -3831,16 +3836,13 @@ export class Match {
           break;
         case 'soNext': {
           // shootout: who's up, and what's riding on it
-          const so = s.so;
           this.upNow = e.p!;
           this.upDone = false;
           this.cutIn = true;
           const n = e.v ?? 1;
-          const g = soTally(s);
-          let sub = `ROUND ${n}  ·  #${this.num(e.p!)} ${this.nm(e.p!)}`;
-          if (so && n > 5) sub = `SUDDEN DEATH  ·  #${this.num(e.p!)} ${this.nm(e.p!)}`;
-          else if (so && n === 5 && e.t === 1 && g[0] !== g[1]) sub += g[1] > g[0] ? '  ·  SAVE IT AND WE WIN' : '  ·  SCORE AND THEY LIVE';
-          fx.banner(e.t === 0 ? 'YOUR SHOOTER' : 'THEIR SHOOTER', sub, '#16171b', kits[e.t!].c1, false, 1.5);
+          const on = this.me >= 0 ? this.stake() : 0;
+          const head = on > 0 ? (e.t === 0 ? 'SCORE AND YOU WIN' : 'SAVE IT AND YOU WIN') : on < 0 ? (e.t === 0 ? 'SCORE OR IT’S OVER' : 'SAVE IT OR IT’S OVER') : e.t === 0 ? 'YOUR SHOOTER' : 'THEIR SHOOTER';
+          fx.banner(head, `${n > 5 ? 'SUDDEN DEATH' : `ROUND ${n}`}  ·  #${this.num(e.p!)} ${this.nm(e.p!)}`, on ? kits[on > 0 ? 0 : 1].c1 : '#16171b', on ? '#ffffff' : kits[e.t!].c1, false, on ? 1.9 : 1.5);
           sfx('whistle', 0.5);
           if (n === 1 && e.t === 0) say('Shootout! Five each.', true);
           break;
@@ -3856,7 +3858,8 @@ export class Match {
           } else if (!s.so || s.so.r[1].length < 2) fx.pop(s.P[5].x, s.P[5].y, 'IN GOAL: PUSH THE STICK TO CHEAT A SIDE', '#ff4a3a', 0.85, 3);
           sfx('whistle', 0.4);
           if (mine) this.o.audio.buzz(25);
-          say(mine ? pick(['All yours. Beat him.', 'Him and the goalie. Nobody else.']) : pick(['Their shooter, our goalie. Here we go.', 'Stand tall in there.']), true);
+          const on = mine || this.me >= 0 ? this.stake() : 0;
+          say(on > 0 ? (mine ? 'This is to win it.' : 'One stop wins it.') : on < 0 ? (mine ? 'He has to score.' : 'He scores, and it’s over.') : mine ? pick(['All yours. Beat him.', 'Him and the goalie. Nobody else.']) : pick(['Their shooter, our goalie. Here we go.', 'Stand tall in there.']), true);
           break;
         }
         case 'psEnd': {
