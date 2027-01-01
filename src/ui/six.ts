@@ -12,7 +12,7 @@ import type { TeamDef } from '../sim/types';
 import { owedSix, persist, placeLink, save, settleSix, sixToday, today } from '../store';
 import { STAGE_ARENA } from '../turf';
 import { boardsBtn, postBoards } from './boards';
-import { type Kid, brag, btn, cut, h, mount, roll, scr, sting, toast, topBar } from './dom';
+import { type Kid, brag, btn, cut, h, mount, onSize, roll, scr, sting, toast, topBar } from './dom';
 import { heroShow } from './game';
 import { maskPic } from './mask';
 import { rateMoment } from './nudges';
@@ -141,10 +141,7 @@ export function sixScreen() {
       : null,
   );
   mount(el);
-  window.addEventListener('resize', function on() {
-    if (!el.isConnected) return window.removeEventListener('resize', on);
-    F?.look(wide(), true);
-  });
+  onSize(el, () => F?.look(wide(), true));
 }
 
 /** Or it's somebody you know in there. */

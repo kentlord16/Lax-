@@ -297,6 +297,8 @@ thing worth doing is playing ten games on a real device and adjusting.
 - The light on their faces on these pages is `Scene3.lamp` (`uFace` in the crew shader), set by `Match.heroCam`; it isn't on in a game.
 - A page with something in the middle between a head and a foot is a grid: give it `grid-template-rows: minmax(0, 1fr)` or it grows with
   what's in it and pushes the foot off the glass.
+- A page that has to know when the glass changes shape says so with `onSize(el, fn)` (`ui/dom.ts`). A listener of its own on `window` holds
+  on to the whole page for good, and on a phone nothing ever comes to tell it to go.
 - `standOn` puts anybody from any crew on any floor. Ask for the same man on the same floor and nothing's rebuilt: he moves across
   (`left`) and the light goes round to the hour (`arena.hr`).
 - `play(spec)` is versus card then game; `begin(spec)` goes straight in; `postGame` is the results. `play(spec, true)` shortens the card.

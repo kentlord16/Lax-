@@ -60,6 +60,15 @@ export function mount(el: HTMLElement | null, keep = false) {
   root.replaceChildren(...(el ? [el] : []), ...stay);
 }
 
+let sized: (() => void) | null = null;
+/** `fn` whenever the glass changes shape, for as long as `el` is up. (One page at a time: what's listening holds on to all of it, and on a
+ *  phone nothing may ever come to tell it to go.) */
+export function onSize(el: HTMLElement, fn: () => void) {
+  if (sized) window.removeEventListener('resize', sized);
+  sized = () => el.isConnected && fn();
+  window.addEventListener('resize', sized);
+}
+
 /** Hide the join between two pictures: the glass goes `css`, `fn` changes what's behind it, and it clears. */
 export function cut(fn: () => void, css = '#fff', up = 90) {
   const el = h('div', { class: 'wipe', style: `background:${css};transition-duration:${up}ms` });

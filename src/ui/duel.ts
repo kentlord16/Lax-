@@ -15,7 +15,7 @@ import { lum } from '../game/render';
 import { daySeed } from '../run';
 import type { TeamDef } from '../sim/types';
 import { asWho, duelLink, myTag, newChallengeId, persist, save, settleDuel } from '../store';
-import { type Kid, brag, btn, cut, h, modal, mount, roll, scr, sting, toast, topBar } from './dom';
+import { type Kid, brag, btn, cut, h, modal, mount, onSize, roll, scr, sting, toast, topBar } from './dom';
 import { heroShow } from './game';
 import { maskPic } from './mask';
 import { mainMenu } from './menus';
@@ -84,10 +84,7 @@ function floor(d: Duel | null, seed: number, keeper: TeamDef, shooters: TeamDef,
 /** Stood in their net, to one side, for as long as this is up. */
 function stood(el: HTMLElement) {
   F!.look(wide(), true);
-  window.addEventListener('resize', function on() {
-    if (!el.isConnected) return window.removeEventListener('resize', on);
-    if (F?.live && F.m.front?.face) F.look(wide(), true);
-  });
+  onSize(el, () => F?.live && F.m.front?.face && F.look(wide(), true));
 }
 /** That's enough for now. */
 function leave() {
