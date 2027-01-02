@@ -3,6 +3,7 @@
 //
 // Everything's written for a right-hander in his own frame (local feet: x ahead of him, y up, z to his right) and
 // turned over for a lefty at the end, so nobody has to think about which hand is which twice.
+import { CORNER, HL, HW } from '../sim/types';
 import type { V3 } from './gl3';
 
 /** One pose: where the bottom hand is, which way the stick points, and what the rest of him is doing about it. */
@@ -185,11 +186,13 @@ export function soft(t: number, into: Stance): Stance {
   return { ...into, B: [into.B[0] - 0.35 * g, into.B[1] + 0.35 * g, into.B[2] + 0.3 * g], d: unit([into.d[0] - 0.75 * g, into.d[1], into.d[2] + 0.15 * g]), tw: into.tw - 0.35 * g, crouch: into.crouch + 0.1 * g };
 }
 
-const LOW = st([0.78, 2.75, 0.12], [0.86, -0.5, 0], { tw: 0.28, lean: 1.08, crouch: 0.84, step: 0.5 });
+const LOW = st([0.82, 2.55, 0.12], [0.8, -0.6, 0], { tw: 0.28, lean: 1.12, crouch: 0.88, step: 0.5 });
+/** How near it is to having to be down for it, 0..1: `far` off, and `shut` how fast the two of them are closing (he starts sooner the faster that is). */
+export const digAt = (far: number, shut: number) => clamp((7.5 - far + 0.11 * clamp(shut, 0, 40)) / 4, 0, 1);
 /** Down for a loose one at `x` ahead and `z` to his right; k 0..1 as he gets to it. */
 export function digFor(x: number, z: number, k: number, from: Stance): Stance {
   const a = Math.atan2(clamp(z, -2.5, 2.5), Math.max(1.6, x));
-  return blend(from, { ...LOW, B: [LOW.B[0], LOW.B[1], LOW.B[2] + 0.5 * Math.sin(a)], d: unit([0.86 * Math.cos(a), -0.5, 0.86 * Math.sin(a)]), sway: 0.3 * Math.sin(a) }, ease(k));
+  return blend(from, { ...LOW, B: [LOW.B[0], LOW.B[1], LOW.B[2] + 0.5 * Math.sin(a)], d: unit([0.8 * Math.cos(a), -0.6, 0.8 * Math.sin(a)]), sway: 0.3 * Math.sin(a) }, ease(k));
 }
 /** Up with it: through the ball, stick to his ear. */
 export function dugOut(t: number, into: Stance): Stance {
@@ -281,14 +284,32 @@ export function loaf(t: number, id: number): Stance {
 
 // ------------------------------------------------------------ contact
 
-/** Going through somebody: u 0..1 over the hit. Coils, then drives up out of his legs with his hands. */
+/** Going for somebody: u 0..1 over the run-up. Gets down behind it, and if there's nobody there he's reaching for him. */
 export function drive(u: number): Stance {
   return along(u, [
-    [0, st([0.7, 4.0, -0.7], [0, 0.05, 1], { lean: 0.55, crouch: 0.5, step: 0.7 })],
-    [0.35, st([0.8, 4.0, -0.7], [0, 0.05, 1], { lean: 0.8, crouch: 0.48, step: 0.8 })],
-    [0.7, st([1.62, 4.55, -0.7], [0, 0.08, 1], { lean: 1.02, crouch: 0.16, step: 0.95, kick: 0.35 })],
-    [1, st([1.4, 4.4, -0.7], [0, 0.08, 1], { lean: 0.8, crouch: 0.24, step: 0.7 })],
+    [0, st([1.0, 4.0, -0.7], [0, 0.05, 1], { lean: 0.7, crouch: 0.5, step: 0.7 })],
+    [0.3, st([1.5, 4.05, -0.7], [0, 0.05, 1], { lean: 1.15, crouch: 0.46, step: 0.9 })],
+    [0.7, st([2.6, 4.6, -0.7], [0, 0.08, 1], { lean: 1.3, crouch: 0.16, step: 1.05, kick: 0.35 })],
+    [1, st([1.9, 4.4, -0.7], [0, 0.08, 1], { lean: 0.9, crouch: 0.24, step: 0.8 })],
   ]);
+}
+
+/** How long a man's still going after he's hit somebody. */
+export const RAM_T = 0.5;
+
+/**
+ * He's got him: into his chest with the shaft, up out of his legs and through him till his arms are straight, and then stood over the
+ * place where he was. t seconds since, k how hard (.5 a bump, 1 he's put him down).
+ */
+export function through(t: number, k: number): Stance {
+  const p = along(t / RAM_T, [
+    [0, st([1.75, 4.5, -0.7], [0, 0.06, 1], { lean: 0.85, crouch: 0.32, step: 1.1 })],
+    [0.18, st([3.0, 5.0, -0.7], [0, 0.1, 1], { lean: 1.25, crouch: 0.04, step: 1.2, kick: 0.5 })],
+    [0.4, st([2.5, 5.2, -0.7], [0, 0.12, 1], { lean: 0.75, crouch: 0.02, step: 0.9, kick: 0.2 })],
+    [0.66, st([1.15, 4.35, -0.6], [0, 0.1, 1], { lean: 0.4, crouch: 0.16, step: 0.7 })],
+    [1, st([0.75, 3.9, -0.5], [0.15, 0.5, 0.8], { lean: 0.22, crouch: 0.2, step: 0.45 })],
+  ]);
+  return k < 1 ? blend(st([0.95, 4.1, -0.6], [0, 0.1, 1], { lean: 0.5, crouch: 0.28, step: 0.6 }), p, 0.3 + 0.7 * k) : p;
 }
 
 /** After the ball in somebody's stick: a jab at the pocket, or up and down across his gloves. u 0..1. */
@@ -342,4 +363,21 @@ export function reel(f: number, r: number, e: number, t: number): Stance {
     sway: 0.62 * r * e,
     free: e > 0.25 ? [0.55 + 0.5 * back - w, 4.3 + 0.5 * e + w, -1.75 - 0.2 * e] : null,
   });
+}
+
+/** Which way a man can go down from here: the way he's sent, unless the boards are in the way of it. Then it's along them. */
+export function room(x: number, y: number, a: number): number {
+  const qx = Math.abs(x) - HL + CORNER;
+  const qy = Math.abs(y) - HW + CORNER;
+  const r = Math.hypot(qx, qy);
+  const round = qx > 0 && qy > 0;
+  const end = !round && qx > qy;
+  const nx = (x < 0 ? -1 : 1) * (round ? qx / r : end ? 1 : 0);
+  const ny = (y < 0 ? -1 : 1) * (round ? qy / r : end ? 0 : 1);
+  const far = (CORNER - (round ? r : Math.max(qx, qy)) - 0.3) / 3.9;
+  const c = Math.cos(a) * nx + Math.sin(a) * ny;
+  const to = Math.max(-far, Math.min(far, c));
+  if (to === c || far < 0) return a;
+  const s = Math.sqrt(1 - to * to) * (Math.sin(a) * nx - Math.cos(a) * ny < 0 ? -1 : 1);
+  return Math.atan2(ny * to + nx * s, nx * to - ny * s);
 }

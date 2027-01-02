@@ -61,9 +61,9 @@ const ACTS = {
   celly: { face: 0.12, p: { st: PS.CELEB, stT: 1 }, cam: [5.9, 17, -3], open: 1, mad: -0.3 },
   fist: { face: -0.35, p: { st: PS.CELEB, stT: 1 }, cam: [5.7, 15.6, -2.2], open: 1, mad: -0.3 },
   // the other man's side of it
-  flung: { face: -1.2, p: { st: PS.DOWN, fl: [0.22, 0.33, 0, 1] }, cam: [5.4, 19, -1], open: 1, mad: -0.4 },
-  over: { face: 1.3, p: { st: PS.DOWN, fl: [0.2, 0.3, 0, 1] }, cam: [5.4, 19, -1], open: 1, mad: -0.4 },
-  sat: { face: 0.9, p: { st: PS.DOWN, fl: [0.262, -1, 0, 1] }, cam: [2.6, 19, 2], open: 0.8, mad: -0.4 },
+  flung: { face: -1.2, p: { st: PS.DOWN, stT: 1, fl: [0.22, 0.33, 0, 1] }, cam: [5.4, 19, -1], open: 1, mad: -0.4 },
+  over: { face: 1.3, p: { st: PS.DOWN, stT: 1, fl: [0.2, 0.3, 0, 1] }, cam: [5.4, 19, -1], open: 1, mad: -0.4 },
+  sat: { face: 0.9, p: { st: PS.DOWN, stT: 1, fl: [0.262, -1, 0, 1] }, cam: [2.6, 19, 2], open: 0.8, mad: -0.4 },
 } satisfies Record<string, Pose>;
 
 // ---------------------------------------------------------------- bits of paint
@@ -650,7 +650,8 @@ const PICS: Record<string, Pic> = {
     ],
     front: (g, r) => {
       for (let i = 0; i < 12; i++) {
-        const a = r() * TAU;
+        // (all round him but the top: that's where his face is)
+        const a = r() * (Math.PI + 1.2) - 0.6;
         const d = 72 + r() * 54;
         g.save();
         g.translate(125 + Math.cos(a) * d, 80 + Math.sin(a) * d * 0.62);

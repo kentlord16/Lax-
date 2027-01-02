@@ -443,6 +443,13 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   (`fit` in `BEARDS`).
 - `src/game/stance.ts` is how a right-hander holds himself, as keyframes in seconds; `handed()` turns it over for a lefty. `figure()`
   blends into them through `this.pose[id]`.
+- A hit has two sides to it. The man who lands it goes through him for half a second (`through()`, set off by `fx.ram`: shoulder, hands,
+  back foot off the floor), and the man who takes it comes off his feet (`fx.fly`: 0.5 just off them, 1 in the air, 2 head over heels),
+  turned (`P.way`) so that he goes down the way he was sent. Both are in it the very frame it lands (`snap`), with no easing in.
+- Nobody pops up off the floor. The last third of a second he's down (`up` in the `down` branch of `figure()`) he's already on his way: off his
+  back he sits up first, off his front he pushes up onto a knee, and the stagger after it (`rose`) carries on from there. A pose made by hand
+  with `PS.DOWN` needs `stT: 1`, or it's a man getting up.
+- A ground ball is his before he's on top of it, so he has to be down early: `digAt()` starts him sooner the faster the two of them are closing.
 - The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into
   starts, stops and cuts. New poses: set `B` (lower hand), `d` (stick direction), `lean`, `crouch`, `kn` / `k1` (knees).
 - See-through bodies: `ghA` per player. In open play a man only fades (to 50% at most) while he's between the lens and something you

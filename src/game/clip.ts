@@ -65,7 +65,8 @@ export function tween(f: Frame[], pos: number): Frame {
       if (a0 && b0 !== undefined && b0 < a0) m[w] = a0 + (b0 - a0) * k;
     }
     if (p.mk !== undefined && q.mk !== undefined && q.mk < PARKED) m.mk = p.mk + (q.mk - p.mk) * k;
-    if (p.fl && q.fl) m.fl = [p.fl[0] + (q.fl[0] - p.fl[0]) * k, p.fl[1] + (q.fl[1] - p.fl[1]) * k, p.fl[2], p.fl[3]];
+    if (p.fl && q.fl) m.fl = [p.fl[0] + (q.fl[0] - p.fl[0]) * k, p.fl[1] + (q.fl[1] - p.fl[1]) * k, p.fl[2], p.fl[3], (p.fl[4] ?? 0) + ((q.fl[4] ?? 0) - (p.fl[4] ?? 0)) * (q.fl[0] < p.fl[0] ? 0 : k)];
+    if (p.rm && q.rm && q.rm[0] >= p.rm[0]) m.rm = [p.rm[0] + (q.rm[0] - p.rm[0]) * k, p.rm[1], p.rm[2]];
     return m;
   });
   const jump = Math.hypot(c.ball.x - a.ball.x, c.ball.y - a.ball.y) > 8;

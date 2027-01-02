@@ -9643,6 +9643,34 @@ video.reel {
 .mirgrid::-webkit-scrollbar {
   display: none;
 }
+/* (three and three across the top, and all the paint in one row under it) */
+.mirgrid.sets {
+  grid-template-columns: repeat(42, 1fr);
+  column-gap: 0;
+  margin: 0 -2px;
+}
+.mirgrid.sets > .mt {
+  grid-column: span 7;
+  margin: 0 2px;
+}
+.mirgrid.sets > .mt.seven {
+  grid-column: span 6;
+}
+.mirgrid.sets > b {
+  grid-column: span 21;
+  margin: 3px 2px -1px;
+  font: 400 11px/1 var(--head);
+  letter-spacing: 1px;
+  color: #a4a9b4;
+}
+.mirgrid.sets > b.all {
+  grid-column: 1 / -1;
+}
+@media (max-height: 365px) {
+  .mirgrid.sets > .mt::before {
+    padding-top: 86%;
+  }
+}
 .mt::before {
   content: '';
   display: block;

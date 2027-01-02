@@ -166,10 +166,10 @@ export function mirror(o: {
     const list = tiles();
     const cur = list.filter((t) => t.on);
     says(part === 'FACE' ? cur.filter((t) => !/^NO/.test(t.name)).map((t) => t.name).join(' + ') : cur[0]?.name ?? '', part === 'HAIR' && L.top !== TOP.BARE && L.top !== TOP.BAND ? 'His hat’s off so you can see.' : part === 'HAT' && L.top === TOP.LID ? 'Helmet paint is in the locker.' : '');
-    grid.className = 'mirgrid';
+    grid.className = part === 'FACE' ? 'mirgrid sets' : 'mirgrid';
     const up = new Set<HTMLCanvasElement>();
     grid.replaceChildren(
-      ...list.map((t) => {
+      ...list.flatMap((t, n) => {
         const have = !t.gear || owns(t.gear) || t.on;
         const key = [o.crew.c1, o.crew.c2, o.slot, JSON.stringify(t.show)].join('|');
         let had = taken.get(key);
@@ -184,7 +184,7 @@ export function mirror(o: {
         const cv = had || h('canvas', null);
         up.add(cv);
         const b = h('button', {
-          class: 'mt' + (t.on ? ' on' : '') + (have ? '' : ' no'),
+          class: 'mt' + (t.on ? ' on' : '') + (have ? '' : ' no') + (part === 'FACE' && n >= N_FACE + EYEWEAR.length ? ' seven' : ''),
           'aria-label': t.name,
           style: `--rc:${t.gear ? RAR_CSS[t.gear.r] : '#aeb6c2'};--c1:${o.crew.c1}`,
           onclick: () => {
@@ -206,7 +206,8 @@ export function mirror(o: {
             portrait(cv, team, o.slot, false, false, 0.5, 'mug');
             keep(key, cv);
           });
-        return b;
+        // (a face is three picks at once: each lot under its own word)
+        return part !== 'FACE' ? b : n === 0 ? [h('b', null, 'SHAPE'), h('b', null, 'EYES'), b] : n === N_FACE + EYEWEAR.length ? [h('b', { class: 'all' }, 'PAINT'), b] : b;
       }),
     );
     if (part === 'HAIR' || part === 'BEARD') cols.replaceChildren(h('span', null, 'COLOR'), swatch(DYES, L.dye, (i) => put({ ...p.look, dye: i }, true)));

@@ -640,7 +640,7 @@ export class Match {
     const fly = this.mo?.fly;
     const mk = fly ? this.maskT(1) : undefined;
     this.frames.push({
-      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: fly && p.id === 11 ? facing(fly, dirOf(0), mk!, p.face) : p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, set: p.set, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]), pa: Math.max(0, this.fx.passT[p.id]), pw: this.fx.passA[p.id], cg: Math.max(0, this.fx.catchT[p.id]), sp: Math.max(0, this.fx.scoopT[p.id]), fk: Math.max(0, this.fx.fakeT[p.id]), lf: this.fx.liftT[p.id], sk: this.r.gl?.rip[p.id], mk: p.id === 11 ? mk : undefined })),
+      P: s.P.map((p) => ({ id: p.id, team: p.team, gk: p.gk, x: p.x, y: p.y, vx: p.vx, vy: p.vy, face: fly && p.id === 11 ? facing(fly, dirOf(0), mk!, p.face) : p.face, st: p.st, stT: p.stT, run: p.run, charge: p.charge, stam: p.stam, lay: p.lay, set: p.set, air: p.air, fl: p.st === PS.DOWN ? this.r.gl?.fallen(p.id, this.t) : undefined, rm: this.r.gl?.rammed(p.id), sh: Math.max(0, this.fx.shootT[p.id]), bb: !!this.fx.btb[p.id], ht: Math.max(0, this.fx.hitT[p.id]), pa: Math.max(0, this.fx.passT[p.id]), pw: this.fx.passA[p.id], cg: Math.max(0, this.fx.catchT[p.id]), sp: Math.max(0, this.fx.scoopT[p.id]), fk: Math.max(0, this.fx.fakeT[p.id]), lf: this.fx.liftT[p.id], sk: this.r.gl?.rip[p.id], mk: p.id === 11 ? mk : undefined })),
       ball: { x: b.x, y: b.y, z: b.z, owner: b.owner, mode: b.mode, hot: b.hot, fromTeam: b.fromTeam, tgt: b.tgt },
     });
     if (this.frames.length > 200) {
@@ -3534,7 +3534,7 @@ export class Match {
           sfx('thud', 0.6);
           fx.impact(e.x!, e.y!, false, [kits[0].c1, kits[1].c1, '#fff']);
           fx.dust(e.x!, e.y!, 5, this.o.arena.dust);
-          fx.hitT[e.p2!] = 0.2;
+          fx.hitT[e.p2!] = 0.26;
           fx.kick(0.22);
           if (near) {
             sfx('ooh', 0.35);
@@ -3624,8 +3624,10 @@ export class Match {
           fx.impact(e.x!, e.y!, big, cols);
           if (e.p2 !== undefined) {
             fx.hitT[e.p2] = 0.3;
-            if ((e.v || 0) > 1) fx.fly[e.p2] = e.v! - 1;
+            if (big) fx.fly[e.p2] = Math.max(0.5, e.v! - 1);
           }
+          // (the next domino's knocked over by the one before)
+          if (e.p !== undefined && e.s !== 'domino') fx.ram[e.p] = !big ? 0.5 : e.v! > 1 ? 1.4 : 1;
           if (big) {
             const v = s.P[e.p2!];
             if (v && p) this.spill(v.x, v.y, lootFor(e.v), v.x - p.x, v.y - p.y);

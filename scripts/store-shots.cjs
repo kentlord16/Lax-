@@ -19,14 +19,15 @@ const SHOTS = {
   // (down by the far post with him coming at you: the replays' `lens`. The man behind has just swung and missed: without the
   // streak his stick leaves, which would go right across two faces)
   1: { of: 'score', at: 1.6, say: 'HIT. DODGE. *SCORE.*', cls: 'left still', cam: 'const h = m.s.P[2]; m.r.gl.arcs.length = 0; return { e: [88.8, 1.5, 6.6], c: [h.x * 0.75 + 20, 4.3, h.y * 0.85 + 0.6], f: 0.78, at: [h.x, 5, h.y], lag: 0.08 };' },
-  2: { of: 'hit', at: 1.0, say: 'HIT *EVERYTHING.*', cls: 'left still' },
+  // (from where he's headed: his face in it, and the other man's feet off the floor)
+  2: { of: 'hit', at: 0.84, say: 'HIT *EVERYTHING.*', cls: 'left slim low', cam: 'const h = m.s.P[1]; return { e: [h.x + 10.1, 2.2, h.y + 11.9], c: [h.x - 4.6, 5.75, h.y + 2.5], f: 0.74, at: [h.x, 4, h.y + 2], lag: 0.05 };' },
   // (it's just gone in)
   3: { of: 'rapid', at: 0.34, say: '60 SECONDS. *GO.*', cls: 'left still' },
   4: { of: 'snap', at: 0.77, say: 'TIME IT. *GREEN.*', cls: 'left slim', cam: 'const h = m.s.P[2]; return { e: [56, 7, 17], c: [80, 3.4, 4], f: 0.76, at: [h.x, 4, h.y], lag: 0.05 };' },
   5: { of: 'perks', at: 1.75, say: 'WIN. *STAY* *ON.* MIX PERKS.', cls: 'tiny up right' },
   6: { of: 'call', at: 1.0, say: 'THEY *CALL.* YOU *ANSWER.*', cls: 'left slim low', hide: '.rgbook, .rgx .plate' },
   7: { of: 'map', at: 1.6, say: 'TAKE THE *CITY.*', cls: 'left still up', hide: '.toast' },
-  8: { of: 'you', at: 2.3, say: 'MAKE HIM|*YOU.*', cls: 'left pair', tall: 'high' },
+  8: { of: 'you', at: 2.3, say: 'MAKE HIM *YOU.*', cls: 'left one low', tall: 'high' },
   9: { of: 'snow', at: 1.0, say: 'REAL *WEATHER.*', cls: 'left still', all: true },
   10: { of: 'end', at: 0.8, say: 'LIFT *IT.*', cls: 'right still' },
 };

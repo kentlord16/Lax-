@@ -61,8 +61,11 @@ export interface RP {
   /** Feet planted at a man's shoulder: he's setting a pick. */
   set?: boolean;
   air?: number;
-  /** In a replay, how he went down: seconds since, seconds in the air (-1 he wasn't), times over, which way. */
-  fl?: [number, number, number, number];
+  /** In a replay, how he went down: seconds since, seconds in the air (-1 he wasn't), times over (-1 barely off the floor), on his back (1) or
+   *  his face (-1), and how far round he was turned by it. */
+  fl?: [number, number, number, number, number?];
+  /** And if he's just run into somebody himself: seconds since, how hard, and which way he was facing when he did. */
+  rm?: [number, number, number];
   /** And: what's left of his follow-through, whether it was behind his back, and of the jolt from a hit. */
   sh?: number;
   bb?: boolean;

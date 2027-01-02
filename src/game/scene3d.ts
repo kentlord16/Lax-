@@ -25,7 +25,7 @@ import { BAG_LOOK, BOX_K, BOX_TOP, BagShow, DropShow } from './bagshow';
 import { NetFront, plainBottle } from './netfront';
 import { ME, PLANE } from '../barrage';
 import { BELT_GRIP, BELT_K, BELT_MAT, CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, beltCols, cupCols, getBelt, peekBelt, prizeLook } from './cupshow';
-import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RIP_T, ROB_T, SCOOP_T, Stance, cradle, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, robbed, shield, soft, swat, uplift, windUp } from './stance';
+import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RAM_T, RIP_T, ROB_T, SCOOP_T, Stance, cradle, digAt, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, robbed, room, shield, soft, swat, through, uplift, windUp } from './stance';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { MASKS, type Mask } from '../data/masks';
@@ -219,6 +219,11 @@ interface Pose {
   ay: number;
   /** Turning about his hips instead of his feet (off the floor, or flat on it after), and how far his legs trail. */
   piv: number;
+  /** How far round a hit's turned him, so he goes down the way he was sent. */
+  way: number;
+  /** On the floor the frame before this one, and down on his front off a dive. */
+  flat: boolean;
+  belly: boolean;
   /** Sat on the floor with his feet gone from under him, 0..1. */
   sit: number;
   fly: number;
@@ -451,6 +456,8 @@ export class Scene3 {
   private swats: { n: number; on: boolean }[] = [];
   /** Whose ankles have gone. */
   private broke: boolean[] = [];
+  /** …and who's on his way back up off it. */
+  private rose: boolean[] = [];
   private gph: number[] = [];
   /** Knockdowns: when he went down (v.t) and which way (1 on his back, -1 face first). */
   private downAt: number[] = [];
@@ -477,12 +484,21 @@ export class Scene3 {
   /** (and what the other lot carry) */
   head2: Head = HEADS[0];
   private downDir: number[] = [];
-  /** Seconds since a hit took him off his feet (-1: it didn't), and how many times he's going over. */
+  /** Seconds since a hit took him off his feet (-1: it didn't), how many times he's going over (-1: he's barely off the floor), which way
+   *  it sent him, and how far round that turns him. */
   private flyT: number[] = [];
   private flips: number[] = [];
+  private sent: number[] = [];
+  private turned: number[] = [];
   /** How a man on the floor got there, for the replay. */
-  fallen(id: number, t: number): [number, number, number, number] | undefined {
-    return this.downAt[id] >= 0 ? [t - this.downAt[id], this.flyT[id], this.flips[id], this.downDir[id]] : undefined;
+  fallen(id: number, t: number): [number, number, number, number, number] | undefined {
+    return this.downAt[id] >= 0 ? [t - this.downAt[id], this.flyT[id], this.flips[id], this.downDir[id], this.turned[id] || 0] : undefined;
+  }
+  /** Seconds since each of them last ran into somebody, how hard, and which way he was facing. */
+  private ram: [number, number, number][] = [];
+  rammed(id: number): [number, number, number] | undefined {
+    const r = this.ram[id];
+    return r && r[0] < RAM_T ? [r[0], r[1], r[2]] : undefined;
   }
   private wasReplay = false;
   private wasSnap = false;
@@ -499,7 +515,7 @@ export class Scene3 {
     public fx: Fx,
     private bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, chin: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, fly: 0, sw: 0, kick: 0, sit: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, chin: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, way: 0, flat: false, belly: false, fly: 0, sw: 0, kick: 0, sit: 0 });
     this.li = lightFor(arena);
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
@@ -1639,7 +1655,7 @@ export class Scene3 {
   /** Cut to another moment: everybody's already in whatever pose he's in there, not getting up out of the last one. */
   private afresh() {
     for (const P of this.pose) {
-      P.init = false;
+      P.init = P.flat = false;
       P.tilt = P.piv = P.fly = P.roll = P.kn = P.k1 = P.sit = P.kick = P.sw = P.ax = P.ay = 0;
     }
   }
@@ -2331,10 +2347,11 @@ export class Scene3 {
     // (flat on his face with the ball in the net is as good as it gets)
     const glad = celeb || (won && this.up > 0.3) || (scored && !lost && p.st === PS.DOWN);
     const agog = p.gk && p.mk !== undefined && p.mk >= 0 && p.mk < 2.4;
+    const going = p.st === PS.HIT || (p.st === PS.FREE && this.ram[p.id]?.[0] < 0.36);
     const loud =
       agog ? 0.95
       : glad ? 0.78 + 0.3 * Math.sin(v.t * 8 + p.id * 2)
-      : p.st === PS.LEAP || p.st === PS.HIT ? 1
+      : p.st === PS.LEAP || going ? 1
       : p.st === PS.DOWN ? 0.7
       : p.st === PS.CHECK || p.st === PS.STAGGER ? 0.6
       : (p.sh ?? this.fx.shootT[p.id]) > 0 ? 0.8
@@ -2359,7 +2376,7 @@ export class Scene3 {
     const e = Math.min(1, dt * 16);
     m.gx += (Math.max(-0.36, Math.min(0.36, Math.sin(at) * 0.9)) - m.gx) * e;
     m.gy += (has || won ? 0 : Math.max(-0.2, Math.min(0.2, ((v.ball.z - 7) / Math.max(4, Math.hypot(bx, by))) * 0.8)) - m.gy) * e;
-    const mad = agog ? -1 : glad || lost ? -0.6 : s.rage?.[p.team] || p.st === PS.HIT || p.st === PS.CHECK ? 1 : this.teams[p.team].roster[p.id % 6].trait === 'enforcer' ? 0.8 : 0.4;
+    const mad = agog ? -1 : glad || lost ? -0.6 : s.rage?.[p.team] || going || p.st === PS.CHECK ? 1 : this.teams[p.team].roster[p.id % 6].trait === 'enforcer' ? 0.8 : 0.4;
     m.mad += (mad - m.mad) * Math.min(1, dt * 8);
     return m;
   }
@@ -2410,7 +2427,8 @@ export class Scene3 {
     const ce = celeb ? v.t - this.celAt[p.id] : 0;
     const down = p.st === PS.DOWN;
     const grit = s.gritT[p.team] > 0;
-    const flash = Math.max(0, p.ht ?? (this.fx.hitT[p.id] || 0)) / 0.3;
+    // (white for the moment it lands and no longer: you want to see his face)
+    const flash = Math.min(1, (Math.max(0, p.ht ?? (this.fx.hitT[p.id] || 0)) / 0.3) ** 4);
     if (p.st === PS.BOX && cr3) {
       // serving time: sat on the box stool, stewing, watching the play
       const bx = v.ball.x - p.x;
@@ -2463,6 +2481,26 @@ export class Scene3 {
       const dy = y - p.y;
       return [Math.cos(p.face) * dx + Math.sin(p.face) * dy, -Math.sin(p.face) * dx + Math.cos(p.face) * dy];
     };
+    // a loose one: how near he is to having to be down for it
+    let dig = 0;
+    if (vb.mode === BM.LOOSE) {
+      const [x, y] = [vb.x - p.x, vb.y - p.y];
+      const [bx, by] = v.replay ? [0, 0] : [s.ball.vx, s.ball.vy];
+      const away = Math.hypot(x, y) || 1;
+      dig = digAt(away, ((p.vx - bx) * x + (p.vy - by) * y) / away);
+    }
+    // somebody he's just run into. The frame it lands he's into him, whatever he was doing with his hands the frame before
+    let snap = false;
+    if (v.replay) {
+      if (p.rm) snap = p.rm[0] < 0.02;
+      this.ram[p.id] = p.rm ?? [RAM_T, 0, 0];
+    } else if (this.fx.ram[p.id]) {
+      this.ram[p.id] = [0, this.fx.ram[p.id], p.face];
+      this.fx.ram[p.id] = 0;
+      snap = true;
+    } else if (this.ram[p.id]?.[0] < RAM_T) this.ram[p.id][0] += dt * (v.k ?? 1);
+    const ram = this.ram[p.id];
+    const ramming = !!ram && ram[0] < RAM_T && p.st === PS.FREE && !p.gk && !celeb && !(has && ram[0] > 0.2);
     const firing = shoot > 0 || (p.charge > 0 && has);
     if (firing && !this.wound[p.id]) this.rip[p.id] = p.sk ?? ripFor(p.id, this.rips[p.id]++, sp);
     this.wound[p.id] = firing;
@@ -2472,6 +2510,7 @@ export class Scene3 {
     let wideSave = 0;
     // how high his hips are when he's in the air, and whether his legs are out behind him
     let hipH = -1;
+    let slip = 0;
     let trail = 0;
     let chin = 0;
     const Q = this.pose[p.id];
@@ -2516,22 +2555,35 @@ export class Scene3 {
         this.flyT[p.id] = p.fl[1];
         this.flips[p.id] = p.fl[2];
         this.downDir[p.id] = p.fl[3];
+        this.turned[p.id] = p.fl[4] ?? 0;
       }
       if (!(this.downAt[p.id] >= 0) || this.downAt[p.id] > v.t) {
         this.downAt[p.id] = v.t;
         // shoved the way he faces (hit from behind) he goes face first, otherwise onto his back
         this.downDir[p.id] = Q.piv > 0.5 || Math.cos(p.face) * p.vx + Math.sin(p.face) * p.vy > 2 ? -1 : 1;
-        this.flyT[p.id] = this.fx.fly[p.id] ? 0 : -1;
-        this.flips[p.id] = Math.max(0, this.fx.fly[p.id] - 1);
+        const f = this.fx.fly[p.id];
+        this.flyT[p.id] = f ? 0 : -1;
+        this.flips[p.id] = f && f < 1 ? -1 : Math.max(0, f - 1);
         this.fx.fly[p.id] = 0;
+        this.sent[p.id] = f && sp > 6 ? Math.atan2(p.vy, p.vx) : NaN;
+        this.turned[p.id] = 0;
+        if (f) snap = true;
+      }
+      if (!v.replay && !Number.isNaN(this.sent[p.id])) {
+        // hit from the side he's spun round by it: he goes down the way he was sent, whichever way he was looking
+        const a = room(p.x, p.y, this.sent[p.id]) - p.face + (this.downDir[p.id] > 0 ? Math.PI : 0) - this.turned[p.id];
+        this.turned[p.id] += Math.atan2(Math.sin(a), Math.cos(a));
       }
       // came down off a dive: he's on his front already, sliding
-      const belly = Q.piv > 0.5 && !(this.flyT[p.id] >= 0);
+      if (!Q.flat) Q.belly = Q.piv > 0.5;
+      const belly = Q.belly && !(this.flyT[p.id] >= 0);
       const e = v.t - this.downAt[p.id] + (belly ? 0.3 : 0);
       const f = Math.min(1, (e / 0.3) ** 2);
       const bump = e > 0.3 ? 0.16 * Math.exp(-(e - 0.3) * 7) * Math.abs(Math.sin((e - 0.3) * 16)) : 0;
       if (e > 0.3 && e - dt <= 0.3) this.fx.thud(p.x, p.y, 8, this.arena.dust);
       tilt = this.downDir[p.id] * (Math.PI / 2 - 0.06) * f - this.downDir[p.id] * bump;
+      // (his feet go from under him: it's the middle of him that stays where it was)
+      slip = f;
       // arms thrown out on the way down, stick across the chest once he's flat
       B = f < 1 ? [0.2, 5.2, 0.8 * h] : [0.6, 3.6, 0.2 * h];
       d = f < 1 ? [0.3, 1, 0.5 * h] : [0.2, 0.2, 1 * h];
@@ -2546,29 +2598,60 @@ export class Scene3 {
         if (e - dt <= 0.3) this.fx.thud(p.x, p.y, 12, this.arena.dust);
         if (sp > 4 && Math.random() < dt * 30) this.fx.dust(p.x - Math.sign(p.vx) * 2.4, p.y - Math.sign(p.vy), 1, this.arena.dust);
       }
-      const F = 0.66;
+      const low = this.flips[p.id] < 0;
+      const F = low ? 0.42 : 0.66;
+      let round = 1;
       if (this.flyT[p.id] >= 0 && this.flyT[p.id] < F) {
-        // taken clean off his feet: up, over (all the way round if it was that kind of hit) and down flat
+        // taken clean off his feet: up, over (all the way round if it was that kind of hit) and down flat; or just off them, if it wasn't
         const u0 = this.flyT[p.id] / F;
-        this.flyT[p.id] += dt * (v.k ?? 1);
+        if (!snap) this.flyT[p.id] += dt * (v.k ?? 1);
         const u = Math.min(1, this.flyT[p.id] / F);
         const s3 = u * u * (3 - 2 * u);
-        const turn = this.downDir[p.id] * Math.PI * 2 * this.flips[p.id];
-        tilt = this.downDir[p.id] * (Math.PI / 2 - 0.06) * Math.min(1, s3 * 1.5) + turn * s3;
+        const on = this.downDir[p.id];
+        const turn = on * Math.PI * 2 * Math.max(0, this.flips[p.id]);
+        // (it's a blow: his chest's on its way before his feet know about it)
+        tilt = on * (Math.PI / 2 - 0.06) * Math.min(1, low ? 0.16 + u : 0.1 + s3 * 1.5) + turn * s3;
         if (u >= 1) tilt -= turn;
-        hipH = (4.1 * (1 - s3) + 0.75 * s3) * hs + (this.flips[p.id] ? 4.2 : 2.9) * 4 * u * (1 - u);
-        // one hand's still got the stick, the other's grabbing at air
+        hipH = (4.1 * (1 - s3) + 0.75 * s3) * hs + (low ? 1.1 : this.flips[p.id] ? 4.2 : 2.9) * 4 * u * (1 - u);
+        round = Math.min(1, u * 2.6);
+        // folded round it to start with, then thrown open: one hand's still got the stick, the other's grabbing at air
         const fl = Math.sin(v.t * 17) * 0.4;
-        B = [0.45, 4.3 + fl * 0.5, 0.95 * h];
-        d = [0.25, 0.95, 0.75 * h + fl * 0.5];
-        free = [0.45, 5.2 - fl, -2.0 * h];
-        trail = -0.7;
+        const open = Math.min(1, u * (low ? 2.6 : 3.4));
+        B = mix([1.25, 4.5, 0.55 * h], [0.45, 4.4 + fl * 0.5, 0.95 * h], open);
+        d = mix([0.75, 0.7, 0.3 * h], [0.25, 0.95, 0.75 * h + fl * 0.5], open);
+        free = mix([1.5, 4.4, -1.1 * h], [0.45, 5.3 - fl, -2.0 * h], open);
+        lean = on * (-0.5 + 0.5 * open);
+        trail = -on * (0.45 + (low ? 0.5 : 0.4) * open) * (1 - 0.5 * Math.max(0, u - 0.7) / 0.3);
         // the thump comes when he lands, not when he's hit
         if (u0 < 0.97 && u >= 0.97) {
-          this.fx.thud(p.x, p.y, 14, this.arena.dust);
-          this.fx.kick(0.45);
+          this.fx.thud(p.x, p.y, low ? 9 : 14, this.arena.dust);
+          this.fx.kick(low ? 0.22 : 0.45);
         }
         if (this.flyT[p.id] >= F) this.downAt[p.id] = v.t - 0.301;
+      }
+      Q.way = (this.turned[p.id] || 0) * round;
+      const up = p.gk || hipH >= 0 ? 0 : 1 - p.stT / (belly ? 0.22 : 0.32);
+      if (up > 0) {
+        // the last of it he's on his way back up: sat up off his back, or pushed up off his front and onto a knee
+        const r = up * up * (3 - 2 * up);
+        this.rose[p.id] = true;
+        if (this.downDir[p.id] > 0) {
+          tilt *= 1 - r;
+          hipH = 0.85 * (1 - r) + 0.84 * hs * r;
+          Q.sit = sat = r;
+          lean = 0.5 * r;
+          B = mix(B, [0.7, 3.9, 0.6 * h], r);
+          d = mix(d, [0.3, 0.6, 0.8 * h], r);
+          free = [-1.05, 2.6, -1.3 * h];
+        } else {
+          tilt *= 1 - 0.72 * r;
+          hipH = 0.85 * (1 - r) + 2.12 * hs * r;
+          Q.k1 = k1 = r;
+          lean = 0.25 * r;
+          trail *= 1 - r;
+          chin *= 1 - r;
+          free = [1.2 + 0.25 * r, 4.9 - 0.9 * r, -0.9 * h];
+        }
       }
     } else if (leap) {
       // laid out flat over the crease: the stick cocked back over his head till he lets it go, then whipped through
@@ -2711,10 +2794,22 @@ export class Scene3 {
       Z = drive(Math.max(0, (0.34 - p.stT) / 0.34));
       zl = 0.3;
       quick = true;
-    } else if (p.st === PS.STAGGER && !p.gk && (p.stT > 0.62 || this.broke[p.id])) {
+    } else if (ramming) {
+      Z = through(ram[0], ram[1]);
+      zl = 0.3;
+      quick = true;
+      // all of him behind it, his feet where they were; a big one lifts him off them
+      const on = Math.min(1, ram[1]);
+      tilt = -0.3 * on * (ram[0] < 0.09 ? 0.4 + ram[0] / 0.15 : Math.max(0, 1 - (ram[0] - 0.09) / 0.2));
+      if (ram[1] > 1) hop = 0.7 * Math.sin(Math.PI * Math.min(1, ram[0] / 0.26));
+      if (ram[0] < 0.24 && sp < 14) moving = false;
+      // (he sees it through, even if he's off somewhere else already)
+      const a = ram[2] - p.face;
+      Q.way = Math.atan2(Math.sin(a), Math.cos(a)) * Math.max(0, Math.min(1, (0.3 - ram[0]) / 0.16));
+    } else if (p.st === PS.STAGGER && !p.gk && (p.stT > 0.62 || this.broke[p.id] || this.rose[p.id])) {
       // his feet go one way and he goes the other: sat on the floor, stick in the air, watching him leave
-      this.broke[p.id] = true;
-      const up = p.stT < 0.2;
+      const up = p.stT < 0.2 || this.rose[p.id];
+      if (!up) this.broke[p.id] = true;
       const w = Math.sin(v.t * 14 + p.id) * 0.25;
       sat = up ? 0 : 1;
       moving = false;
@@ -2807,12 +2902,13 @@ export class Scene3 {
       const [x, z] = from(vb.x, vb.y);
       Z = reachFor(Math.atan2(z, x) * h, Math.hypot(x, z), vb.z);
       zl = 0.7;
-    } else if (p.st === PS.FREE && vb.mode === BM.LOOSE && vb.z < 3 && Math.hypot(vb.x - p.x, vb.y - p.y) < 7.5) {
+    } else if (p.st === PS.FREE && vb.mode === BM.LOOSE && vb.z < 3 && dig > 0) {
       const [x, z] = from(vb.x, vb.y);
       const base = moving ? st0(B, d, h, crouch) : ready(v.t, p.id);
       // (behind him, or somebody else's: he only gets down for one he's going to reach)
-      Z = x > -0.5 ? digFor(x, z * h, (7.5 - Math.hypot(x, z)) / 4, base) : base;
+      Z = x > -0.5 ? digFor(x, z * h, dig, base) : base;
       zl = 0.5;
+      quick = dig > 0.3;
     } else if (defend) {
       const c = vb.owner >= 0 && v.P[vb.owner] ? v.P[vb.owner] : vb;
       Z = guard(Math.hypot(c.x - p.x, c.y - p.y), v.t, p.id);
@@ -2834,6 +2930,7 @@ export class Scene3 {
     } else if (p.st === PS.FREE) Z = s.phase === PH.PLAY || s.phase === PH.FACEOFF || v.replay ? ready(v.t, p.id) : loaf(v.t, p.id);
     if (p.st !== PS.CHECK && this.swats[p.id]) this.swats[p.id].on = false;
     if (p.st !== PS.STAGGER) this.broke[p.id] = false;
+    if (p.st !== PS.STAGGER && !down) this.rose[p.id] = false;
     if (Z) {
       Z = handed(Z, h);
       B = Z.B;
@@ -3013,10 +3110,11 @@ export class Scene3 {
     const rollT = lay ? P.ls * (Math.PI / 2 - 0.12) : saveSide ? saveSide * (0.38 + 0.55 * wideSave) : Math.max(-0.36, Math.min(0.36, turn * sp * 0.004 + (free3 ? pushS * 0.0042 : 0)));
     P.roll += (rollT - P.roll) * Math.min(1, dt * (lay ? 15 : saveSide ? 14 : 8));
     // (a shot, a pass or a check is over before he'd have eased into it)
-    const k = P.init ? Math.min(1, dt * (quick ? 38 : 16)) : 1;
+    const k = P.init && !snap ? Math.min(1, dt * (quick ? 38 : 16)) : 1;
+    const now = dt > 0 && !snap ? 0 : 1;
     P.init = true;
-    P.sw += (sway - P.sw) * Math.min(1, dt * 12 + (dt > 0 ? 0 : 1));
-    P.kick += (kick - P.kick) * Math.min(1, dt * (kick > P.kick ? 16 : 8) + (dt > 0 ? 0 : 1));
+    P.sw += (sway - P.sw) * Math.min(1, dt * 12 + now);
+    P.kick += (kick - P.kick) * Math.min(1, dt * (kick > P.kick ? 16 : 8) + now);
     P.b = mix(P.b, B, k);
     P.free += ((free ? 1 : 0) - P.free) * k;
     if (free) this.freeAt[p.id] = free;
@@ -3025,17 +3123,20 @@ export class Scene3 {
     P.lean += (lean - P.lean) * k;
     if (down || leap) {
       P.tilt = tilt;
-      if (leap || hipH >= 0) P.piv = 1;
+      P.piv = leap || hipH >= 0 ? 1 : Math.max(P.piv, slip);
     } else {
       if (this.downAt[p.id] >= 0) this.downAt[p.id] = -1;
       // up off the floor: quick, the way a body pops back up
-      P.tilt += (tilt - P.tilt) * Math.min(1, dt * 11);
+      P.tilt += (tilt - P.tilt) * Math.min(1, ramming ? dt * 24 + now : dt * 11);
       if (Math.abs(P.tilt) < 0.05) P.piv = 0;
+      // (and turning back to where he was looking as he does)
+      if (!ramming) P.way -= P.way * Math.min(1, dt * 7);
     }
-    P.fly += (trail - P.fly) * Math.min(1, dt * 12);
+    P.flat = down;
+    P.fly += (trail - P.fly) * Math.min(1, dt * 12 + (snap ? 1 : 0));
     P.crouch += (crouch - P.crouch) * k;
     // getting up off the floor he comes through his knees
-    if (!down) k1 = Math.max(k1, Math.min(1, Math.max(0, Math.abs(P.tilt) - 0.12) * 2.4));
+    if (!down && !ramming) k1 = Math.max(k1, Math.min(1, Math.max(0, Math.abs(P.tilt) - 0.12) * 2.4));
     P.kn += (kn - P.kn) * Math.min(1, dt * 11 + (dt > 0 ? 0 : 1));
     {
       const was = P.sit;
@@ -3082,6 +3183,7 @@ export class Scene3 {
       this.hisT = p.id;
       spin = this.showS;
     } else if (this.hisT === p.id) this.hisT = -1;
+    if (P.way) spin += P.way;
     if (cel === 'spin') spin += (1 - (1 - Math.min(1, ce / 1.3)) ** 2) * Math.PI * 4;
     if (lift) {
       // turn to the camera to show it off
@@ -3123,11 +3225,11 @@ export class Scene3 {
     const bob = moving ? (0.05 + 0.07 * pace) * (1 - Math.cos(TAU * 2 * (ph - gT / 2))) - 0.03 : 0.02 * idle;
     const knee = Math.max(P.kn, P.k1);
     const hipY = ((3.45 - crouch * 1.1 + bob) * (1 - knee) + (p.gk ? 2.3 : P.kn >= P.k1 ? 1.98 : 2.12) * knee) * (1 - P.sit) + 0.84 * P.sit;
-    if (P.piv > 0.5) {
+    if (P.piv > 0) {
       // turning about his hips: they stay over his spot on the floor while the rest of him goes round them
       const q = Wd([0, hipY, 0]);
-      off[0] = -q[0] * S;
-      off[2] = -q[2] * S;
+      off[0] = -q[0] * S * P.piv;
+      off[2] = -q[2] * S * P.piv;
       if (hipH >= 0) off[1] = hipH - q[1] * S;
     }
     const shift = moving || p.gk ? 0 : 0.05 * Math.sin(v.t * 0.8 + p.id * 1.7) * (1 - knee);
@@ -4191,7 +4293,7 @@ export class Scene3 {
       if (act.roll !== undefined) this.pose[p.id].roll = act.roll;
     }
     this.sat = null;
-    this.pose[p.id].init = false;
+    this.pose[p.id].init = this.pose[p.id].flat = false;
     this.pose[p.id].tilt = this.pose[p.id].piv = this.pose[p.id].fly = this.pose[p.id].roll = 0;
     gl.upload(this.dyn, g);
     if (gl.crew) {

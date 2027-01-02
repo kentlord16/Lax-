@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CORNER, HL, HW } from '../sim/types';
 import * as S from './stance';
 import type { Stance } from './stance';
 
@@ -10,7 +11,7 @@ const far = (a: Stance, b: Stance) => Math.max(...flat({ ...a, free: null }).map
 const all = (t: number): [string, Stance][] => {
   const base = S.cradle(Math.sin(t * 9), 0.6);
   const out: [string, Stance][] = [
-    ['cradle', base], ['guard', S.guard(3 + t * 20, t, 2)], ['ready', S.ready(t, 1)], ['drive', S.drive(t)], ['slap', S.swat(true, t)], ['poke', S.swat(false, t)],
+    ['cradle', base], ['guard', S.guard(3 + t * 20, t, 2)], ['ready', S.ready(t, 1)], ['drive', S.drive(t)], ['through', S.through(t * S.RAM_T, 1)], ['bump', S.through(t * S.RAM_T, 0.5)], ['slap', S.swat(true, t)], ['poke', S.swat(false, t)],
     ['reel', S.reel(Math.cos(t * 6), Math.sin(t * 6), 1 - t, t * 3)], ['dish', S.dish(t * S.PASS_T, t * 6 - 3)], ['reach', S.reachFor(t * 6 - 3, 16 * (1 - t), 8 * t)],
     ['soft', S.soft(t * S.CATCH_T, base)], ['dig', S.digFor(3 - 3 * t, 4 * t - 2, t, base)], ['dug', S.dugOut(t * S.SCOOP_T, base)], ['pump', S.pump(Math.cos(t * 7), t, base)],
     ['shield near', S.shield(t * 6 - 3, -1, 0.4, t, base)], ['shield across', S.shield(t * 6 - 3, 1, 0.4, t, base)], ['keeper', S.keeper(80 * t, t, t, 5)],
@@ -25,7 +26,8 @@ describe('how he stands', () => {
       for (const [name, p] of all(t)) {
         for (const v of flat(p)) expect(Number.isFinite(v), `${name} at ${t.toFixed(2)}`).toBe(true);
         // hands where arms reach: in front of him or a little behind, off the floor, below the top of his head
-        expect(Math.abs(p.B[0]), name).toBeLessThan(2.3);
+        expect(p.B[0], name).toBeGreaterThan(-2.3);
+        expect(p.B[0] - Math.max(0, p.lean), name).toBeLessThan(2.3);
         expect(p.B[1], name).toBeGreaterThan(1.8);
         expect(p.B[1], name).toBeLessThan(6);
         expect(Math.abs(p.B[2]), name).toBeLessThan(1.8);
@@ -77,5 +79,42 @@ describe('how he stands', () => {
   it('has the goalie lower the nearer they get, and lower still for a wind-up', () => {
     expect(S.keeper(12, 0, 0, 5).crouch).toBeGreaterThan(S.keeper(75, 0, 0, 5).crouch);
     expect(S.keeper(12, 1, 0, 5).crouch).toBeGreaterThan(S.keeper(12, 0, 0, 5).crouch);
+  });
+});
+
+describe('a ground ball', () => {
+  it('has him down for it before it gets to him, sooner when he is running, and never from across the floor', () => {
+    expect(S.digAt(3.2, 0)).toBe(1);
+    expect(S.digAt(6, 26)).toBe(1);
+    expect(S.digAt(9, 0)).toBe(0);
+    expect(S.digAt(9, 26)).toBeGreaterThan(0);
+    for (let v = -40; v <= 60; v += 5) expect(S.digAt(12.5, v)).toBe(0);
+  });
+});
+
+describe('which way he goes down', () => {
+  /** How far inside the boards a spot is. */
+  const inside = (x: number, y: number) => {
+    const qx = Math.abs(x) - HL + CORNER;
+    const qy = Math.abs(y) - HW + CORNER;
+    return CORNER - (qx > 0 && qy > 0 ? Math.hypot(qx, qy) : Math.max(qx, qy));
+  };
+
+  it('is never through the boards, and never back the way it came from', () => {
+    let spots = 0;
+    for (let x = -HL; x <= HL; x += 3.7)
+      for (let y = -HW; y <= HW; y += 2.9) {
+        // (as near as a body gets to them)
+        if (inside(x, y) < 1.35) continue;
+        spots++;
+        for (let a = -3.1; a < 3.2; a += 0.3) {
+          const b = S.room(x, y, a);
+          // his head one way, his feet the other
+          for (const k of [3.6, -3.6]) expect(inside(x + Math.cos(b) * k, y + Math.sin(b) * k), `${x} ${y} ${a}`).toBeGreaterThan(-0.05);
+          expect(Math.cos(b - a), `${x} ${y} ${a}`).toBeGreaterThan(-0.01);
+          if (inside(x, y) > 4.3) expect(b).toBe(a);
+        }
+      }
+    expect(spots).toBeGreaterThan(1000);
   });
 });

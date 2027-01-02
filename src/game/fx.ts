@@ -98,8 +98,10 @@ export class Fx {
   /** The last shot was thrown behind the back (picks the wind-up). */
   btb: boolean[] = new Array(12).fill(false);
   hitT: number[] = new Array(12).fill(0);
-  /** Just been hit hard enough to leave the floor: 1 off his feet, 2 head over heels (the renderer clears it). */
+  /** Just been hit: .5 his feet went from under him, 1 he left the floor, 2 head over heels (the renderer clears it). */
   fly: number[] = new Array(12).fill(0);
+  /** And the man who did it: .5 a bump, 1 put him down, more if he sent him flying (the renderer clears this one too). */
+  ram: number[] = new Array(12).fill(0);
   zoomKick = 0;
   /** Goal flares going off along the end boards: where, in which colours, and for how much longer. */
   flares: { pts: { x: number; y: number }[]; cols: string[]; t: number; max: number }[] = [];
