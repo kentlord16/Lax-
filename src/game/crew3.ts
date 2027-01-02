@@ -114,10 +114,20 @@ void bones(int r, vec4 b, vec4 w){
   if (w.z > 0.0) { m0 += texelFetch(uPl, ivec2(i.z, r), 0) * w.z; m1 += texelFetch(uPl, ivec2(i.z + 1, r), 0) * w.z; m2 += texelFetch(uPl, ivec2(i.z + 2, r), 0) * w.z; }
   if (w.w > 0.0) { m0 += texelFetch(uPl, ivec2(i.w, r), 0) * w.w; m1 += texelFetch(uPl, ivec2(i.w + 1, r), 0) * w.w; m2 += texelFetch(uPl, ivec2(i.w + 2, r), 0) * w.w; }
 }
+/** How much further off than it is a point counts as being (feet): what has a shirt over it must never show in front of it. */
+float under;
 /** Where a point sits before the bones move it. Bare heads keep in the tangent slot which way each point goes as he opens his mouth;
-    shorts draw in where the shirt hides them, so a bent back never shows them through it. */
+    an arm and the top of the pad on it are thinner up inside the sleeve, or they'd come out through the cloth in front of his armpit. */
 vec3 still(int r, vec3 q, vec4 t, float cd){
-  if (int(cd + 0.5) >> 5 == 4) q.xz *= 1.0 - 0.5 * smoothstep(3.24, 3.52, q.y);
+  int part = int(cd + 0.5) >> 5;
+  under = 0.0;
+  if (part == 4) under = 0.1 * smoothstep(2.6, 2.95, q.y);
+  else if (part == 7) {
+    vec3 s = vec3(0.0, 5.41, q.z < 0.0 ? -0.83 : 0.83), d = vec3(-0.0303, -0.8655, q.z < 0.0 ? -0.5000 : 0.5000);
+    float l = dot(q - s, d);
+    under = 0.1 - 0.1 * smoothstep(0.8, 0.98, l);
+    q = mix(s + d * l, q, 0.2 + 0.8 * smoothstep(0.7, 0.98, l));
+  }
   return abs(t.w) > 0.4 ? q : q + t.xyz * ${JAW} * (texelFetch(uPl, ivec2(${KIT + 5}, r), 0).x - ${AJAR});
 }
 vec3 posed(int r, vec3 q, float loose){
@@ -160,6 +170,7 @@ void main(){
   if (uShadow > 0.5) ww = uSh * ww;
   gl_Position = uVP * ww;
   vD = gl_Position.w; vW = ww.xyz;
+  gl_Position.z += 4.0 * under / max(vD, 1.0);
   gl_Position = seen(r, aCd, gl_Position);
 }`;
 
@@ -556,6 +567,8 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
   int part = vCd >> 5, z = vCd & 31;
   vec2 q = vAB;
   bool front = gl_FrontFacing != (uRef > 0.5);
+  // (a sliver of cloth that turned over as he moved isn't the inside of his shirt: there, all of it looks the other way)
+  if (part > 0 && part < 5 && dot(n, uEye - vW) > 0.0) front = true;
   // what was baked off the sculpt: which way it faces here, and how deep in a seam it is
   vec3 m = abs(vTg.w) > 0.5 ? texture(uMap, vMU).rgb : vec3(0.5, 0.5, 1.0);
   float cav = m.b;

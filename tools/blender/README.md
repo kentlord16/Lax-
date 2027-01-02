@@ -88,7 +88,15 @@ every seam gets a dark line down it).
 Bones follow the same joints the sim's poses compute (`Scene3.figure()`). The jersey has four bones of its own: `cap*`, the
 shoulder, turns half as far as the arm (and most of the rest of the way once it's over his head), and `slv*`, the sleeve, turns with the
 arm but not its twist. The cuff goes all the way with the arm, his chest and his waist don't move, and in between it's spread out evenly
-(`spread()`): arms go up in every celebration, and a step in it anywhere under there folds the shirt inside out.
+by the shape of the cloth, not by how the mesh happens to run (`evenly()`), giving at the armpit sooner than out by the cuff. Arms go up
+in every celebration: a step in it anywhere under there folds the shirt inside out, and wherever it comes to rest at a line rather than
+gently, a stripe across that line is torn into teeth. All but the back of the shirt goes with his thighs just as the shorts under it do,
+or they stick out through it in the crouch everybody plays in.
+
+What's printed on a shirt is only as straight as the points under it, so the nearest mesh of a jersey gets more of them where it needs them:
+`true_up()` puts the edge of each armhole exactly where it's cut, `stiff()` runs a line of points round the cuff where it's stitched, and
+`finer()` splits what a raised arm or a bent waist stretches most. A hem has a lip turned in behind it (`hem()`), which hangs on the cloth
+it's sewn to (`hung()`), and for the last half foot the paint coordinate is the distance to the hem (`with_hem()`), so the stitching runs true.
 
 ### Bare heads
 

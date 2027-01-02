@@ -10,7 +10,7 @@ import { View, damp } from './cine';
 import type { Boxer, Brawl } from './brawl';
 import { CALM, Fx } from './fx';
 import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
-import { SceneLight, lightFor, lightMap, studioLight, tells } from './light';
+import { SceneLight, lightFor, lightMap, meter, studioLight, tells } from './light';
 import { Litter, Storm, Tracks } from './sky3';
 import { gust, snowy } from '../weather';
 import { Fall, Motes, glow } from './motes3';
@@ -4219,6 +4219,14 @@ export class Scene3 {
     g.ni += mesh.ni;
   }
 
+  /** In the studio: every picture taken in there has the same light on it, whatever floor's up behind the page. */
+  private inStudio(gl: GL3, team: number, t: number) {
+    const c = rgba(this.kits[team].c1);
+    gl.face = 0.85;
+    gl.meter = 1;
+    gl.begin(this.vp, studioLight([c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2]), { t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
+  }
+
   /** Soft dark patch under a player so he sits on the floor. */
   private blob(g: Geo, x: number, y: number, rad: number, a: number) {
     const n = 14;
@@ -4309,8 +4317,7 @@ export class Scene3 {
       gl.crew.masks = this.maskTex;
       gl.crew.upload(p.id + 1);
     }
-    const k1 = rgba(this.kits[p.team].c1);
-    gl.begin(this.vp, studioLight([k1[0] ** 2.2, k1[1] ** 2.2, k1[2] ** 2.2]), { t: v.t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
+    this.inStudio(gl, p.team, v.t);
     gl.rim(1);
     gl.draw(this.dyn);
     gl.rim(0);
@@ -4358,8 +4365,7 @@ export class Scene3 {
       gl.crew.masks = this.maskTex;
       gl.crew.upload(p.id + 1);
     }
-    const k1 = rgba(this.kits[p.team].c1);
-    gl.begin(this.vp, studioLight([k1[0] ** 2.2, k1[1] ** 2.2, k1[2] ** 2.2]), { t: v.t, hype: 0, clear: [0, 0, 0], clearA: 0, eye: this.eye });
+    this.inStudio(gl, p.team, v.t);
     gl.rim(1);
     gl.draw(this.dyn);
     gl.rim(0);
@@ -4864,6 +4870,8 @@ export class Scene3 {
     const at = cn?.at || this.focus || (v.mode === 3 && this.star >= 0 && v.P[this.star] ? [v.P[this.star].x, 4, v.P[this.star].y] : this.look);
     gl.dof = close ? { at: Math.max(cn ? 6 : this.mirror || this.brawl ? 4 : 12, Math.hypot(at[0] - this.eye[0], at[1] - this.eye[1], at[2] - this.eye[2])), k: cn ? cn.k : this.open ? 5 : this.brawl ? 11 : this.mirror ? 11 : v.mode === 3 ? 34 : 24 } : { at: 60, k: 0 };
     gl.face = this.lamp;
+    const to = sub(this.eye, at);
+    gl.meter = meter(this.li, to, len(to), this.lamp);
     gl.begin(this.vp, this.li, { t: v.t, hype: this.fx.hype, eye: this.eye });
     for (const s of this.statics) gl.draw(s);
     for (const s of this.plain) gl.draw(s);

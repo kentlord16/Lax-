@@ -1712,7 +1712,9 @@ export class GL3 {
     }
     gl.activeTexture(gl.TEXTURE0);
     if (this.crew && this.cmain) {
-      this.light(this.cmain, vp, li, o);
+      const k = this.meter;
+      const d = (c: V3): V3 => [c[0] * k, c[1] * k, c[2] * k];
+      this.light(this.cmain, vp, k === 1 ? li : { ...li, sun: d(li.sun), sky: d(li.sky), gnd: d(li.gnd), r1c: d(li.r1c), r2c: d(li.r2c), lampC: d(li.lampC) }, o);
       gl.uniform1f(this.cmain.u.uRim, 1);
       gl.uniform1f(this.cmain.u.uFace, this.face);
       this.crew.bind(this.cmain.u);
@@ -1904,6 +1906,8 @@ export class GL3 {
   hot = 0;
   /** A light on whoever the picture's of, 0..1. The scene says, each frame. */
   face = 0;
+  /** How much of the light the men get (1 all of it): stopped down for a picture of one of them, or he'd come out paler than he is. */
+  meter = 1;
   private gain(li: Light): V3 {
     const h = this.hot;
     return h > 0 ? [li.gain[0] * (1 + 0.05 * h), li.gain[1] * (1 - 0.05 * h), li.gain[2] * (1 - 0.13 * h)] : li.gain;

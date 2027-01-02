@@ -218,7 +218,10 @@ const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 const HIT_WORDS = ['LEVELED!', 'CRUNCH!', 'FLATTENED!', 'WRECKED!', 'TRUCKED!', 'LIGHTS OUT!'];
 const SAVE_WORDS = ['DENIED!', 'ROBBED!', 'NOT TODAY!', 'STONED!'];
 const ROBBED_SAY = ['Robbed him!', 'Not tonight!', 'What a stop!', 'Shuts the door!', 'Get that out of here!', 'How did he get to that?', 'No way through!'];
-const GOAL_SAY = ['Buried!', 'Top shelf!', 'He scores!', 'Back of the net!', 'Filthy!', 'Bar down!'];
+/** What the voice shouts when one goes in: these fit any goal, and the ones below only a goal that went there. */
+const GOAL_SAY = ['Buried!', 'He scores!', 'Back of the net!', 'Filthy!'];
+const SPOT_SAY: Record<string, string> = { 'TOP CORNER': 'Top shelf!', 'UNDER THE BAR': 'Just under the bar!', 'FIVE HOLE': 'Five hole!', 'LOW CORNER': 'Bottom corner!' };
+const goalSay = (spot = '') => (SPOT_SAY[spot] && Math.random() < 0.6 ? SPOT_SAY[spot] : pick(GOAL_SAY));
 const HIT_SAY = ['Oh! He got wrecked!', 'Leveled!', 'Somebody check on him!', 'That is a big hit!'];
 const SAVE_SAY = ['Denied!', 'Robbery!', 'What a stop!'];
 const LOOSE_SAY = ['Rebound!', 'Loose in front!', 'Who wants it?'];
@@ -1442,7 +1445,7 @@ export class Match {
         // every one in a row rings a note higher
         a.play('cash', { vol: 0.75, rate: 0.9 + Math.min(12, R.row) * 0.055 });
         if (q.gold || q.last) a.play('cheer', { vol: 1 });
-        if (Math.random() < 0.3) a.say(pick(GOAL_SAY));
+        if (Math.random() < 0.3) a.say(goalSay(q.tags.some(([n]) => n === 'TOP CORNER') ? 'TOP CORNER' : ''));
       } else if (q.k === 'up') {
         a.play('grit', { vol: 0.7, rate: 0.9 + q.mult * 0.08 });
         this.fx.roar(0, 1);
@@ -3462,7 +3465,7 @@ export class Match {
             this.wipeTo(this.replayAt, e.t ?? 0);
           }
           if (off) say(pick(['Off comes the mask!', 'He knocked it clean off him!', 'His mask is gone!']), true);
-          else say(g === 3 ? 'Hat trick!' : pick(GOAL_SAY), true);
+          else say(g === 3 ? 'Hat trick!' : again ? 'He puts it right back in!' : goalSay(spot), true);
           buzz(off ? [30, 30, 160, 60, 60] : t === 0 ? [60, 40, 120] : 80);
           break;
         }

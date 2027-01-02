@@ -25,7 +25,7 @@ const CSS = `
 .tsay.low { bottom: 15px; }
 .tsay.one div { font-size: 6.1vw; }
 .tsay.one span { -webkit-text-stroke-width: 1.15vw; }
-.tsay.high { bottom: 122px; }
+.tsay.side { right: 5.5%; bottom: 25.5%; }
 .tend { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 9%; text-align: center; background: linear-gradient(90deg, rgba(8, 6, 18, 0) 26%, rgba(8, 6, 18, 0.74) 64%); }
 .tend .logo { transform: rotate(-4deg) scale(1.35); }
 @keyframes tsayin { from { opacity: 0; transform: translateY(0.12em) scale(1.7) rotate(-3deg); } 60% { opacity: 1; } }

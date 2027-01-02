@@ -8,6 +8,7 @@
 #   (python heads.py -- build <work dir>/mesh_h0.npz 0 4, and 1 2 3: bare heads and what goes on them)
 #   python crew.py -- pack <work dir> <out.bin>      write the game's file
 import json, math, os, struct, sys, time
+from collections import Counter
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
@@ -170,11 +171,10 @@ def tube_uv(ob, n, m, cut=0):
             lay[l].uv = (kk / n * w, al[i])
 
 
-def hem(ob, depth=.05, where=None):
-    """Fold open edges in and back up, so cloth has thickness where it ends."""
+def hem(ob, depth=.05):
+    """Fold open edges in and back up, so cloth has thickness where it ends. (Its points come last: see `hung`.)"""
     bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
-    ed = [e for e in bm.edges if e.is_boundary and (where is None or where(G((e.verts[0].co + e.verts[1].co) / 2)))]
-    if not ed: bm.free(); return
+    ed = [e for e in bm.edges if e.is_boundary]
     inward = {}
     for e in ed:
         f = e.link_faces[0]
@@ -421,6 +421,57 @@ def seams(o, J):
     bm.to_mesh(o.data); bm.free()
 
 
+def true_up(o, J):
+    """Set the points along the armhole exactly on the planes it was cut in. (Cutting takes what's within a hair of a plane as lying on
+    it, and with an arm up the cloth stretches so far there that the stripes would end in teeth.)"""
+    bm = bmesh.new(); bm.from_mesh(o.data); k = bm.faces.layers.int['code']
+    sh, d = np.array(J['sh']), np.array(J['el']) - np.array(J['sh']); L2 = d @ d
+    line = [v for v in bm.verts if len({f[k] >> 5 == SLEEVE for f in v.link_faces}) > 1]
+    for v in line:
+        p = np.array(G(v.co)); s = 1 if p[2] > 0 else -1; p[2] *= s
+        t = (p - sh) @ d / L2; off = p[2] - sh[2] - .02 - .1 * t
+        if abs(off) < .03: p[2] -= off / (1 - .1 * d[2] / L2)
+        elif abs(t - .16) < .03: p -= d * (t - .16)
+        v.co = B((p[0], p[1], p[2] * s))
+    bmesh.ops.remove_doubles(bm, verts=line, dist=.022)
+    bm.to_mesh(o.data); bm.free()
+
+
+def stiff(o, J, at=.065):
+    """A line of points round each cuff where its hem is stitched: up to there it's two layers of cloth, and `weights` has it keep its
+    shape (left to stretch with the rest of the sleeve, the stitching ran in a zigzag as soon as an arm went up)."""
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.index_update(); bm.verts.ensure_lookup_table()
+    P = np.array([G(v.co) for v in bm.verts])
+    E = np.array([(e.verts[0].index, e.verts[1].index) for e in bm.edges if e.is_boundary]); M = (P[E[:, 0]] + P[E[:, 1]]) / 2
+    cuff = (np.abs(M[:, 2]) > J['sh'][2] + .08) & (M[:, 1] > 3.3) & (M[:, 1] < 5)
+    for s in (1, -1):
+        on = P[:, 2] * s > 0; D = np.full(len(P), 9.0); D[on] = from_edge(P, E[cuff & (M[:, 2] * s > 0)])[on]
+        line = {v for v in bm.verts if v.index < len(P) and abs(D[v.index] - at) < .018}
+        for e in [e for e in bm.edges if max(v.index for v in e.verts) < len(P)]:
+            a, b = e.verts
+            if a in line or b in line or (D[a.index] - at) * (D[b.index] - at) > 0: continue
+            _, v = bmesh.utils.edge_split(e, a, (at - D[a.index]) / (D[b.index] - D[a.index])); v.index = len(P); line.add(v)
+        bmesh.ops.connect_verts(bm, verts=list(line))
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.to_mesh(o.data); bm.free()
+
+
+def finer(o, J, most=.13, bend=.2, least=.09):
+    """More points where a raised arm stretches the cloth most, and where it bends at his waist. (With too few, hoops and sashes came out
+    in teeth there.)"""
+    for _ in range(2):
+        bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.index_update()
+        W = weights(verts(o), 'jersey', J, 0, np.array([[v.index for v in f.verts] for f in bm.faces]))
+        goes = sum(k * (W[:, BI[b + 'L']] + W[:, BI[b + 'R']]) for b, k in (('cap', .5), ('slv', 1), ('farm', 1)))
+        far = lambda a, b: abs(goes[a] - goes[b]) > most or np.abs(W[a] - W[b]).sum() / 2 > bend
+        cut = [e for e in bm.edges if e.calc_length() > least and far(e.verts[0].index, e.verts[1].index)]
+        bmesh.ops.subdivide_edges(bm, edges=cut, cuts=1)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=.003)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+        bm.to_mesh(o.data); bm.free()
+
+
 def is_sleeve(p, J):
     s = 1 if p[2] > 0 else -1
     sh, el = mir_(J['sh'], s), mir_(J['el'], s)
@@ -589,6 +640,12 @@ def seg_t(P, a, b):
     return ((P - a) @ d) / L / L, L
 
 
+def edges(F):
+    """Every edge of these triangles, and whether it's an open one (only one of them has it)."""
+    n = Counter(tuple(sorted(e)) for t in np.asarray(F).tolist() for e in (t[:2], t[1:], t[::2]))
+    return [(a, b, k == 1) for (a, b), k in n.items()]
+
+
 def from_cuff(P, E, J):
     """How far each point of a jersey is from the nearer sleeve opening, over the cloth, and how far down the arm that is."""
     import heapq
@@ -614,18 +671,22 @@ def from_cuff(P, E, J):
     return d, float(np.mean(t[cuff]) * L), nb
 
 
-def spread(P, E, held, val):
-    """The evenest spread over a cloth of something that's given where `held`: no steps in it, however the mesh happens to run."""
-    n = len(P); E = np.array(E)[:, :2].astype(int)
-    w = 1 / np.maximum(np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1), .02)
-    A = np.zeros((n, n)); A[E[:, 0], E[:, 1]] = A[E[:, 1], E[:, 0]] = w
-    L = np.diag(A.sum(1) + 1e-9) - A
+def evenly(P, F, held, val, hard, calm):
+    """The evenest spread over a cloth of something that's given where `held`: by the cloth's own shape, however the mesh happens to run.
+    Where it's `hard` (1: like the rest of it) it gives that much less, and how `calm` it is pulls it back to nothing (0: not at all)."""
+    n = len(P); A = np.zeros((n, n)); own = np.zeros(n)
+    np.add.at(own, F, np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1)[:, None] / 6)
+    for i in range(3):
+        a, b, c = F[:, i], F[:, (i + 1) % 3], F[:, (i + 2) % 3]; u, v = P[a] - P[c], P[b] - P[c]
+        w = np.clip((u * v).sum(1) / np.maximum(np.linalg.norm(np.cross(u, v), axis=1), 1e-6), -3, 9) / 2 * hard[F].mean(1)
+        np.add.at(A, (a, b), w); np.add.at(A, (b, a), w)
+    L = np.diag(A.sum(1) + own * calm + 1e-9) - A
     free = ~held; x = np.array(val, float)
     x[free] = np.linalg.solve(L[np.ix_(free, free)], -L[np.ix_(free, held)] @ x[held])
-    return x
+    return np.clip(x, 0, 1)
 
 
-def weights(P, key, J, side=0, E=None):
+def weights(P, key, J, side=0, F=None):
     """(n, 16) bone weights from where a point sits. Cloth follows the limb inside it with room to slide."""
     n = len(P); W = np.zeros((n, len(BONES)))
     y, z = P[:, 1], P[:, 2]
@@ -673,20 +734,22 @@ def weights(P, key, J, side=0, E=None):
         # waist, and in between it's shared out evenly. Over the shoulder it gets there by way of the cap (round the joint);
         # under the arm straight across, pulled tight from his ribs to the cuff
         t, L = seg_t(PR, J['sh'], J['el'])
-        d, reach, nb = from_cuff(P, E, J)
+        d, reach, nb = from_cuff(P, edges(F), J)
         soft = lambda q, k: soft(np.array([.5 * q[v] + .5 * np.mean([q[w] for w, _ in nb[v]]) if nb[v] else q[v] for v in range(n)]), k - 1) if k else q
         ax = np.array(J['el']) - np.array(J['sh']); ax /= np.linalg.norm(ax)
         over = (PR - np.array(J['sh'])) @ np.array([0, -ax[2], ax[1]]) * (-1 if ax[1] < 0 else 1)
         over = soft(smooth01(over, -.22, .16), 2)                 # 1 on top of the arm, 0 on its underside and the ribs
-        cuff = d < max(.06, reach - 1.12)
-        still = ((az < .75 * J['sh'][2]) | (y < 3.6)) & ~cuff
-        u = spread(P, E, cuff | still, cuff)
+        cuff = d < max(.1, reach - 1.22)
+        # (it gives at the armpit rather than out by the hem, where the stripes are; and it comes to rest gently, or what's printed
+        # across the line where it does is torn)
+        rest = np.maximum(1 - smooth01(az / J['sh'][2], .6, 1), 1 - smooth01(y, 3.5, 4.6))
+        u = evenly(P, F, cuff, cuff, 1 + 3 * (1 - smooth01(d - max(0, reach - 1.22), .1, .7)), 150 * rest ** 2)
         slv = np.clip(2 * u - 1, 0, 1) * over + u ** 1.5 * (1 - over)
         cap = (1 - np.abs(2 * u - 1)) * over
         low = 1 - smooth01(y, 3.35, 4.45)
-        # (a goalie's so low in his crouch that his thighs push the front of it up)
-        front = smooth01(P[:, 0], .0, .5) if is_gk(J) else 0
-        thigh = leg * .62 * (1 - front) + (1 - smooth01(y, 2.95, 3.85)) * front
+        # all but the back of it lies on his thighs, so there it goes with them just as the shorts under it do: in the crouch they
+        # all play in, they'd stick out through it
+        thigh = leg * (.62 + .38 * smooth01(P[:, 0], -.6, .1))
         body = np.clip(1 - slv - cap, 0, 1)
         fore = smooth01(t, .84, 1.2)      # a goalie's sleeves run on past the elbow
         W[idx, sd('slvL', 'slvR')] = slv * (1 - fore)
@@ -712,6 +775,20 @@ def loose(P, key, J):
         a = 1 - smooth01(y, 1.9, 3.3); return a * a
     if key == 'dang': return np.full(len(P), .5)
     return np.zeros(len(P))
+
+
+def from_edge(P, E):
+    """How far each point is from the nearest of these edges."""
+    a, d = P[E[:, 0]], P[E[:, 1]] - P[E[:, 0]]
+    t = np.clip(((P[:, None] - a) * d).sum(2) / (d * d).sum(1), 0, 1)
+    return np.linalg.norm(P[:, None] - a - t[..., None] * d, axis=2).min(1)
+
+
+def with_hem(b, P, E, sgn):
+    """What runs along a cloth toward a hem (edges E), made to run with the hem for the last half foot of it: it has slid about on him since
+    it was cut, and stripes and stitching that didn't would look crooked."""
+    d = from_edge(P, E); k = 1 - smooth01(d, .5, .66)
+    return b * (1 - k) + (b[np.unique(E)].mean() + sgn * d) * k
 
 
 def coords(P, pre, key, J, back=None):
@@ -751,8 +828,24 @@ def sleeve_coords(P, J):
     return np.stack([a * s + (s < 0) * 4, b], 1)
 
 
-def gather(ob, key, J, pre_at, side=1):
-    """Corner-split vertices of one part: position, normal, tangent, map uv, code, weights, looseness, paint coordinates."""
+def hung(P, F, n, W):
+    """Weights for the points from n on (a hem's turned-in lip), from the cloth each of them lies behind. (If they went their own way
+    they'd come out through it, where a hem goes all the way with the arm and the cloth right above it doesn't.)"""
+    T = F[(F < n).all(1)]
+    tree = BVHTree.FromPolygons([tuple(p) for p in P[:n]], T.tolist())
+    out = [W]
+    for p in P[n:]:
+        q, _, i, _ = tree.find_nearest(tuple(p))
+        a, b, c = P[T[i]]; e, f, g = b - a, c - a, np.array(q) - a
+        d = (e @ e) * (f @ f) - (e @ f) ** 2
+        u, v = ((f @ f) * (g @ e) - (e @ f) * (g @ f)) / d, ((e @ e) * (g @ f) - (e @ f) * (g @ e)) / d
+        out.append(((1 - u - v) * W[T[i, 0]] + u * W[T[i, 1]] + v * W[T[i, 2]])[None])
+    return np.concatenate(out)
+
+
+def gather(ob, key, J, pre_at, side=1, lip=0):
+    """Corner-split vertices of one part: position, normal, tangent, map uv, code, weights, looseness, paint coordinates.
+    `lip`: from which point on they're a hem's, if it has one."""
     me = ob.data
     has = bool(me.uv_layers)
     P = verts(ob)
@@ -776,16 +869,20 @@ def gather(ob, key, J, pre_at, side=1):
     lc = np.repeat(cd, 3)
     F = np.arange(nl).reshape(-1, 3)
     if side < 0: F = F[:, ::-1]
-    E = None
-    if key == 'jersey':
-        bm = bmesh.new(); bm.from_mesh(me)
-        E = [(e.verts[0].index, e.verts[1].index, e.is_boundary) for e in bm.edges]; bm.free()
-    W = weights(P, key, J, side if key in MIR or key.startswith('shoe') else 0, E)
-    LO = loose(P, key, J)
+    m = lip or len(P); own = vi[F]; own = own[own.max(1) < m]
+    W = np.concatenate([weights(P[:m], key, J, side if key in MIR or key.startswith('shoe') else 0, own), loose(P[:m], key, J)[:, None]], 1)
+    if lip: W = hung(P, vi[F], lip, W)
+    W, LO = W[:, :-1], W[:, -1]
     pre = np.array([pre_at(p if side > 0 else p * np.array([1, 1, -1])) for p in P]) if pre_at else P
     AB = coords(P, pre, key, J)
     if key == 'jersey':
         SC = sleeve_coords(pre, J)
+        R = np.array([(a, b) for a, b, k in edges(own) if k]); M = (P[R[:, 0]] + P[R[:, 1]]) / 2
+        cuff = (np.abs(M[:, 2]) > J['sh'][2] + .08) & (M[:, 1] > 3.3) & (M[:, 1] < 5)
+        for s in (1, -1):
+            on = P[:, 2] * s > 0
+            SC[on, 1] = with_hem(SC[:, 1], P, R[cuff & (M[:, 2] * s > 0)], -1)[on]
+        AB[:, 1] = with_hem(AB[:, 1], P, R[~cuff & (M[:, 1] < 4)], 1)
         AB_l = np.where((lc >> 5 == SLEEVE)[:, None], SC[vi], AB[vi])
     else: AB_l = AB[vi]
     # what's measured round a limb starts again on the inside of it: a triangle across that line goes on counting
@@ -834,12 +931,15 @@ def export(work, kind, low, hi, J):
                 if k in ('leg', 'arm') and lv: r = (.5, .26)[lv - 1]
                 if k == 'glove' and lv: r = (.22, .09)[lv - 1]
                 if k in ('neck', 'far'): r = 1
+                if k == 'jersey' and not lv: few = len(low[k].data.polygons); true_up(low[k], J); stiff(low[k], J); finer(low[k], J)
+                elif k == 'jersey': r *= few / len(low[k].data.polygons)      # (from further off nobody sees any of that)
                 if k == 'board' and lv: import goalie; o = goalie.belts(low[k])
                 else: o = low[k] if r == 1 else lod(low[k], r, k)
-                if lv == 0 and k in ('jersey', 'shorts'): o = copy(o, 'hem'); hem(o); tri_normals(o)
+                lip = 0
+                if lv == 0 and k in ('jersey', 'shorts'): o = copy(o, 'hem'); lip = len(o.data.vertices); hem(o); tri_normals(o)
                 q = 'board' if k == 'far' else k
                 for s in ((1, -1) if q in MIR or k.startswith('shoe') else (1,)):
-                    V, F = gather(o, q, J, pre.get(k), s)
+                    V, F = gather(o, q, J, pre.get(k), s, lip)
                     Vs.append(V); Fs.append(F + base); base += len(V)
                 if o is not low[k]: bpy.data.objects.remove(o)
             if g == 'lid':

@@ -270,7 +270,44 @@ function rigFor(a: Arena): Rig {
   return o;
 }
 
-export type SceneLight = Light & { shaft: V3 };
+export type SceneLight = Light & { shaft: V3; /** How much of the key light falls in the middle of the floor, where he's stood. */ mid: number };
+
+/** How much light a man looks his best in: a little over what it takes to be his own color, which the picture's contrast takes back. */
+const BEST = 1.24;
+const grey = (c: V3) => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** What a photographer does before pressing the button: how far to stop down for somebody stood close, so he's the color he is
+ *  whatever the floor's lit like. `to` is the way from him to the camera, `d` how far off it is, `lamp` the light held up over its
+ *  shoulder. It's the sum the shader does, for a face and for what's tilted up (keep the two in step). */
+export function meter(li: SceneLight, to: V3, d: number, lamp: number): number {
+  const q = Math.min(1, Math.max(0, (30 - d) / 21));
+  const near = q * q * (3 - 2 * q);
+  // (in the middle of a game it's only halfway: the sun's in his face, and it should look it)
+  const up = Math.min(1, lamp / 0.45);
+  const k = Math.max(near * 0.5, up);
+  if (k <= 0) return 1;
+  // (a sad picture's meant to come out darker: that's measured as if it weren't)
+  const ref = Math.max(0.85, lamp) * up;
+  const v = norm([to[0], 0, to[2]]);
+  const over = norm([v[0] + v[2] * 0.55, 0.3, v[2] - v[0] * 0.55]);
+  const [sun, sky, gnd] = [grey(li.sun), grey(li.sky), grey(li.gnd)];
+  const key = sun * li.mid;
+  let sum = 0;
+  for (const y of [0, 0.6]) {
+    const n = norm([v[0], y, v[2]]);
+    const nl = dot(n, li.L);
+    const nv = Math.min(1, Math.max(0, dot(n, v)));
+    const edge = 0.18 + 1.35 * Math.pow(1 - nv, 2.2);
+    const pf = Math.max(0, dot(n, over) * 0.75 + 0.25);
+    sum += (gnd + (sky - gnd) * (n[1] * 0.5 + 0.5)) * (0.35 + 0.65 * li.mid) + key * Math.max(0, (nl + 0.3) / 1.3);
+    sum += (sky * 0.7 + key * 0.16) * nv * near * (1 - 0.85 * Math.max(0, nl));
+    sum += (grey(li.r1c) * Math.max(0, dot(n, li.r1)) + grey(li.r2c) * Math.max(0, dot(n, li.r2))) * edge;
+    sum += ref * (sun * 0.34 + sky * 0.3) * pf * pf;
+  }
+  // (what a head really gets of that, being round and in its own shadow: measured, near and far)
+  const got = ((li.exp * sum) / 2) * (0.56 + 0.16 * near);
+  return 1 + (Math.min(1, BEST / Math.max(0.01, got)) - 1) * k;
+}
 
 export function lightFor(a: Arena): SceneLight {
   const r = rigFor(a);
@@ -281,7 +318,8 @@ export function lightFor(a: Arena): SceneLight {
       : D === 'stands'
         ? ([[0, 48, -22], [0, 48, 22], [40, 48, -22], [40, 48, 22], [80, 48, -22], [80, 48, 22]] as V3[])
         : ([[-70, 46, -HW - 18], [0, 46, -HW - 18], [70, 46, -HW - 18], [-70, 46, HW + 18], [0, 46, HW + 18], [70, 46, HW + 18]] as V3[]);
-  return a.party ? after({ ...r, lamps }) : { ...r, lamps };
+  const mid = r.base + (r.pool - r.base) * (D === 'stands' ? 0.2 : 0.96);
+  return a.party ? after({ ...r, lamps, mid }) : { ...r, lamps, mid };
 }
 
 /** The same place once the sun's gone and the music's on. */

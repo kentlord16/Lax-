@@ -270,7 +270,7 @@ export const VOICES: Record<string, Voice> = {
       down: ['We collect at the end. We always collect.', 'This is a loan. Enjoy it.'],
       late: ['Time to settle up.', 'The last line is the only line.'],
       won: ['A pleasure doing business.', 'Balanced.', 'See you next month. And the one after.'],
-      lost: ['...I’ll need to check that figure.', 'Undefeated. Past tense. Interesting.', 'Keep the receipt.'],
+      lost: ['...I’ll need to check that figure.', 'We didn’t lose. We deferred.', 'Keep the receipt.'],
       crushed: ['The word is bankrupt.', 'Burn the book.'],
     },
   },

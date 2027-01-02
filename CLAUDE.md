@@ -300,6 +300,9 @@ thing worth doing is playing ten games on a real device and adjusting.
   `duoStage`, `cupStage`, `lessonStage`, `partyStage`, `momentStage`, `rapidStage` and `barrageStage` (all in ui/game.ts) are the others. A screen on
   top of one uses `scr('live ...')`.
 - The light on their faces on these pages is `Scene3.lamp` (`uFace` in the crew shader), set by `Match.heroCam`; it isn't on in a game.
+  With it on, `meter()` (light.ts) turns the floor's own lights down on him by as much as it takes for his skin to come out the colour that
+  was picked for it, on a white floor under floodlights as much as in the barn (`GL3.meter`). It adds up what the crew shader does, so
+  change the two together (`light.test.ts`). Thumbnails and portraits have a light of their own, the same whatever floor's up (`inStudio`).
 - A page with something in the middle between a head and a foot is a grid: give it `grid-template-rows: minmax(0, 1fr)` or it grows with
   what's in it and pushes the foot off the glass.
 - A page that has to know when the glass changes shape says so with `onSize(el, fn)` (`ui/dom.ts`). A listener of its own on `window` holds
@@ -433,6 +436,9 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - Jersey and helmet designs are painted by the shader (`CUTS` and `jersey()` in crew3.ts; `cut` / `lid` in `TeamDef`), and so
   are gloves and arm pads (`glove()`, `guard()`; the blocks on them are `C.PLATE`, picked in `dress()` to stand out from the glove).
   White kit is held back a little (`kept()`): at full white the folds burn away under the lights.
+- What has a shirt over it counts as a bit further off than it is (`under` in the crew shader: the top of his shorts, an arm up its sleeve),
+  so it can't show through the cloth when he bends. The back of a triangle is the inside of a shirt only if its normal looks away as well:
+  cloth pinched flat under an arm turns a few of them over, and they came out as dark splinters.
 - Goalie masks (`data/masks.ts`, 21 of them): the shell is painted on a canvas (`game/maskart.ts`: front, sides and top in one picture,
   cracks and tape over it) and the ears, horns, fins and crowns are meshes (`tools/blender/masks.py`). `Scene3.paintMasks` puts the two
   goalies' in one texture; the crew shader's `mask()` does what lights up or moves. `TeamDef.mask`.
