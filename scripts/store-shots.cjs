@@ -19,8 +19,8 @@ const SHOTS = {
   // (down by the far post with him coming at you: the replays' `lens`. The man behind has just swung and missed: without the
   // streak his stick leaves, which would go right across two faces)
   1: { of: 'score', at: 1.6, say: 'HIT. DODGE. *SCORE.*', cls: 'left still', cam: 'const h = m.s.P[2]; m.r.gl.arcs.length = 0; return { e: [88.8, 1.5, 6.6], c: [h.x * 0.75 + 20, 4.3, h.y * 0.85 + 0.6], f: 0.78, at: [h.x, 5, h.y], lag: 0.08 };' },
-  // (from where he's headed: his face in it, and the other man's feet off the floor)
-  2: { of: 'hit', at: 0.84, say: 'HIT *EVERYTHING.*', cls: 'left slim low', cam: 'const h = m.s.P[1]; return { e: [h.x + 10.1, 2.2, h.y + 11.9], c: [h.x - 4.6, 5.75, h.y + 2.5], f: 0.74, at: [h.x, 4, h.y + 2], lag: 0.05 };' },
+  // (from alongside: his shoulder's in, and both the other man's feet are off the floor)
+  2: { of: 'hit', at: 0.84, say: 'HIT *EVERYTHING.*', cls: 'left slim low', cam: 'const h = m.s.P[1], v = m.s.P[7]; return { e: [h.x - 11, 2.6, h.y - 2], c: [h.x + 1, 5, h.y - (innerWidth < innerHeight * 1.6 ? 0.7 : 1.9)], f: 0.74, at: [v.x, 4, v.y], lag: 0.05 };' },
   // (it's just gone in)
   3: { of: 'rapid', at: 0.34, say: '60 SECONDS. *GO.*', cls: 'left still' },
   4: { of: 'snap', at: 0.77, say: 'TIME IT. *GREEN.*', cls: 'left slim', cam: 'const h = m.s.P[2]; return { e: [56, 7, 17], c: [80, 3.4, 4], f: 0.76, at: [h.x, 4, h.y], lag: 0.05 };' },
@@ -37,7 +37,7 @@ const SIZE = { phone: { w: 932, h: 430, dpr: 3 }, pad: { w: 1376, h: 1032, dpr: 
  *  bit further over, clear of the middle: that's where Google puts the play button once there's a video. */
 const NAMED = {
   share: { file: 'share.jpg', w: 800, h: 420, dpr: 1.5, out: [1200, 630], logo: 'inset:auto auto 16px 20px;transform:scale(1.02)' },
-  play: { file: 'play-1024x500.jpg', w: 1024, h: 500, dpr: 2, out: [1024, 500], logo: 'inset:auto auto 20px 32px;transform:scale(1.08)', cam: SHOTS[1].cam.replace('4.3, h.y * 0.85 + 0.6]', '4.05, h.y * 0.85 + 1.35]') },
+  play: { file: 'play-1024x500.jpg', w: 1024, h: 500, dpr: 2, out: [1024, 500], logo: 'inset:auto auto 20px 32px;transform:scale(1.08)', cam: SHOTS[1].cam.replace('4.3, h.y * 0.85 + 0.6]', '4.05, h.y * 0.85 + 3.6]') },
 };
 /** The three a month's event wants, and how far into the scene they're taken. */
 const EVENT = { card: { w: 960, h: 540 }, page: { w: 540, h: 960 }, square: { w: 540, h: 540 } };

@@ -35,7 +35,7 @@ export const DARES: Dare[] = [
   { id: 'qs', text: 'SCORE A ONE-TIMER', say: "One touch. Bet you can’t!", pay: 50, secs: 60, need: 1, hit: (e, s, d) => (myGoal(e, s) && d.shot.includes('qs') ? 1 : 0) },
   { id: 'snap', text: 'SNAP ONE IN', say: 'Hit it as it lands!', pay: 65, secs: 70, need: 1, when: (_s, d) => d.won > 0, hit: (e, s, d) => (myGoal(e, s) && d.shot.includes('snap') ? 1 : 0) },
   { id: 'feed', text: 'SCORE OFF A PASS', say: 'Share the ball!', pay: 30, secs: 50, need: 1, hit: (e, s) => (inOn(e, s) && (e.p2 ?? -1) >= 0 ? 1 : 0) },
-  { id: 'top', text: 'PICK A CORNER', say: "Top shelf or it doesn’t count!", pay: 35, secs: 50, need: 1, hit: (e, s) => (myGoal(e, s) && Math.abs(s.ball.y) > GOAL_HALF * 0.55 && (s.ball.z > GOAL_H * 0.55 || s.ball.z < 1.4) ? 1 : 0) },
+  { id: 'top', text: 'PICK A CORNER', say: 'Corners only, or it doesn’t count!', pay: 35, secs: 50, need: 1, hit: (e, s) => (myGoal(e, s) && Math.abs(s.ball.y) > GOAL_HALF * 0.55 && (s.ball.z > GOAL_H * 0.55 || s.ball.z < 1.4) ? 1 : 0) },
   { id: 'fake', text: 'SELL A FAKE, THEN SCORE', say: 'Make the goalie bite!', pay: 45, secs: 60, need: 1, hit: (e, s, d) => (myGoal(e, s) && d.fake > 0 ? 1 : 0) },
   { id: 'air', text: 'SCORE IN MID-AIR', say: "Bet you can’t fly!", pay: 60, secs: 60, need: 1, hit: (e, s) => (myGoal(e, s) && !!e.s?.includes('air') ? 1 : 0) },
   { id: 'oop', text: 'FINISH AN ALLEY-OOP', say: 'Throw it up there! Somebody go and get it!', pay: 90, secs: 70, need: 1, when: (_s, d) => d.won > 0, hit: (e, s) => (inOn(e, s) && !!e.s?.includes('oop') ? 1 : 0) },
