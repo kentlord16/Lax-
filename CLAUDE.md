@@ -270,7 +270,9 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **League** `src/league.ts`: seven rounds, then the top four play off for the division's belt (`League.po`). Whoever has it
   (`League.belt`) is always one of next week's eight, and his captain wears it (`strapped` in `ui/game.ts`, `src/ui/belt.ts` for the
   flat one). Whatever you don't get round to is played for you when the week turns.
-- **Cup** `src/cup.ts`, **Clutch Moments** `src/clutch.ts` (staged by `stageMoment` from a `Stage`; `o.judge` ends it).
+- **Cup** `src/cup.ts`, **Clutch Moments** `src/clutch.ts` (staged by `stageMoment` from a `Stage`; `o.judge` ends it). Each one has to
+  be beaten to open the next, and nothing eases off, so none of them may be a wall: `hard` is what a moment's really played at, when
+  that isn't what it says. Somebody good wins the first chapter's two times in three and the last chapter's one in three or four.
 - **The Playbook**: `src/moves.ts` is twenty moves, each a script that does it live and then watches you do it. `src/coach.ts` picks one
   worth working on out of the game you've just played (after a shootout only what a shootout has: `Seen.so`).
 - **Weather**: `src/weather.ts`. Every floor without a roof has a forecast that turns every three hours, the same for everybody; runs,

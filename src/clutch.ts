@@ -22,6 +22,10 @@ export interface Moment {
   opp: string;
   arena: string;
   diff: number;
+  /** How hard it really is, if that's not just what it says (`cfgForDifficulty` takes anything in between). You can't get to the
+   *  next one without this one, so somebody who's good at it should be getting it about one time in four: the best crew in the
+   *  city, one goal up, with everything All-Star has got, was one in twenty. */
+  hard?: number;
   stage: Stage;
   need: Need;
   /** Stars two and three (star one is pulling it off). */
@@ -86,12 +90,12 @@ export const CHAPTERS: Chapter[] = [
     name: 'THE SYNDICATE',
     need: 20,
     moments: [
-      { id: 'ledger', name: 'THE LEDGER', brief: 'Down one to the best crew in the city. Fifty seconds.', opp: 'synd', arena: 'barn', diff: 2, need: 'score', stage: { q: 4, clock: 50, score: [6, 7], ball: 0 }, stars: [fast(18), top] },
-      { id: 'mercy', name: 'NO MERCY', brief: 'Up one, a man down, their ball. They never miss.', opp: 'synd', arena: 'barn', diff: 2, need: 'hold', stage: { q: 4, clock: 40, score: [5, 4], ball: 1, box: [1, 0], boxT: 45 }, stars: [noShots, hits(2)] },
-      { id: 'last', name: 'LAST DRAW', brief: 'Tied at nine. Eighteen seconds. Win the draw and go.', opp: 'synd', arena: 'barn', diff: 2, need: 'score', stage: { q: 4, clock: 18, score: [9, 9], ball: -1 }, stars: [fo, fast(8)] },
+      { id: 'ledger', name: 'THE LEDGER', brief: 'Down one to the best crew in the city. Fifty seconds.', opp: 'synd', arena: 'barn', diff: 2, hard: 1.5, need: 'score', stage: { q: 4, clock: 50, score: [6, 7], ball: 0 }, stars: [fast(18), top] },
+      { id: 'mercy', name: 'NO MERCY', brief: 'Up one, a man down, their ball. They never miss.', opp: 'synd', arena: 'barn', diff: 2, hard: 1.5, need: 'hold', stage: { q: 4, clock: 40, score: [5, 4], ball: 1, box: [1, 0], boxT: 45 }, stars: [noShots, hits(2)] },
+      { id: 'last', name: 'LAST DRAW', brief: 'Tied at nine. Eighteen seconds. Win the draw and go.', opp: 'synd', arena: 'barn', diff: 2, hard: 1.75, need: 'score', stage: { q: 4, clock: 18, score: [9, 9], ball: -1, grit: [1, 0] }, stars: [fo, fast(8)] },
       { id: 'spot', name: 'ONE SHOT', brief: 'Penalty shot, down one, no time left. Their goalie is a wall.', opp: 'synd', arena: 'barn', diff: 2, need: 'score', stage: { q: 4, clock: 1, score: [3, 4], ball: 2 }, stars: [top, fake] },
-      { id: 'drill', name: 'TWO MINUTE DRILL', brief: 'Down one. Two minutes. Win it.', opp: 'synd', arena: 'barn', diff: 2, need: 'win', stage: { q: 4, clock: 120, score: [5, 6], ball: 0 }, stars: [goals(3), hits(3)] },
-      { id: 'crown', name: 'THE CROWN', brief: 'Tied at seven. Ninety seconds. Take the crown from them.', opp: 'synd', arena: 'barn', diff: 2, need: 'win', stage: { q: 4, clock: 90, score: [7, 7], ball: -1 }, stars: [fo, margin(2)] },
+      { id: 'drill', name: 'TWO MINUTE DRILL', brief: 'Down one. Two minutes. Win it.', opp: 'synd', arena: 'barn', diff: 2, hard: 1, need: 'win', stage: { q: 4, clock: 120, score: [5, 6], ball: 0, grit: [2, 0] }, stars: [goals(3), hits(3)] },
+      { id: 'crown', name: 'THE CROWN', brief: 'Tied at seven. Ninety seconds. Take the crown from them.', opp: 'synd', arena: 'barn', diff: 2, hard: 1.5, need: 'win', stage: { q: 4, clock: 90, score: [7, 7], ball: -1, grit: [1, 0] }, stars: [fo, margin(2)] },
     ],
   },
 ];

@@ -6,7 +6,7 @@ import { BM, PH, PS, noInput } from './sim/types';
 
 function staged(id: string, seed = 5) {
   const m = MOMENTS.find((x) => x.id === id)!;
-  const cfg = cfgForDifficulty(m.diff, 120, !!m.street || !!m.three);
+  const cfg = cfgForDifficulty(m.hard ?? m.diff, 120, !!m.street || !!m.three);
   if (m.three) cfg.three = true;
   const s = createState(cfg, [starterCrew(seed), TEAMS.find((t) => t.id === m.opp)!], seed);
   stageMoment(s, m.stage);
@@ -47,6 +47,11 @@ describe('clutch moments', () => {
 
     const draw = staged('draw').s;
     expect(draw.phase).toBe(PH.FACEOFF);
+
+    // a full bar to start with, or a RAMPAGE waiting to go: and it's yours, not theirs
+    expect(staged('last').s.grit).toEqual([1, 0]);
+    expect(staged('drill').s.grit).toEqual([2, 0]);
+    expect(tie.grit).toEqual([0, 0]);
 
     const ps = staged('ice').s;
     expect(ps.ps?.p).toBeGreaterThanOrEqual(0);

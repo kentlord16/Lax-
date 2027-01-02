@@ -2925,6 +2925,8 @@ export interface Stage {
   /** Shot clock left. */
   sc?: number;
   gold?: boolean;
+  /** GRIT each side starts with: 1 is a full bar, 2 a RAMPAGE waiting to go. */
+  grit?: [number, number];
 }
 
 const OFF_SET = [[44, 0], [30, -21], [30, 21], [13, -25], [13, 25]];
@@ -2936,6 +2938,7 @@ export function stageMoment(s: S, m: Stage) {
   s.clock = m.clock;
   s.score = [m.score[0], m.score[1]];
   if (m.gold) s.gold = true;
+  if (m.grit) s.grit = [m.grit[0], m.grit[1]];
   for (let t = 0; t < 2; t++) {
     const n = m.box?.[t] ?? 0;
     let k = 0;

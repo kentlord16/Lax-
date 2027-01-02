@@ -40,7 +40,7 @@ export const PERKS: Perk[] = [
   { id: 'ropes', name: 'ROPES', d: 'Passes get there faster and truer.', rar: 0, max: 2, need: 0, m: { pass: 1.16, aim: 0.6 }, cpu: true },
   { id: 'scrappy', name: 'SCRAPPY', d: 'Scoop loose balls from further out.', rar: 0, max: 2, need: 0, m: { scoop: 0.8 }, cpu: true },
   { id: 'shifty', name: 'SHIFTY', d: 'Dodge again 35% sooner.', rar: 0, max: 2, need: 2, m: { dodge: 0.65 } },
-  { id: 'lungs', name: 'IRON LUNGS', d: 'Sprint 45% longer.', rar: 0, max: 2, need: 2, m: { lungs: 0.55 } },
+  { id: 'lungs', name: 'IRON LUNGS', d: 'Sprint nearly twice as long.', rar: 0, max: 2, need: 2, m: { lungs: 0.55 } },
   { id: 'badblood', name: 'BAD BLOOD', d: 'GRIT fills 35% faster.', rar: 0, max: 2, need: 3, m: { grit: 1.35 }, cpu: true },
   // ---- rare: one each, and they change how you play
   { id: 'hotstart', name: 'HOT START', d: 'Every game starts with a full GRIT meter.', rar: 1, max: 1, need: 0, m: { hot: 1 }, cpu: true },

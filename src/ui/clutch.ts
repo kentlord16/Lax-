@@ -38,6 +38,7 @@ function tags(m: Moment) {
   if (g.box?.[1]) l.push(`THEY’RE ${g.box[1] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
   if (g.box?.[0]) l.push(`YOU’RE ${g.box[0] > 1 ? 'TWO MEN' : 'A MAN'} DOWN`);
   if (g.sc) l.push(`${g.sc} ON THE SHOT CLOCK`);
+  if (g.grit?.[0]) l.push(g.grit[0] > 1 ? 'RAMPAGE READY' : 'GRIT’S FULL');
   if (m.three) l.push('3 ON 3');
   l.push(DIFFS[m.diff]);
   return l;
@@ -159,7 +160,7 @@ export function clutchScreen(on?: Moment) {
 export function playMoment(m: Moment) {
   const opp = TEAMS.find((t) => t.id === m.opp)!;
   const arena = ARENAS.find((a) => a.id === m.arena) || ARENAS[0];
-  const spec: Spec = { kind: 'clutch', teams: [save.crew, opp], arena, diff: m.diff, qLen: 120, street: !!m.street, three: m.three, moment: m };
+  const spec: Spec = { kind: 'clutch', teams: [save.crew, opp], arena, diff: m.diff, hard: m.hard, qLen: 120, street: !!m.street, three: m.three, moment: m };
   begin(spec);
 }
 

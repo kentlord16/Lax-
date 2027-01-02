@@ -597,6 +597,7 @@ function rulePanels() {
         'ul',
         null,
         li('PICK A CORNER', T ? 'Slide your thumb on SHOOT while you hold it. Green corners are the ones he cannot reach.' : 'Steer while you hold K. Green corners are the ones he cannot reach.'),
+        li('ONE LOOSE', `in front of their net? Run at it and hit ${S}. It goes straight back in.`),
         T ? li('TAP A TEAMMATE', 'on the floor and it goes straight to him.') : li('J', 'passes to whoever you are pointing at.'),
         li('SPRINT', T ? 'by pushing the stick to its edge. Watch the yellow ring around your man.' : 'with SHIFT. Watch the yellow ring around your man.'),
         li('SWITCH', 'takes the man nearest the ball. Point first to pick another.'),

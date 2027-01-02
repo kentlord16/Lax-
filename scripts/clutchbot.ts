@@ -10,7 +10,7 @@ const A = process.argv[3] === undefined ? -1 : +process.argv[3];
 for (const m of MOMENTS) {
   let w = 0, st = 0;
   for (let i = 0; i < N; i++) {
-    const cfg = cfgForDifficulty(m.diff, 120, !!m.street || !!m.three);
+    const cfg = cfgForDifficulty(m.hard ?? m.diff, 120, !!m.street || !!m.three);
     if (m.three) cfg.three = true;
     const me = A < 0 ? starterCrew(42 + i) : TEAMS[A];
     const s = createState(cfg, [me, TEAMS.find((t) => t.id === m.opp)!], 900 + i * 7);
