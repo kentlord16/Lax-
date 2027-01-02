@@ -18,7 +18,7 @@ import { Feats, noFeats } from '../trophies';
 import { AIM_REACH, BM, Cfg, DT, Ev, GOAL_H, GOAL_HALF, GOAL_X, GRIT_TIME, HL, HW, Input, LIFT, LIFT_REACH, Look, PH, PS, PStat, PlayerDef, RAGE_TIME, S, SNAP, STY_NAME, TStat, TeamDef, dirOf, noInput } from '../sim/types';
 import { TRAITS, perfectWin } from '../sim/traits';
 import { inWords } from '../sim/notice';
-import { ballTeam, bestAim, blockLane, lone, lookWhy, partySpot, pickAt, sharp, shotProb, shotWide, shotWorth, snapWin, steered } from '../sim/util';
+import { ballTeam, bestAim, blockLane, lone, lookWhy, looseInFront, partySpot, pickAt, sharp, shotProb, shotWide, shotWorth, snapWin, steered } from '../sim/util';
 import { Arena } from './arenas';
 import { AudioSys } from './audio';
 import { mirrorEvents, pack, packInput, unpack, unpackInput } from './codec';
@@ -221,6 +221,7 @@ const ROBBED_SAY = ['Robbed him!', 'Not tonight!', 'What a stop!', 'Shuts the do
 const GOAL_SAY = ['Buried!', 'Top shelf!', 'He scores!', 'Back of the net!', 'Filthy!', 'Bar down!'];
 const HIT_SAY = ['Oh! He got wrecked!', 'Leveled!', 'Somebody check on him!', 'That is a big hit!'];
 const SAVE_SAY = ['Denied!', 'Robbery!', 'What a stop!'];
+const LOOSE_SAY = ['Rebound!', 'Loose in front!', 'Who wants it?'];
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const bestSide = bestAim;
 /** Two captains toe to toe: how far each stands from the middle. */
@@ -266,6 +267,8 @@ export class Match {
   private brkOn = false;
   /** How the last shot went off (the sim's own words), and whether the shooter's tell has been felt yet. */
   private lastShot = '';
+  /** Whose shot came back off the goalie or the iron, and when: what they put in straight after it is a second go at it. */
+  private spilt = { t: -1, at: -99 };
   /** Somebody's three down and has had enough: which side, and by how many. Said at the next draw. */
   private dig: [number, number] | null = null;
   /** Four in the morning: whose GRIT has just been filled for them. Said once everybody's lined up again, like digging in. */
@@ -2419,6 +2422,7 @@ export class Match {
           if (mine && this.r.gl && dirOf(0) * b.x > 52) tryHint('dive', touch ? 'RUN AT THE NET AND HOLD SHOOT AT THE CREASE TO DIVE OVER IT' : 'RUN AT THE NET AND HOLD K AT THE CREASE TO DIVE OVER IT');
           if (mine && dirOf(0) * b.x > 55) tryHint('fake', 'TAP SHOOT TO PUMP FAKE — THEN GO THE OTHER WAY');
           if (mine) tryHint('dodge', 'DODGE WHEN THEY SWING — LEAVE THEM STANDING');
+          if (b.owner >= 0 && this.secondGo(0) && !this.did.dug) tryHint('dug', 'ONE LOOSE IN FRONT OF THEIR NET? RUN AT IT AND HIT SHOOT');
           if (def && s.P[s.ctrl[0]] && blockLane(s, s.P[s.ctrl[0]])) tryHint('block', "HE’S WINDING UP — HIT TO LAY OUT AND BLOCK IT");
           if (def) tryHint('check', 'CHECK POKES IT LOOSE · HIT FLATTENS THEM');
           if (def && !you) tryHint('switch', 'SWITCH JUMPS TO THE MAN NEAREST THE BALL');
@@ -3059,6 +3063,11 @@ export class Match {
     return d > 13 ? null : { t: (Math.max(0, left) * SNAP) / LIFT, on: o.id, near: d < LIFT_REACH + (s.cfg.mods?.[0].reach ?? 0) };
   }
 
+  /** One of this side's has just come back off the goalie or the iron, and they're still at it. */
+  private secondGo(t: number): boolean {
+    return this.spilt.t === t && this.t - this.spilt.at < 4;
+  }
+
   private labels(): Labels {
     const L = this.names();
     const on = this.o.school?.on;
@@ -3095,7 +3104,8 @@ export class Match {
     // (JUST YOU: there's nobody to switch to. Ask for the man with it, or for a hand with him)
     const o = s.ball.owner >= 6 ? s.P[s.ball.owner] : null;
     const a = !you ? 'SWITCH' : o && !o.gk ? (o.id === c.mark ? 'HELP!' : 'MINE!') : this.lab?.a === 'HELP!' ? 'HELP!' : 'MINE!';
-    return (this.lab = { a, b: this.ctl.snap >= 0 && this.ctl.snap < SNAP ? 'NOW!' : 'CHECK', c: c && blockLane(s, c) ? 'BLOCK' : 'HIT' });
+    const again = looseInFront(s, 0) && Math.hypot(c.x - s.ball.x, c.y - s.ball.y) < 10;
+    return (this.lab = { a, b: again ? 'SHOOT' : this.ctl.snap >= 0 && this.ctl.snap < SNAP ? 'NOW!' : 'CHECK', c: c && blockLane(s, c) ? 'BLOCK' : 'HIT' });
   }
 
   // ---------------------------------------------------------------- events
@@ -3183,7 +3193,7 @@ export class Match {
       const mine = e.t === 0 || (p && p.team === 0 && e.t === undefined);
       if (this.me >= 0 && (e.p === this.s.ctrl[this.me] || (e.k.startsWith('grit') && e.t === this.me) || (e.k === 'read' && mine))) {
         this.did[e.k] = (this.did[e.k] || 0) + 1;
-        if (e.k === 'shot') for (const w of ['qs', 'btb', 'snap']) if (e.s?.includes(w)) this.did[w] = (this.did[w] || 0) + 1;
+        if (e.k === 'shot') for (const w of ['qs', 'btb', 'snap', 'dug']) if (e.s?.includes(w)) this.did[w] = (this.did[w] || 0) + 1;
         if (e.k === 'leap' && e.v) this.did.oop = (this.did.oop || 0) + 1;
       }
       switch (e.k) {
@@ -3215,6 +3225,7 @@ export class Match {
           break;
         case 'pickup':
           sfx('scoop');
+          if (p && p.team !== this.spilt.t) this.spilt.at = -99;
           if (p) fx.scoopT[p.id] = SCOOP_T;
           if (p && p.team === 0 && this.me >= 0) buzz(15);
           break;
@@ -3281,8 +3292,8 @@ export class Match {
             if (e.s?.includes(' tr')) this.traitPop(p.id);
             if (e.s?.includes('dime') && e.p2 !== undefined) this.traitPop(e.p2);
             if (e.s?.includes('air')) word(p.x, p.y, e.s.includes('qs') ? 'ALLEY-OOP!' : 'IN MID-AIR!', '#ffe14a', 1, 9);
-            else if (e.s?.includes(' snap')) {
-              word(p.x, p.y, 'SNAP!', '#8dffb0', 1.15);
+            else if (e.s?.includes(' snap') || e.s?.includes(' dug')) {
+              word(p.x, p.y, e.s.includes(' snap') ? 'SNAP!' : this.secondGo(p.team) ? 'PUT BACK!' : 'QUICK HANDS!', '#8dffb0', 1.15);
               sfx('rip');
             } else if (e.s?.includes('qs')) {
               // (theirs is news when it goes in, and that has its own way of telling you)
@@ -3365,6 +3376,9 @@ export class Match {
           else if (this.lastShot.includes(' snap')) head = pick(['SNAPPED IN!', 'FIRST TIME!', 'ONE TOUCH!']);
           else if (e.s?.startsWith('pp')) head = 'POWER PLAY GOAL!';
           else if (e.s?.startsWith('ps')) head = s.so ? 'SCORES!' : 'PENALTY SHOT GOAL!';
+          const again = this.secondGo(t) && !s.so;
+          this.spilt.at = -99;
+          if (again && head === 'GOAL!') head = pick(['CLEANED UP!', 'GARBAGE GOAL!', 'SECOND HELPING!']);
           if (e.s?.includes('gold') && head === 'GOAL!') head = 'GOLD GOAL!';
           if (e.s?.includes('rage') && (head === 'GOAL!' || head === 'UNSTOPPABLE!')) head = 'RAMPAGE GOAL!';
           // where it went in, so picking a spot pays off on screen. (Nothing goes in off a post: one that hits it stays out)
@@ -3389,7 +3403,7 @@ export class Match {
             head = counts + '!';
             fx.roar(t, 1);
           }
-          const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (pays > 2 ? `${why}  ·  ` : pays > 1 ? `${why}, ${counts}  ·  ` : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
+          const sub = (links >= 2 ? `STYLE x${links}  ·  ` : '') + (pays > 2 ? `${why}  ·  ` : pays > 1 ? `${why}, ${counts}  ·  ` : '') + (e.s?.includes('rage') ? 'THEIR GRIT IS GONE  ·  ' : '') + who + (e.p2 !== undefined && e.p2 >= 0 ? `  ·  FROM ${this.nm(e.p2)}` : again ? '  ·  OFF THE REBOUND' : spot || mph ? '' : '  ·  UNASSISTED') + (spot ? `  ·  ${spot}` : '') + (mph >= 60 ? `  ·  ${mph} MPH` : '') + (heat && head !== 'HOT HAND!' ? '  ·  HOT HAND' : '');
           this.mph[t] = 0;
           if (off) {
             const q = this.mo!;
@@ -3468,15 +3482,20 @@ export class Match {
             addGrit(s, 0, 0.15);
             say(pick(['He read him all the way!', 'Robbed!', 'What a save!']), true);
             buzz([40, 30, 80]);
+          } else if (p && !e.v && !s.ps && !s.so) {
+            // (he's stopped it and hasn't got it: that's what there is to know)
+            word(p.x, p.y, 'REBOUND!', '#ffe14a', 1.1);
+            this.spilt = { t: 1 - p.team, at: this.t };
           } else if (p) word(p.x, p.y, pick(SAVE_WORDS), '#3cf0ff', 1);
           this.lastShot = '';
           if (p) fx.roar(p.team, 0.55);
           if (p?.tr === 'wall') this.traitPop(p.id);
           fx.hype = Math.min(1, fx.hype + 0.35);
           fx.kick(0.3);
-          if (Math.random() < 0.4) say(pick(SAVE_SAY));
+          if (Math.random() < 0.4) say(pick(this.t === this.spilt.at ? LOOSE_SAY : SAVE_SAY));
           break;
         case 'post':
+          this.spilt = { t: e.t ?? -1, at: this.t };
           sfx('post');
           word(e.x!, e.y!, 'PING!', '#ffe14a', 1.1);
           fx.sparks(e.x!, e.y!, 4, 12, '#fff3b0');

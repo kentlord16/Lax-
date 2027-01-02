@@ -108,6 +108,9 @@ export function under(a: Arena, sky: Sky): Arena {
   return { ...a, wx: sky, ...TINT[sky], dark: Math.max(a.dark, GLOOM[sky] ?? 0) };
 }
 /** What they call it where it is. */
+/** There's snow on this floor. */
+export const snowy = (a: { id: string; wx?: Sky }) => a.id === 'frost' || a.wx === 'snow';
+
 export const skyName = (a: { id: string; wx?: Sky }) => (a.wx === 'snow' && a.id === 'frost' ? 'BLIZZARD' : a.wx === 'fog' && a.id === 'roof' ? 'IN THE CLOUDS' : a.wx ? SKIES[a.wx].name : '');
 
 /** The wind at a moment, feet a second and all: which way it's blowing and how hard, 0..1. The same sums move the ball and the litter. */

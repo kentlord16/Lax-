@@ -42,6 +42,60 @@ function rate(x: number, at: number, n = 260): number {
   return (100 * goals) / shots;
 }
 
+describe('off the goalie, or off the iron', () => {
+  it('it is out in front of him, and for a moment it is anybody’s but his', () => {
+    for (const out of [OUT.REBOUND, OUT.POST])
+      for (let i = 0; i < 12; i++) {
+        const s = alone(300 + i, 62);
+        for (let k = 0; k < 120 && s.ball.mode === BM.HELD; k++) step(s, [{ ...noInput(), b: s.P[2].charge < 0.6 }, noInput()]);
+        s.ball.out = out;
+        while (s.ball.mode === BM.SHOT) step(s, [noInput(), noInput()]);
+        expect(s.ball.mode).toBe(BM.LOOSE);
+        const g = s.P[11];
+        if (out === OUT.REBOUND) expect(Math.hypot(s.ball.x - 88, s.ball.y)).toBeGreaterThan(Math.hypot(g.x - 88, g.y));
+        for (let k = 0; k < 30; k++) {
+          step(s, [noInput(), noInput()]);
+          expect(s.ball.owner).not.toBe(g.id);
+        }
+      }
+  });
+});
+
+describe('a second go at it', () => {
+  /** One lying loose, your man running at it till he's got it, and his thumb on SHOOT: when, in ticks from the start and from when he's had it (-1 before). */
+  const scoop = (at: number, press: (k: number, had: number) => boolean) => {
+    const s = alone(55, at - 7);
+    s.P[2].y = 0;
+    s.P[2].vx = 16;
+    Object.assign(s.ball, { owner: -1, mode: BM.LOOSE, x: at, y: 0, z: 0.2, vx: 0, vy: 0, vz: 0, life: 0 });
+    let got = -1;
+    let poked = false;
+    for (let k = 0; k < 80; k++) {
+      if (s.ball.owner === 2 && got < 0) got = k;
+      step(s, [{ ...noInput(), mx: got < 0 ? 1 : 0, b: press(k, got < 0 ? -1 : k - got) }, noInput()]);
+      poked ||= s.P[2].st === PS.CHECK;
+      const e = s.ev.find((q) => q.k === 'shot' || q.k === 'fake');
+      if (e) return { what: e.k + (e.s || ''), after: got < 0 ? 0 : k - got, poked };
+    }
+    return { what: '', after: -1, poked };
+  };
+  it('SHOOT on the way to one that is loose in front of their net puts it straight back in', () => {
+    const r = scoop(66, (k) => k < 4);
+    expect(r.what).toContain('dug');
+    expect(r.after).toBeLessThan(2);
+    expect(r.poked).toBe(false);
+  });
+  it('a tap just after he has got it is a shot, and a while after it is a fake, same as ever', () => {
+    expect(scoop(66, (_k, had) => had >= 10 && had < 12).what).toContain('dug');
+    expect(scoop(66, (_k, had) => had >= 30 && had < 32).what).toContain('fake');
+  });
+  it('out by halfway SHOOT is a poke', () => {
+    const r = scoop(20, (k) => k < 4);
+    expect(r.poked).toBe(true);
+    expect(r.what).toBe('');
+  });
+});
+
 /** A pass across to a man in range, and SHOOT hit with `left` seconds of it to go (or that long after it's landed). What he
  *  let go, if anything, by the time the thumb's been up half a second. */
 function fed(seed: number, left: number, hold = 0.05): string {

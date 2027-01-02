@@ -43,6 +43,8 @@ import {
   LIFT,
   LIFT_REACH,
   SNAP_LATE,
+  BACK_IN,
+  BACK_IN_LATE,
   TStat,
   TeamDef,
   dirOf,
@@ -82,6 +84,7 @@ import {
   shotProb,
   steered,
   tooFarBack,
+  looseInFront,
 } from './util';
 
 const tstat = (): TStat => ({ shots: 0, sog: 0, hits: 0, ta: 0, fo: 0, lb: 0, saves: 0, pen: 0, ppg: 0 });
@@ -537,6 +540,8 @@ function makeLoose(s: S, vx: number, vy: number, vz: number) {
   b.vz = vz;
   b.life = 0;
   b.hot = false;
+  // (whoever digs it out, nobody passed it to him)
+  b.assist = -1;
   for (let t = 0; t < 2; t++) {
     if (!s.cfg.human[t] || !s.cfg.autoSwitch || lone(s, t) >= 0) continue;
     const n = nearestMate(s, t, b.x + vx * 0.3, b.y + vy * 0.3);
@@ -820,6 +825,8 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   s.du = null;
   const base = air ? leapProb(s, p, ty, leapU(p)) + (qs ? 0.13 : 0) : shotProb(s, p, charge, ty, qs);
   const perfect = !air && isPerfect(p, charge);
+  // one he's dug out himself and put straight back: no one-timer, for all that it goes off like one
+  const dug = snap && b.assist < 0;
   const look = (read > 0 ? base * 0.16 : read < 0 ? Math.max(base, 0.45) + 0.12 : guess + base) + (Number.isFinite(aimZ) ? 0.04 * Math.abs(clamp(aimZ, -1, 1)) : 0) + (dime ? 0.05 : 0) + (snap ? 0.05 : 0) + rattleBonus(s, t) + (btb ? 0.07 : 0);
   // a minute of Rapid Fire has to be about your thumbs, not the dice; in the air it's all in when he lets go
   const fair = !!s.cfg.rapid && t === 0;
@@ -918,11 +925,11 @@ function doShot(s: S, p: P, charge: number, aimY: number, qs: boolean, aimZ = Na
   if (perfect) addGrit(s, t, 0.02);
   if (btb) style(s, t, STY.BTB, p.id);
   if (air) style(s, t, STY.AIR, p.id);
-  if (qs) style(s, t, STY.QS, p.id);
+  if (qs && !dug) style(s, t, STY.QS, p.id);
   if (dime) style(s, t, STY.DIME, b.assist);
   // which trait (if any) helped, so the presentation can call it out
   const tf = p.tr === 'sniper' && perfect ? ' tr' : p.tr === 'cannon' && charge >= 0.6 ? ' tr' : p.tr === 'clutch' && clutchOn(s) ? ' tr' : '';
-  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + (snap ? ' snap' : '') + tf + (dime ? ' dime' : '') + (btb ? ' btb' : '') + (air ? ' air' : '') + (read > 0 ? ' read' : read < 0 ? ' fooled' : ''), ...(dime ? { p2: b.assist } : {}) });
+  ev(s, { k: 'shot', p: p.id, t, v: charge, s: (dug ? ' dug' : (perfect ? 'perfect' : '') + (qs ? ' qs' : '') + (snap ? ' snap' : '')) + tf + (dime ? ' dime' : '') + (btb ? ' btb' : '') + (air ? ' air' : '') + (read > 0 ? ' read' : read < 0 ? ' fooled' : ''), ...(dime ? { p2: b.assist } : {}) });
 }
 
 /** A quick release (under this much charge) while running away from the net goes behind the back. */
@@ -1741,7 +1748,7 @@ function psTick(s: S, inp: [Input, Input]) {
   if (b.mode === BM.SHOT) ps.shot = true;
   const lost = !ps.shot && b.owner !== sh.id && b.mode !== BM.SHOT;
   if ((ps.shot && b.mode !== BM.SHOT) || lost || ps.t > 10) {
-    ev(s, { k: 'psEnd', p: sh.id, t: sh.team, s: ps.shot ? (g && b.owner === g.id ? 'save' : 'miss') : lost ? 'lost' : 'time', x: b.x, y: b.y });
+    ev(s, { k: 'psEnd', p: sh.id, t: sh.team, s: ps.shot ? (b.out === OUT.CATCH || b.out === OUT.REBOUND ? 'save' : 'miss') : lost ? 'lost' : 'time', x: b.x, y: b.y });
     ps.live = false;
     ps.shot = true; // marks it finished: the whistle ends in a draw at centre
     s.phase = PH.WHISTLE;
@@ -1756,6 +1763,9 @@ function psTick(s: S, inp: [Input, Input]) {
 }
 
 // ---------------------------------------------------------------- ball
+
+/** Seconds a goalie's out of it once it's come off him, or off the iron beside him, and everybody else can go and get it. */
+const SPILL_T = 0.6;
 
 function resolveShot(s: S) {
   const b = s.ball;
@@ -1813,10 +1823,16 @@ function resolveShot(s: S) {
       s.ts[t].sog++;
       addGrit(s, g.team, 0.03);
       ev(s, { k: 'save', p: g.id, t: g.team, v: 0, x: b.x, y: b.y });
-      b.x = gx - dir * 2.5;
+      // off his stick (where it came past him), and out into the slot
+      const back = (b.x - g.x + dir * 1.8) / (b.vx || dir);
+      b.x -= b.vx * back;
+      b.y -= b.vy * back;
+      b.z = Math.max(0.4, b.z - b.vz * back);
       b.scReset = true;
       b.lastTouch = g.id;
-      makeLoose(s, -dir * (14 + rnd(s) * 24), (rnd(s) - 0.5) * 46, 6 + rnd(s) * 10);
+      makeLoose(s, -dir * (10 + rnd(s) * 18), (rnd(s) - 0.5) * 36, 6 + rnd(s) * 10);
+      b.noPick = g.id;
+      b.noPickT = SPILL_T;
       defTouch(s);
       break;
     }
@@ -1825,6 +1841,8 @@ function resolveShot(s: S) {
       b.x = gx - dir * 0.6;
       b.scReset = true;
       makeLoose(s, -dir * (18 + rnd(s) * 26), Math.sign(b.ty || 1) * (8 + rnd(s) * 26), 2 + rnd(s) * 10);
+      b.noPick = g.id;
+      b.noPickT = SPILL_T;
       defTouch(s);
       break;
     }
@@ -2091,7 +2109,17 @@ function ballTick(s: S) {
       s.stats[best.id].lb++;
       s.ts[best.team].lb++;
       ev(s, { k: 'pickup', p: best.id, t: best.team });
+      const t = best.team;
+      const front = looseInFront(s, t);
       setOwner(s, best.id);
+      if (front && s.cfg.human[t] && s.ctrl[t] === best.id && best.st !== PS.STAGGER) {
+        // a second go at it: one motion, if that's what the thumb was after. Or he's got a moment to say so
+        if (s.snap[t] > 0) {
+          const I = s.prev[t];
+          s.snap[t] = 0;
+          doShot(s, best, 0.92, aimOf(I), true, Number.isFinite(I.az) ? I.az! : NaN, true);
+        } else s.snap[t] = -BACK_IN_LATE;
+      }
     }
   }
 }
@@ -2225,7 +2253,10 @@ function humanIntent(s: S, p: P, inp: Input, prev: Input) {
     it.dodge = dodgeNow;
   } else {
     it.sw = eA;
-    it.check = eB;
+    // (with one loose in front of their net and him on his way to it, that's no poke: it's for when he gets there)
+    const again = eB && looseInFront(s, tm) && dist(p, b) < 10;
+    if (again) s.snap[tm] = BACK_IN;
+    it.check = eB && !again;
     it.hit = eC;
   }
 }

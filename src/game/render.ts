@@ -1,6 +1,6 @@
 // Canvas renderer: oblique 2.5D view of the floor, drawn entirely with code.
 import { RIP_T } from './stance';
-import { TRAILS, Trail } from '../data/gear';
+import { SNOW_BALL, TRAILS, Trail } from '../data/gear';
 import { TOP, crownOf } from '../data/looks';
 import { MASKS } from '../data/masks';
 import { type MaskOff, STRAIGHT } from './maskoff';
@@ -19,6 +19,7 @@ import { RULE_ART } from '../data/partyart';
 import type { Card } from '../school';
 import type { Month } from '../season';
 import { SIGN, signCol, spray } from '../data/seasonart';
+import { snowy } from '../weather';
 import type { RapidHud } from './rapidhud';
 import type { BarrageHud } from './barragehud';
 import { flatNet } from './netflat';
@@ -1129,7 +1130,7 @@ export class Renderer {
       g.lineWidth = Math.max(1.5, u * 0.22);
       g.stroke();
       if (has) {
-        g.fillStyle = v.s.gold ? '#ffd23f' : grit ? '#ffb020' : '#f7f7f2';
+        g.fillStyle = v.s.gold ? '#ffd23f' : grit ? '#ffb020' : snowy(this.arena) ? SNOW_BALL : '#f7f7f2';
         g.strokeStyle = '#101114';
         g.lineWidth = 1.5;
         g.beginPath();
@@ -1532,7 +1533,7 @@ export class Renderer {
     }
     const x = this.X(b.x, b.y);
     const y = this.Y(b.y, b.z);
-    g.fillStyle = v.s.gold ? '#ffd23f' : b.hot ? '#ffb020' : '#f7f7f2';
+    g.fillStyle = v.s.gold ? '#ffd23f' : b.hot ? '#ffb020' : snowy(this.arena) ? SNOW_BALL : '#f7f7f2';
     g.strokeStyle = '#101114';
     g.lineWidth = 2;
     g.beginPath();
@@ -3359,6 +3360,32 @@ export class Renderer {
     g.restore();
   }
 
+  private looseAt = -1;
+  /** One that's anybody's: a ring that closes on the ball the moment it's loose, over the top of everybody's backs, and stays
+   *  round it till somebody's got it. */
+  private anybodys(v: RView) {
+    const b = v.ball;
+    if (b.mode !== BM.LOOSE || v.s.phase !== PH.PLAY || v.replay || v.demo || v.show || (v.calm || 0) > 0.4) {
+      this.looseAt = -1;
+      return;
+    }
+    if (this.looseAt < 0) this.looseAt = v.t;
+    const q = this.pt(b.x, b.y, b.z);
+    if (this.gl && !q[2]) return;
+    const g = this.ctx;
+    const u = this.ui;
+    const k = Math.min(1, (v.t - this.looseAt) / 0.2);
+    const r = Math.max(8 * u, q[2] * 0.95) + (1 - k) * (1 - k) * 26 * u + (k < 1 ? 0 : Math.sin((v.t - this.looseAt) * 12) * 0.9 * u);
+    g.beginPath();
+    g.arc(q[0], q[1], r, 0, Math.PI * 2);
+    g.lineWidth = 4.6 * u;
+    g.strokeStyle = `rgba(12,13,16,${0.7 * k})`;
+    g.stroke();
+    g.lineWidth = 2.2 * u;
+    g.strokeStyle = `rgba(255,255,255,${0.35 + 0.65 * k})`;
+    g.stroke();
+  }
+
   /** A ring that bursts out from the player you just switched to. */
   private switchFlash(v: RView, me: RP | null) {
     const id = me && me.st !== PS.BOX ? me.id : -1;
@@ -3598,6 +3625,7 @@ export class Renderer {
     this.yourMan(v);
     if (me && s.phase === PH.PLAY && !(v.calm! > 0.4)) this.edgeArrow(me);
     this.switchFlash(v, me);
+    this.anybodys(v);
     this.popups(v);
     if (flat) this.weather(v);
     this.post(v);
@@ -4033,6 +4061,7 @@ export class Renderer {
       this.warp(this.lights, -HL - LIGHT_MARGIN, -HW - LIGHT_MARGIN, HL + LIGHT_MARGIN, HW + LIGHT_MARGIN);
     }
     this.overhead(v);
+    this.anybodys(v);
     this.popups(v);
     this.weather(v);
     this.post(v);

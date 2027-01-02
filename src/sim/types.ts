@@ -15,6 +15,10 @@ export const AIM_REACH = 0.88;
 export const SNAP = 0.24;
 /** …and this long after it's landed, for a thumb that's a hair late. */
 export const SNAP_LATE = 0.1;
+/** SHOOT hit this long before he gets to one that's loose in front of their net: it goes straight back in. */
+export const BACK_IN = 0.5;
+/** …and this long after he's got it. */
+export const BACK_IN_LATE = 0.3;
 /** The other end of it: CHECK thrown inside this many seconds of a man catching it or letting it go, from this near, LIFTS his stick. */
 export const LIFT = 0.22;
 export const LIFT_REACH = 5.6;

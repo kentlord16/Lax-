@@ -2,6 +2,7 @@
 // the glass and back, and everything out there that isn't somebody. Barrage says what's happening; this says what it
 // looks like, and scene3d.ts draws it.
 import { Barrage, PLANE, REST, type Shot, flight } from '../barrage';
+import { SNOW_BALL } from '../data/gear';
 import { DT, GOAL_H, GOAL_X } from '../sim/types';
 import type { Fx } from './fx';
 import { GLOW, Geo, LIT, RGBA, UNLIT, V3, rgba } from './gl3';
@@ -291,15 +292,15 @@ export class NetFront {
     return { at: at(u), gold: q.gold, tail };
   }
 
-  /** The balls, into whatever's being drawn. */
-  balls(g: Geo, t: number) {
+  /** The balls, into whatever's being drawn. `plain` is what colour an ordinary one is on this floor. */
+  balls(g: Geo, t: number, plain: string) {
     for (const q of this.fly) {
       const d = Math.hypot(q.at[0] - this.view.e[0], q.at[2] - this.view.e[2]);
       const r = cl(0.22 + d * 0.0052, 0.27, 0.52);
       if (q.hot) {
         const top = bomb(g, q.at, r * 1.25, t, 0.12, d < 26 ? 2 : 1);
         if (Math.random() < 0.8) this.fx.add({ x: top[0], y: top[2], z: top[1], vx: (Math.random() - 0.5) * 9, vy: (Math.random() - 0.5) * 9, vz: 2 + Math.random() * 7, life: 0.16 + Math.random() * 0.2, size: 0.13, color: Math.random() < 0.5 ? '#ffe27a' : '#ff9a2a', kind: 1, grav: 28 });
-      } else g.ball(q.at, r, q.gold ? rgba('#ffd23f') : rgba('#fbfbf6'), 14, 9, q.gold ? UNLIT : d < 40 ? LIT : UNLIT);
+      } else g.ball(q.at, r, rgba(q.gold ? '#ffd23f' : plain), 14, 9, q.gold || plain === SNOW_BALL || d >= 40 ? UNLIT : LIT);
     }
   }
 

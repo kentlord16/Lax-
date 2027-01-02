@@ -281,6 +281,13 @@ export function goalieOf(s: S, team: number): P {
 }
 
 /** Team that currently has the ball in a stick or in the air; -1 if it's loose. */
+/** It's loose in front of the net this side shoots at. */
+export function looseInFront(s: S, t: number): boolean {
+  const b = s.ball;
+  const front = GOAL_X - dirOf(t) * b.x;
+  return b.mode === BM.LOOSE && front > 1 && Math.hypot(front, b.y) < 30;
+}
+
 export function ballTeam(s: S): number {
   const b = s.ball;
   if (b.owner >= 0) return s.P[b.owner].team;

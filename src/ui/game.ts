@@ -475,6 +475,7 @@ export function cupStage(mode: CupMode, o: { lvl: number; holders: string[]; lef
 const TIPS = [
   'Let go of SHOOT in the green for a laser.',
   'Hold SHOOT while a pass is in the air to quick-stick it.',
+  'One loose in front of their net? Run at it and hit SHOOT. Straight back in.',
   'Dodge the moment they swing and they eat turf.',
   'Push the stick up or down as you shoot to pick a corner.',
   'A goalie caught moving is a goalie you can beat. Swing it cross-floor.',

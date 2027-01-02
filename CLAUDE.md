@@ -453,6 +453,14 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
 - A save's made with the stick: from the moment it's let go `passing()` knows where the shot will come past the goalie, and the head of his
   stick goes there (`incoming()`, the `stop` branch of `figure()`). One that's going in beats it by a hand's width, one that isn't stays in it.
   BARRAGE's goalie uses the same arms (`put`). Online guests aren't told where it's headed (`out` is unset): theirs follows the ball.
+- What comes off a goalie (`OUT.REBOUND`) or off the iron is out in front of him, and for `SPILL_T` it's anybody's but his. Without that he has
+  it back in the same breath, every time, and nobody ever gets a second go. (Measured: five or six a game, a good third won by the shooters.)
+- SHOOT with one loose in front of their net and your man on his way to it (`looseInFront`, within 10 ft) isn't a poke: it's armed for
+  `BACK_IN`, and it goes straight back in as he scoops it. A tap up to `BACK_IN_LATE` after he's got it does the same. The shot says ` dug`, never
+  ` qs` or ` snap`: nobody passed it to him, so it counts for no one-timer, no style and no assist.
+- A loose ball has a white ring on it, drawn on the glass over everybody's backs (`anybodys` in render.ts). Yellow is you, cyan's the man you'd
+  pass to, red's theirs with it, orange is your man: white is anybody's. Where there's snow on the floor (`snowy`) the plain ball is the
+  orange one (`SNOW_BALL`), here and in BARRAGE: white on white can't be played.
 - A dive lands `LEAP_LAND` out from the line, across the front of the goalie. Nearer than that he goes through his legs.
 - A word over a man (`popups()`) never stands on him once there's a newer one about him.
 - The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into

@@ -1,5 +1,5 @@
 // The 3D floor view: arena, players and the follow camera, built from boxes, tubes and balls.
-import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
+import { BALLS, Ball, HEADS, Head, SNOW_BALL, TRAILS, Trail } from '../data/gear';
 import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../data/looks';
 import { leapU, leapZ } from '../sim/air';
 import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, OUT, PH, PS, SNAP, TeamDef } from '../sim/types';
@@ -12,7 +12,7 @@ import { CALM, Fx } from './fx';
 import { Batch, CLOTH, FL, GL3, GLOSS as SHINY, GLOW, Geo, LIT, M4, METAL, RGBA, SKY, UNLIT, V3, add, cross, dot, len, lookAt, mix, mmul, mul, norm, perspective, rgba, sc, sub } from './gl3';
 import { SceneLight, lightFor, lightMap, studioLight, tells } from './light';
 import { Litter, Storm, Tracks } from './sky3';
-import { gust } from '../weather';
+import { gust, snowy } from '../weather';
 import { Fall, Motes, glow } from './motes3';
 import { Slick, Spin, balloons, beachBall, bomb, festoon, hue, rubberRing, slick, spill, splat, tubeMan } from './partyfx';
 import { BIT_COLS, Drift, SHAPE, tumble } from './bits';
@@ -3551,7 +3551,7 @@ export class Scene3 {
     // oversized and self-lit from up in the stands so you never lose it; close up it's just a ball
     if (has && (H?.fuse || (H?.ball ?? 1) > 1.5)) this.sillyBall(g, this.pocket[p.id], v, 0.42, nearCam);
     else if (has && this.ball.id !== 'std' && !v.s.gold && !grit) paintBall(g, this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, this.ball, this.spin, v.t, nearCam ? (v.replay || v.show || v.demo ? 5 : 2) : 1, nearCam ? 1 : 1.35);
-    else if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, v.s.gold ? rgba(GOLD) : grit ? rgba('#ffb020') : rgba('#fbfbf6'), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
+    else if (has) g.ball(this.pocket[p.id], (nearCam ? 0.25 : 0.48) * S / hs, rgba(v.s.gold ? GOLD : grit ? '#ffb020' : this.plainBall), nearCam ? 14 : 8, nearCam ? 9 : 5, nearCam && !v.s.gold && !grit ? LIT : UNLIT);
     if ((grit || hot) && Math.random() < (hot && !grit ? 0.35 : 0.6)) this.fx.ember(p.x, p.y, 1 + Math.random() * 4);
   }
 
@@ -4501,8 +4501,8 @@ export class Scene3 {
     const hB = v.s.cfg?.house;
     const fr = this.front;
     if (fr) {
-      fr.balls(g, v.t);
-      if (fr.held) g.ball(this.pocket[ME], 0.28, fr.held > 1 ? rgba(GOLD) : rgba('#fbfbf6'), 14, 9, UNLIT);
+      fr.balls(g, v.t, this.plainBall);
+      if (fr.held) g.ball(this.pocket[ME], 0.28, rgba(fr.held > 1 ? GOLD : this.plainBall), 14, 9, UNLIT);
       const m = this.mdl?.m.prop_bottle;
       // (the light's behind them, and they're the thing to keep an eye on: they get more than their share of it)
       const c1: RGBA = [1.12, 1.62, 0.1, 1];
@@ -4521,7 +4521,8 @@ export class Scene3 {
       this.sillyBall(g, G(b.x, b.y, Math.max(bs * (hB.ball ?? 1.7) * 0.95, b.z)), v, bs, close);
     } else if (b.mode !== BM.HELD) {
       const at = G(b.x, b.y, Math.max(bs * 0.84, b.z));
-      if (this.ball.id === 'std' || v.s.gold || b.hot) g.ball(at, bs, v.s.gold ? rgba(GOLD) : b.hot ? rgba('#ffb020') : rgba('#f7f7f2'), 8, 5, b.hot || v.s.gold ? UNLIT : LIT);
+      const plain = this.plainBall;
+      if (this.ball.id === 'std' || v.s.gold || b.hot) g.ball(at, bs, rgba(v.s.gold ? GOLD : b.hot ? '#ffb020' : plain), 8, 5, b.hot || v.s.gold || plain === SNOW_BALL || (b.mode === BM.LOOSE && !v.replay) ? UNLIT : LIT);
       else {
         const w = this.ballWas;
         if (dt > 0 && Math.hypot(b.x - w[0], b.y - w[1]) < 6) this.spin.roll((b.x - w[0]) / dt, (b.y - w[1]) / dt, bs * 2, dt);
@@ -4919,6 +4920,10 @@ export class Scene3 {
   trail: Trail = TRAILS[0];
   trail2: Trail = TRAILS[0];
   ball: Ball = BALLS[0];
+  /** What the plain white one is here. (With snow on the floor they play with the orange one: you'd never find a white one in it) */
+  private get plainBall(): string {
+    return snowy(this.arena) ? SNOW_BALL : BALLS[0].a;
+  }
 
   /** Fill the air and draw it: weather, fire, whatever the last few seconds threw up, and the ball's tail. */
   private air(v: RView, dt: number) {

@@ -92,6 +92,9 @@ export interface Ball {
   glow?: boolean | number;
 }
 
+/** The plain one, for where a white one can't be seen. */
+export const SNOW_BALL = '#ff5f1a';
+
 export const BALLS: Ball[] = [
   { id: 'std', name: 'WHITE', a: '#f7f7f2' },
   { id: 'cone', name: 'TRAFFIC CONE', a: '#ff6a12', b: '#ffffff', pat: 'band' },

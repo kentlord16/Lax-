@@ -116,14 +116,16 @@ describe('block party', () => {
   it('BUMPER CARS: every hit takes him off his feet', () => {
     let hits = 0;
     let fly = 0;
-    game('bump', '', 5, (s) => {
-      for (const e of s.ev)
-        if (e.k === 'hit') {
-          hits++;
-          if ((e.v || 0) > 1) fly++;
-        }
-    });
-    expect(hits).toBeGreaterThan(3);
+    // (a handful of hits a game)
+    for (const seed of [5, 6, 7, 8])
+      game('bump', '', seed, (s) => {
+        for (const e of s.ev)
+          if (e.k === 'hit') {
+            hits++;
+            if ((e.v || 0) > 1) fly++;
+          }
+      });
+    expect(hits).toBeGreaterThan(12);
     expect(fly / hits).toBeGreaterThan(0.7);
   }, 20000);
 
