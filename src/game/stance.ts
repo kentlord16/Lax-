@@ -186,6 +186,31 @@ export function soft(t: number, into: Stance): Stance {
   return { ...into, B: [into.B[0] - 0.35 * g, into.B[1] + 0.35 * g, into.B[2] + 0.3 * g], d: unit([into.d[0] - 0.75 * g, into.d[1], into.d[2] + 0.15 * g]), tw: into.tw - 0.35 * g, crouch: into.crouch + 0.1 * g };
 }
 
+/** How far out in front of a goalie he meets a shot: clear of his pads, with his elbows still bent. */
+const MEET = 1.7;
+/**
+ * Where a shot comes past a goalie: `g` him, `b` the ball, and where it's headed on the goal line (`gx`, `ty` across, `tz` up). Feet on the
+ * floor: along it, up, across it. `by` once it's gone past there (`at` is no use then, hold on to the last one).
+ */
+export function passing(g: { x: number; y: number; face: number }, b: { x: number; y: number; z: number }, gx: number, ty: number, tz: number): { at: V3; by: boolean } {
+  const c = Math.cos(g.face);
+  const s = Math.sin(g.face);
+  const ahead = (x: number, y: number) => (x - g.x) * c + (y - g.y) * s - MEET;
+  const [dx, dy] = [gx - b.x, ty - b.y];
+  const [a, z] = [ahead(b.x, b.y), ahead(gx, ty)];
+  // (from somewhere it never crosses in front of him, off to the side of the net: as near as it gets to his stick)
+  const f = a > 0 && z < 0 ? a / (a - z) : ((g.x + c * MEET - b.x) * dx + (g.y + s * MEET - b.y) * dy) / (dx * dx + dy * dy || 1);
+  const k = clamp(f, 0, 1);
+  return { at: [b.x + dx * k, b.z + (tz - b.z) * k, b.y + dy * k], by: f <= 0 };
+}
+/** And with no telling where it's headed: level with it, in front of him, as far as he can reach. */
+export function facingIt(g: { x: number; y: number; face: number }, b: { x: number; y: number; z: number }): V3 {
+  const c = Math.cos(g.face);
+  const s = Math.sin(g.face);
+  const q = clamp(-(b.x - g.x) * s + (b.y - g.y) * c, -2.2, 2.2);
+  return [g.x + c * MEET - s * q, clamp(b.z, 0.4, 5), g.y + s * MEET + c * q];
+}
+
 const LOW = st([0.82, 2.55, 0.12], [0.8, -0.6, 0], { tw: 0.28, lean: 1.12, crouch: 0.88, step: 0.5 });
 /** How near it is to having to be down for it, 0..1: `far` off, and `shut` how fast the two of them are closing (he starts sooner the faster that is). */
 export const digAt = (far: number, shut: number) => clamp((7.5 - far + 0.11 * clamp(shut, 0, 40)) / 4, 0, 1);

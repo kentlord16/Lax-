@@ -92,6 +92,10 @@ export interface RB {
   fromTeam?: number;
   /** Who a pass is on its way to. */
   tgt?: number;
+  /** Where a shot's headed on the goal line (across it, and up), and what'll come of it (`OUT`). Not known to somebody playing on your phone. */
+  ty?: number;
+  tz?: number;
+  out?: number;
 }
 
 export interface Kit {
@@ -1636,6 +1640,7 @@ export class Renderer {
     if (v.s.du && !v.replay && (v.mode === 6 || v.mode === 5)) put.push({ x: this.W / 2, y: this.H * 0.17 + 14 * u, w: 180 * u, h: 34 * u });
     g.font = `italic ${Math.round(22 * u)}px ${FONT}`;
     // newest first: it gets the spot it wants, and whatever's still up from a moment ago moves over it, a size smaller
+    let man: { x: number; y: number; w: number; h: number } | null = null;
     for (let i = L.length - 1; i >= 0; i--) {
       const p = L[i];
       const k = 1 - p.life / p.max;
@@ -1662,6 +1667,12 @@ export class Renderer {
       for (const o of this.tags) if (Math.abs(x - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
       const up = y;
       for (const o of put) if (Math.abs(x - o.x) < w + o.w && Math.abs(y - o.y) < h + o.h) y = o.y - o.h - h;
+      // (and nothing from a moment ago is printed across the man the newest one's about: you want to see what he did)
+      if (man && Math.abs(x - man.x) < w + man.w && Math.abs(y - man.y) < h + man.h) p.life = Math.min(p.life, 0.12);
+      else if (!man && o && p === L[L.length - 1]) {
+        const [top, low] = [this.pt(o.x, o.y, 7)[1], this.pt(o.x, o.y, 0)[1]];
+        man = { x: q[0], y: (top + low) / 2, w: (low - top) * 0.3, h: (low - top) / 2 };
+      }
       p.up = p.up === undefined ? y - y0 : p.up + (y - y0 - p.up) * 0.35;
       if (y < 62 * u) continue; // (no room left under the scoreboard: it's had its moment)
       put.push({ x, y, w, h });

@@ -450,6 +450,11 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   back he sits up first, off his front he pushes up onto a knee, and the stagger after it (`rose`) carries on from there. A pose made by hand
   with `PS.DOWN` needs `stT: 1`, or it's a man getting up.
 - A ground ball is his before he's on top of it, so he has to be down early: `digAt()` starts him sooner the faster the two of them are closing.
+- A save's made with the stick: from the moment it's let go `passing()` knows where the shot will come past the goalie, and the head of his
+  stick goes there (`incoming()`, the `stop` branch of `figure()`). One that's going in beats it by a hand's width, one that isn't stays in it.
+  BARRAGE's goalie uses the same arms (`put`). Online guests aren't told where it's headed (`out` is unset): theirs follows the ball.
+- A dive lands `LEAP_LAND` out from the line, across the front of the goalie. Nearer than that he goes through his legs.
+- A word over a man (`popups()`) never stands on him once there's a newer one about him.
 - The stride in `figure()` comes from ground speed (`stride()`), so feet never skate; `P.ax / P.ay` lean the body into
   starts, stops and cuts. New poses: set `B` (lower hand), `d` (stick direction), `lean`, `crouch`, `kn` / `k1` (knees).
 - See-through bodies: `ghA` per player. In open play a man only fades (to 50% at most) while he's between the lens and something you

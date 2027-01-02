@@ -2,7 +2,7 @@
 // layer reads `s.ev` after each step to drive sound, effects and commentary.
 import { aiIntent, teamThink } from './ai';
 import { clearOff, newOff } from './spacing';
-import { LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapLate, leapOk, leapProb, leapU, leapZ } from './air';
+import { LEAP_LAND, LEAP_MAX, LEAP_MIN, LEAP_T, leapAir, leapLate, leapOk, leapProb, leapU, leapZ } from './air';
 import { BUZZER_AT, DEEP_AT, LATE_AT, Mods, NOMODS } from './mods';
 import { heart, lift, lvlOf } from './heart';
 import { clutchOn, isPerfect } from './traits';
@@ -1103,7 +1103,8 @@ function startLeap(s: S, p: P, my: number, oop = false) {
   const dir = dirOf(p.team);
   const gx = dir * GOAL_X;
   const side = Number.isFinite(my) && Math.abs(my) > 0.4 ? Math.sign(my) : Math.abs(p.vy) > 3.5 ? Math.sign(p.vy) : p.y > 0 ? -1 : 1;
-  const lx = gx - dir * 4.4 - p.x;
+  // (from nearer in than that he goes straight across)
+  const lx = dir * Math.max(0.5, dir * (gx - p.x) - LEAP_LAND);
   const ly = side * 2.5 - p.y;
   const d = Math.hypot(lx, ly) || 1;
   p.air = leapAir(s);

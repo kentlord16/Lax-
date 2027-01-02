@@ -2,7 +2,7 @@
 import { BALLS, Ball, HEADS, Head, TRAILS, Trail } from '../data/gear';
 import { BEARDS, crownOf, DYES, HAIRS, TOP, TOPS, headgear, rollLook } from '../data/looks';
 import { leapU, leapZ } from '../sim/air';
-import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, PH, PS, SNAP, TeamDef } from '../sim/types';
+import { BM, CORNER, CREASE_R, DT, GOAL_DEPTH, GOAL_H, GOAL_HALF, GOAL_X, HL, HW, Look, OUT, PH, PS, SNAP, TeamDef } from '../sim/types';
 import { mobSpot, pileBack, tooFarBack } from '../sim/util';
 import { TRAITS, traitLive } from '../sim/traits';
 import { Arena, at as floorAt, buildFloor } from './arenas';
@@ -25,7 +25,7 @@ import { BAG_LOOK, BOX_K, BOX_TOP, BagShow, DropShow } from './bagshow';
 import { NetFront, plainBottle } from './netfront';
 import { ME, PLANE } from '../barrage';
 import { BELT_GRIP, BELT_K, BELT_MAT, CUP_K, CUP_LOOK, CUP_MAT, CupShow, REEL_K, REEL_TOP, SPOOL_COLS, beltCols, cupCols, getBelt, peekBelt, prizeLook } from './cupshow';
-import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RAM_T, RIP_T, ROB_T, SCOOP_T, Stance, cradle, digAt, digFor, dish, drive, dugOut, guard, handed, hopAt, keeper, letFly, loaf, pump, pumpFake, reachFor, ready, reel, ripFor, robbed, room, shield, soft, swat, through, uplift, windUp } from './stance';
+import { CATCH_T, FAKE_T, LIFT_T, PASS_T, RAM_T, RIP_T, ROB_T, SCOOP_T, Stance, cradle, digAt, digFor, dish, drive, dugOut, guard, handed, hopAt, facingIt, keeper, letFly, loaf, passing, pump, pumpFake, reachFor, ready, reel, ripFor, robbed, room, shield, soft, swat, through, uplift, windUp } from './stance';
 import type { Kit, RP, RView } from './render';
 import { C as Z, F as WEAR, getCrew, NB, peekCrew, ROW_W, type Crew } from './crew3';
 import { MASKS, type Mask } from '../data/masks';
@@ -227,6 +227,9 @@ interface Pose {
   /** Sat on the floor with his feet gone from under him, 0..1. */
   sit: number;
   fly: number;
+  /** A goalie after a shot: how far his stick is on its way to it, 0..1, and how far across he's stretched with his feet left behind. */
+  put: number;
+  lun: number;
   /** Chest over to one side, and the back leg up behind him, 0..1. */
   sw: number;
   kick: number;
@@ -251,6 +254,8 @@ export interface Extra {
 const CLOCK_Z = 9.25;
 const CLOCK_Y = [-8.5, 8.5];
 const CLOCK_FACE = 0.5;
+/** How long a goalie stays in a save once it's made, for you to see it. */
+const SEE_IT = 0.3;
 /** Seven-segment masks, bit 0 = a (top) through bit 6 = g (middle). */
 const SEG = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
@@ -515,7 +520,7 @@ export class Scene3 {
     public fx: Fx,
     private bare = false,
   ) {
-    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, chin: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, way: 0, flat: false, belly: false, fly: 0, sw: 0, kick: 0, sit: 0 });
+    for (let i = 0; i < 12; i++) this.pose.push({ b: [0, 0, 0], d: [0, 1, 0], tw: 0, lean: 0, tilt: 0, crouch: 0, init: false, roll: 0, ls: 0, pf: 0, hy: 0, nod: 0, chin: 0, dm: 0.4, free: 0, kn: 0, k1: 0, vx: 0, vy: 0, ax: 0, ay: 0, piv: 0, way: 0, flat: false, belly: false, fly: 0, put: 0, lun: 0, sw: 0, kick: 0, sit: 0 });
     this.li = lightFor(arena);
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
@@ -1652,11 +1657,40 @@ export class Scene3 {
   /** Which side of a diving man the camera sits (away from where he's flying, so he doesn't cover the goalie). */
   diveSd = -1;
 
+  /** The shot a goalie's after: whose it is, where it comes past him, how far across from him that was when it was let go, what comes of it, and
+   *  how much longer he stays with it once it's over. */
+  private saving: { id: number; ty: number; at: V3; go: number; out: number; left: number } | null = null;
+  /** Where the head of his stick's to be. */
+  private putAt: V3[] = [];
+
+  /** A shot on its way in. One he's going to stop goes as far as his stick and no further, instead of through him to the line and back. */
+  private incoming(v: RView, dt: number): RView {
+    const b = v.ball;
+    const q = this.saving;
+    const g = b.mode === BM.SHOT && !this.front ? v.P.find((p) => p.gk && p.team !== b.fromTeam && p.st === PS.SAVE) : undefined;
+    if (!g) {
+      if (q && (q.left -= dt) <= 0) this.saving = null;
+      return v;
+    }
+    const known = b.out !== undefined && b.ty !== undefined;
+    const w = known ? passing(g, b, Math.sign(g.x) * GOAL_X, b.ty!, b.tz!) : { at: facingIt(g, b), by: false };
+    const out = known ? b.out! : OUT.CATCH;
+    if (!q || q.id !== g.id || q.ty !== b.ty || q.left < SEE_IT) {
+      const go = -(w.at[0] - g.x) * Math.sin(g.face) + (w.at[2] - g.y) * Math.cos(g.face);
+      this.saving = { id: g.id, ty: b.ty!, at: w.at, go, out, left: SEE_IT };
+    } else {
+      if (!w.by) q.at = w.at;
+      q.out = out;
+      if (known && w.by && (out === OUT.CATCH || out === OUT.REBOUND)) return { ...v, ball: { ...b, x: q.at[0], y: q.at[2], z: q.at[1] } };
+    }
+    return v;
+  }
+
   /** Cut to another moment: everybody's already in whatever pose he's in there, not getting up out of the last one. */
   private afresh() {
     for (const P of this.pose) {
       P.init = P.flat = false;
-      P.tilt = P.piv = P.fly = P.roll = P.kn = P.k1 = P.sit = P.kick = P.sw = P.ax = P.ay = 0;
+      P.tilt = P.piv = P.fly = P.put = P.lun = P.roll = P.kn = P.k1 = P.sit = P.kick = P.sw = P.ax = P.ay = 0;
     }
   }
 
@@ -2401,6 +2435,8 @@ export class Scene3 {
     this.headK = H?.head ?? 1;
     const has = (v.ball.owner === p.id && v.ball.mode === BM.HELD) || !!this.front?.armed[p.id];
     const tend = p.id === ME ? this.front : null;
+    // a goalie with a shot on its way to him, or just there
+    const stop = p.gk && !tend && this.saving?.id === p.id && p.st !== PS.DOWN && p.st !== PS.CELEB && Math.hypot(p.vx, p.vy) < 7 ? this.saving : null;
     const sp = Math.hypot(p.vx, p.vy);
     // laid out across a shooting lane: on his side on the floor, sliding, stick stretched past his head
     const lay = p.st === PS.HIT && p.lay;
@@ -2508,6 +2544,7 @@ export class Scene3 {
     let hop = 0;
     let saveSide = 0;
     let wideSave = 0;
+    let lunge = 0;
     // how high his hips are when he's in the air, and whether his legs are out behind him
     let hipH = -1;
     let slip = 0;
@@ -2825,6 +2862,34 @@ export class Scene3 {
       const m = 1 / Math.max(9, sp);
       Z = reel(f * m, r * m * h, Math.min(1, p.stT / 0.3), v.t + p.id);
       zl = 0;
+    } else if (stop) {
+      // across after it, and the head of his stick goes to where it's coming past him (the stick itself is seen to further down)
+      const cl = (q: number) => Math.max(0, Math.min(1, q));
+      const go = stop.go / S;
+      const lo = cl((2.1 - stop.at[1]) / 1.3);
+      const hi = cl((stop.at[1] - 3) / 1.4);
+      const w = cl(Math.abs(go) / 1.6);
+      saveSide = Math.sign(go || 1) * Math.max(0.001, w * 0.85);
+      // (one well out past his pads: all the way over after it)
+      wideSave = cl((Math.abs(go) - 2) / 2) * (1 - 0.5 * lo);
+      lunge = 0.8;
+      kn = 0.82 * lo;
+      crouch = 0.46 - 0.3 * hi;
+      lean = 0.4 + 0.16 * lo - 0.22 * hi;
+      tw = -0.32 * Math.max(-1, Math.min(1, go / 1.4));
+      moving = false;
+      quick = true;
+      const at = stop.at.slice() as V3;
+      if (stop.out === OUT.GOAL || stop.out === OUT.WIDE || stop.out === OUT.POST) {
+        // he doesn't get to this one: short of it, and under it or over it
+        const m = stop.out === OUT.GOAL ? 1 : 0.6;
+        const q = -(at[0] - p.x) * Math.sin(p.face) + (at[2] - p.y) * Math.cos(p.face);
+        const e = Math.sign(q) * Math.min(Math.abs(q), 1.3 * m);
+        at[0] += e * Math.sin(p.face);
+        at[2] -= e * Math.cos(p.face);
+        at[1] += (at[1] > 2.4 ? -0.95 : 1.05) * m;
+      }
+      this.putAt[p.id] = at;
     } else if (has && !p.gk) {
       // rocking it as he goes, in time with his feet; tucked in tight through a dodge
       const c = moving ? cycle : Math.sin(v.t * 6.5 + p.id);
@@ -2869,22 +2934,6 @@ export class Scene3 {
       crouch = 0.3;
       moving = false;
       wideSave = 0.45;
-    } else if (p.gk && p.st === PS.SAVE) {
-      // lunge: reach the stick toward the ball's side and height, body leaning into it
-      const bx = v.ball.x - p.x;
-      const by = v.ball.y - p.y;
-      const lz = -bx * Math.sin(p.face) + by * Math.cos(p.face);
-      saveSide = Math.max(-1, Math.min(1, lz / 2));
-      const hz = Math.max(0, Math.min(5, v.ball.z));
-      const low = Math.max(0, Math.min(1, (2.2 - hz) / 1.2));
-      // down low he drops into a butterfly, stick across the five-hole; up high he's on his toes, reaching
-      B = [0.7 + low * 0.3, 2.6 + hz * 0.45 - low * 0.5, saveSide * (1.3 - low * 0.5)];
-      d = norm(mix([0.35, 1, saveSide * 0.7], [0.75, -0.62, saveSide * 0.9 || 0.2], low * 0.85));
-      crouch = 0.35 - (hz > 3.5 ? 0.3 : 0);
-      kn = low;
-      moving = false;
-      // a shot out past his pads: all the way over after it
-      wideSave = Math.max(0, Math.min(1, (Math.abs(lz) - 1.7) / 1.6)) * (1 - low * 0.6);
     } else if (p.gk) {
       const c = vb.owner >= 0 && v.P[vb.owner] ? v.P[vb.owner] : null;
       const far = Math.hypot((c ?? vb).x - p.x, (c ?? vb).y - p.y);
@@ -3134,6 +3183,8 @@ export class Scene3 {
     }
     P.flat = down;
     P.fly += (trail - P.fly) * Math.min(1, dt * 12 + (snap ? 1 : 0));
+    P.put += ((stop ? 1 : 0) - P.put) * Math.min(1, dt * (stop ? 24 : 8) + now);
+    P.lun += (lunge - P.lun) * Math.min(1, dt * (stop ? 15 : 8) + now);
     P.crouch += (crouch - P.crouch) * k;
     // getting up off the floor he comes through his knees
     if (!down && !ramming) k1 = Math.max(k1, Math.min(1, Math.max(0, Math.abs(P.tilt) - 0.12) * 2.4));
@@ -3225,11 +3276,12 @@ export class Scene3 {
     const bob = moving ? (0.05 + 0.07 * pace) * (1 - Math.cos(TAU * 2 * (ph - gT / 2))) - 0.03 : 0.02 * idle;
     const knee = Math.max(P.kn, P.k1);
     const hipY = ((3.45 - crouch * 1.1 + bob) * (1 - knee) + (p.gk ? 2.3 : P.kn >= P.k1 ? 1.98 : 2.12) * knee) * (1 - P.sit) + 0.84 * P.sit;
-    if (P.piv > 0) {
+    const piv = Math.max(P.piv, P.lun);
+    if (piv > 0) {
       // turning about his hips: they stay over his spot on the floor while the rest of him goes round them
       const q = Wd([0, hipY, 0]);
-      off[0] = -q[0] * S * P.piv;
-      off[2] = -q[2] * S * P.piv;
+      off[0] = -q[0] * S * piv;
+      off[2] = -q[2] * S * piv;
       if (hipH >= 0) off[1] = hipH - q[1] * S;
     }
     const shift = moving || p.gk ? 0 : 0.05 * Math.sin(v.t * 0.8 + p.id * 1.7) * (1 - knee);
@@ -3323,24 +3375,8 @@ export class Scene3 {
     let dn = P.d;
     // how far up it he's got hold of it
     let choke = 0;
-    if (tend) {
-      // the head of it goes exactly where it's been put, a bit out in front of him, and his hands go wherever that leaves them
-      const near = Math.max(0, 1 - Math.abs(tend.y - p.y) / 1.9);
-      const dx = (PLANE + 0.25 + 0.95 * near - p.x - off[0]) / S;
-      const dy = (tend.z - off[1]) / S;
-      const dz = (tend.y - p.y - off[2]) / S;
-      const x = dx * cf + dz * sf;
-      const z0 = dz * cf - dx * sf;
-      const y0 = dy * ct - x * st;
-      const T: V3 = [x * ct + dy * st, y0 * cr + z0 * sr, z0 * cr - y0 * sr];
-      this.tendS += ((Math.abs(T[2]) < 0.4 ? h : Math.sign(T[2])) - this.tendS) * (1 - Math.exp(-dt * 13));
-      const home: V3 = [lean * 0.8 + 1.12, C[1] - 0.8, -0.62 * this.tendS];
-      const q = sub(T, home);
-      const l = Math.max(2.15, Math.min(4.08, len(q)));
-      dn = P.d = norm(len(q) > 0.05 ? q : [0.3, -1, 0]);
-      b0 = sub(T, sc(dn, l));
-      choke = 4.08 - l;
-    } else {
+    const put: V3 | undefined = tend ? [PLANE + 0.25 + 0.95 * Math.max(0, 1 - Math.abs(tend.y - p.y) / 1.9), tend.z, tend.y] : P.put > 0.01 ? this.putAt[p.id] : undefined;
+    if (!tend) {
       // gloves ride on the outside of the jersey: if either would sink into his front, push the stick out
       const fw: V3 = [Math.cos(tw), 0, -Math.sin(tw)];
       const fat = Math.max(0, heft) * 0.13;
@@ -3358,6 +3394,27 @@ export class Scene3 {
       }
       b0[0] += fw[0] * out;
       b0[2] += fw[2] * out;
+    }
+    if (put) {
+      // the head of it goes exactly where it's been put, a bit out in front of him, and his hands go wherever that leaves them
+      const dx = (put[0] - p.x - off[0]) / S;
+      const dy = (put[1] - off[1]) / S;
+      const dz = (put[2] - p.y - off[2]) / S;
+      const x = dx * cf + dz * sf;
+      const z0 = dz * cf - dx * sf;
+      const y0 = dy * ct - x * st;
+      const T: V3 = [x * ct + dy * st, y0 * cr + z0 * sr, z0 * cr - y0 * sr];
+      if (tend) this.tendS += ((Math.abs(T[2]) < 0.4 ? h : Math.sign(T[2])) - this.tendS) * (1 - Math.exp(-dt * 13));
+      const go = this.saving?.id === p.id ? this.saving.go : 0;
+      const home: V3 = [lean * 0.8 + 1.12, C[1] - 0.8, -0.62 * (tend ? this.tendS : Math.abs(go) < 0.5 ? h : Math.sign(go))];
+      const q = sub(T, home);
+      const l = Math.max(2.15, Math.min(4.08, len(q)));
+      const to = norm(len(q) > 0.05 ? q : [0.3, -1, 0]);
+      const w = tend ? 1 : P.put;
+      dn = norm(mix(dn, to, w));
+      b0 = mix(b0, sub(T, sc(to, l)), w);
+      if (tend) P.d = dn;
+      choke = (4.08 - l) * w;
     }
     const top = add(b0, sc(dn, grip));
     const hb = add(b0, sc(dn, (p.gk ? 3.3 : 2.95) - choke));
@@ -4334,6 +4391,7 @@ export class Scene3 {
     const gl = this.gl;
     if (gl.lost) return;
     if (this.dusk) this.sink(dt);
+    v = this.incoming(v, dt);
     const g = this.gDyn;
     g.reset();
     this.gPrize?.reset();

@@ -12,6 +12,8 @@ export const LEAP_H = 2.8;
 /** The ball can't leave before this much of the flight, and he has to let it go by the second. */
 export const LEAP_MIN = 0.2;
 export const LEAP_MAX = 0.88;
+/** How far out from the goal line he comes down: across the front of the goalie (who's four feet out), not through his legs. */
+export const LEAP_LAND = 7.2;
 
 /** How far through the dive he is: 0 at take-off, 1 on the floor. */
 export const leapU = (p: { stT: number; air?: number }) => clamp(1 - p.stT / (LEAP_T * (p.air || 1)), 0, 1);

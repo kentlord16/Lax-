@@ -92,6 +92,35 @@ describe('a ground ball', () => {
   });
 });
 
+describe('where a shot comes past a goalie', () => {
+  const g = { x: 84.5, y: -1, face: Math.PI };
+  const left = (at: number[], face = g.face) => -(at[0] - g.x) * Math.sin(face) + (at[2] - g.y) * Math.cos(face);
+  it('is out in front of him, on its way to the spot, wherever along it the ball is', () => {
+    const near: number[] = [];
+    for (const k of [0, 0.3, 0.6]) {
+      const b = { x: 60 + 28 * k, y: 10 + (2 - 10) * k, z: 5 + (3.5 - 5) * k };
+      const q = S.passing(g, b, 88, 2, 3.5);
+      expect(q.by).toBe(false);
+      near.push(q.at[0], q.at[1], q.at[2]);
+      expect(g.x - q.at[0]).toBeGreaterThan(1.3);
+      expect(g.x - q.at[0]).toBeLessThan(2.2);
+    }
+    for (let i = 3; i < near.length; i++) expect(near[i]).toBeCloseTo(near[i % 3], 5);
+  });
+  it('is behind it once it has gone by', () => {
+    expect(S.passing(g, { x: 86, y: 1, z: 3 }, 88, 2, 3.5).by).toBe(true);
+  });
+  it('never comes out as anything but numbers, from anywhere on the floor', () => {
+    for (let x = 40; x <= 99; x += 3.5) for (let y = -40; y <= 40; y += 8) for (const face of [0, 1.2, 2.4, Math.PI, -2, -0.7]) {
+      const q = S.passing({ ...g, face }, { x, y, z: 2 }, 88, -3, 0.6);
+      const w = S.facingIt({ ...g, face }, { x, y, z: 2 });
+      for (const v of [...q.at, ...w]) expect(Number.isFinite(v)).toBe(true);
+      expect(Math.abs(left(w, face))).toBeLessThan(2.21);
+    }
+    expect(S.passing(g, { x: 88, y: 2, z: 3 }, 88, 2, 3).at.every(Number.isFinite)).toBe(true);
+  });
+});
+
 describe('which way he goes down', () => {
   /** How far inside the boards a spot is. */
   const inside = (x: number, y: number) => {

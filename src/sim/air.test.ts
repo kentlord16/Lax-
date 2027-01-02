@@ -3,7 +3,7 @@ import { TEAMS } from '../data/teams';
 import { pack, unpack } from '../game/codec';
 import { LEAP_T, leapOk, leapProb, leapReach } from './air';
 import { createState, defaultCfg, step } from './sim';
-import { BM, GOAL_HALF, type Input, PH, PS, S, noInput } from './types';
+import { BM, GOAL_HALF, GOAL_X, type Input, PH, PS, S, noInput } from './types';
 
 function live(seed = 77, human: [boolean, boolean] = [true, false]): S {
   const cfg = defaultCfg();
@@ -91,6 +91,27 @@ describe('the dive', () => {
       expect(shot).toBeGreaterThan(0.1);
       expect(shot).toBeLessThan(LEAP_T);
       expect(down).toBeGreaterThan(shot);
+    }
+  });
+
+  it('goes across the front of the goalie, never through him', () => {
+    for (const y of [-12, -8, -4, 0, 4, 8, 12]) for (const side of [-1, 1]) {
+      const s = live();
+      onTheRun(s, 15);
+      const p = s.P[2];
+      const g = s.P[11];
+      p.y = y;
+      const a = Math.atan2(-y, GOAL_X - p.x);
+      Object.assign(p, { vx: Math.cos(a) * 22, vy: Math.sin(a) * 22, face: a });
+      let near = 99;
+      for (let i = 0; i < 90 && (i < 2 || p.st === PS.LEAP || p.st === PS.DOWN); i++) {
+        step(s, [press({ my: i < 1 ? side * 0.5 : side, b: i < 25 }), noInput()]);
+        // (the middle of the goalie, wherever he's slid to, to the line of his body: three feet of him each way)
+        const [dx, dy, c, n] = [g.x - p.x, g.y - p.y, Math.cos(p.face), Math.sin(p.face)];
+        const k = Math.max(-3, Math.min(3, dx * c + dy * n));
+        near = Math.min(near, Math.hypot(dx - c * k, dy - n * k));
+      }
+      expect(near).toBeGreaterThan(1.6);
     }
   });
 
