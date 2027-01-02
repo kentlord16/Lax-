@@ -165,11 +165,23 @@ class Paint {
   private trace(P: V[]) {
     const g = this.g;
     g.beginPath();
-    P.forEach((p, i) => {
-      const q = this.px(p);
-      if (i) g.lineTo(q[0], q[1]);
-      else g.moveTo(q[0], q[1]);
-    });
+    let a = P[0];
+    let A = this.px(a);
+    g.moveTo(A[0], A[1]);
+    for (let i = 1; i <= P.length; i++) {
+      const b = P[i % P.length];
+      const B = this.px(b);
+      // (what's straight on the shell is bent on the picture, most of all down the back of his head: a long way goes there in short ones)
+      const n = Math.min(16, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 14));
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        const q = this.px([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+        g.lineTo(q[0], q[1]);
+      }
+      g.lineTo(B[0], B[1]);
+      a = b;
+      A = B;
+    }
     g.closePath();
   }
   /** Lit from inside: what's under the path keeps its colour and gives half its cover away, which is how the shader knows. */
@@ -384,6 +396,18 @@ class Paint {
     g.fillStyle = col;
     g.fillText(t, 0, 0);
     g.restore();
+  }
+  /** The same, letter by letter round his head, so it stays level however long it is. */
+  level(t: string, az: number, y: number, size: number, col: string, font = FONT) {
+    const q = round(az, y);
+    const R = Math.hypot(q[0] + 0.03, q[2]);
+    this.g.font = `${size * 100}px ${font}`;
+    const w = [...t].map((c) => this.g.measureText(c).width / 100);
+    let x = -w.reduce((a, b) => a + b, 0) / 2;
+    [...t].forEach((c, i) => {
+      this.text(c, round(az - (x + w[i] / 2) / R, y), size, col, 0, font);
+      x += w[i];
+    });
   }
   /** It's been hit with a few balls. */
   wear(n: number, col: string, a = 0.5) {
@@ -809,7 +833,7 @@ const ART: Record<string, (p: Paint, m: C) => void> = {
     p.strip(run(60, (t) => round(lerp(-Math.PI, Math.PI, t), y1 + 0.052)), 0.012, m.b);
     p.band(-0.02, 0.05, m.a);
     p.text('KEEP BACK', over(0.66, 0), 0.155, m.a);
-    p.text('KEEP BACK', round(Math.PI, 0.3), 0.17, m.a);
+    p.level('KEEP BACK', Math.PI, 0.275, 0.135, m.a);
     p.text('MAX LOAD', round(1.45, 0.34), 0.085, m.a);
     p.text('0 GOALS', round(1.45, 0.245), 0.115, m.a);
     p.text('MAX LOAD', round(-1.45, 0.34), 0.085, m.a);
@@ -945,8 +969,8 @@ const ART: Record<string, (p: Paint, m: C) => void> = {
       p.disc(q, 0.082, 0.117, m.a, s * 0.12);
     });
     // it's a good sheet, or it was
-    p.strip(run(40, (t) => round(lerp(-Math.PI, Math.PI, t), -0.36 + 0.02 * Math.sin(t * 40))), 0.018, hexa(m.b, 0.55));
-    p.strip(run(40, (t) => round(lerp(-Math.PI, Math.PI, t), -0.41 + 0.02 * Math.sin(t * 40))), 0.03, hexa(m.b, 0.55));
+    p.strip(run(40, (t) => round(lerp(-Math.PI, Math.PI, t), -0.36 + 0.02 * Math.sin(t * Math.PI * 12))), 0.018, hexa(m.b, 0.55));
+    p.strip(run(40, (t) => round(lerp(-Math.PI, Math.PI, t), -0.41 + 0.02 * Math.sin(t * Math.PI * 12))), 0.03, hexa(m.b, 0.55));
     for (let i = 0; i < 14; i++) {
       const a = round((p.r() * 2 - 1) * 2.8, 0.05 + p.r() * 0.42);
       if (a[0] > 0.3 && a[1] < 0.5) continue;

@@ -955,13 +955,12 @@ def build(what, dst):
             rows = []
             for (P, N, f), cd, *uv in parts:
                 ao = .22 + .78 * np.clip(openness(bvh, P, N) * 1.06, 0, 1)
-                AB = uv[0] if uv else np.stack([np.arctan2(P[:, 2], P[:, 0] + .05) * .43, P[:, 1]], 1)
                 loose = np.zeros(len(P))
                 if nm == 'dogears' and cd != WEAR2: loose = .75 * np.clip((np.abs(P[:, 2]) - .36) / .22, 0, 1) ** 1.3
                 if nm == 'nightcap': loose = .85 * np.clip((P[:, 2] - .13) / .28, 0, 1) ** 1.2 * (P[:, 0] < -.02) * (np.hypot(P[:, 0] + .155, 0) < .16) * (np.clip(P[:, 2] - .30, 0, 1) > 0)
                 if nm == 'rooster' and cd == WEAR2: loose = .5 * np.clip((-P[:, 0] - .50) / .2, 0, 1)
                 if nm == 'hood': loose = .16 * np.clip((-P[:, 0] - .30) / .3, 0, 1)
-                rows.append(row(P, N, np.zeros_like(P), AB, cd, loose, ao, f))
+                rows.append(row(P, N, np.zeros_like(P), uv[0] if uv else None, cd, loose, ao, f))
             VV, FF = join_rows(rows)
             save[f'{nm}{lv}_v'], save[f'{nm}{lv}_f'] = VV, FF
             print(nm, lv, len(VV), 'verts', len(FF), 'tris', flush=True)

@@ -9,24 +9,12 @@ import numpy as np
 import bpy
 from shape import *
 from sdf import *
+from hair import HAIR, balls, h_locks, scalp, under
 
 HY = 3.45
 HO = (0.10, HY + 2.95, 0)          # the middle of the head
 EYE = (.268, .018, .128)           # an eyeball's middle, from there
 ER = .083
-
-
-def arc(x, y, z, pts, r, k=.0):
-    """A bent tube through points, its thickness running from first to last through r (a number or a list)."""
-    rs = r if isinstance(r, (list, tuple)) else [r] * len(pts)
-    d = None
-    for i in range(len(pts) - 1):
-        a, b = np.array(pts[i], float), np.array(pts[i + 1], float)
-        ab = b - a
-        t = np.clip(((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / (ab @ ab), 0, 1)
-        e = np.sqrt((x - a[0] - ab[0] * t) ** 2 + (y - a[1] - ab[1] * t) ** 2 + (z - a[2] - ab[2] * t) ** 2) - (rs[i] + (rs[i + 1] - rs[i]) * t)
-        d = e if d is None else (su(d, e, k) if k else np.minimum(d, e))
-    return d
 
 
 def cranium(x, y, z):
@@ -57,7 +45,7 @@ def mouth(s, F):
     return mw, T, ul, ll
 
 
-def sculpt(x, y, z, shout=0.0, F=FACES['a']):
+def sculpt(x, y, z, shout=0.0, F=FACES['a'], ears=True):
     """The whole head as one skin. `shout` 0 mouth shut .. 1 roaring."""
     az = np.abs(z)
     s = shout
@@ -131,7 +119,7 @@ def sculpt(x, y, z, shout=0.0, F=FACES['a']):
     # chin crease, and the groove from the nose
     d = ss(d, arc(x, y, az, [(.352, -.335 - drop, 0), (.330, -.328 - drop, .06)], .012), .025)
     d = ss(d, arc(x, y, z, [(.392, -.176, 0), (.386, -.205, 0)], .006), .014)
-    # ears
+    if not ears: return d
     cx, sx = math.cos(.32), math.sin(.32)
     a1, b1 = (x + .035) * cx - (y + .015) * sx, (x + .035) * sx + (y + .015) * cx
     e1 = ell(a1, b1, az - .338 + .20 * a1, (0, 0, 0), (.076, .118, .030))
@@ -174,182 +162,7 @@ def grid(h=.0085):
     return Grid((-.52, -.60, -.44), (.54, .60, .44), h)
 
 
-# ------------------------------------------------------------------ what grows on it
-
-LINE = np.array([(-.60, -.27), (-.42, -.26), (-.30, -.215), (-.17, -.10), (-.085, .055), (.03, .105), (.10, .105), (.20, .205), (.285, .290), (.36, .318), (.60, .33)])
-
-
-def scalp(x, y, lift=0.0):
-    """Under zero where hair grows: over the forehead, round the ears, down to the nape."""
-    return (np.interp(x, LINE[:, 0], LINE[:, 1]) + lift - y) * .80
-
-
-def rnd(n, seed):
-    return np.random.default_rng(seed).random(n)
-
-
-def dome_pts(n, seed, jit=.35):
-    """Points spread evenly over the top of a ball (up, forward, right)."""
-    i = np.arange(n) + .5
-    ph = np.arccos(1 - 1.35 * i / n); th = np.pi * (1 + 5 ** .5) * i
-    r = np.random.default_rng(seed)
-    ph = ph + (r.random(n) - .5) * jit * .3; th = th + (r.random(n) - .5) * jit
-    return np.stack([np.sin(ph) * np.cos(th), np.cos(ph), np.sin(ph) * np.sin(th)], 1)
-
-
-def balls(g, P, R, k=.02):
-    """Lots of soft lumps, only working near each one."""
-    d = np.full(g.x.shape, 1.0)
-    lo, h = g.lo, g.h
-    for p, r in zip(P, R):
-        m = r + .07
-        a = np.maximum(0, np.floor((p - m - lo) / h).astype(int)); b = np.minimum(d.shape, np.ceil((p + m - lo) / h).astype(int) + 1)
-        if (a >= b).any(): continue
-        q = tuple(slice(i, j) for i, j in zip(a, b))
-        e = np.sqrt((g.x[q] - p[0]) ** 2 + (g.y[q] - p[1]) ** 2 + (g.z[q] - p[2]) ** 2) - r
-        d[q] = su(d[q], e, k)
-    return d
-
-
-def tubes(g, L, k=.012):
-    """Many bent, tapering ropes: [(points, radii)], only working near each one."""
-    d = np.full(g.x.shape, 1.0)
-    lo, h = g.lo, g.h
-    for pts, rs in L:
-        for i in range(len(pts) - 1):
-            A, B_ = np.array(pts[i]), np.array(pts[i + 1])
-            m = max(rs[i], rs[i + 1]) + .05
-            a = np.maximum(0, np.floor((np.minimum(A, B_) - m - lo) / h).astype(int)); b = np.minimum(d.shape, np.ceil((np.maximum(A, B_) + m - lo) / h).astype(int) + 1)
-            if (a >= b).any(): continue
-            q = tuple(slice(u, v) for u, v in zip(a, b))
-            d[q] = su(d[q], arc(g.x[q], g.y[q], g.z[q], [A, B_], [rs[i], rs[i + 1]]), k)
-    return d
-
-
-def h_crop(g, skin):
-    """Short and rough on top, pushed forward."""
-    x, y, z = g.x, g.y, g.z
-    d = si(skin - .026 - .022 * step(y, .22, .42), scalp(x, y, .012), .03)
-    L = []
-    r = np.random.default_rng(21)
-    for i, p in enumerate(dome_pts(80, 21, .9)):
-        if p[1] < .42: continue
-        A = p * np.array([.400, .350, .310]) + np.array([-.050, .130, 0])
-        n = p / np.linalg.norm(p)
-        w = np.array([.75, .28, 0]) + (r.random(3) - .5) * np.array([.3, .3, .9])
-        L.append(([A, A + n * .035 + w * .045, A + n * .050 + w * .105], [.040, .032, .010]))
-    return su(d, tubes(g, L, .010), .018)
-
-
-def h_top(g, skin):
-    """A high flat top over faded sides."""
-    x, y, z = g.x, g.y, g.z
-    f = .035 * (y - .30)
-    d = box(x, y, z, (-.045, .455, 0), (.330 + f, .165, .262 + f), .085)
-    d = si(d, skin - .30, .02)
-    d = d + .006 * np.sin(x * 60) * np.sin(z * 60) * np.sin(y * 60)
-    return np.maximum(d, .215 + .10 * step(x, .1, .3) - y)
-
-
-def h_fro(g, skin, far=False):
-    """
-    Round, and a lot of it. (From further away it's smooth, and so's the corner at his temple: the splinters there can't be thinned
-    any further, so the whole of the rest went instead.)
-    """
-    x, y, z = g.x, g.y, g.z
-    if far: d = ell(x, y, z, (-.085, .195, 0), (.520, .470, .510))
-    else:
-        P = dome_pts(210, 3) * np.array([.475, .425, .465]) + np.array([-.085, .195, 0])
-        d = su(ell(x, y, z, (-.085, .195, 0), (.475, .425, .465)), balls(g, P, .050 + .022 * rnd(210, 4)), .02)
-    w = step1(x, .02, .24) if far else x > .12
-    return si(d, scalp(x, y, -.01) * w + (-.12 - y) * .9 * (1 - w), .05)
-
-
-def h_locks(g, skin, far=False):
-    """Dreadlocks to the shoulder. (Fewer and thicker from further away.)"""
-    x, y, z = g.x, g.y, g.z
-    d = si(skin - .030 - .012 * np.abs(np.sin(np.arctan2(z, x + .05) * 9)), scalp(x, y, .0), .03)
-    L = []
-    r = np.random.default_rng(11)
-    for ring, (n, y0, r0, ln) in enumerate([(10, .10, .36, .56)] if far else [(17, .02, .36, .50), (15, .16, .37, .56), (11, .32, .28, .60)]):
-        for i in range(n):
-            th = math.pi * (.40 + 1.20 * (i + .5 * (ring % 2)) / (n - 1)) if ring < 2 else math.pi * (.22 + 1.56 * i / (n - 1))
-            c, s_ = math.cos(th), math.sin(th)
-            L_ = ln * (.86 + .28 * r.random()); out = .055 + .035 * ring + .02 * r.random()
-            A = np.array([-.05 + c * r0, y0, s_ * r0 * .92])
-            pts = [A]
-            for k in (.22, .5, .8, 1.0):
-                pts.append(np.array([-.05 + c * (r0 + out * math.sin(min(1, k * 1.6) * 1.57) - .05 * max(0, k - .5)), y0 - L_ * k ** 1.15 + .02, s_ * (r0 * .92 + out * math.sin(min(1, k * 1.6) * 1.57))]) + (r.random(3) - .5) * .030)
-            L.append((pts, [.06, .066, .064, .056, .036] if far else [.034, .036, .035, .031, .020]))
-    return su(d, tubes(g, L), .02)
-
-
-def h_hawk(g, skin):
-    """One stripe, front to back."""
-    x, y, z = g.x, g.y, g.z
-    a = np.arctan2(y - .06, x + .05)
-    sp = .5 + .5 * np.cos(a * 17)
-    t = (.150 + .055 * sp) * step(a, .25, .75) * step(-a, -3.05, -2.4) + .015
-    w = .052 - .028 * np.clip((skin - .03) / .17, 0, 1)
-    d = si(skin - t, np.abs(z) - w, .025)
-    return np.maximum(d, np.maximum(scalp(x, y, -.005), -.22 - y))
-
-
-def h_flow(g, skin):
-    """Long, pushed back off the face, out over the collar."""
-    x, y, z = g.x, g.y, g.z
-    az = np.abs(z)
-    st = np.sin(np.arctan2(z, y + .1) * 15 + x * 5)
-    t = .052 + .040 * step(y, .2, .42) + .009 * st
-    d = si(skin - t, scalp(x, y, .0), .035)
-    L = []
-    r = np.random.default_rng(5)
-    for i in range(13):
-        th = math.pi * (.50 + 1.0 * i / 12)
-        c, s_ = math.cos(th), math.sin(th)
-        ln = .56 * (.80 + .28 * abs(c)) * (.92 + .16 * r.random())
-        pts = [np.array([-.05 + c * R * 1.02, .02 - ln * k, s_ * R * .98]) + (r.random(3) - .5) * .02 for k, R in ((0, .365), (.25, .385), (.5, .355), (.78, .375), (1, .43))]
-        L.append((pts, [.085, .080, .075, .058, .026]))
-    return su(d, tubes(g, L, .03), .04)
-
-
-def h_curls(g, skin):
-    """Curls piled on top."""
-    x, y, z = g.x, g.y, g.z
-    P = dome_pts(210, 8, .8)
-    P = P[P[:, 1] > .10]
-    n = len(P)
-    P = P * np.array([.375, .330, .315]) + np.array([-.035, .160, 0]) + (np.random.default_rng(9).random((n, 3)) - .5) * .045
-    d = balls(g, P, .046 + .030 * rnd(n, 10), .012)
-    lo = .115 + .19 * step(x, .10, .30)
-    d = su(d, si(skin - .026, lo + .03 - y, .03), .02)
-    return np.maximum(d, lo - .03 * np.cos(np.arctan2(z, x) * 13) * 0 - y)
-
-
-def h_bun(g, skin):
-    """Scraped back and tied up."""
-    x, y, z = g.x, g.y, g.z
-    d = si(skin - .024 - .006 * np.sin(np.arctan2(z, y - .02) * 26), scalp(x, y, .0), .03)
-    b = ell(x, y, z, (-.375, .430, 0), (.120, .115, .125)) + .007 * np.sin(np.arctan2(z, y - .43) * 7 + x * 30)
-    return su(d, b, .03)
-
-
-def h_rows(g, skin):
-    """Cornrows, with the ends hanging off the back."""
-    x, y, z = g.x, g.y, g.z
-    # rows run front to back: lines of the same angle over the crown
-    a = np.arctan2(z, y + .02)
-    row = np.abs(np.sin(a * 4.4 + np.pi / 2))
-    t = .010 + .032 * row ** .7 * (.90 + .10 * np.sin(x * 95))
-    d = si(skin - t, scalp(x, y, .004), .02)
-    L = []
-    for i in range(7):
-        th = math.pi * (.68 + .64 * i / 6)
-        c, s_ = math.cos(th), math.sin(th)
-        pts = [np.array([-.05 + c * R, -.06 - .40 * k, s_ * R * .92]) for k, R in ((0, .355), (.3, .385), (.65, .37), (1, .385))]
-        L.append((pts, [.036, .034, .031, .022]))
-    return su(d, tubes(g, L), .02)
-
+# ------------------------------------------------------------------ a beard on it (the hair on top of it is in hair.py)
 
 def gap(g, F, top=.35, low=1.1, wide=1.08):
     """Where no hair goes: his lips, and everything behind them, or there's hair in his mouth when he shouts. Under zero inside."""
@@ -435,25 +248,15 @@ def w_beanie(g, skin):
 
 
 def w_rag(g, skin):
-    """A bandana, knotted behind, tails loose. (cloth, knot)"""
+    """A bandana, over the top of his ears and down to where it's knotted (m_knot)."""
     x, y, z = g.x, g.y, g.z
     ang = np.arctan2(z, x + .05)
     out = su(cranium(x, y, z) - .036, skin - .024, .02) + .005 * np.sin(ang * 9 + y * 22) * step(-x, -.1, .3)
-    rim = np.interp(x, [-.55, -.40, -.1, .15, .34, .5], [-.09, -.08, .060, .120, .195, .20])
+    rim = np.interp(x, [-.55, -.40, -.03, .10, .34, .5], [-.09, -.08, .118, .135, .195, .20])
     d = np.maximum(np.maximum(out, -(out + .03)), (rim - y) * .92)
     hem = np.maximum(np.abs(out - .004) - .010, np.abs(y - rim - .016) - .015)
     d = su(d, hem, .008)
-    k = ell(x, y, z, (-.480, -.045, 0), (.052, .050, .062))
-    for sg in (1, -1):
-        L = [(-.49, -.06, sg * .02), (-.545, -.17, sg * .075), (-.545, -.32, sg * .115), (-.575, -.47, sg * .150)]
-        for i in range(3):
-            A, B_ = np.array(L[i]), np.array(L[i + 1])
-            t = np.clip(((x - A[0]) * (B_ - A)[0] + (y - A[1]) * (B_ - A)[1] + (z - A[2]) * (B_ - A)[2]) / ((B_ - A) @ (B_ - A)), 0, 1)
-            qx, qy, qz = (g_ - A[j] - (B_ - A)[j] * t for j, g_ in enumerate((x, y, z)))
-            w = (.030, .048, .060, .052)[i] * (1 - t) + (.030, .048, .060, .052)[i + 1] * t
-            e = np.sqrt((qx / .16) ** 2 + (qy / .9) ** 2 + (qz / 1.0) ** 2)
-            k = su(k, np.maximum(np.abs(qx) - .011, np.sqrt(qy ** 2 + qz ** 2) - w), .01)
-    return d, k
+    return (d,)
 
 
 def w_band(g, skin):
@@ -526,7 +329,6 @@ def w_crown(g, skin):
     return d, balls(g, np.array(S), [.026] * 7, .002)
 
 
-HAIR = {'crop': h_crop, 'top': h_top, 'fro': h_fro, 'locks': h_locks, 'hawk': h_hawk, 'flow': h_flow, 'curls': h_curls, 'bun': h_bun, 'rows': h_rows}
 BEARD = {'full': b_full, 'goat': b_goat, 'tache': b_tache}
 WEAR = {'cap': w_cap, 'beanie': w_beanie, 'rag': w_rag, 'band': w_band, 'bucket': w_bucket, 'shades': w_shades, 'mask': w_mask, 'crown': w_crown}
 
@@ -539,11 +341,6 @@ TK = .15            # a full tangent slot is this many feet
 # palette slots only a bare head uses (game/crew3.ts knows them by these numbers)
 FACE, MOUTH, TEETH, WEAR1, WEAR2, LENS = 26, 27, 28, 29, 30, 31
 SKIN, CAGE, HAIRC, EYEC = 0, 9, 16, 17
-
-
-def step1(v, a, b):
-    t = np.clip((v - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
 
 
 def travel(P):
@@ -576,9 +373,27 @@ def lips(P, F):
     return np.minimum(np.minimum(hi - y, y - lo), (mw * 1.03 - z) * .6) * np.where(x > .2, 1, 0) - np.where(x > .2, 0, .1)
 
 
+TURN = 2 * math.pi * .43          # once round his head, in paint coordinates (crew3.ts has it as well: a print that goes round whole closes at the back)
+
+
+def round_him(P, F):
+    """Paint coordinates round his head and up it: (which points, triangles, coordinates). Triangles across the back, where the two ends
+    meet, get corners of their own, or the whole way round would be squeezed into them."""
+    u = np.arctan2(P[:, 2], P[:, 0] + .05) * .43
+    over = u[F].max(1) - u[F].min(1) > TURN / 2
+    F = F.copy(); G = F[over]
+    far = np.unique(G[u[G] < 0]); new = np.arange(len(P)); new[far] = len(P) + np.arange(len(far))
+    F[over] = np.where(u[G] < 0, new[G], G)
+    i = np.concatenate([np.arange(len(P)), far])
+    return i, F, np.stack([np.concatenate([u, u[far] + TURN]), P[i, 1]], 1)
+
+
 def row(P, N, T, AB, cd, loose, ao, F):
-    """Corner records the way crew.py packs them (shade in one more column at the end)."""
+    """Corner records the way crew.py packs them (shade in one more column at the end). No paint coordinates: round his head and up it."""
     from crew import BONES, BI
+    if AB is None:
+        i, F, AB = round_him(P, np.asarray(F))
+        P, N, T, loose, ao = (v[i] if np.ndim(v) else v for v in (P, N, T, loose, ao))
     V = np.zeros((len(P), 16 + len(BONES) + 1))
     V[:, :3] = P + np.array(HO); V[:, 3:6] = N; V[:, 6:9] = np.clip(T / TK, -1, 1); V[:, 10:12] = (0, 1)
     V[:, 12] = cd; V[:, 13] = loose; V[:, 14:16] = AB; V[:, 16 + BI['head']] = 1; V[:, -1] = ao
@@ -738,9 +553,12 @@ def face_rows(F, g=None):
     return out
 
 
-def swing_of(kind, P):
+def swing_of(name, P):
     """How freely it swings: only what hangs."""
     y = P[:, 1]
+    kind, _, of = name.partition('_')
+    # (inside a helmet nothing does)
+    if of == 'u': return .40 * step1(-y, .36, .66) ** 1.2
     if kind in ('locks', 'rows'): return .42 * step1(-y, .05, .60) ** 1.4
     if kind == 'flow': return .34 * step1(-y, .15, .62) ** 1.4
     if kind == 'rag': return .95 * step1(-y, .07, .50) * step1(-P[:, 0], .40, .47)
@@ -749,7 +567,7 @@ def swing_of(kind, P):
 
 
 #            near, far
-TRIS = {'crop': (760, 130), 'top': (260, 60), 'fro': (980, 170), 'locks': (1250, 260), 'hawk': (300, 70), 'flow': (760, 170), 'curls': (1000, 170), 'bun': (520, 120), 'rows': (900, 190),
+TRIS = {'crop': (760, 130), 'top': (260, 60), 'fro': (980, 170), 'locks': (1250, 260), 'hawk': (300, 70), 'flow': (760, 170), 'curls': (1500, 200), 'bun': (520, 120), 'rows': (900, 190),
         'full': (460, 100), 'goat': (320, 70), 'tache': (170, 40),
         'cap': (640, 170), 'beanie': (760, 170), 'rag': (620, 160), 'band': (220, 70), 'bucket': (520, 160), 'shades': (330, 70), 'mask': (420, 110), 'crown': (760, 180),
         'locks_u': (820, 170), 'flow_u': (460, 100), 'rows_u': (420, 100)}
@@ -800,9 +618,12 @@ def piece(name, ds, g, skin, sat, tr):
             ao = .25 + .75 * shade(uat, P, N, .16)
             T = travel(P) if kind in ('full', 'goat', 'tache', 'mask') else np.zeros_like(P)
             if kind == 'tache': T *= .25
-            AB = np.stack([np.arctan2(P[:, 2], P[:, 0] + .05) * .43, P[:, 1]], 1)
-            parts.append(row(P, N, T, AB, cd, swing_of(kind, P), ao, f))
+            r = row(P, N, T, None, cd, swing_of(name, P), ao, f)
+            if kind in ('fro', 'curls'): r[0][:, 15] *= 8       # (no strands that run down it: as rough one way as the other)
+            parts.append(r)
             bpy.data.objects.remove(o)
+        if kind == 'rag':
+            for P, N, f in m_knot(lv): parts.append(row(P, N, np.zeros_like(P), None, WEAR1, swing_of(name, P), .25 + .75 * shade(uat, P + N * .012, N, .16), f))
         out[str(lv)] = join_rows(parts)
     for q in total[0]: bpy.data.objects.remove(q[0])
     return out
@@ -866,6 +687,21 @@ def m_band(at, lv):
     return [(hoop(at, f, prof, 34 if lv else 14), WEAR1)]
 
 
+def m_knot(lv):
+    """What a bandana's tied with: the knot, and the two corners hanging off it. (So thin, they'd be the first to go if they were thinned with the rest.)"""
+    n = 10 if lv else 6
+    th = 2 * np.pi * np.arange(n) / n
+    out = [sheet(np.stack([np.stack([-.484 + .050 * math.sin(a) * np.cos(th), np.full(n, -.045 - .050 * math.cos(a)), .068 * math.sin(a) * np.sin(th)], 1) for a in np.linspace(.1, np.pi - .1, 6 if lv else 4)]))]
+    t = np.linspace(0, 1, 7 if lv else 4)
+    for sg, l in ((1, 1.0), (-1, .84)):
+        C = np.stack([np.interp(t, [0, .33, .66, 1], q) for q in ((-.494, -.540, -.552, -.580), (-.055, -.055 - .12 * l, -.055 - .26 * l, -.055 - .41 * l), (.022, .078, .112, .165))], 1) * [1, 1, sg]
+        q = np.gradient(C, axis=0); s = np.stack([0 * t, -q[:, 2], q[:, 1]], 1); s /= np.linalg.norm(s, axis=1, keepdims=True)
+        w = np.interp(t, [0, .3, .62, 1], [.020, .048, .056, .004])[:, None]
+        # (folded once down the middle)
+        out.append(sheet(np.stack([C + s * w, C - [.020, 0, 0], C - s * w, C + [.002, 0, 0]], 1)))
+    return out
+
+
 def m_beanie(at, lv):
     n = 30 if lv else 13
     th = 2 * np.pi * np.arange(n) / n
@@ -923,22 +759,16 @@ def made(nm, g, skin, sat):
         for (P, N, F), cd in MADE[nm](sat, lv):
             ao = .25 + .75 * shade(uat, P + N * .012, N, .16)
             # the underside of a brim is drawn by its back faces
-            AB = np.stack([np.arctan2(P[:, 2], P[:, 0] + .05) * .43, P[:, 1]], 1)
-            parts.append(row(P, N, np.zeros_like(P), AB, cd, 0, ao, F))
+            parts.append(row(P, N, np.zeros_like(P), None, cd, 0, ao, F))
         out[str(lv)] = join_rows(parts)
     return out
-
-
-def under(d, g):
-    """What's left hanging below a hat."""
-    return np.maximum(d, g.y - .105 - .15 * (g.x + .05))
 
 
 def build(what, out):
     """Make the named pieces ('face_a', 'crop', 'full_b', 'cap'...) and save their rows. (A beard's cut to fit the one face.)"""
     save = {}
     g = wide_grid()
-    skin, sat = None, None
+    skin, sat, skull = None, None, None
     for nm in what:
         fresh()
         if nm.startswith('face_'):
@@ -946,22 +776,27 @@ def build(what, out):
         else:
             base, _, of = nm.partition('_')
             if skin is None:
-                skin = np.minimum(np.minimum(sculpt(g.x, g.y, g.z, S0, FACES['a']), sculpt(g.x, g.y, g.z, S0, FACES['b'])), sculpt(g.x, g.y, g.z, S0, FACES['c']))
+                allof = lambda ears: np.min([sculpt(g.x, g.y, g.z, S0, F, ears) for F in FACES.values()], 0)
+                skin = allof(True)
                 sat = field(g, skin)
             if nm in MADE:
                 for lv, (V, F) in made(nm, g, skin, sat).items(): save[f'{nm}{lv}_v'], save[f'{nm}{lv}_f'] = V, F; print(nm, lv, len(V), len(F), flush=True)
                 continue
             on, at = skin, sat
             if base in HAIR:
-                d = HAIR[base](g, skin); ds = [(under(d, g) if of == 'u' else d, HAIRC)]
+                # (it grows on his skull: draped over his ears as well it gave him little wings)
+                if skull is None: skull = allof(False)
+                ds = [(under(HAIR[base](g, skull, hat=True), g, skull, skin) if of == 'u' else HAIR[base](g, skull), HAIRC)]
             elif base in BEARD:
                 if of: on = sculpt(g.x, g.y, g.z, S0, FACES[of]); at = field(g, on)
                 ds = [(BEARD[base](g, on, FACES[of or 'a']), HAIRC)]
             else:
-                q = WEAR[base](g, skin)
+                if skull is None: skull = allof(False)
+                q = WEAR[base](g, skull if base in ('cap', 'rag') else skin)       # (those sit above his ears)
                 ds = list(zip(q, {'crown': (CAGE, LENS), 'shades': (LENS, WEAR2)}.get(base, (WEAR1, WEAR2))))
             r = piece(nm, ds, g, on, at, TRIS.get(nm) or TRIS[base])
-            if nm in ('fro', 'locks'): r['0'] = piece(nm, [(HAIR[nm](g, skin, True), HAIRC)], g, on, at, TRIS[nm])['0']
+            if nm in ('fro', 'locks'): r['0'] = piece(nm, [(HAIR[nm](g, skull, True), HAIRC)], g, on, at, TRIS[nm])['0']
+            if nm == 'locks_u': r['0'] = piece(nm, [(under(h_locks(g, skull, True, True), g, skull, skin), HAIRC)], g, on, at, TRIS[nm])['0']
         for lv, (V, F) in r.items():
             save[f'{nm}{lv}_v'], save[f'{nm}{lv}_f'] = V, F
         print(nm, {k: (len(v[0]), len(v[1])) for k, v in r.items()}, flush=True)

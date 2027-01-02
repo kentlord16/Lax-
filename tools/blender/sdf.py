@@ -40,6 +40,43 @@ def cap(x, y, z, a, b, r):
     return np.sqrt((x - a[0] - ab[0] * t) ** 2 + (y - a[1] - ab[1] * t) ** 2 + (z - a[2] - ab[2] * t) ** 2) - r
 
 
+def arc(x, y, z, pts, r, k=.0):
+    """A bent tube through points, its thickness running from first to last through r (a number or a list)."""
+    rs = r if isinstance(r, (list, tuple)) else [r] * len(pts)
+    d = None
+    for i in range(len(pts) - 1):
+        a, b = np.array(pts[i], float), np.array(pts[i + 1], float)
+        ab = b - a
+        t = np.clip(((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / (ab @ ab), 0, 1)
+        e = np.sqrt((x - a[0] - ab[0] * t) ** 2 + (y - a[1] - ab[1] * t) ** 2 + (z - a[2] - ab[2] * t) ** 2) - (rs[i] + (rs[i + 1] - rs[i]) * t)
+        d = e if d is None else (su(d, e, k) if k else np.minimum(d, e))
+    return d
+
+
+def step1(v, a, b):
+    t = np.clip((v - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def onto(f, p, n=14, e=1e-3):
+    """The place on the surface f = 0 nearest to p, and which way is out there."""
+    p = np.array(p, float)
+    for _ in range(n + 1):
+        d = float(f(*p))
+        g = np.array([float(f(*(p + k)) - f(*(p - k))) for k in np.eye(3) * e]) / (2 * e)
+        p -= d * g / max(1e-6, g @ g)
+    return p, g / np.linalg.norm(g)
+
+
+def slot(f, x, y, z, a, b, r, n=4):
+    """How far from a slot with round ends, from a to b over the surface f = 0 and straight down through whatever's under it."""
+    at = [onto(f, np.array(a) + (np.array(b) - np.array(a)) * i / n) for i in range(n + 1)]
+    d = np.full(x.shape, 9.)
+    for s in np.linspace(-.04, .06, 6):
+        for (p, u), (p2, u2) in zip(at[:-1], at[1:]): d = np.minimum(d, cap(x, y, z, p - u * s, p2 - u2 * s, r))
+    return d
+
+
 def rot(x, y, a, cx=0.0, cy=0.0):
     c, s = np.cos(a), np.sin(a)
     return cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c

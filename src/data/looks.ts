@@ -8,23 +8,23 @@ export interface Hair {
   /** His hair with nothing on top of it, and what still hangs out from under a hat or a helmet. */
   mesh?: string;
   under?: string;
-  /** How dark the scalp itself is drawn: the top, and the sides. */
+  /** How dark the scalp itself is drawn: the top (all the way: nothing on him shines), and the sides (less than nothing: in rows). */
   dark: [number, number];
 }
 
 export const HAIRS: Hair[] = [
   { name: 'BALD', dark: [0.06, 0.06] },
-  { name: 'BUZZ', dark: [0.74, 0.66] },
+  { name: 'BUZZ', dark: [0.84, 0.78] },
   { name: 'FADE', dark: [0.95, 0.24] },
   { name: 'CROP', mesh: 'crop', dark: [0.95, 0.42] },
   { name: 'FLAT TOP', mesh: 'top', dark: [0.95, 0.3] },
-  { name: 'AFRO', mesh: 'fro', dark: [0.95, 0.95] },
+  { name: 'AFRO', mesh: 'fro', dark: [1, 0.95] },
   { name: 'LOCKS', mesh: 'locks', under: 'locks_u', dark: [0.95, 0.95] },
   { name: 'MOHAWK', mesh: 'hawk', dark: [0.3, 0.2] },
   { name: 'FLOW', mesh: 'flow', under: 'flow_u', dark: [0.95, 0.95] },
-  { name: 'CURLS', mesh: 'curls', dark: [0.95, 0.34] },
+  { name: 'CURLS', mesh: 'curls', dark: [0.95, 0.62] },
   { name: 'TOP KNOT', mesh: 'bun', dark: [0.95, 0.95] },
-  { name: 'CORNROWS', mesh: 'rows', under: 'rows_u', dark: [0.5, 0.5] },
+  { name: 'CORNROWS', mesh: 'rows', under: 'rows_u', dark: [0.95, -0.95] },
 ];
 
 export interface Beard {

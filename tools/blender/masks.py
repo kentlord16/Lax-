@@ -478,9 +478,9 @@ def build(what, dst):
             rows = []
             for (P, N, f), cd in parts:
                 ao = .24 + .76 * np.clip(openness(bvh, P, N) * 1.08, 0, 1)
-                AB = np.stack([np.arctan2(P[:, 2], P[:, 0] + .05) * .43, P[:, 1]], 1)
                 loose = FLOP[nm](P, cd) if nm in FLOP else np.zeros(len(P))
-                rows.append(row(P + SHIFT, N, np.zeros_like(P), AB, cd, loose, ao, f))
+                r = row(P, N, np.zeros_like(P), None, cd, loose, ao, f); r[0][:, :3] += SHIFT
+                rows.append(r)
             VV, FF = join_rows(rows)
             save[f'{nm}{lv}_v'], save[f'{nm}{lv}_f'] = VV, FF
             print(nm, lv, len(VV), 'verts', len(FF), 'tris', flush=True)

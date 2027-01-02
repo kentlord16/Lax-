@@ -320,8 +320,12 @@ void guard(float cav, inout vec3 c, inout float fl){
   if (r < 0.150) fl = 4.0;
   c *= 0.50 + 0.50 * smoothstep(0.10, 0.60, cav);
 }
+/** One over how far it is once round a head in paint coordinates (heads.py): a print with so many whole turns of it closes at the back. */
+const float TURN = 0.370128;
+/** How far he is into a cornrow here, nought on the line of scalp between two: they run from his brow over the top and down to the nape. */
+float cornrow(vec3 p){ return abs(cos(atan(p.z, p.y + 0.094 - 0.41 * p.x) * 12.0)); }
 /** A bare head: eyes that look and blink, brows, stubble, a fade, paint. */
-void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
+void head(int z, vec2 q, inout vec3 n, inout vec3 c, inout float fl, inout float ao){
   vec3 p = vRs - vec3(0.10, 6.40, 0.0);                       // from the middle of his head: forward, up, right
   float az = abs(p.z);
   vec4 E = kit(5), A = kit(6), D = kit(7);                    // mouth, blink, gaze | stubble, scalp top and sides, temper | paint, gumshield, print, hat
@@ -352,39 +356,57 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
   }
   // (a 1 on the map of his mouth is his tongue, the rest is the dark round it)
   if (z == ${C.MOUTH}) { c = q.x > 0.5 ? vec3(0.44, 0.10, 0.09) : vec3(0.075, 0.014, 0.014); return; }
-  if (z == ${C.HAIR}) { c *= 0.55 + 0.85 * texture(uNz, vec2(q.x * 7.0, q.y * 0.9)).b; return; }
+  if (z == ${C.HAIR}) {
+    float s = texture(uNz, vec2(q.x * 19.0 * TURN, q.y * 0.9)).b;
+    c *= 0.55 + 0.85 * s;
+    if (A.z < 0.0) {
+      // cornrows: round, twisted, and a line of his scalp between them, till they hang loose at the back
+      float w = cornrow(p), on = smoothstep(-0.13, -0.03, p.y), fine = fwidth(w);
+      vec3 px = dFdx(vW), py = dFdy(vW), a = cross(py, n), b = cross(n, px);
+      float k = dot(px, a);
+      vec3 m = abs(k) * n - sign(k) * (dFdx(w) * a + dFdy(w) * b) * 0.030 * on * smoothstep(0.7, 0.2, fine);
+      k = dot(m, m); if (k > 1e-20) n = m / sqrt(k);           // (dead edge-on there's nothing to go by)
+      c *= mix(1.0, 0.72 + 0.56 * abs(sin(p.x * 58.0 + 2.4 * w)), on * smoothstep(0.5, 0.1, fine));
+      c = mix(c, pal(${C.SKIN}) * 0.62, on * (1.0 - smoothstep(0.12, 0.30 + fine, w)));
+    }
+    // light slides off it across the way it grows (an afro keeps it)
+    vec3 v = normalize(uEye - vW), t = vec3(n.x * n.y, n.y * n.y - 1.0, n.z * n.y);
+    float th = dot(normalize(t + vec3(0.0, -0.02, 0.0)) + n * (s - 0.5) * 0.5, normalize(v + uL));
+    c += (c * 1.4 + 0.035) * pow(max(0.0, 1.0 - th * th), 14.0) * (0.4 + 1.2 * s) * (A.y > 0.97 ? 0.3 : 1.0);
+    return;
+  }
   if (z == ${C.WEAR1}) {
     int d = int(D.z + 0.5);
     if (d == 1) {
       // bandana print: rows of diamonds with dots between
-      vec2 g = q * vec2(9.0, 9.0); g.x += 0.5 * mod(floor(g.y), 2.0);
+      vec2 g = q * vec2(24.0 * TURN, 9.0); g.x += 0.5 * mod(floor(g.y), 2.0);
       vec2 f = abs(fract(g) - 0.5); float e = f.x + f.y, w = fwidth(g.x) + fwidth(g.y);
       float ink = max(aa(abs(e - 0.30) - 0.05), aa(length(f) - 0.09));
       c = mix(c, pal(${C.WEAR2}), 0.9 * mix(ink, 0.17, smoothstep(0.35, 0.9, w)));
     } else if (d == 2) c = mix(c, pal(${C.WEAR2}), max(band(p.y, 0.415, 0.030), band(p.y, 0.345, 0.010)));
-    else if (d == 3) c = camo(vec2(q.x, p.y) * 5.5 + 4.0, c, mix(c, pal(${C.WEAR2}), 0.6));
+    else if (d == 3) c = camo(p.xz * (1.45 - 1.5 * p.y) * 5.5 + 4.0, c, mix(c, pal(${C.WEAR2}), 0.6));       // (laid over it from above: no seam)
     else if (d == 4) {
       // plaited: round and round, over and under
-      float r = length(vec2(p.x + 0.055, p.z * 1.12)), k = (r + max(0.0, p.y - 0.15) * 0.9) * 19.0, a = q.x * 26.0, w = fwidth(k) + fwidth(a);
+      float r = length(vec2(p.x + 0.055, p.z * 1.12)), k = (r + max(0.0, p.y - 0.15) * 0.9) * 19.0, a = q.x * 70.0 * TURN, w = fwidth(k) + fwidth(a);
       float up = step(0.5, fract(a + 0.5 * mod(floor(k), 2.0))), s = abs(fract(k) - 0.5) * 2.0;
-      c *= mix(0.92, (0.72 + 0.34 * up) * (1.05 - 0.45 * s * s), clamp(1.6 - w * 1.4, 0.0, 1.0)) * (0.9 + 0.2 * texture(uNz, vec2(q.x * 3.0, r * 2.0)).b);
+      c *= mix(0.92, (0.72 + 0.34 * up) * (1.05 - 0.45 * s * s), clamp(1.6 - w * 1.4, 0.0, 1.0)) * (0.9 + 0.2 * texture(uNz, vec2(q.x * 8.0 * TURN, r * 2.0)).b);
     } else if (d == 7) {
       // his own bedtime: stripes round it, from the brim to the bobble
       float v = q.y * 8.4;
       c = mix(c, pal(${C.WEAR2}), mix(aa((abs(fract(v) - 0.5) - 0.2) / 8.4), 0.4, smoothstep(0.4, 1.0, fwidth(v))));
     } else if (d == 14) {
       // big checks, the sort that keep trees up
-      vec2 g = vec2(q.x * 6.2, p.y * 6.2), w = fwidth(g), s = clamp((abs(fract(g) - 0.5) - 0.25) / max(w, vec2(0.001)) + 0.5, 0.0, 1.0);
+      vec2 g = vec2(q.x * 17.0 * TURN, p.y * 6.2), w = fwidth(g), s = clamp((abs(fract(g) - 0.5) - 0.25) / max(w, vec2(0.001)) + 0.5, 0.0, 1.0);
       s = mix(s, vec2(0.5), smoothstep(vec2(0.5), vec2(1.1), w));
       c *= (1.0 - 0.66 * s.x) * (1.0 - 0.66 * s.y);
     }
   }
   if (z == ${C.WEAR2} && D.z > 4.5 && D.z < 5.5) {
     // off something that used to slither
-    vec2 g = vec2(q.x * 15.0, p.y * 24.0); g.x += 0.5 * mod(floor(g.y), 2.0);
+    vec2 g = vec2(q.x * 40.0 * TURN, p.y * 24.0); g.x += 0.5 * mod(floor(g.y), 2.0);
     vec2 f = abs(fract(g) - 0.5);
     float e = f.x + f.y, w = fwidth(g.x) + fwidth(g.y);
-    c = mix(mix(c, vec3(0.05, 0.06, 0.03), 0.92 * step(0.5, fract(q.x * 3.75 + 0.1 * sin(p.y * 60.0)))), c * 0.35, (1.0 - smoothstep(0.35, 0.9, w)) * smoothstep(0.34, 0.5, e));
+    c = mix(mix(c, vec3(0.05, 0.06, 0.03), 0.92 * step(0.5, fract(q.x * 10.0 * TURN + 0.1 * sin(p.y * 60.0)))), c * 0.35, (1.0 - smoothstep(0.35, 0.9, w)) * smoothstep(0.34, 0.5, e));
     return;
   }
   if (z == ${C.LENS} && D.z > 9.5 && D.z < 13.5 && (p.y > 0.14 || D.z == 11.0)) {
@@ -412,7 +434,7 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
   }
   if (z == ${C.WEAR2} && D.z > 14.5) {
     // a waffle
-    vec2 g = abs(fract(vec2(q.x + q.y, q.x - q.y) * 9.0) - 0.5);
+    vec2 g = abs(fract(vec2(q.x + q.y, q.x - q.y) * 24.0 * TURN) - 0.5);
     c *= 1.0 - 0.42 * (1.0 - smoothstep(0.05, 0.13, min(g.x, g.y))) * clamp(1.5 - fwidth(q.x + q.y) * 14.0, 0.0, 1.0);
     return;
   }
@@ -426,7 +448,7 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
   if (z == ${C.LENS} && D.z > 5.5 && p.y > 0.14) { c = vec3(3.2, 2.9, 2.2); fl = 1.0; return; }
   if (z == ${C.WEAR1} || z == ${C.WEAR2}) {
     // knitted, if it's a beanie
-    float k = q.x * 82.0, wk = fwidth(k);
+    float k = q.x * 6.28318 * 35.0 * TURN, wk = fwidth(k);
     if (D.z > 1.5 && D.z < 2.5 && wk < 2.5) c *= 1.0 - 0.34 * (1.0 - wk / 2.5) * (0.5 - 0.5 * cos(k + 0.9 * sin(p.y * 120.0)));
     return;
   }
@@ -444,8 +466,12 @@ void head(int z, vec2 q, inout vec3 c, inout float fl, inout float ao){
   float jaw = smoothstep(0.0, 0.03, line - p.y) * smoothstep(-0.10, 0.0, p.x) * smoothstep(-0.56, -0.46, p.y) * (1.0 - smoothstep(-0.006, 0.004, q.x));
   c = mix(c, hr * 0.8, jaw * A.x * (0.72 + 0.4 * gr));
   float hl = aa(-q.y - 0.006 * (gr - 0.5));
-  float amt = mix(A.z, A.y, smoothstep(0.02, 0.30, p.y));
-  c = mix(c, hr * (0.7 + 0.5 * gr), hl * amt * (0.80 + 0.35 * (gr - 0.5)));
+  float amt = mix(abs(A.z), A.y, smoothstep(0.02, 0.30, p.y));
+  // (rows of it, and a line of scalp between them)
+  if (A.z < 0.0) { float w = cornrow(p); amt *= 0.35 + 0.65 * smoothstep(0.12, 0.30 + fwidth(w), w); }
+  // (mixed the way an eye sees it: halfway there in light still looks like nothing but a tan)
+  vec3 hs = mix(sqrt(c), sqrt(hr * (0.7 + 0.5 * gr)), hl * amt * (0.92 + 0.30 * (gr - 0.5)));
+  c = hs * hs;
   // lips
   c = mix(c, pal(${C.LIPS}), 0.85 * smoothstep(-0.003, 0.006, q.x));
   // brows, dragged down at the nose when he's angry
@@ -620,7 +646,7 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
       c.rgb = mix(c.rgb, c.rgb * vec3(0.22, 0.27, 0.32), 0.85 * t);
     }
     if ((fg & ${F.BAND}) != 0 && q.y > 1.66 && q.y < 1.86) { c.rgb = pal(${C.TRIM}); fl = 6.0; }
-  } else if (part == 0 && (z > 25 || z == ${C.EYE} || z == ${C.HAIR})) head(z, q, c.rgb, fl, ao);
+  } else if (part == 0 && (z > 25 || z == ${C.EYE} || z == ${C.HAIR})) head(z, q, n, c.rgb, fl, ao);
   else if (z == ${C.STRING}) {
     // the pocket: diamonds of string with nothing between
     vec2 g = vec2(q.x + q.y, q.x - q.y) * 7.5;
@@ -636,10 +662,16 @@ void crew(inout vec4 c, inout float fl, inout float ao, inout vec3 n, out vec4 h
     vec3 t = normalize(vTg.xyz - n * dot(n, vTg.xyz));
     n = normalize(n * sqrt(max(0.06, 1.0 - dot(b, b))) + t * b.x + cross(n, t) * vTg.w * b.y);
     ao *= 0.12 + 0.88 * cav * sqrt(cav);
-    // the seams between hard pads are dark cloth
-    if (z == ${C.HELM} || z == ${C.PAD}) c.rgb *= 0.22 + 0.78 * smoothstep(0.12, 0.50, cav);
+    // the seams between hard pads are dark cloth, and down a helmet's vents there's nothing to see or to shine
+    float open = smoothstep(0.12, 0.50, cav);
+    if (z == ${C.PAD}) c.rgb *= 0.22 + 0.78 * open;
+    else if (z == ${C.HELM}) { c.rgb *= 0.03 + 0.97 * open; if (cav < 0.20) fl = 1.0; }
   }
-  if (!front) { n = -n; ao *= 0.3; }
+  if (!front) {
+    n = -n; ao *= 0.3;
+    // (the padding)
+    if (z == ${C.HELM}) { c.rgb *= 0.15; fl = 6.0; }
+  }
   heat = kit(1);
   c.rgb = mix(c.rgb, vec3(1.0), kit(3).y * 0.75);
 }`;

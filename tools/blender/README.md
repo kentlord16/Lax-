@@ -31,7 +31,7 @@ $PY $B/crew.py -- sculpt work sk     # sculpt a runner and drop his jersey and s
 $PY $B/crew.py -- sculpt work gk     # the same for a goalie
 $PY $B/crew.py -- game work sk       # thin him to three detail levels, unwrap, bake folds and shade, weight to the bones
 $PY $B/crew.py -- game work gk
-$PY $B/crew.py -- extras work        # hair that shows under a lid, sticks
+$PY $B/crew.py -- extras work        # sticks
 for k in 0 1 2 3; do $PY $B/heads.py -- build work/mesh_h$k.npz $k 4; done     # bare heads, haircuts, beards, caps, shades (four shares, side by side if you like)
 $PY $B/hats.py -- build work/mesh_h4.npz     # the ten crews' hats
 $PY $B/masks.py -- build work/mesh_h5.npz    # ears, horns, fins and crowns for the painted goalie masks
@@ -39,7 +39,8 @@ $PY $B/crew.py -- pack work /path/to/repo/public/models/crew.bin
 ```
 
 Each step takes about a minute; `sk` and `gk` can run side by side. When only the weights, looseness or paint coordinates
-changed, `again work sk` rewrites the meshes from the last bake in a couple of seconds. A new bone (`BONES`, here and in
+changed, `again work sk` rewrites the meshes from the last bake in a couple of seconds. When only a helmet or the mask was cut again,
+`lid work sk` swaps it in the sculpts that are there (then `game`), so the cloth stays as it fell. A new bone (`BONES`, here and in
 `src/game/crew3.ts`) is one more column of weights in every mesh, so then all of them have to be made again.
 
 | File | What it makes |
@@ -48,10 +49,10 @@ changed, `again work sk` rewrites the meshes from the last bake in a couple of s
 | `skater.py` | rest pose, limbs, gloves, arm pads, shoes, and the cloth simulation for jersey and shorts |
 | `goalie.py` | chest and shoulder pads under a big jersey, leg boards that hinge at the break over the knee |
 | `lids.py` | helmet and goalie mask shells, liners, wire cages |
-| `heads.py` | bare heads for the street, and everything that grows on them or gets worn on them |
+| `heads.py`, `hair.py` | bare heads for the street, their haircuts (and what still hangs out from under a hat or a helmet), beards, what gets worn on them |
 | `hats.py` | the ten hats the crews give away: a bin lid, dog ears, a hard hat, a hood, horns, a fedora, a head lamp, cans, straw, a top hat |
 | `masks.py` | what sticks out of a painted goalie mask |
-| `face.py`, `hair.py`, `stick.py` | the face behind the cage, flow and beards, the stick with its strung pocket |
+| `stick.py`, `face.py` | the stick with its strung pocket, the face on the app's icon |
 | `crew.py` | light meshes, unwrap, bake, bone weights, and the file format (described at `pack()` and `rec()`) |
 
 How a player is drawn (`src/game/crew3.ts`): the meshes stay on the card. Each frame a man is one row of a small float
@@ -68,6 +69,9 @@ Things that went wrong once, so they don't again:
   a wet cloth, so it has bones of its own (`cufL`, `cufR`): the way the forearm points, but round with the hand.
 - Blender paints a part's margin over the edge of whatever lies next to it on the map: black cracks in somebody's sleeve. So `bake()` asks
   for none, and `spread()` fills in the gaps afterwards, when everything's there.
+- A hole comes out of thinning as a tear, and out of the bake with ragged edges, because its rays catch the walls. So nobody cuts the vents
+  in a helmet: `SLOTS` in `lids.py` says where they go, and `vents()` draws them on the map from their exact shape. A seam through one opens
+  up as soon as the mesh is thinned, so `unwrap_lid()` lays the outside of a shell out in one piece.
 - A triangle that bridges a gap in the sculpt gets baked from the inside and comes out black in the middle of something light. `nicks()`
   finds those, and they take after what's round them.
 - The pose he's modelled in isn't one he plays in: a goalie's boards stand in each other there. They only shade themselves.
@@ -93,6 +97,14 @@ look about. Stubble, fades, brows, face paint and tattoos are paint as well. A f
 (`full_a`, `goat_c`): thin at the edges, and open all the way in behind his lips (`gap`), or there's hair in his mouth when he shouts.
 His neck belongs to the body (`NECKROWS` in `skater.py`) and has to stay clear of the back of his mouth and of his cheeks up in there. To look at one while you're working on it:
 `heads.py -- <seconds> <face>+<hair>+<beard>+<wear>` leaves it in the scene.
+
+Hair (`hair.py`) grows on his skull without the ears on: draped over those as well, every short cut had little wings. Long hair has a second
+mesh for under a hat (`locks_u`, `flow_u`, `rows_u`), and what may be left of it there is in `under()`: flat where a brim sits, inside the
+wall of a helmet all the way down, and over his ears where it goes over them. Cornrows are painted on, and so is the scalp: the two numbers
+in `dark` say how much of it there is.
+
+Everything he wears is painted by how far round his head and up it a point is (`round_him()`). The two ends meet at the back, so a print has
+to go round whole there (`TURN`, in the shader as well), or it stops short at his nape.
 
 The crews' hats (`hats.py`) are lofts, lathes and tubes round the same skull. A row in `TOPS` (`src/data/looks.ts`) says which parts of
 one take the owner's colours and whether hair shows under it. Add new ones to the end.

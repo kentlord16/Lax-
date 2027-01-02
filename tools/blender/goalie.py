@@ -162,6 +162,6 @@ def low(hi):
     o = far_board(); crew.unwrap_smart(o, 60); crew.paint(o, crew.code(crew.PAD, crew.LID)); low['far'] = o; pairs['far'] = ['board']
     low['glove'], pairs['glove'] = crew.low_glove(hi['glove'], 1500), ['glove']
     crew.low_shoe(low, pairs, hi)
-    crew.low_lid(low, pairs, hi, lids.mask, 1150)
+    crew.low_lid(low, pairs, hi, lids.masked, 1150)
     o = copy(hi['dang'], 'dang'); decimate(o, 80); crew.paint(o, crew.code(crew.CAGE)); low['dang'] = o
     return low, pairs, J

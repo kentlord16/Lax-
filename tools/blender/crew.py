@@ -1,9 +1,10 @@
 # Turns the sculpts (skater.py, goalie.py, lids.py) into the game's players: light meshes in three detail levels,
 # weighted to the game's bones, and one normal + shade map per kind of player baked from the sculpts.
 #   python crew.py -- sculpt <work dir> [sk|gk]      simulate the cloth and save the sculpts (a minute each)
+#   python crew.py -- lid <work dir> [sk|gk]         only the helmet's been cut again: put it into the sculpts that are there (seconds)
 #   python crew.py -- game <work dir> [sk|gk]        light meshes, unwrap, bake (about a minute each)
 #   python crew.py -- again <work dir> [sk|gk]       weights only, from the last bake (seconds)
-#   python crew.py -- extras <work dir>              hair under a lid, sticks
+#   python crew.py -- extras <work dir>              sticks
 #   (python heads.py -- build <work dir>/mesh_h0.npz 0 4, and 1 2 3: bare heads and what goes on them)
 #   python crew.py -- pack <work dir> <out.bin>      write the game's file
 import json, math, os, struct, sys, time
@@ -70,6 +71,15 @@ def sculpt(work, kind):
     print(kind, {k: len(o.data.vertices) for k, o in hi.items()})
 
 
+def lid(work, kind):
+    bpy.ops.wm.open_mainfile(filepath=f'{work}/hi_{kind}.blend')
+    for k in ('shell', 'liner'): bpy.data.objects.remove(bpy.data.objects['hi_' + k])
+    ob, li, _ = (lids.helmet if kind == 'sk' else lids.mask)()
+    ob.name, li.name = 'hi_shell', 'hi_liner'
+    bpy.ops.wm.save_as_mainfile(filepath=f'{work}/hi_{kind}.blend')
+    print(kind, 'lid', len(ob.data.vertices))
+
+
 # ------------------------------------------------------------------ stage 2: game meshes
 
 def unwrap_split(ob, plane_x, near=None):
@@ -99,6 +109,48 @@ def unwrap_smart(ob, ang=60):
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(ang), island_margin=.002)
     bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def unwrap_lid(ob, f):
+    """A shell's outside (where f is nought) in one piece, so no seam runs through what's drawn on it, and none opens up when it's thinned.
+    Its rims and whatever's inside go as they come."""
+    me = ob.data; n = len(me.polygons)
+    P, N = faces(me)
+    P -= np.array(lids.HC)[:, None]
+    g = [f(*(P + d[:, None])) - f(*(P - d[:, None])) for d in np.eye(3) * 1e-3]
+    out = (f(*P) > -.02) & (sum(N[k] * g[k] for k in range(3)) > .2 * np.sqrt(sum(q * q for q in g)))
+    bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+    # (only what hangs together: the rest of it would come loose)
+    left, best = set(np.nonzero(out)[0].tolist()), []
+    while left:
+        st, got = [left.pop()], []
+        while st:
+            i = st.pop(); got.append(i)
+            for e in bm.faces[i].edges:
+                for q in e.link_faces:
+                    if q.index in left: left.discard(q.index); st.append(q.index)
+        best = max(best, got, key=len)
+    out[:] = False; out[best] = True
+    for e in bm.edges: e.seam = len({bool(out[q.index]) for q in e.link_faces}) > 1
+    bm.to_mesh(me); bm.free()
+    uvs(ob); only(ob)
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+    for part in (~out, out):
+        for a in (me.vertices, me.edges): a.foreach_set('select', np.zeros(len(a), '?'))
+        me.polygons.foreach_set('select', part)
+        bpy.ops.object.mode_set(mode='EDIT')
+        if part is out: bpy.ops.uv.unwrap(method='MINIMUM_STRETCH', margin=.001)
+        else: bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.002)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        true_scale(ob, 1.0, part)
+    print('  lid', n, 'in one piece', len(best))
+
+
+def faces(me):
+    """The middle of every face and the way it looks, in the game's space."""
+    n = len(me.polygons); P, N = np.empty(n * 3, 'f'), np.empty(n * 3, 'f')
+    me.polygons.foreach_get('center', P); me.polygons.foreach_get('normal', N)
+    return [np.stack([q[0::3], q[2::3], -q[1::3]]).astype('f8') for q in (P, N)]
 
 
 def tube_uv(ob, n, m, cut=0):
@@ -171,17 +223,22 @@ def island_scale(ob, k):
     a = np.empty(len(lay) * 2, 'f'); lay.foreach_get('uv', a); lay.foreach_set('uv', a * k)
 
 
-def true_scale(ob, boost=1.0):
-    """Size a part's islands to its real area (times a boost for what the eye goes to)."""
+def true_scale(ob, boost=1.0, of=None):
+    """Size a part's islands to its real area (times a boost for what the eye goes to), or only the islands of some of its faces."""
     me = ob.data; me.calc_loop_triangles()
     lay = me.uv_layers[0].data
     P = verts(ob); A3 = A2 = 0.0
     for t in me.loop_triangles:
+        if of is not None and not of[t.polygon_index]: continue
         a, b, c = (P[i] for i in t.vertices)
         A3 += np.linalg.norm(np.cross(b - a, c - a)) / 2
         u, v, w = (np.array(lay[l].uv) for l in t.loops)
         A2 += abs((v - u)[0] * (w - u)[1] - (v - u)[1] * (w - u)[0]) / 2
-    island_scale(ob, math.sqrt(A3 / max(A2, 1e-9)) * boost)
+    k = math.sqrt(A3 / max(A2, 1e-9)) * boost
+    if of is None: return island_scale(ob, k)
+    for p in me.polygons:
+        if of[p.index]:
+            for l in p.loop_indices: lay[l].uv = lay[l].uv * k
 
 
 def game(work, kind):
@@ -284,7 +341,7 @@ def low_skater(hi, J, tj=2300, ts=1000, tg=1500):
     o = skater.guard(J, R, 16); o.name = 'guard'; tube_uv(o, 16, len(R), 8); paint(o, code(ARMC, ARM)); low['guard'] = o; pairs['guard'] = ['guard']
     low['glove'], pairs['glove'] = low_glove(hi['glove'], tg), ['glove']
     low_shoe(low, pairs, hi)
-    low_lid(low, pairs, hi, lids.helmet)
+    low_lid(low, pairs, hi, lids.outside)
     return low, pairs
 
 
@@ -318,23 +375,28 @@ def low_shoe(low, pairs, hi):
     o = copy(hi['shoe_lace'], 'shoe_lace'); decimate(o, 170); paint(o, code(LACE)); low['shoe_lace'] = o
 
 
-def low_lid(low, pairs, hi, make, t=1050):
+def low_lid(low, pairs, hi, f, t=1050):
     # half a shell: the other side is its mirror
-    half = copy(hi['shell'], 'hs')
+    half = copy(hi['shell'], 'shell')
     bm = bmesh.new(); bm.from_mesh(half.data)
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0), plane_no=(0, 1, 0), clear_outer=True, dist=1e-5)
     bm.to_mesh(half.data); bm.free()          # Blender y = -game z: keeps the right side
-    decimate(half, int(t * 1.75))
-    ce = np.array(lids.HC) + np.array([-.02, -.08, 0])
-    def inside(p, n):
-        d = np.array(p) - ce; d /= np.linalg.norm(d)
-        return d @ np.array(n) < -.45
-    strip(half, inside)
+    # (the inner wall goes before he's thinned, so it doesn't cost anything: behind a cage that's the dark liner's job)
+    me = half.data
+    P, N = faces(me)
+    P -= np.array(lids.HC)[:, None]
+    up = sum(N[k] * (f(*(P + d[:, None])) - f(*(P - d[:, None]))) for k, d in enumerate(np.eye(3) * 1e-3))
+    gone = set(np.nonzero((f(*P) < -.042) & (up < 0))[0].tolist())
+    bm = bmesh.new(); bm.from_mesh(me)
+    bmesh.ops.delete(bm, geom=[q for q in bm.faces if q.index in gone], context='FACES')
+    bm.to_mesh(me); bm.free()
+    decimate(half, t)
     bm = bmesh.new(); bm.from_mesh(half.data)
     for v in bm.verts:
-        if v.is_boundary or abs(v.co.y) < .004: v.co.y = 0
+        # (only the edge down the middle: the rim of the window has an open edge too, and isn't to be drawn across his mouth)
+        if abs(v.co.y) < (.03 if v.is_boundary else .004): v.co.y = 0
     bm.to_mesh(half.data); bm.free()
-    unwrap_smart(half, 66)
+    unwrap_lid(half, f)
     paint(half, code(HELM, LID)); low['shell'] = half; pairs['shell'] = ['shell']
     li = copy(hi['liner'], 'liner'); decimate(li, 260); paint(li, code(DARK)); low['liner'] = li
 
@@ -420,10 +482,14 @@ def bake(work, kind, low, hi, pairs):
     for k in pairs:
         T = nicks(low[k], b)
         if len(T): print('  mended', k, len(T)); wipe(a, T * 2); wipe(b, T)
-    a = spread(a, a[:, :, 0] < EMPTY) * 2 - 1
+    fa, fb = a[:, :, 0] < EMPTY, b < EMPTY
+    a = spread(a, fa) * 2 - 1
+    b = denoise_bilateral(spread(b, fb).astype('f8'), win_size=5, sigma_color=.09, sigma_spatial=1.1)
+    vents(low['shell'], kind, a, b)
+    # (and once more round the edges: where a seam crosses a vent there'd be a crack in it)
+    a, b = spread(a, fa), spread(b, fb)
     a = a.reshape(MAP, 2, MAP, 2, 3).mean((1, 3))
     a /= np.maximum(1e-6, np.linalg.norm(a, axis=2, keepdims=True))
-    b = denoise_bilateral(spread(b, b < EMPTY).astype('f8'), win_size=5, sigma_color=.09, sigma_spatial=1.1)
     np.savez_compressed(f'{work}/map_{kind}.npz', n=a[::-1], ao=np.maximum(b, .1)[::-1].astype('f'))
 
 
@@ -459,16 +525,46 @@ def nicks(o, ao):
     return T[bad]
 
 
-def wipe(a, T):
-    """Empty these triangles of the map again."""
-    for t in T:
+def vents(o, kind, a, b, lip=.026):
+    """A lid's vents, drawn onto the map from their shape: a lip that leans in, and next to no light behind it. (`lids.SLOTS`)"""
+    S = len(a); me = o.data; n = len(me.polygons)
+    F = np.empty(n * 3, 'i'); me.polygons.foreach_get('vertices', F); V = verts(o)[F.reshape(-1, 3)] - np.array(lids.HC)
+    U = np.empty(n * 6, 'f'); me.uv_layers[0].data.foreach_get('uv', U)
+    # where on the shell each dot of the map lies, and how far that is from a vent
+    P = np.full((S, S, 3), np.nan)
+    for i, w, k, u, v in dots(U.reshape(-1, 3, 2) * S, P.shape): P[w][k] = (V[i][0] + u[..., None] * (V[i][1] - V[i][0]) + v[..., None] * (V[i][2] - V[i][0]))[k]
+    on = np.isfinite(P[:, :, 0]); d = np.ones((S, S)); d[on] = lids.slots(kind, *P[on].T)
+    near = on & (d < .05); P, d = spread(P, on), spread(d, on)
+    # which way is in: downhill, as it runs across the map
+    step = [np.linalg.norm(np.gradient(P, axis=k), axis=2) for k in (1, 0)]
+    g = np.stack([-np.gradient(d, axis=k) / q for k, q in zip((1, 0), step)], 2)
+    g = np.nan_to_num(g / np.maximum(1e-6, np.linalg.norm(g, axis=2, keepdims=True)))
+    lean = np.where(d > 0, np.clip(1 - d / lip, 0, 1) * .8, 0) * near
+    a[:, :, :2] += g * lean[..., None]; a[:, :, 2] *= np.sqrt(1 - lean ** 2)
+    a /= np.maximum(1e-6, np.linalg.norm(a, axis=2, keepdims=True))
+    a[near & (d < 0)] = (0, 0, 1)
+    # (not a hard edge but how far off it is: the shader draws its line through that, and it's round from as near as anybody gets)
+    dot = np.median(step[0][near]) * 2
+    k = np.clip(.31 + d / (4 * dot), .1, 1).reshape(len(b), 2, len(b), 2).mean((1, 3))
+    b *= k
+    print('  vents', int((near & (d < 0)).sum()), 'dot', round(float(dot), 4))
+
+
+def dots(T, shape):
+    """The dots of a map that each of these triangles covers: which one it is, its window, what's in it, and how far along its two sides."""
+    for i, t in enumerate(T):
         lo, hi = np.maximum(0, np.floor(t.min(0)).astype(int)), np.ceil(t.max(0)).astype(int) + 1
-        x, y = np.meshgrid(np.arange(lo[0], min(hi[0], a.shape[1])) + .5, np.arange(lo[1], min(hi[1], a.shape[0])) + .5)
+        x, y = np.meshgrid(np.arange(lo[0], min(hi[0], shape[1])) + .5, np.arange(lo[1], min(hi[1], shape[0])) + .5)
         (ax, ay), (bx, by), (cx, cy) = t
         k = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
         if abs(k) < 1e-6: continue
         u = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / k; v = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / k
-        r = a[lo[1]:lo[1] + x.shape[0], lo[0]:lo[0] + x.shape[1]]; r[(u > -.02) & (v > -.02) & (u + v < 1.02)] = EMPTY
+        yield i, (slice(lo[1], lo[1] + x.shape[0]), slice(lo[0], lo[0] + x.shape[1])), (u > -.02) & (v > -.02) & (u + v < 1.02), u, v
+
+
+def wipe(a, T):
+    """Empty these triangles of the map again."""
+    for _, w, k, _, _ in dots(T, a.shape): a[w][k] = EMPTY
 
 
 def tri_normals(o):
@@ -779,7 +875,7 @@ def rec(V):
     return a.tobytes()
 
 
-def rigid(obs, bone, table, swing=None):
+def rigid(obs, bone, table):
     """Loose pieces that ride one bone whole, coloured by their own zone tag."""
     Vs, Fs, base = [], [], 0
     for o in obs:
@@ -793,17 +889,14 @@ def rigid(obs, bone, table, swing=None):
         V[:, :3] = P[vi]; V[:, 3:6] = N; V[:, 10:12] = (0, 1); V[:, 12] = np.repeat(codes(o), 3)
         if bone == 'stick': V[:, 14:16] = P[vi][:, :2]
         V[:, 16 + BI[bone]] = 1
-        if swing: V[:, 13] = smooth01(-P[vi][:, 1], -swing[0], -swing[1]) ** 1.5
         Vs.append(V); Fs.append(np.arange(nl).reshape(-1, 3) + base); base += nl
     return weld(np.concatenate(Vs), np.concatenate(Fs))
 
 
 def extras(work):
-    """Hair that shows under the lid, and both kinds of stick."""
-    import hair as hairmod, stick as stickmod
+    """Both kinds of stick."""
+    import stick as stickmod
     out = {}
-    for nm, f in (('hair_short', lambda: hairmod.flow(lids.HC, .42)), ('hair_long', lambda: hairmod.flow(lids.HC, .85)), ('hair_beard', lambda: hairmod.beard(skater.HY))):
-        fresh(); out[nm] = rigid(f(), 'head', [HAIR], None if nm == 'hair_beard' else (lids.HC[1] - .35, lids.HC[1] - 1.05))
     for nm, gk in (('stick_sk', False), ('stick_gk', True)):
         for lv in (1, 0):
             fresh(); out[nm + str(lv)] = rigid(stickmod.stick(gk, lv), 'stick', {'head': HEAD, 'string': STRING, 'shaft': SHAFT, 'tape': TAPE, 'dark': DARK})
@@ -872,4 +965,4 @@ if __name__ == '__main__':
     os.makedirs(a[1], exist_ok=True)
     if a[0] == 'pack': pack(a[1], a[2])
     elif a[0] == 'extras': extras(a[1])
-    else: {'sculpt': sculpt, 'game': game, 'again': again}[a[0]](a[1], a[2] if len(a) > 2 else 'sk')
+    else: {'sculpt': sculpt, 'lid': lid, 'game': game, 'again': again}[a[0]](a[1], a[2] if len(a) > 2 else 'sk')

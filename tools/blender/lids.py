@@ -17,24 +17,67 @@ def wire(pts, r=.021, seg=8, sub=3):
     return loft('wire', st, axis_x=ax, n=seg, sub=sub)
 
 
+def outside(x, y, z):
+    """A runner's helmet from the outside, without what's bolted on (from the middle of his head)."""
+    az = np.abs(z)
+    # rounder at the back, longer below the brim line down to the jaw
+    o = ell(x + .035, np.where(y < 0, y / 1.22, y), z, (0, 0, 0), (.60, .545, .485))
+    # the back flares off the neck
+    o = su(o, ell(x, y, z, (-.30, -.30, 0), (.30, .20, .36)), .12)
+    # crown: a broad raised band front to back, with a step each side
+    return o - .020 * step(-az, -.155, -.125) * step(y, -.02, .12) - .010 * step(-az, -.30, -.27) * step(y, .02, .16)
+
+
+def masked(x, y, z):
+    """A goalie's mask, the same way."""
+    az = np.abs(z)
+    o = ell(x + .03, np.where(y < 0, y / 1.45, y), z, (0, 0, 0), (.62, .57, .52))
+    # long jaw that juts forward to a blunt chin
+    o = su(o, ell(x, y, z, (.20, -.45, 0), (.36, .34, .31)), .16)
+    o = su(o, ell(x, y, z, (-.28, -.32, 0), (.32, .24, .40)), .12)
+    # moulded lines: a brow, a ridge from the temple down to the chin, a raised crown
+    o = o - .018 * step(-az, -.15, -.11) * step(y, .02, .2)
+    return su(o, cap(x, y, az, (.40, .14, .36), (.46, -.62, .16), .05), .06)
+
+
+def guard(x, y, z):
+    """His helmet's ear and jaw guard: follows the cheek forward and down to the chin."""
+    return box(x, y + (x - .1) * .42, np.abs(z) + .55 * np.maximum(0, x - .12) ** 1.6, (.12, -.325, .415), (.30, .12, .05), .045)
+
+
+# Where they're open, on one side: from here to there over the shell, and that much either side of the line. Nobody cuts them: a hole comes
+# out of thinning as a tear, and out of the bake with ragged edges, because its rays catch the walls. `vents()` in crew.py draws them.
+SLOTS = {
+    # two long ones over the crown, three slanted ones behind the ear, one at the back under where a stripe ends, the ear hole
+    'sk': (lambda x, y, z: su(outside(x, y, z), guard(x, y, z), .05), (
+        ((.30, .47, .205), (-.02, .56, .215), .030), ((-.14, .50, .215), (-.40, .36, .20), .030),
+        *(((-.08 - k * .125, .20 - k * .01, .46), (-.16 - k * .125, .01 - k * .01, .46), .023) for k in range(3)),
+        ((-.64, .0, .085), (-.63, -.13, .085), .024), ((.02, -.27, .47), (-.10, -.33, .47), .030))),
+    # two over the crown, the ear hole, two either side of the chin
+    'gk': (masked, (
+        ((.28, .50, .22), (-.05, .585, .23), .030), ((-.18, .52, .23), (-.42, .37, .21), .030), ((.0, -.26, .50), (-.12, -.33, .50), .030),
+        *(((.36 - k * .02, -.50 - k * .095, .30 - k * .04), (.24, -.50 - k * .095, .36 - k * .03), .022) for k in range(2)))),
+}
+
+
+def slots(kind, x, y, z):
+    """How far these places on a shell are from the nearest of its vents. Less than nothing: in one."""
+    f, every = SLOTS[kind]
+    return np.min([slot(f, x, y, np.abs(z), a, b, r) for a, b, r in every], 0)
+
+
 def helmet(h=.0125):
-    """Shell with a raised crown, ear guards that sweep into a chin bar, a short peak and cut vents."""
+    """Shell with a raised crown, ear guards that sweep into a chin bar and a short peak."""
     g = Grid((-.72, -.78, -.62), (.86, .68, .62), h)
     x, y, z = g.x, g.y, g.z
     az = np.abs(z)
-    # skull: rounder at the back, longer below the brim line down to the jaw
     yy = np.where(y < 0, y / 1.22, y)
-    out = ell(x + .035, yy, z, (0, 0, 0), (.60, .545, .485))
-    # the back flares off the neck
-    out = su(out, ell(x, y, z, (-.30, -.30, 0), (.30, .20, .36)), .12)
-    # crown: a broad raised band front to back, with a step each side
-    out = out - .020 * step(-az, -.155, -.125) * step(y, -.02, .12) - .010 * step(-az, -.30, -.27) * step(y, .02, .16)
+    out, jaw = outside(x, y, z), guard(x, y, z)
     inn = out + .055
-    # ear and jaw guard: follows the cheek forward and down to the chin
-    jaw = box(x, y + (x - .1) * .42, az + .55 * np.maximum(0, x - .12) ** 1.6, (.12, -.325, .415), (.30, .12, .05), .045)
     chin = np.abs(np.sqrt((x - .02) ** 2 / .55 ** 2 + z ** 2 / .42 ** 2) - 1) * .46 - .034
-    chin = np.maximum(chin, np.abs(y + .505 - .06 * az) - .078)
-    chin = np.maximum(chin, .16 - x)
+    # (it runs up into the ear guard at the back)
+    chin = np.maximum(chin, np.abs(y + .505 - .06 * az - .57 * np.maximum(0, .40 - x) ** 1.3) - .078)
+    chin = si(chin, .12 - x, .05)
     # face opening: from the brow to the chin bar, narrower toward the mouth
     wid = .335 - .10 * step(-y, .15, .5)
     face = np.maximum(np.maximum(az - wid, y - .055 - .05 * step(az, .1, .33)), .02 - x)
@@ -51,14 +94,6 @@ def helmet(h=.0125):
     bill = np.maximum(bill, (np.sqrt(pl) - 1) * .42)
     bill = np.maximum(bill, .30 - px)
     shell = su(shell, bill, .03)
-    # vents: long slots over the crown, slanted ones behind the ear, two at the back
-    v = cap(x, y, az, (.30, .47, .205), (-.02, .56, .215), .034)
-    v = np.minimum(v, cap(x, y, az, (-.14, .50, .215), (-.40, .36, .20), .034))
-    for k in range(3): v = np.minimum(v, cap(x, y, az, (.12 - k * .15, .235, .47), (.02 - k * .15, .06, .50), .028))
-    v = np.minimum(v, cap(x, y, az, (-.60, .10, .10), (-.62, -.08, .10), .028))
-    v = np.minimum(v, cap(x, y, az, (.02, -.27, .47), (-.10, -.33, .47), .030))       # ear hole
-    vent = v
-    shell = ss(shell, v, .012)
     ob = g.mesh('shell', shell)
     P = verts(ob) + np.array(HC)
     set_verts(ob, P)
@@ -102,25 +137,13 @@ def mask(h=.0135):
     x, y, z = g.x, g.y, g.z
     az = np.abs(z)
     yy = np.where(y < 0, y / 1.45, y)
-    out = ell(x + .03, yy, z, (0, 0, 0), (.62, .57, .52))
-    # long jaw that juts forward to a blunt chin
-    out = su(out, ell(x, y, z, (.20, -.45, 0), (.36, .34, .31)), .16)
-    out = su(out, ell(x, y, z, (-.28, -.32, 0), (.32, .24, .40)), .12)
-    # moulded lines: a brow, a ridge from the temple down to the chin, a raised crown
-    out = out - .018 * step(-az, -.15, -.11) * step(y, .02, .2)
-    ridge = cap(x, y, az, (.40, .14, .36), (.46, -.62, .16), .05)
-    out = su(out, ridge, .06)
+    out = masked(x, y, z)
     inn = out + .06
     win = np.maximum(np.maximum(az - (.33 - .15 * step(-y, .15, .46)), y - .10 - .06 * step(az, .12, .32)), -(y + .46))
     win = np.maximum(win, .05 - x)
     shell = np.maximum(out, -inn)
     shell = np.maximum(shell, -(y + .74 - .30 * step(-x, -.25, .2)))
     shell = ss(shell, win, .035)
-    v = cap(x, y, az, (.28, .50, .22), (-.05, .585, .23), .034)
-    v = np.minimum(v, cap(x, y, az, (-.18, .52, .23), (-.42, .37, .21), .034))
-    for k in range(2): v = np.minimum(v, cap(x, y, az, (.36 - k * .02, -.50 - k * .095, .30 - k * .04), (.24, -.50 - k * .095, .36 - k * .03), .024))
-    v = np.minimum(v, cap(x, y, az, (.0, -.26, .50), (-.12, -.33, .50), .032))
-    shell = ss(shell, v, .012)
     ob = g.mesh('shell', shell)
     set_verts(ob, verts(ob) + np.array(HC))
     lin = ell(x + .03, yy, z, (0, 0, 0), (.55, .50, .45))
