@@ -26,11 +26,13 @@ takeLinkParam();
 onLink((url) => takeLink(linkParts(url)) && arrived());
 onNudge((go) => takeLink(new URLSearchParams({ go })) && arrived());
 
-// what comes down while the title's up, in the order it's wanted: the city it flies over, the men, then what stands round them.
+// what comes down while the title's up, in the order it's wanted: the city it flies over, what a floor's built with (a twentieth of
+// the men's size, and a floor that's up before it has stand-ins till it's here), the men, then the crowd and what's outside.
 // (A page that can't wait for one asks for it itself)
 const here = getCity()
+  .then(getModels)
   .then(getCrew)
-  .then(() => Promise.all([getModels(), getCrowd(), getSet()]));
+  .then(() => Promise.all([getCrowd(), getSet()]));
 
 // it plays with no signal (everything but online games), on the home screen or not: public/sw.js. The app's got it all with it
 // already, and keeping copies there would only show them the last version after an update

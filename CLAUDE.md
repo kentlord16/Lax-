@@ -213,7 +213,7 @@ thing worth doing is playing ten games on a real device and adjusting.
 - **Winner Stays On**: `src/run.ts` (perks, foes by game number, `offer`, `bankGame`, daily seed), `src/ui/run.ts`, store functions
   `runStart` / `runGame` / `runBack` / `runClose`. Perks add up into `Mods`, which the sim reads through `mod(s, team)`; every default
   means "no change". `cfg.first` ends a game at N goals. A perk doing its thing emits `perk`. `ui/perkpic.ts` draws each card:
-  one of your own men in the middle of doing it.
+  one of your own men in the middle of doing it. His head sticks out of the top of the card; what flies about him doesn't (`within`).
 - **Mixes** (`MIXES` in `run.ts`): two perks that go together, carried at once, put a third made of both in the middle of the next draft
   (you keep the two). `draftFor` leans towards the other half of what you've got. Every perk's in at least one; a new one needs its
   number in `Mods`, its rule in `sim.ts`, a picture in `perkpic.ts`, an icon in `perkart.ts` and a place on the tape (`ui/tape.ts`,
@@ -320,9 +320,12 @@ asks for the fonts early. The words and picture a shared link turns into are the
 - **Packs of models come down through `shared()` in `src/game/packs.ts`, never by their bare name.** It puts what's in the file into its
   address. Without that, somebody who'd played in the last ten minutes got this week's code with last week's men, and men who don't
   match the code don't get drawn at all. One that didn't arrive is asked for again by the next page that wants it.
-- `main.ts` fetches them in the order they're looked at: the city, the men, then the rest. On a slow line (`1.6 Mbit`) that's the title's
-  city at about 6 s and a lesson you can play at 8, with a stand-in's body till the men are in. Close up, behind a page, a stand-in is a
-  tailor's dummy, so there nobody's on till he's himself (`Scene3.hush`).
+- `main.ts` fetches them in the order they're looked at: the city, what stands round a floor (`props.bin`, it's the smallest), the men,
+  then the rest. On a slow line (`1.6 Mbit`) that's the title's city at about 6 s and a lesson you can play at 8, with a stand-in's body
+  till the men are in. Close up, behind a page, a stand-in is a tailor's dummy, so there nobody's on till he's himself (`Scene3.hush`).
+- **A floor that's up before `props.bin` is** has pipes for goals, boxes for lamps and bare steps for bleachers. `Scene3` builds those
+  again when the real ones land (`build()` runs twice then; what's not made out of the pack sits in its `if (first)`). Anything that
+  puts a floor up by itself, like `scripts/rig.cjs`, waits for the packs: the film and the store pictures had box lamps for weeks.
 - **`public/sw.js` keeps one whole version of the web game on the phone**, never half of two. The page carries the names of all it's made
   of (`<meta name="files">`, put in by `vite.config.ts`); a new page is only kept once all of those are here, and only then does the last
   version's go. Built files and packs come off the phone first, the page off the network, unless that takes two seconds. A mistake in there

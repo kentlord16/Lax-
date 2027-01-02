@@ -145,7 +145,8 @@ The file (CLX4) is described at the top of `clx.py`.
   It is 49 ft tall, past the pack format's 16 ft position range, so it ships at quarter scale and is drawn at 4x.
   Zone 6 (lamp glass) is drawn unlit.
 - `prop_goal` (`props.py`): the net frame, posts and crossbar bent from one pipe with welded corners, a swept-back
-  base, foot plates and white net hooks. The net itself stays procedural so it can balloon on a goal.
+  base, foot plates, and a thin rail behind the pipe that the net's laced to with cord. The net itself stays procedural so it
+  can balloon on a goal.
 - `prop_bleach` (`props.py`): a 20 ft run of one bleacher row (ribbed planks, painted nosing, seat on brackets,
   riser sheet). `scene3d.ts` stacks runs into stands, stretching each a little along the row to fill the side.
 - `prop_sclock` (`props.py`): a shot clock for the end glass: bevelled housing on two brackets, bezel, face and a

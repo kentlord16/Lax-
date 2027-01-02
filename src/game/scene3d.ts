@@ -323,6 +323,8 @@ export class Scene3 {
   private subs: Sub[] = [];
   /** Everyone in the stands (WebGL2), how far out of their seats each lot are, and the wave: how far round, how big. */
   private crowd: Crowd | null = null;
+  /** Who's coming: the last list that was made (an earlier one's people stay at home). */
+  private seats: Fan[] = [];
   private loud: [number, number, number] = [0, 0, 0];
   private lap = 0;
   private lapA = 0;
@@ -501,6 +503,12 @@ export class Scene3 {
     this.li = lightFor(arena);
     this.li0 = [this.li.con, this.li.sat];
     this.mdl = peekModels();
+    // (the smallest of what it needs, so it's asked for first. If it's late the floor's up already, with stand-ins round it)
+    getModels().then((m) => {
+      const late = m && !this.mdl;
+      this.mdl = m;
+      if (late && !bare && !this.gone) this.build();
+    });
     if (!bare) {
       this.mon = monthNow();
       this.outside();
@@ -521,7 +529,6 @@ export class Scene3 {
     this.ghostB = gl.batch(this.gGhost, this.atlas, true);
     this.rings = gl.batch(this.gRing, null, true);
     this.topB = gl.batch(this.gTop, null, true);
-    getModels().then((m) => (this.mdl = m));
   }
 
   /** Different people in different kits, from the next frame. */
@@ -740,9 +747,11 @@ export class Scene3 {
 
   // ------------------------------------------------------------ the building
 
+  /** Everything that stands still. Again once the models are here, if they weren't: then only what's made out of them. */
   private build() {
     const gl = this.gl;
     const a = this.arena;
+    const first = !this.floorB;
     const R = rnd(a.id.length * 131 + a.id.charCodeAt(0) * 17);
     const geos: Geo[] = [new Geo()];
     // whatever's only there until the set arrives
@@ -810,7 +819,7 @@ export class Scene3 {
     }
 
     // floor
-    {
+    if (first) {
       const g = new Geo(1600, 9000);
       const white: RGBA = [1, 1, 1, 1];
       const uv = (p: [number, number]) => [(p[0] + HL) / (HL * 2), (p[1] + HW) / (HW * 2)];
@@ -841,7 +850,7 @@ export class Scene3 {
       this.floorB = gl.batch(g, t);
     }
 
-    if (a.party) {
+    if (a.party && first) {
       this.gTop = new Geo(20000, 60000);
       this.posts = loop.filter((_, i) => i % 2 === 0 || i === loop.length - 1).map((p) => G(p[0], p[1], 9.35));
       const f = (x: number, y: number) => Math.atan2(-y, -x * 0.5);
@@ -874,7 +883,7 @@ export class Scene3 {
         u += l;
       }
       // a soft shade where the floor meets the boards
-      {
+      if (first) {
         const ao = new Geo(600, 1800);
         const dk: RGBA = [0, 0, 0, 0.34];
         const cl: RGBA = [0, 0, 0, 0];
@@ -892,21 +901,21 @@ export class Scene3 {
           ao.tri(o, o + 3, o + 2);
         }
         this.aoB = gl.batch(ao, null);
+        const bt = gl.texture(this.boardTex(), true);
+        this.tex.push(bt);
+        this.boardB = gl.batch(g, bt);
+        let gt: WebGLTexture | null = null;
+        if (chain) {
+          gt = gl.texture(this.gridTex(true, 'rgba(215,220,226,0.9)', 2.2), true);
+          this.tex.push(gt);
+        }
+        this.glassB = gl.batch(gg, gt);
       }
-      const bt = gl.texture(this.boardTex(), true);
-      this.tex.push(bt);
-      this.boardB = gl.batch(g, bt);
-      let gt: WebGLTexture | null = null;
-      if (chain) {
-        gt = gl.texture(this.gridTex(true, 'rgba(215,220,226,0.9)', 2.2), true);
-        this.tex.push(gt);
-      }
-      this.glassB = gl.batch(gg, gt);
     }
 
     // goals
     {
-      const g = new Geo(10000, 20000);
+      const g = new Geo(10000, 30000);
       const n = new Geo(400, 1200);
       const or = rgba('#f0531f');
       const net: RGBA = [1, 1, 1, 0.8];
@@ -937,11 +946,14 @@ export class Scene3 {
         T(tr, br, 0.07);
       }
       void net;
+      if (!first) gl.free(this.casters);
       this.casters = gl.batch(g, null);
-      const nt = gl.texture(this.netTex(), true);
-      this.tex.push(nt);
-      this.buildNet(n, 0);
-      this.netB = gl.batch(n, nt, true);
+      if (first) {
+        const nt = gl.texture(this.netTex(), true);
+        this.tex.push(nt);
+        this.buildNet(n, 0);
+        this.netB = gl.batch(n, nt, true);
+      }
     }
 
     // seats and the people in them
@@ -949,7 +961,7 @@ export class Scene3 {
     const hairs = ['#2a211b', '#1a1512', '#5a3a22', '#8a6a3a', '#c9a35a', '#3b3b3b'].map((s) => rgba(s));
     const pants = ['#24262b', '#2f3a4a', '#3a3430', '#1c1d21', '#4a4a50'].map((s) => rgba(s));
     const live = !!gl.g2;
-    const seats: Fan[] = [];
+    const seats: Fan[] = (this.seats = []);
     const flags: Fan[] = [];
     // whose floor is it? they bring more people
     const own = this.teams.map((t) => STAGE_ARENA[TEAMS.findIndex((q) => q.id === t.id)] === a.id);
@@ -1169,10 +1181,11 @@ export class Scene3 {
       const nm = (t: number) => this.teams[t].name.replace(/^The /, '').toUpperCase();
       const make = () => {
         const pk = peekCrowd();
-        if (!pk || this.gone || !gl.g2) return;
+        if (!pk || this.gone || !gl.g2 || seats !== this.seats) return;
         // a few have found somewhere better
         if (peekSet()) for (const [x, y, z, f] of PERCHES[a.id] || []) sit(x, y, z, 9, f);
         const c = signSheet([nm(0), nm(1)], [star(0), star(1)], [[this.kits[0].c1, this.kits[0].c2], [this.kits[1].c1, this.kits[1].c2]], FONT2, R);
+        this.crowd?.free();
         this.crowd = new Crowd(gl.g2, pk, seats, flags, gl.texture(c));
       };
       if (peekCrowd() && peekSet()) make();
@@ -1182,6 +1195,7 @@ export class Scene3 {
     // rinkside: both benches with the subs sat on them, the penalty boxes and the timekeeper's table between
     if (this.mdl) {
       const M = this.mdl;
+      this.subs = [];
       const gB = () => {
         let g = geos[geos.length - 1];
         if (g.full(4000, 12000)) {
@@ -1350,11 +1364,9 @@ export class Scene3 {
     cur = geos;
     if (rough.length) getSet().then(() => this.dressUp());
 
-    this.shafts(this.li);
+    if (first) this.shafts(this.li);
     // the venue's name over the far end
     {
-      const t = (this.signT = gl.texture(this.sign(a.name)));
-      this.tex.push(t);
       const sg = new Geo(100, 300);
       const zx = D === 'stands' ? 36 : 30;
       const z0 = D === 'stands' ? 24 : 15;
@@ -1365,10 +1377,14 @@ export class Scene3 {
         o.abox(G(x + sd * 0.4, 0, z0 + 6.5), 0.3, 7.2, 27, rgba('#0e0f12'));
         for (const y of [-22, 22]) o.tube(G(x + sd * 0.8, y, 0), G(x + sd * 0.8, y, z0), null, 0.5, 0.5, 0.5, 0.5, rgba('#2c2f34'), 6, false);
       }
-      this.signB = gl.batch(sg, t);
+      if (first) {
+        this.signT = gl.texture(this.sign(a.name));
+        this.tex.push(this.signT);
+        this.signB = gl.batch(sg, this.signT);
+      }
     }
 
-    if (this.mon) {
+    if (this.mon && first) {
       const m = this.mon;
       this.monthly = new MonthSet(gl, m, loop, rnd(m.n * 37 + 3), this.li.glow, { rope: !a.party, corners: [[HL - 0.6, -40.6], [HL - 0.6, 40.6], [-HL + 0.6, -40.6], [-HL + 0.6, 40.6]] });
       // (rain knocks it all out of the air, and there's no telling one lot of snow from another)
@@ -1376,8 +1392,9 @@ export class Scene3 {
       if (!(this.wetK || (roof && !m.roof) || (m.air === 'flake' && (this.tracks || a.weather === 'snow')))) this.adrift = new Drift(m.air, BIT_COLS[m.id], (c) => glow(c), gl.q > 0 ? 1 : 0.5);
     }
 
-    for (const g of geos) this.statics.push(gl.batch(g, null));
-    for (const g of rough) this.plain.push(gl.batch(g, null));
+    for (const b of [...this.statics, ...this.plain]) gl.free(b);
+    this.statics = geos.map((g) => gl.batch(g, null));
+    this.plain = rough.map((g) => gl.batch(g, null));
   }
 
   /** Shafts of light falling from the lamps. */
@@ -4982,26 +4999,33 @@ export class Scene3 {
     else this.tail(M, v);
     for (const p of v.P) {
       const a = this.arcs[p.id];
-      if (!a || a.length < 3 || p.st === PS.BOX) continue;
+      // (once he's through with it, what's left ends where the swing did, and fades)
+      let m = a ? a.length - 1 : 0;
+      while (m > 0 && !a[m].k && !a[m - 1].k) m--;
+      if (m < 2 || p.st === PS.BOX) continue;
+      const old = 1 - Math.min(1, (v.t - a[m].t) / 0.17);
       const fire = v.s.gritT?.[p.team] > 0;
       const tl = p.team === 0 ? this.trail : this.trail2;
       const c: V3 = fire ? [3, 0.8, 0.12] : a[0].k > 0.9 ? mix3(glow(tl.glow, 2), [1.5, 1.6, 1.8], 0.5) : [0.8, 0.9, 1];
       // a smooth line through where it's been, thin at the old end
       const at = (i: number, u: number): V3 => {
-        const [p0, p1, p2, p3] = [a[Math.max(0, i - 1)].p, a[i].p, a[i + 1].p, a[Math.min(a.length - 1, i + 2)].p];
+        const [p0, p1, p2, p3] = [a[Math.max(0, i - 1)].p, a[i].p, a[i + 1].p, a[Math.min(m, i + 2)].p];
         const e = (j: number) => 0.5 * (2 * p1[j] + (p2[j] - p0[j]) * u + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * u * u + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * u * u * u);
         return [e(0), e(1), e(2)];
       };
-      const m = a.length - 1;
+      // (and gone again by the new one, in the head of his stick: cut off square it stood in the air like a plank)
+      const nose = (u: number) => Math.sqrt(Math.max(0, 1 - Math.max(0, (u - 0.5) / 0.5) ** 2));
       let q0 = a[0].p;
       for (let i = 0; i < m; i++) {
-        const k = Math.max(a[i].k, a[i + 1].k);
+        const k = Math.max(a[i].k, a[i + 1].k) * old;
         if (len(sub(a[i + 1].p, a[i].p)) > 9) break;
         for (let j = 1; j <= 3; j++) {
           const u0 = (i + (j - 1) / 3) / m;
           const u1 = (i + j / 3) / m;
           const q1 = at(i, j / 3);
-          M.tail(q0, q1, 0.12 + 0.5 * u0, 0.12 + 0.5 * u1, u0, u1, c, c, 1.6 * k, 0.75 * k);
+          const n0 = nose(u0);
+          const n1 = nose(u1);
+          M.tail(q0, q1, (0.12 + 0.5 * u0) * n0, (0.12 + 0.5 * u1) * n1, u0 * n0, u1 * n1, c, c, 1.6 * k, 0.75 * k);
           q0 = q1;
         }
       }

@@ -188,9 +188,31 @@ def pipe(pts, r, zone, res=8, closed=False):
     o['zone'] = zone
     return o
 
+def cord(pts, r, zone, n=5):
+    """Thin round cord through a list of points (game coords), closed at the far end (the near one starts inside something)."""
+    P = [B(p) for p in pts]
+    bm = bmesh.new()
+    rings = []
+    up = Vector((0.31, 0.17, 0.93)).normalized()
+    for i, p in enumerate(P):
+        d = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized()
+        u = (up - d * up.dot(d)).normalized(); w = d.cross(u)
+        up = u
+        rings.append([bm.verts.new(p + (u * math.cos(k / n * math.tau) + w * math.sin(k / n * math.tau)) * r) for k in range(n)])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(n):
+            bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k])).smooth = True
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new('cord'); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('cord', me)
+    bpy.context.collection.objects.link(o)
+    o['zone'] = zone
+    return o
+
 def goal():
-    """The net frame: posts and crossbar bent from one pipe, a swept-back base and stays, foot plates and net hooks.
-    Local x points out of the mouth toward the floor; z runs across the mouth."""
+    """The net frame: posts and crossbar bent from one pipe, a swept-back base and stays, foot plates, and the rail the net's
+    laced to. Local x points out of the mouth toward the floor; z runs across the mouth."""
     W, H, D = 3.3, 4.9, 3.6
     BW = W * 0.55
     objs = []
@@ -200,17 +222,31 @@ def goal():
         objs.append(pipe([(0, H - 0.1, sz * (W - 0.1)), (-D, 0.16, sz * BW)], 0.07, TEAM, 8))
         objs.append(box((0, 0.025, sz * W), (0.34, 0.025, 0.34), DARK, 0.02, 1))   # foot plate
         objs.append(box((-0.3, 0.12, sz * (W - 0.2)), (0.22, 0.05, 0.08), TEAM, 0.02, 1))  # base gusset
-    # white net hooks along the posts, crossbar and base
-    hooks = []
-    k = 0.5
-    while k < H - 0.4:
-        for sz in (-1, 1): hooks.append((-0.17, k, sz * W))
-        k += 0.62
-    k = -W + 0.45
-    while k < W - 0.4:
-        hooks.append((-0.17, H, k)); k += 0.62
-    for (x, y, z) in hooks:
-        objs.append(box((x, y, z), (0.05, 0.08, 0.05), WHITE))
+    # a thin rail stands off the back of the posts and the bar on studs, and the net's laced to it: a turn and a half of cord
+    # round the rail at every knot, and the end of it off into the net. (A replay can stand right behind it)
+    def rail(a, b, out, net):
+        """From a to b along the pipe's middle; `out`: which way it stands off; `net`: which way the net goes from it."""
+        a, b, out, net = Vector(a), Vector(b), Vector(out).normalized(), Vector(net).normalized()
+        d = (b - a).normalized(); side = d.cross(out)
+        off = out * 0.245
+        objs.append(cord([a + off, b + off], 0.034, TEAM, 7))
+        n = round((b - a).length / 0.62)
+        for i in range(n + 1):
+            p = a + (b - a) * (i / n)
+            objs.append(cyl(p + out * 0.13, p + off, 0.034, TEAM, 8, False))
+            if i == n: break
+            m = p + (b - a) * (0.5 / n) + off
+            turn = []
+            for k in range(12):
+                t = k / 11
+                an = t * 1.6 * math.tau
+                turn.append(m + (net * math.cos(an) + side * math.sin(an)) * (0.062 if k else 0.02) + d * (t - 0.5) * 0.12)
+            turn.append(turn[-1] + (net * 1.3 + (turn[-1] - turn[-2]).normalized()).normalized() * 0.1)
+            turn.append(m + net * 0.3 + d * 0.1)
+            objs.append(cord(turn, 0.023, WHITE, 5))
+    for sz in (-1, 1):
+        rail((0, 0.42, sz * W), (0, H - 0.5, sz * W), (-1, 0, -sz * 0.12), (-1, 0, -sz * 0.4))
+    rail((0, H, -W + 0.5), (0, H, W - 0.5), (-1, -0.75, 0), (-0.6, -0.8, 0))
     return objs
 
 def plank(x0, x1, top, thick, zh, zone, grooves=2):

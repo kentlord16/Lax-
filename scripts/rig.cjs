@@ -84,6 +84,10 @@ async function rig(css) {
   // (time that goes by without pictures looks like a broken card to the game, and it'd settle for a plainer look)
   const { GL3 } = await import('/src/game/gl3.ts');
   GL3.prototype.check = () => {};
+  // (everything's down before anybody walks on: a floor that's put up too early gets stand-ins for the lamps, the benches and the
+  // stands, and keeps them)
+  const packs = { models: 'getModels', crew3: 'getCrew', crowd3: 'getCrowd', setdress: 'getSet' };
+  await Promise.all(Object.entries(packs).map(async ([f, get]) => (await import(`/src/game/${f}.ts`))[get]()));
   window.__cues = [];
   window.__loud = [];
   audio.play = (n, o = {}) => window.__cues.push({ t: window.__now(), n, vol: o.vol, rate: o.rate });

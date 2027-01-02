@@ -146,12 +146,29 @@ const swoosh = (g: G, x: number, y: number, R: number, a0: number, a1: number, w
   }
   g.restore();
 };
+/** The card itself, on the front sheet: how that lies, and where the top edge comes on it. */
+let card: { m: DOMMatrix; top: number } | null = null;
+/** Nothing past the top of the card from here till it's called off. (His head's meant to stick out, and a big thing or two. A spark
+ *  or half a flake out there looks like dirt on the glass.) */
+const within = (g: G) => {
+  if (!card) return () => {};
+  const m = g.getTransform();
+  g.save();
+  g.setTransform(card.m);
+  g.beginPath();
+  g.rect(-9, card.top, PIC_W + 18, PIC_H * 2);
+  g.clip();
+  g.setTransform(m);
+  return () => g.restore();
+};
 const glow = (g: G, x: number, y: number, r: number, col: string, a = 1) => {
   const q = g.createRadialGradient(x, y, 0, x, y, r);
   q.addColorStop(0, A(col, a));
   q.addColorStop(1, A(col, 0));
+  const done = within(g);
   g.fillStyle = q;
   g.fillRect(x - r, y - r, r * 2, r * 2);
+  done();
 };
 const ball = (g: G, x: number, y: number, r: number, c = '#fbfbf6') => {
   g.fillStyle = c;
@@ -168,6 +185,7 @@ const ball = (g: G, x: number, y: number, r: number, c = '#fbfbf6') => {
   g.fill();
 };
 const sparks = (g: G, r: () => number, x: number, y: number, n: number, R: number, col: string, t = 2.2) => {
+  const done = within(g);
   g.lineCap = 'round';
   for (let i = 0; i < n; i++) {
     const a = r() * TAU;
@@ -180,6 +198,7 @@ const sparks = (g: G, r: () => number, x: number, y: number, n: number, R: numbe
     g.lineTo(x + Math.cos(a) * (q + l), y + Math.sin(a) * (q + l));
     g.stroke();
   }
+  done();
 };
 const word = (g: G, t: string, x: number, y: number, px: number, col: string, tilt = -0.09, edge = '#0d0e12') => {
   g.save();
@@ -1310,6 +1329,7 @@ function star(g: G, x: number, y: number, r: number, c: string, a: number) {
 
 /** A tail with a head on it, pointing back along `a`. */
 function streaks2(g: G, x: number, y: number, l: number, w: number, a: number, cols: string[]) {
+  const done = within(g);
   g.save();
   g.translate(x, y);
   g.rotate(a);
@@ -1326,6 +1346,7 @@ function streaks2(g: G, x: number, y: number, l: number, w: number, a: number, c
     g.fill();
   });
   g.restore();
+  done();
 }
 function zigzag(g: G, c: string) {
   g.lineJoin = 'miter';
@@ -1343,6 +1364,7 @@ function zigzag(g: G, c: string) {
   }
 }
 function paper(g: G, r: () => number, n: number, k = 1) {
+  const done = within(g);
   for (let i = 0; i < n; i++) {
     g.save();
     g.translate(r() * 250, r() * 150);
@@ -1351,6 +1373,7 @@ function paper(g: G, r: () => number, n: number, k = 1) {
     g.fillRect(-2 * k, -3.5 * k, 4.5 * k, 7.5 * k);
     g.restore();
   }
+  done();
 }
 
 /** The best man for it. Your captain gets the nod if he's near enough. */
@@ -1499,6 +1522,8 @@ export function perkPic(id: string, back: HTMLCanvasElement, him: HTMLCanvasElem
   g.drawImage(cv, 0, 0);
   g.shadowColor = 'transparent';
   g.setTransform(k, 0, 0, k, 0, him.height - PIC_H * k);
+  card = { m: g.getTransform(), top: PIC_H - ((back.parentElement?.clientHeight || h) * PIC_W) / w };
   P.front?.(g, dice(seed + 9), P.c[0]);
+  card = null;
 }
 export const hasPic = (id: string) => !!PICS[id];

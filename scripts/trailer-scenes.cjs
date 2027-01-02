@@ -16,7 +16,8 @@ const CSS = `
 .tsay.small span { -webkit-text-stroke-width: 10px; }
 .tsay.tiny div { font-size: 41px; }
 .tsay.tiny span { -webkit-text-stroke-width: 9px; }
-.tsay.mid { bottom: 78px; left: 4%; }
+.tsay.mid { bottom: 70px; left: 4%; }
+.yoplate { visibility: hidden; }
 .tsay.still div { font-size: 9.4vw; }
 .tsay.still span { -webkit-text-stroke-width: 1.6vw; }
 .tsay.slim div { font-size: 7.1vw; }
@@ -24,6 +25,7 @@ const CSS = `
 .tsay.low { bottom: 15px; }
 .tsay.pair div { font-size: 7.94vw; }
 .tsay.pair span { -webkit-text-stroke-width: 1.4vw; }
+.tsay.high { bottom: 122px; }
 .tend { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 9%; text-align: center; background: linear-gradient(90deg, rgba(8, 6, 18, 0) 26%, rgba(8, 6, 18, 0.74) 64%); }
 .tend .logo { transform: rotate(-4deg) scale(1.35); }
 @keyframes tsayin { from { opacity: 0; transform: translateY(0.12em) scale(1.7) rotate(-3deg); } 60% { opacity: 1; } }
@@ -490,10 +492,10 @@ const SCENES = {
       await p.evaluate(() => {
         const m = window.__m;
         const s = m.s;
-        // away down the wing with two of them after him
+        // away down the wing with two of them after him (and far enough back that no lamp post comes into the picture's corner)
         window.__stage({ phase: 1, poss: 0, crossed: true, sc: 24, clock: 52, q: 3, score: [3, 2], ctrl: 1, ball: 1 }, {
-          1: [2, -17, 22, 3], 2: [6, 20, 12, 0], 0: [-16, -4, 17, 0], 3: [-9, 14, 14, 0], 4: [-26, -18, 12, 2], 5: [-85, 0],
-          6: [-4, -13, 21, 0], 7: [-7, -22, 21, 4], 8: [-30, 6, 18, -2], 9: [-26, 24, 12, 0], 10: [-40, -3, 14, 0], 11: [85, 0],
+          1: [-6, -17, 22, 3], 2: [-2, 20, 12, 0], 0: [-24, -4, 17, 0], 3: [-17, 14, 14, 0], 4: [-34, -18, 12, 2], 5: [-85, 0],
+          6: [-12, -13, 21, 0], 7: [-15, -22, 21, 4], 8: [-38, 6, 18, -2], 9: [-34, 24, 12, 0], 10: [-48, -3, 14, 0], 11: [85, 0],
         });
         m.ctl.read = () => ({ mx: 0.24 * Math.sin(s.tick * 0.11), my: -1, a: false, b: false, c: false, g: false, spr: true, ay: NaN, az: NaN, to: -1 });
       });
