@@ -614,6 +614,17 @@ def from_cuff(P, E, J):
     return d, float(np.mean(t[cuff]) * L), nb
 
 
+def spread(P, E, held, val):
+    """The evenest spread over a cloth of something that's given where `held`: no steps in it, however the mesh happens to run."""
+    n = len(P); E = np.array(E)[:, :2].astype(int)
+    w = 1 / np.maximum(np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1), .02)
+    A = np.zeros((n, n)); A[E[:, 0], E[:, 1]] = A[E[:, 1], E[:, 0]] = w
+    L = np.diag(A.sum(1) + 1e-9) - A
+    free = ~held; x = np.array(val, float)
+    x[free] = np.linalg.solve(L[np.ix_(free, free)], -L[np.ix_(free, held)] @ x[held])
+    return x
+
+
 def weights(P, key, J, side=0, E=None):
     """(n, 16) bone weights from where a point sits. Cloth follows the limb inside it with room to slide."""
     n = len(P); W = np.zeros((n, len(BONES)))
@@ -658,17 +669,19 @@ def weights(P, key, J, side=0, E=None):
         W[:, BI['thighR']] = leg * side; W[:, BI['thighL']] = leg * (1 - side)
         return W
     if key == 'jersey':
-        # measured over the cloth from the cuff: the sleeve rides the arm, the shoulder turns half as far, and
-        # the side of the body under the armpit is drawn up a little when he reaches
+        # how far round with the arm each bit of it goes: all the way at the cuff, not at all over his chest, his back and his
+        # waist, and in between it's shared out evenly. Over the shoulder it gets there by way of the cap (round the joint);
+        # under the arm straight across, pulled tight from his ribs to the cuff
         t, L = seg_t(PR, J['sh'], J['el'])
         d, reach, nb = from_cuff(P, E, J)
         soft = lambda q, k: soft(np.array([.5 * q[v] + .5 * np.mean([q[w] for w, _ in nb[v]]) if nb[v] else q[v] for v in range(n)]), k - 1) if k else q
         ax = np.array(J['el']) - np.array(J['sh']); ax /= np.linalg.norm(ax)
         over = (PR - np.array(J['sh'])) @ np.array([0, -ax[2], ax[1]]) * (-1 if ax[1] < 0 else 1)
         over = soft(smooth01(over, -.22, .16), 2)                 # 1 on top of the arm, 0 on its underside and the ribs
-        u = soft(1 - np.clip((d - (reach - .80)) / 1.12, 0, 1), 5)
-        web = soft(1 - np.clip((d - (reach - 1.12)) / .62, 0, 1), 3)
-        slv = np.clip(2 * u - 1, 0, 1) * over + web * (1 - over)
+        cuff = d < max(.06, reach - 1.12)
+        still = ((az < .75 * J['sh'][2]) | (y < 3.6)) & ~cuff
+        u = spread(P, E, cuff | still, cuff)
+        slv = np.clip(2 * u - 1, 0, 1) * over + u ** 1.5 * (1 - over)
         cap = (1 - np.abs(2 * u - 1)) * over
         low = 1 - smooth01(y, 3.35, 4.45)
         # (a goalie's so low in his crouch that his thighs push the front of it up)

@@ -580,7 +580,7 @@ export class Scene3 {
     this.set = null;
     this.monthly?.free();
     this.monthly = null;
-    for (const b of [...this.statics, ...this.plain, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB]) if (b) gl.free(b);
+    for (const b of [...this.statics, ...this.plain, this.floorB, this.boardB, this.casters, this.glassB, this.netB, this.hazeB, this.aoB, this.signB, this.dyn, this.ghostB, this.rings, this.topB, this.cupB, this.bagB, this.prizeB]) if (b) gl.free(b);
     for (const t of this.tex) gl.freeTex(t);
     gl.freeTex(this.atlas);
     if (this.maskTex) gl.freeTex(this.maskTex);
@@ -2125,6 +2125,10 @@ export class Scene3 {
   /** The cups, when they're stood out to be looked at. */
   cups: CupShow | null = null;
   private gCup: Geo | null = null;
+  /** What's held up at the end. It's drawn with the rest but doesn't block the light: the lamps are straight over his head, and the
+   *  one face everybody's looking at would be in the shade of it. */
+  private gPrize: Geo | null = null;
+  private prizeB: Batch | null = null;
   private cupB: Batch | null = null;
   private cupDraw() {
     const b = this.cups;
@@ -2322,8 +2326,10 @@ export class Scene3 {
     // (shown again, nobody knows it's going in till it has)
     const scored = s.phase === PH.GOAL && s.lastScorer >= 0 && (!v.replay || Math.abs(v.ball.x) > GOAL_X - 1);
     const lost = scored && v.P[s.lastScorer]?.team !== p.team;
+    // (and the one with the cup over his head has as much to shout about as anybody)
+    const won = this.hoist >= 0 && s.phase === PH.FINAL && p.team === 0;
     // (flat on his face with the ball in the net is as good as it gets)
-    const glad = celeb || (scored && !lost && p.st === PS.DOWN);
+    const glad = celeb || (won && this.up > 0.3) || (scored && !lost && p.st === PS.DOWN);
     const agog = p.gk && p.mk !== undefined && p.mk >= 0 && p.mk < 2.4;
     const loud =
       agog ? 0.95
@@ -2345,10 +2351,14 @@ export class Scene3 {
       const a = Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x) - p.face - hy;
       return Object.assign(m, { gx: Math.max(-0.36, Math.min(0.36, Math.sin(a) * 0.9)), gy: 0, open: this.popT > 0 ? 0.5 : has && this.mirror ? 0 : 0.14 + 0.1 * Math.sin(v.t * 3.6), mad: 0.15 });
     }
-    const at = has ? Math.sin(v.t * 0.9 + p.id) * 0.2 : Math.atan2(-Math.sin(p.face) * bx + Math.cos(p.face) * by, Math.cos(p.face) * bx + Math.sin(p.face) * by) - hy;
+    const at =
+      has ? Math.sin(v.t * 0.9 + p.id) * 0.2
+      : // (nothing on the floor to watch any more: it's all up in the seats)
+      won ? Math.atan2(this.eye[2] - p.y, this.eye[0] - p.x) - p.face - hy + Math.sin(v.t * 0.8 + p.id * 2.1) * 0.16
+      : Math.atan2(-Math.sin(p.face) * bx + Math.cos(p.face) * by, Math.cos(p.face) * bx + Math.sin(p.face) * by) - hy;
     const e = Math.min(1, dt * 16);
     m.gx += (Math.max(-0.36, Math.min(0.36, Math.sin(at) * 0.9)) - m.gx) * e;
-    m.gy += (has ? 0 : Math.max(-0.2, Math.min(0.2, ((v.ball.z - 7) / Math.max(4, Math.hypot(bx, by))) * 0.8)) - m.gy) * e;
+    m.gy += (has || won ? 0 : Math.max(-0.2, Math.min(0.2, ((v.ball.z - 7) / Math.max(4, Math.hypot(bx, by))) * 0.8)) - m.gy) * e;
     const mad = agog ? -1 : glad || lost ? -0.6 : s.rage?.[p.team] || p.st === PS.HIT || p.st === PS.CHECK ? 1 : this.teams[p.team].roster[p.id % 6].trait === 'enforcer' ? 0.8 : 0.4;
     m.mad += (mad - m.mad) * Math.min(1, dt * 8);
     return m;
@@ -3284,6 +3294,8 @@ export class Scene3 {
     if (lift) {
       // no stick in the photo: the cup sits between his hands, handles in his gloves
       const mid = add(b0, sc(dn, grip / 2));
+      if (!this.gPrize || this.gPrize.full(prize.nv, prize.ni)) this.gPrize = new Geo(prize.nv + 8, prize.ni + 24);
+      const g = this.gPrize;
       if (this.strap) {
         // pulled tight between his fists, tipped down at everybody looking up at it
         const a = 0.06 + this.up * 0.2;
@@ -3449,9 +3461,9 @@ export class Scene3 {
       set(a[2], x, y, cross(x, y), 1, 1, 1);
       grip.push(x);
     }
-    // the jersey's own bones: the shoulder turns half as far as the arm, the sleeve all the way but without the
-    // arm's twist, and it slides down towards the shoulder and closes up as he reaches overhead
-    const cap: [V3, V3, V3, number][] = [];
+    // the jersey's own bones: the shoulder turns half as far as the arm (and most of the rest once it's over his head, or it'd hold
+    // the inside of the sleeve out where the arm was), the sleeve all the way but without the arm's twist, sliding down a bit
+    const cap: [V3, V3, V3][] = [];
     const slv: [V3, V3, V3, number][] = [];
     {
       const up = norm(sub(J.C, J.waist));
@@ -3466,14 +3478,15 @@ export class Scene3 {
         const mid = norm(add(add(a0, a1), sc(zc, i ? 0.35 : -0.35)));
         const zm = swing(z0, a0, mid);
         const lift = Math.max(0, Math.min(1, (dot(a1, up) + 0.25) / 1.1));
-        cap.push([a[0], mid, square(zm, mid), lift]);
+        const most = norm(add(sc(mid, 1 - 0.8 * lift), sc(a1, 0.8 * lift)));
+        cap.push([a[0], most, square(swing(zm, mid, most), most)]);
         slv.push([sub(a[0], sc(a1, 0.08 * lift)), a1, square(swing(zm, mid, a1), a1), lift]);
       });
     }
     const s = J.st || { o: [0, -50, 0] as V3, X: [1, 0, 0] as V3, Y: [0, 1, 0] as V3, Z: [0, 0, 1] as V3 };
     set(s.o, s.X, s.Y, s.Z, 1, 1, 1);
-    for (const [o, y, z, l] of cap) set(o, cross(y, z), y, z, bulk * (1 + 0.12 * l), 1, bulk * (1 + 0.12 * l));
-    for (const [o, y, z, l] of slv) set(o, cross(y, z), y, z, bulk * (1 - 0.24 * l), 1 - 0.08 * l, bulk * (1 - 0.24 * l));
+    for (const [o, y, z] of cap) set(o, cross(y, z), y, z, bulk, 1, bulk);
+    for (const [o, y, z, l] of slv) set(o, cross(y, z), y, z, bulk * (1 - 0.08 * l), 1 - 0.08 * l, bulk * (1 - 0.08 * l));
     // a glove's cuff points down the forearm and turns with the hand (round with the forearm, it's wrung like a wet cloth)
     arms.forEach((a, i) => {
       const d = sub(a[2], a[1]);
@@ -4221,6 +4234,7 @@ export class Scene3 {
     if (this.dusk) this.sink(dt);
     const g = this.gDyn;
     g.reset();
+    this.gPrize?.reset();
     gl.crew?.clear();
     const gh = this.gGhost;
     gh.reset();
@@ -4357,6 +4371,8 @@ export class Scene3 {
     }
     if (this.float) paintBall(g, G(this.float.x, this.float.y, this.float.z), this.float.r, this.ball, this.spin, v.t, 7);
     gl.upload(this.dyn, g);
+    if (this.prizeB) gl.upload(this.prizeB, this.gPrize!);
+    else if (this.gPrize) this.prizeB = gl.batch(this.gPrize, null, true);
 
     const r = this.gRing;
     r.reset();
@@ -4680,6 +4696,7 @@ export class Scene3 {
     const shown = [this.bagB, this.cupB].filter((q): q is Batch => !!q?.n);
     if (this.arena.wx) this.blow(v, dt);
     const mapped = gl.castShadows(this.li.L, lo, hi, [this.casters, this.dyn, this.ghostB, ...shown], v.t);
+    if (this.prizeB?.n) shown.push(this.prizeB);
     // close cameras get a shallow focus, like a long lens at floor level
     // sharp on the man himself, even while he's still running to where the camera's looking
     const cn = this.cine;

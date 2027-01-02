@@ -86,7 +86,9 @@ not on his real thighs), and parts too close together on the map (a card's own s
 every seam gets a dark line down it).
 
 Bones follow the same joints the sim's poses compute (`Scene3.figure()`). The jersey has four bones of its own: `cap*`, the
-shoulder, turns half as far as the arm, and `slv*`, the sleeve, turns with the arm but not its twist.
+shoulder, turns half as far as the arm (and most of the rest of the way once it's over his head), and `slv*`, the sleeve, turns with the
+arm but not its twist. The cuff goes all the way with the arm, his chest and his waist don't move, and in between it's spread out evenly
+(`spread()`): arms go up in every celebration, and a step in it anywhere under there folds the shirt inside out.
 
 ### Bare heads
 
