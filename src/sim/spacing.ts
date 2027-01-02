@@ -142,7 +142,8 @@ export function offThink(s: S, t: number) {
   }
   const own = b.owner >= 0 ? b.owner : b.mode === BM.PASS ? b.tgt : -1;
   const c = own >= 0 ? s.P[own] : b;
-  const crash = s.tac[t]?.o ?? 0;
+  // (SPREAD: out of each other's way, so there's room to beat a man)
+  const wide = s.tac[t].o < 0;
   const up = dir * c.x < 5;
   const fresh = own !== o.own;
   if (fresh) {
@@ -173,7 +174,7 @@ export function offThink(s: S, t: number) {
     } else going++;
   }
   o.ct -= H;
-  if (o.ct <= 0 && !up && b.owner >= 0 && dir * c.x > 18 && going < (crash > 0 ? 2 : 1) && going < all.length - 1) {
+  if (o.ct <= 0 && !up && b.owner >= 0 && dir * c.x > 18 && going < 1 && going < all.length - 1) {
     let best: P | null = null;
     let bs = 4.5;
     let bx = 0;
@@ -196,7 +197,7 @@ export function offThink(s: S, t: number) {
       }
     }
     if (best) {
-      o.ct = crash > 0 ? 0.3 + rnd(s) * 0.6 : crash < 0 ? 1.8 + rnd(s) * 2 : 0.5 + rnd(s) * 1;
+      o.ct = wide ? 1.8 + rnd(s) * 2 : 0.5 + rnd(s) * 1;
       best.cutT = 1.7;
       best.cutOn = true;
       best.tx = bx;
@@ -242,7 +243,7 @@ export function offThink(s: S, t: number) {
           best = p;
         }
       }
-    if (best && rnd(s) < (crash > 0 ? 0.8 : crash < 0 ? 0.3 : 0.65)) {
+    if (best && rnd(s) < (wide ? 0.3 : 0.65)) {
       o.pick = best.id;
       o.on = d.p!.id;
       o.pt = 2;
@@ -276,15 +277,13 @@ export function offThink(s: S, t: number) {
       ids.push(20 + i);
     }
   } else {
-    const wide = crash < 0 ? 1.1 : 1;
-    const out = crash < 0 ? 4 : crash > 0 ? -3 : 0;
     for (const k of bestSpots(men.length, dir * (gx - c.x), c.y, o.at, s.cfg.human[t] ? 0.45 : 0.1)) {
       const a = SPOTS[k];
       // the man down low on the far side creeps in to the back post while they're all watching the ball
       const creep = a[0] === 9 && a[1] * c.y < 0 && Math.abs(c.y) > 7 ? 0.62 : 1;
       fs.push(a[0]);
-      xs.push(gx - dir * (a[0] > 10 ? a[0] + out : a[0]));
-      ys.push(clamp(a[1] * wide * creep, -HW + 5, HW - 5));
+      xs.push(gx - dir * (a[0] > 10 && wide ? a[0] + 4 : a[0]));
+      ys.push(clamp(a[1] * (wide ? 1.1 : 1) * creep, -HW + 5, HW - 5));
       ids.push(k);
     }
   }
@@ -340,15 +339,19 @@ export function offBall(s: S, p: P, it: Intent) {
   const gx = dir * GOAL_X;
   const c = b.owner >= 0 ? s.P[b.owner] : null;
   if (b.mode === BM.SHOT || (c && c.charge > 0.18) || (b.mode === BM.LOOSE && dir * b.x > GOAL_X - 26)) {
-    // it's going to the net, so two of them do as well: one each side, for the crumbs. The others hold
+    // it's going to the net, so two of them do as well: one each side, for the crumbs. The others hold.
+    // CRASH NET: a third, down the middle, once it's gone. SPREAD: just the one
+    const plan = s.tac[p.team].o;
+    const many = plan < 0 ? 1 : plan > 0 && !c ? 3 : 2;
     const from = c ?? b;
     let nearer = 0;
     const mine = Math.hypot(p.x - gx, p.y);
     for (const q of s.P) if (q.team === p.team && q !== p && q !== c && !q.gk && able(q) && Math.hypot(q.x - gx, q.y) < mine) nearer++;
-    if (nearer < 2 && mine < 36) {
+    if (nearer < many && mine < (plan > 0 ? 46 : 36)) {
       // the first takes the post it's not coming from
       const far = -(Math.sign(from.y) || 1);
-      run(it, p, gx - dir * (nearer ? 13 : 10), (nearer ? -far : far) * (nearer ? 7.5 : 6.5), 2);
+      if (nearer > 1) run(it, p, gx - dir * 19, 0, 2);
+      else run(it, p, gx - dir * (nearer ? 13 : 10), (nearer ? -far : far) * (nearer ? 7.5 : 6.5), 2);
       it.spr = p.stam > 0.25;
       return;
     }

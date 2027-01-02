@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TEAMS } from '../data/teams';
+import { teamThink } from './ai';
 import { cfgForDifficulty, createState, step } from './sim';
-import { BM, PH, PS, dirOf, noInput, type S } from './types';
+import { offBall } from './spacing';
+import { BM, GOAL_X, PH, PS, dirOf, noInput, type S } from './types';
 
 describe('off the ball', () => {
   it('goes up the floor in lanes, not in a heap', () => {
@@ -110,5 +112,54 @@ describe('who you are when they have it', () => {
     // and one that means it is listened to in the end
     for (let i = 0; i < 40; i++) step(a, push(-1));
     expect(a.lag[0]).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('a plan does what it says', () => {
+  const game = (): S => {
+    const cfg = cfgForDifficulty(1, 60, false);
+    cfg.human = [true, false];
+    const s = createState(cfg, [TEAMS[4], TEAMS[5]], 31);
+    while (s.phase !== PH.PLAY) step(s, [noInput(), noInput()]);
+    return s;
+  };
+
+  it('CRASH NET: three to the net when it’s let go. SPREAD: one', () => {
+    const goers = (o: number) => {
+      const s = game();
+      s.tac[0] = { d: 0, o };
+      // everybody standing on his spot, and one on its way in from the right
+      [[70, 20], [60, -16], [56, 14], [50, -2], [47, -22]].forEach(([x, y], i) => Object.assign(s.P[i], { x, y, tx: x, ty: y, vx: 0, vy: 0, cutOn: false, set: false }));
+      Object.assign(s.ball, { mode: BM.SHOT, owner: -1, fromTeam: 0, x: 74, y: 5, vx: 70, vy: -8 });
+      return s.P.slice(0, 5).filter((p) => {
+        const it = { ...noInput(), mx: 0, my: 0, spr: false } as any;
+        offBall(s, p, it);
+        return it.mx * (GOAL_X - p.x) - it.my * p.y > 8;
+      }).length;
+    };
+    expect([-1, 0, 1].map(goers)).toEqual([1, 2, 3]);
+  });
+
+  it('PRESS: a second man comes for the ball, and it isn’t you', () => {
+    const second = (d: number, me = 0) => {
+      const s = game();
+      s.tac[0] = { d, o: 0 };
+      // their man on his way in with your man 0 in front of him, and the rest of yours on theirs
+      const at = [[-34, 2], [-50, 20], [-48, -18], [-62, 12], [-64, -10]];
+      at.forEach(([x, y], i) => {
+        Object.assign(s.P[i], { x, y, vx: 0, vy: 0 });
+        Object.assign(s.P[6 + i], { x: x + (i ? 6 : 5), y, vx: 0, vy: 0 });
+      });
+      Object.assign(s.ball, { mode: BM.HELD, owner: 6, x: s.P[6].x, y: s.P[6].y });
+      s.ctrl[0] = me;
+      teamThink(s, 0);
+      return s.slide[0];
+    };
+    expect(second(0)).toBe(-1);
+    expect(second(-1)).toBe(-1);
+    expect(second(1)).toBeGreaterThan(0);
+    // (you're nearest of the rest: somebody else comes)
+    const near = second(1);
+    expect(second(1, near)).not.toBe(near);
   });
 });

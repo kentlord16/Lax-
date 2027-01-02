@@ -19,6 +19,9 @@ const LV = {
   gap: [5.2, 4.2, 3.5, 3.0],
 };
 
+/** PRESS: a second man comes for whoever's got it, from this far off. Somebody's left open behind him, and that's the price. */
+const TRAP = 36;
+
 const DRIVE: [number, number][] = [
   [13, 7],
   [13, -7],
@@ -129,17 +132,21 @@ export function teamThink(s: S, t: number) {
     s.slide[t] = say.help;
     return;
   }
-  // help defence: slide to a carrier who has beaten his man near the net
+  // help defence: slide to a carrier who has beaten his man near the net (or to any carrier at all, if it's a press)
+  const press = s.tac[t].d > 0;
   if (carrier >= 0) {
     const c = s.P[carrier];
     const dg = Math.hypot(c.x - gx, c.y);
-    if (dg < 28) {
+    if (dg < 28 || press) {
       let marker: P | null = null;
       for (const p of mine) if (p.mark === carrier && able(p)) marker = p;
       const beaten = !marker || dist(marker, c) > 6.5 || Math.hypot(marker.x - gx, marker.y) > dg + 2;
-      if (beaten) {
+      // (a press with you there as well as his man: you're the second one)
+      const you2 = s.cfg.human[t] ? s.P[s.ctrl[t]] : null;
+      const both = !!you2 && you2 !== marker && dist(you2, c) < 14;
+      if (beaten || (press && !both)) {
         let best: P | null = null;
-        let bd = 16;
+        let bd = press ? TRAP : 16;
         for (const p of mine) {
           if (!able(p) || p === marker) continue;
           if (s.cfg.human[t] && s.ctrl[t] === p.id) continue;
@@ -468,8 +475,9 @@ function defendAI(s: S, p: P, it: Intent, lvl: number) {
   }
   if (onBall && s.phase === 1) {
     const dc = dist(p, m);
-    // a human's teammates leave the big plays to the human (who can only be in one place if it's JUST YOU)
-    const pas = (s.cfg.human[t] ? (lone(s, t) < 0 ? 0.4 : 0.8) : 1) * (press > 0 ? 1.15 : press < 0 ? 0.85 : 1);
+    // a human's teammates leave the big plays to the human (who can only be in one place if it's JUST YOU), unless he's told them to PRESS
+    const hum = s.cfg.human[t];
+    const pas = press > 0 ? (hum ? 2.4 : 1.15) : (hum ? (lone(s, t) < 0 ? 0.4 : 0.8) : 1) * (press < 0 ? 0.85 : 1);
     if (dc < 4.5 && p.cdCheck <= 0 && m.st !== PS.DODGE && rnd(s) < rung(LV.checkRate, lvl) * DT * pas) it.check = true;
     else if (dc < 7.5 && dc > 2.2 && p.cdHit <= 0 && p.stam > 0.2) {
       const nb = boardDist(m) < 7 ? 2 : 1;

@@ -3292,6 +3292,7 @@ export class Match {
             if (e.s?.includes(' tr')) this.traitPop(p.id);
             if (e.s?.includes('dime') && e.p2 !== undefined) this.traitPop(e.p2);
             if (e.s?.includes('air')) word(p.x, p.y, e.s.includes('qs') ? 'ALLEY-OOP!' : 'IN MID-AIR!', '#ffe14a', 1, 9);
+            else if (e.s?.includes(' dug') && p.team !== 0 && this.me >= 0) sfx('rip');
             else if (e.s?.includes(' snap') || e.s?.includes(' dug')) {
               word(p.x, p.y, e.s.includes(' snap') ? 'SNAP!' : this.secondGo(p.team) ? 'PUT BACK!' : 'QUICK HANDS!', '#8dffb0', 1.15);
               sfx('rip');
@@ -3582,7 +3583,7 @@ export class Match {
           const o = +(e.s || 0);
           const ab = this.o.teams[t].abbr;
           const word = d > 0 ? `${ab} PRESSING` : d < 0 ? `${ab} PACK IT IN` : o > 0 ? `${ab} CRASHING THE NET` : `${ab} BACK TO NORMAL`;
-          const why = d > 0 ? 'Down late. They are coming after it.' : d < 0 ? 'Protecting a lead. Shooting lanes will be clogged.' : o > 0 ? 'Playing from behind. Bodies to the net.' : '';
+          const why = d > 0 ? 'Down late, so it’s two men on the ball. Find the open one.' : d < 0 ? 'Protecting a lead. Shooting lanes will be clogged.' : o > 0 ? 'Playing from behind. Three to the net on every shot.' : '';
           if (!this.quiet && why) fx.banner(word, why, '#16171b', kits[t].c1, false, 2.4);
           break;
         }

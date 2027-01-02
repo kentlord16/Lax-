@@ -381,7 +381,7 @@ export function shotProb(s: S, p: { x: number; y: number; team: number; a: P['a'
   // a packed defence clogs the lanes; a pressing one is scrambling when it gets beaten
   const dt = s.tac?.[1 - p.team]?.d ?? 0;
   if (dt < 0) q -= 0.035;
-  else if (dt > 0) q += 0.05;
+  else if (dt > 0) q += 0.08;
   // out of the fog and on top of him before he's seen it
   if (s.cfg.wx?.haze) q += s.cfg.wx.haze * clamp((d - 24) / 14, 0, 1);
   if (p.tr === 'sniper' && Math.abs(ty) > GOAL_HALF * 0.5) q += 0.03;

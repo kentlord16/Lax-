@@ -851,14 +851,38 @@ function pauseMenu(m: Match, spec: Spec) {
   );
 }
 
+type Plan = [name: string, v: number, does: string];
+const ON_D: Plan[] = [
+  ['PACK IT IN', -1, 'Everybody home. Fewer goals, at both ends.'],
+  ['NORMAL', 0, 'Everybody takes his man.'],
+  ['PRESS', 1, 'Two men on the ball. More takeaways, and more goals at both ends.'],
+];
+const ON_O: Plan[] = [
+  ['SPREAD', -1, 'Room to beat your man. Only one goes for the rebound.'],
+  ['NORMAL', 0, 'Two go to the net for the rebound.'],
+  ['CRASH NET', 1, 'Three go to the net for every rebound.'],
+];
+
 /** Your crew's game plan: how hard to go after the ball, and how hard to go to the net. */
 function tactics(m: Match) {
   const tc = m.s.tac[0];
-  const D = seg([['PACK IT IN', -1], ['NORMAL', 0], ['PRESS', 1]] as [string, number][], tc.d, (v) => (m.s.tac[0] = { ...m.s.tac[0], d: v }));
-  const O = seg([['SPREAD', -1], ['NORMAL', 0], ['CRASH NET', 1]] as [string, number][], tc.o, (v) => (m.s.tac[0] = { ...m.s.tac[0], o: v }));
   const th = m.s.tac[1];
-  const read = th.d > 0 ? 'pressing' : th.d < 0 ? 'packed in' : th.o > 0 ? 'crashing the net' : th.o < 0 ? 'spread out' : '';
-  return h('div', { class: 'set quick tac' }, h('label', null, 'Defense'), D, h('label', null, 'Offense'), O, read ? h('span', { class: 'theirs' }, `${m.o.teams[1].abbr} are ${read}`) : null);
+  const line = h('p', { class: 'plan' });
+  const tell = (who: string, what: string) => line.replaceChildren(h('b', null, who), what);
+  const pick = (of: Plan[], k: 'd' | 'o') =>
+    seg(of.map(([n, v]) => [n, v] as [string, number]), tc[k], (v) => {
+      m.s.tac[0] = { ...m.s.tac[0], [k]: v };
+      const p = of.find((q) => q[1] === v)!;
+      line.classList.remove('theirs');
+      tell(p[0], p[2]);
+    });
+  // till you touch it: what the other side's up to, and what that leaves you
+  const [read, so] = th.d > 0 ? ['pressing', 'Two men on you, so somebody’s open.'] : th.d < 0 ? ['packed in', 'Move it round till there’s a clean look.'] : th.o > 0 ? ['crashing the net', 'Three of them after every rebound.'] : ['', ''];
+  if (read) {
+    line.classList.add('theirs');
+    tell(`${m.o.teams[1].abbr} are ${read}`, so);
+  } else line.append('Tap a plan to see what it does. It counts from right now.');
+  return h('div', { class: 'set quick tac' }, h('label', null, 'Defense'), pick(ON_D, 'd'), h('label', null, 'Offense'), pick(ON_O, 'o'), line);
 }
 
 /** The few switches worth flipping mid-game; they apply at once and are saved. */

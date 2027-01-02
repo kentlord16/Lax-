@@ -1974,13 +1974,24 @@ input[type='color'] {
   margin-left: 8px;
   font-size: 0.92em;
 }
-.set.quick.tac .theirs {
-  margin-left: 4px;
-  font-size: 11px;
-  color: var(--o);
+.set.quick.tac .plan {
+  flex: 0 0 100%;
+  margin: 1px 0 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #b9bdc7;
+}
+.set.quick.tac .plan b {
+  margin-right: 7px;
+  font-weight: 400;
+  color: var(--y);
   font-family: var(--head);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+.set.quick.tac .plan.theirs b {
+  color: var(--o);
 }
 @media (max-height: 420px) {
   .modal .pcard .stats.mini td {

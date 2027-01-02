@@ -89,6 +89,28 @@ describe('a second go at it', () => {
     expect(scoop(66, (_k, had) => had >= 10 && had < 12).what).toContain('dug');
     expect(scoop(66, (_k, had) => had >= 30 && had < 32).what).toContain('fake');
   });
+  it('a good crew does the same to you, and a rookie one never', () => {
+    const back = (diff: number) => {
+      let n = 0;
+      for (let i = 0; i < 24; i++) {
+        const cfg = cfgForDifficulty(diff, 60, false);
+        cfg.human = [true, false];
+        const s = createState(cfg, [TEAMS[4], TEAMS[5]], 300 + i);
+        while (s.phase !== PH.PLAY) step(s, [noInput(), noInput()]);
+        for (const p of s.P) if (!p.gk) Object.assign(p, { x: 40, y: (p.id % 6) * 9 - 20, vx: 0, vy: 0 });
+        Object.assign(s.P[8], { x: -60, y: 2, vx: -12, vy: 0 });
+        Object.assign(s.ball, { owner: -1, mode: BM.LOOSE, x: -69, y: 2, z: 0.2, vx: 0, vy: 0, vz: 0, life: 0 });
+        for (let k = 0, got = -1; k < 90 && (got < 0 || k - got < 3); k++) {
+          step(s, [noInput(), noInput()]);
+          if (s.ev.some((e) => e.k === 'pickup' && e.p === 8)) got = k;
+          if (s.ev.some((e) => e.k === 'shot' && e.p === 8 && e.s?.includes(' dug'))) n++;
+        }
+      }
+      return n;
+    };
+    expect(back(0)).toBe(0);
+    expect(back(3)).toBeGreaterThan(8);
+  });
   it('out by halfway SHOOT is a poke', () => {
     const r = scoop(20, (k) => k < 4);
     expect(r.poked).toBe(true);

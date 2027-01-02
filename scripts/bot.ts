@@ -1,5 +1,5 @@
 // Dev tool: a scripted "human" (drives the real Input path) against the CPU at each difficulty.
-// Run: npx vite-node scripts/bot.ts [games] [myTeam] [oppTeam]
+// Run: npx vite-node scripts/bot.ts [games] [myTeam] [oppTeam]     PLAN=<defense>,<offense> (-1, 0 or 1) in front: with that plan on
 import { TEAMS, starterCrew } from '../src/data/teams';
 import { cfgForDifficulty, createState, step } from '../src/sim/sim';
 import { BM, PH, noInput } from '../src/sim/types';
@@ -7,12 +7,14 @@ import { BM, PH, noInput } from '../src/sim/types';
 const N = +(process.argv[2] || 6);
 const A = process.argv[3] === undefined ? -1 : +process.argv[3];
 const B = +(process.argv[4] || 0);
+const [d, o] = (process.env.PLAN || '0,0').split(',').map(Number);
 for (let diff = 0; diff < 4; diff++) {
   let gf = 0, ga = 0, w = 0, shots = 0, strips = 0, lost = 0, fo = 0, foN = 0, grit = 0, pens = 0;
   for (let i = 0; i < N; i++) {
     const cfg = cfgForDifficulty(diff, 120, false);
     const me = A < 0 ? starterCrew(42) : TEAMS[A];
     const s = createState(cfg, [me, TEAMS[B]], 900 + i);
+    s.tac[0] = { d, o };
     const inp: any = [noInput(), noInput()];
     let hold = 0, n = 0, r = 12345 + i;
     const rnd = () => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296);

@@ -457,7 +457,14 @@ anything on the canvas, `--sal / --sar / --sat / --sab` the same for the menus.
   it back in the same breath, every time, and nobody ever gets a second go. (Measured: five or six a game, a good third won by the shooters.)
 - SHOOT with one loose in front of their net and your man on his way to it (`looseInFront`, within 10 ft) isn't a poke: it's armed for
   `BACK_IN`, and it goes straight back in as he scoops it. A tap up to `BACK_IN_LATE` after he's got it does the same. The shot says ` dug`, never
-  ` qs` or ` snap`: nobody passed it to him, so it counts for no one-timer, no style and no assist.
+  ` qs` or ` snap`: nobody passed it to him, so it counts for no one-timer, no style and no assist. The better computer crews do it to you as
+  well (`PUT_BACK`, by level): without that the top level's a good deal easier for anybody who lives in front of the net.
+- A plan (`tac`: yours from the pause menu, theirs when it's late and they're up or down) changes how it's played, not who wins. PRESS: a second
+  man comes for whoever's got it (`TRAP`; you're the second one if you're there already), your own men go for it in earnest, and once it's
+  beaten they get better looks (`shotProb`). PACK IT IN: everybody home. CRASH NET: three go to the net once it's let go, where it's two as a
+  rule and one with SPREAD. At All-Star every one of them wins between 66% and 76% of 128 games; there are 9.6 goals in one with PRESS, 7.4 as
+  a rule and 7.0 with PACK IT IN. CRASH NET and PRESS used to be traps that cost you a goal a game. Touch one and measure it: `PLAN=1,0` (defense,
+  offense) in front of `scripts/bot.ts`.
 - A loose ball has a white ring on it, drawn on the glass over everybody's backs (`anybodys` in render.ts). Yellow is you, cyan's the man you'd
   pass to, red's theirs with it, orange is your man: white is anybody's. Where there's snow on the floor (`snowy`) the plain ball is the
   orange one (`SNOW_BALL`), here and in BARRAGE: white on white can't be played.

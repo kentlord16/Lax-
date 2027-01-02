@@ -1766,6 +1766,11 @@ function psTick(s: S, inp: [Input, Input]) {
 
 /** Seconds a goalie's out of it once it's come off him, or off the iron beside him, and everybody else can go and get it. */
 const SPILL_T = 0.6;
+/** A computer crew puts one that's loose in front straight back in this often, by level (and only if it's worth it from there). */
+const PUT_BACK = [0, 0.15, 0.35, 0.8];
+/** One touch, for a computer crew: how good it has to look, by level, and how good it does. */
+const QUICK = [0.26, 0.24, 0.22, 0.2];
+const quickWorth = (s: S, p: P, aim: number) => shotProb(s, p, 0.85, aim * GOAL_HALF * AIM_REACH, true) + Math.max(0, -s.cfg.shotBias[p.team]);
 
 function resolveShot(s: S) {
   const b = s.ball;
@@ -2067,8 +2072,7 @@ function ballTick(s: S) {
             else if (wasQs && !o.gk) {
               const lvl = lvlOf(s, t);
               const aim = bestAim(s, o);
-              const est = shotProb(s, o, 0.85, aim * GOAL_HALF * AIM_REACH, true) + Math.max(0, -s.cfg.shotBias[t]);
-              if (est > rung([0.26, 0.24, 0.22, 0.2], lvl)) doShot(s, o, 0.72 + rnd(s) * 0.25, aim * (0.7 + rnd(s) * 0.3), true);
+              if (quickWorth(s, o, aim) > rung(QUICK, lvl)) doShot(s, o, 0.72 + rnd(s) * 0.25, aim * (0.7 + rnd(s) * 0.3), true);
             }
           } else {
             ev(s, { k: 'bobble', p: o.id });
@@ -2112,7 +2116,11 @@ function ballTick(s: S) {
       const t = best.team;
       const front = looseInFront(s, t);
       setOwner(s, best.id);
-      if (front && s.cfg.human[t] && s.ctrl[t] === best.id && best.st !== PS.STAGGER) {
+      if (front && !s.cfg.human[t] && best.st !== PS.STAGGER) {
+        const lvl = lvlOf(s, t);
+        const aim = bestAim(s, best);
+        if (rnd(s) < rung(PUT_BACK, lvl) && quickWorth(s, best, aim) > rung(QUICK, lvl)) doShot(s, best, 0.72 + rnd(s) * 0.25, aim * (0.7 + rnd(s) * 0.3), true, NaN, true);
+      } else if (front && s.cfg.human[t] && s.ctrl[t] === best.id && best.st !== PS.STAGGER) {
         // a second go at it: one motion, if that's what the thumb was after. Or he's got a moment to say so
         if (s.snap[t] > 0) {
           const I = s.prev[t];
